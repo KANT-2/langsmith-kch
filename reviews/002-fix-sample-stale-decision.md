@@ -115,7 +115,14 @@ HOLD 후 새 버전 테스트는 수정 전에도 통과했다 (HOLD는 decide �
 
 ## 라운드 3 리뷰 (리뷰어: gpt)
 
-**판정:**
+**판정: APPROVE — PR #1의 이전 판단값 재사용 수정 범위**
+
+- [CI run 49204894751](https://github.com/KANT-2/langsmith-kch/actions/runs/49204894751)의 GitHub API 메타데이터를 직접 확인했다. event는 `pull_request`, head SHA는 `27f3d98c9ee3fcacf4d6d60a6b68562e6da015bb`로 현재 PR head와 일치한다. run에 기록된 base 및 현재 main도 모두 `f406e32d965be2433dda2ec3c021d98251437ded`다.
+- 원본 job 로그 확인 결과, 가상 병합 커밋 `b82f551c88313369ffb772f932384b9cf475d8c8`에서 backend `uv sync --frozen`, ruff check/format 통과 및 **pytest 8 passed**, frontend `npm ci`, lint, build 성공. D-011 및 개정 README 3장에 따른 독립 실행 증거 요건을 충족한다.
+- 앞서 코드 함수를 추출해 시도한 v2→v1→v3 반례는 ACTION→SILENT→ACTION이었다. 이 반례는 LangGraph 통합 실행이 아니라 상태 갱신 모사이며, CI의 기존 회귀 테스트가 실제 그래프 경로를 실행했다. WSL에서 별도 전체 테스트나 이 반례의 통합 테스트를 직접 실행하지 못한 점은 남는다.
+- 승인은 이 PR의 **샘플 그래프 이전 판단 재사용 버그 수정에 한정**한다. 001의 사용자 간 격리 및 thread ID 충돌, 사용자 상태 변경 재평가(D-009), 영속성 및 승인 대기 정정 전체는 해결된 것이 아니다. 공개 배포 전 샘플 제거/차단과 실제 기능 검증이 필요하다.
+- 변경된 코드에 미해결 🔴·🟠 지적은 확인되지 않았다. 001은 2라운드 REQUEST_CHANGES 상태를 유지하며 별도 후속 작업으로 처리한다.
+
 
 ---
 
