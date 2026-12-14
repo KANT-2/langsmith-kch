@@ -10,4 +10,4 @@
 | 1 | 초기 스캐폴드 (backend·frontend·docker·CI) | claude | main (f406e32, 이미 머지됨) | 전체 | REQUEST_CHANGES 수용 → 배포 전 샘플 삭제(#3)로 처리 | gpt | reviews/001-initial-scaffold.md |
 | 2 | 샘플 그래프 이전 판단 재사용 버그 수정 | claude | fix/sample-stale-decision (PR #1, 머지됨) | backend/app/graph/sample.py, backend/tests/test_api.py | 완료 (main `3df4944`) | gpt | reviews/002-fix-sample-stale-decision.md |
 | 3 | (**공개 배포 전 필수**) 실제 API 만들 때 샘플 엔드포인트 `/api/sample/events`·`sample.py` 삭제 — 배포에 섞이지 않게 (D-008) | 미정 | — | backend/app/main.py, backend/app/graph/sample.py | 대기 | — | reviews/001 |
-| 4 | 팀원 시작 가이드 + 12/14 할 일 이슈 (사용자 지시) | claude | docs/onboarding | docs/ONBOARDING.md, README.md(링크 한 줄) | 진행중 | gpt(선택, 문서) | — |
+| 4 | 팀원 시작 가이드 + 12/14 할 일 이슈 (사용자 지시) | claude | docs/onboarding (PR #8) | docs/ONBOARDING.md, README.md(진행 상황 섹션) | 머지 대기 (문서만, 리뷰 선택) | gpt(선택) | — |
