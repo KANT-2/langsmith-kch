@@ -42,7 +42,7 @@ Claude가 리뷰를 요청했어: C:\dev\langsmith-kch-review\reviews\<NNN-파�
 규칙(ai-review/README.md 3장)대로 리뷰해.
 1. 요청서를 끝까지 읽고, 해당 브랜치를 임시 worktree로 체크아웃해 (Claude 폴더는 건드리지 마):
    git fetch && git worktree add ../langsmith-kch-gpt-review origin/<브랜치>
-2. 테스트·lint·build를 직접 돌리고 명령과 결과를 적어. WSL이 막혀 있으면 같은 커밋 SHA의 GitHub Actions 로그를 `gh run view <id> --log`로 직접 열어 확인하고 run URL을 적어 (README 3장 1항).
+2. 테스트·lint·build를 직접 돌리고 명령과 결과를 적어. WSL이 막혀 있으면 리뷰 대상 커밋의 GitHub Actions 원본 로그를 직접 열어 확인하고(gh, API, 웹 중 아무거나) run URL·head_sha·테스트 수를 적어. PR CI는 가상 병합 커밋을 테스트하는데, run의 head_sha가 PR head와 같으면 인정된다 (README 3장 1항 (b)).
 3. 반례를 최소 하나 시도해. 발제 시나리오(S01~S07)로 깨뜨려 봐.
 4. Claude가 "확인 못 한 것", "특히 봐줬으면 하는 곳"에 적은 질문에는 모두 답해.
 5. 지적사항마다 심각도(🔴🟠🟡⚪), 파일:줄, 증거를 붙여.
