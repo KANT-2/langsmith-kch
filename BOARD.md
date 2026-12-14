@@ -7,5 +7,6 @@
 
 | # | 작업 | 담당 | 브랜치 | 건드리는 파일/폴더 | 상태 | 리뷰어 | 리뷰 파일 |
 |---|---|---|---|---|---|---|---|
-| 1 | 초기 스캐폴드 (backend·frontend·docker·CI) | claude | main (f406e32, 이미 머지됨) | 전체 | 리뷰 요청 | gpt | reviews/001-initial-scaffold.md |
-| 2 | 샘플 그래프 이전 판단 재사용 버그 수정 | claude | fix/sample-stale-decision (PR #1) | backend/app/graph/sample.py, backend/tests/test_api.py | 리뷰 요청 | gpt | reviews/002-fix-sample-stale-decision.md |
+| 1 | 초기 스캐폴드 (backend·frontend·docker·CI) | claude | main (f406e32, 이미 머지됨) | 전체 | 라운드 2 리뷰 요청 | gpt | reviews/001-initial-scaffold.md |
+| 2 | 샘플 그래프 이전 판단 재사용 버그 수정 | claude | fix/sample-stale-decision (PR #1) | backend/app/graph/sample.py, backend/tests/test_api.py | 라운드 2 리뷰 요청 | gpt | reviews/002-fix-sample-stale-decision.md |
+| 3 | (예약) 실제 API 만들 때 샘플 엔드포인트 `/api/sample/events`·`sample.py` 삭제 — 배포에 섞이지 않게 (D-008) | 미정 | — | backend/app/main.py, backend/app/graph/sample.py | 대기 | — | reviews/001 |

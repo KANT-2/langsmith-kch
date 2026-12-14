@@ -166,6 +166,10 @@ langsmith-kch/
   uv run uvicorn app.main:app --host 0.0.0.0 --port 8100
   ```
   WSL에서 띄운 포트는 Windows 브라우저 `localhost`로 접근된다(확인함).
+- **⚠ GPT 실행 환경에서는 WSL 호출이 `Wsl/E_ACCESSDENIED`로 막혀 있다** (2026-12-14 리뷰 001·002에서 확인). 사용자가 권한을 열어 주기 전까지는:
+  - 리뷰 시 **같은 커밋 SHA의 GitHub Actions 로그**(`gh run list`, `gh run view <id> --log`)를 독립 실행 증거로 쓴다 (README 3장 1항, D-010)
+  - 실행을 못 한 부분은 `BLOCK`이 아니라 `보류(미검증)`으로 판정한다
+  - 백엔드 코드를 직접 짤 때는 PR을 올려 CI로 검증한다
 - 프론트는 Windows 네이티브에서 정상 동작한다(`npm run lint/build/dev` 확인). worktree마다 `npm install` 필요.
   GPT용 포트: `npm run dev -- -p 3100`, `NEXT_PUBLIC_API_URL=http://localhost:8100` (frontend/.env.local)
 - Docker Desktop: 설치는 되어 있지만(`%LOCALAPPDATA%\Programs\DockerDesktop`) 실행하면 바로 꺼진다. 원인 미조사. 필요하면 사용자에게 Docker Desktop을 직접 열어 확인해 달라고 요청. 로컬 Postgres가 급하면 WSL에 직접 설치하거나 무료 클라우드 Postgres(Neon/Supabase) 사용을 사용자에게 제안

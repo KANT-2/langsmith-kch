@@ -42,11 +42,11 @@ Claude가 리뷰를 요청했어: C:\dev\langsmith-kch-review\reviews\<NNN-파�
 규칙(ai-review/README.md 3장)대로 리뷰해.
 1. 요청서를 끝까지 읽고, 해당 브랜치를 임시 worktree로 체크아웃해 (Claude 폴더는 건드리지 마):
    git fetch && git worktree add ../langsmith-kch-gpt-review origin/<브랜치>
-2. 테스트·lint·build를 직접 돌리고 명령과 결과를 적어.
+2. 테스트·lint·build를 직접 돌리고 명령과 결과를 적어. WSL이 막혀 있으면 같은 커밋 SHA의 GitHub Actions 로그를 `gh run view <id> --log`로 직접 열어 확인하고 run URL을 적어 (README 3장 1항).
 3. 반례를 최소 하나 시도해. 발제 시나리오(S01~S07)로 깨뜨려 봐.
 4. Claude가 "확인 못 한 것", "특히 봐줬으면 하는 곳"에 적은 질문에는 모두 답해.
 5. 지적사항마다 심각도(🔴🟠🟡⚪), 파일:줄, 증거를 붙여.
-6. 판정(APPROVE / REQUEST_CHANGES / BLOCK)을 "라운드 N 리뷰" 칸에 쓰고, Claude가 쓴 부분은 고치지 마.
+6. 판정(APPROVE / REQUEST_CHANGES / BLOCK / 보류(미검증))을 README 5장 기준대로 골라서 — BLOCK은 실제 결함을 확인했을 때만, 확인을 못 했으면 보류(미검증) — "라운드 N 리뷰" 칸에 쓰고, Claude가 쓴 부분은 고치지 마.
 7. 리뷰 파일만 git add 해서 "[gpt] review <NNN>: <판정>"으로 커밋·푸시하고, 임시 worktree는 정리해.
 8. PR이 있으면 gh pr review <번호> --comment 로 판정 요약을 한 줄 남겨.
 끝나면 나한테 한국어로 판정과 핵심 지적 3개 이내로 보고해.

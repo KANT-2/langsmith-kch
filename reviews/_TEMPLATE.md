@@ -21,7 +21,7 @@
 
 ## 라운드 1 리뷰 (리뷰어)
 
-**판정:** APPROVE | REQUEST_CHANGES | BLOCK
+**판정:** APPROVE | REQUEST_CHANGES | BLOCK | 보류(미검증)
 
 ### 직접 실행한 것
 ```
