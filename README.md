@@ -53,9 +53,59 @@ docs/               # 설계 자료 · 대표 실행 기록
 | S06 | 승인 | 재클릭해도 모의 발송함 정확히 1건 | | |
 | S07 | 거절 | 거절 유지, 추가 발송 0건 | | |
 
+## 기술 스택
+
+| 영역 | 사용 |
+|---|---|
+| 백엔드 | Python 3.12 · FastAPI · uv |
+| 에이전트 | LangChain · LangGraph · Deep Agents (OpenAI) |
+| 추적·평가 | LangSmith |
+| DB | Postgres + pgvector (벡터·키워드 검색, 체크포인트, 이벤트 이력, 모의 발송함) |
+| 프론트 | Next.js → Vercel |
+| 백엔드 배포 | Docker 이미지 → Render / Railway / Fly.io (미정) |
+
 ## 실행 방법
 
-TBD — 스택 확정 후 작성 (`.env.example` 참고)
+```bash
+cp .env.example .env            # 키는 각자 채우기 (커밋 금지)
+cp frontend/.env.example frontend/.env.local
+```
+
+**백엔드** (`http://localhost:8000`, API 문서 `/docs`)
+
+```bash
+cd backend
+uv sync                         # 의존성 설치 (dev 포함)
+uv run uvicorn app.main:app --reload
+uv run pytest                   # 테스트
+uv run ruff check . && uv run ruff format .
+```
+
+**프론트** (`http://localhost:3000`)
+
+```bash
+cd frontend
+npm install
+npm run dev
+```
+
+**DB + 백엔드를 Docker로** (Docker Desktop 필요)
+
+```bash
+docker compose up --build       # pgvector Postgres :5432 + backend :8000
+```
+
+> **Windows에서 `DLL load failed ... 애플리케이션 제어 정책` 에러가 나면**
+> 스마트 앱 컨트롤이 LangGraph 의존성(`meteorjson`)의 DLL을 막는 것입니다. 보안 설정을 끄지 말고 WSL(Ubuntu)이나 Docker에서 백엔드를 실행하세요.
+> WSL에서는 Windows용 `.venv`와 겹치지 않도록 `export UV_PROJECT_ENVIRONMENT=$HOME/.venvs/langsmith-kch` 후 `uv sync`.
+
+## 협업 규칙
+
+- `main`에 직접 push하지 않고 브랜치 → PR → 리뷰 1명 → 머지
+- 브랜치 이름: `feat/rag-hybrid`, `fix/dedupe-version` 처럼 `종류/내용`
+- PR에 관련 시나리오 라벨(S01~S07)과 영역 라벨(`area:*`)을 붙이고, LangSmith Run ID 남기기
+- CI(ruff · pytest · lint · build)가 통과해야 머지
+- `.env`, API 키, 개인정보는 절대 커밋하지 않기
 
 ## 팀
 
