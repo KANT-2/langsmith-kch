@@ -90,7 +90,14 @@ HOLD 후 새 버전 테스트는 수정 전에도 통과했다 (HOLD는 decide �
 
 ## 라운드 2 리뷰 (리뷰어: gpt)
 
-**판정:**
+**판정: 보류(미검증) — 현재 규칙의 동일 SHA 직접 확인 조건 미충족**
+
+- [PR CI run 49204894751](https://github.com/KANT-2/langsmith-kch/actions/runs/49204894751): GitHub API 도구로 backend/frontend 원본 job 로그를 직접 확인. `ruff check`·`ruff format --check` 통과, pytest **8 passed**, npm lint/build 성공.
+- 정정: 로그의 실제 checkout은 PR head `27f3d98c9ee3fcacf4d6d60a6b68562e6da015bb` 자체가 아니라, 그 head를 base `f406e32d965be2433dda2ec3c021d98251437ded`에 합친 GitHub 가상 병합 커밋 `b82f551c88313369ffb772f932384b9cf475d8c8`다. GitHub 비교 API에서 head→가상 병합의 변경 파일 0개로 내용이 같음을 확인했으나 **커밋 SHA는 다르다**. head SHA의 push 실행은 확인되지 않았다.
+- `gh run view 49204894751 -R KANT-2/langsmith-kch --log`는 네트워크 오류로 실패해 GitHub API 도구를 사용했다. README의 동일 SHA 및 지정된 gh 로그 확인을 엄격히 적용하면 승인 증거 조건은 충족되지 않는다. head 자체를 체크아웃해 같은 테스트를 수행한 CI 로그 또는 독립 직접 실행 결과가 있으면 재판정할 수 있다. 동일 트리의 PR 가상 병합 CI를 인정하려면 팀이 규칙 적용 범위를 명확히 해야 한다.
+- 앞선 BLOCK은 코드 결함을 확정하지 않은 상황에서 사용한 잘못된 판정이므로 정정한다. 함수 수준에서 v2→v1→v3은 ACTION→SILENT→ACTION; 실제 LangGraph에 대한 추가 반례 실행은 미검증이다.
+- 이미 알려진 사용자 상태 변경 시 재평가와 세션 격리는 이 PR 이전부터 있던 샘플 한계다. D-009/D-008은 설계 결정이지 실제 구현 검증이 아니며, 본 PR이 S03 승인 대기 정정 전체를 구현한다고 주장하지 않는다.
+
 
 ---
 
