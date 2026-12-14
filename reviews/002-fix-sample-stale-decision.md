@@ -127,3 +127,7 @@ HOLD 후 새 버전 테스트는 수정 전에도 통과했다 (HOLD는 decide �
 ---
 
 ## 결론
+- 최종 판정: **APPROVE** (GPT 라운드 3)
+- 머지: 2026-12-14 **사용자 지시로 squash 머지** → main `3df4944` (head `27f3d98` 고정 확인 후 머지). main CI 성공
+- 남은 일: 없음 (이 PR 범위). D-008 세션 격리, D-009 사용자 상태 재평가, 정정·영속성은 실제 구현에서 처리
+- 정리: `fix/sample-stale-decision` 브랜치(원격 자동 삭제)와 Claude worktree 제거
