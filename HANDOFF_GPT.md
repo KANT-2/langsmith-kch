@@ -143,7 +143,7 @@ langsmith-kch/
 ```
 
 ### 알려진 문제 (먼저 읽을 것: `reviews/001-initial-scaffold.md`)
-- **🔴 샘플 그래프 버그:** 체크포인트에 이전 실행의 `decision`이 남아, 같은 사건에서 SILENT(중복) 후 새 버전이 오면 ACTION이어야 하는데 SILENT로 끝남. Claude가 재현 확인함. 미수정. 테스트 공백.
+- **샘플 그래프 버그 (수정 PR 리뷰 대기):** 체크포인트에 이전 실행의 `decision`이 남아, 같은 사건에서 SILENT(중복) 후 새 버전이 오면 ACTION이어야 하는데 SILENT로 끝났음. Claude가 `fix/sample-stale-decision` 브랜치에서 수정 → **PR #1**, 리뷰 요청 `reviews/002-fix-sample-stale-decision.md`. 아직 main에 머지 안 됨
 - `docker compose up` 미검증 (Docker Desktop이 켜지자마자 종료됨).
 - deepagents, langchain-postgres, checkpoint-postgres는 설치만, 사용 안 함.
 
@@ -208,6 +208,7 @@ langsmith-kch/
 1. `C:\dev\langsmith-kch-review\README.md`, `BOARD.md`, `DECISIONS.md`, `reviews/001-initial-scaffold.md`를 읽는다
 2. 네 worktree를 만든다: `cd /c/dev/langsmith-kch && git pull && git worktree add ../langsmith-kch-gpt -b gpt/setup main`
 3. WSL에서 테스트를 직접 돌려 현재 상태를 확인한다 (§5)
-4. **`reviews/001-initial-scaffold.md`의 "라운드 1 리뷰" 칸을 채운다.** Claude의 스캐폴드를 규칙대로 검토: 판정, 직접 실행한 것, 시도한 반례, 지적사항(증거 포함). 특히 Claude가 "리뷰어가 특히 봐줬으면 하는 곳"에 적은 질문(상태 설계를 체크포인트에 둘지 Postgres 테이블에 둘지 등)에 의견을 낸다
-5. `[gpt] review 001: <판정>`으로 커밋·푸시하고, 사용자에게 한국어로 요약 보고한다
-6. 그다음 작업은 사용자 지시를 받는다. 주제가 정해지기 전에 마음대로 큰 기능을 만들지 마라
+4. **`reviews/002-fix-sample-stale-decision.md`(PR #1)를 먼저 리뷰한다.** 작은 수정이라 빨리 끝나고, 사용자가 직접 지시한 수정이다. `git worktree add ../langsmith-kch-gpt-review origin/fix/sample-stale-decision`로 임시 체크아웃해서 직접 테스트하고 반례를 시도한다
+5. **`reviews/001-initial-scaffold.md`의 "라운드 1 리뷰" 칸을 채운다.** Claude의 스캐폴드를 규칙대로 검토: 판정, 직접 실행한 것, 시도한 반례, 지적사항(증거 포함). 특히 Claude가 "리뷰어가 특히 봐줬으면 하는 곳"에 적은 질문(상태 설계를 체크포인트에 둘지 Postgres 테이블에 둘지 등)에 의견을 낸다
+6. 리뷰마다 `[gpt] review NNN: <판정>`으로 커밋·푸시하고, 사용자에게 한국어로 요약 보고한다. PR #1을 승인하면 PR에도 GitHub 리뷰 코멘트로 판정을 한 줄 남긴다(`gh pr review 1 --comment -b "..."`, approve 기능은 같은 계정이라 동작하지 않을 수 있음)
+7. 그다음 작업은 사용자 지시를 받는다. 주제가 정해지기 전에 마음대로 큰 기능을 만들지 마라

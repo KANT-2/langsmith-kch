@@ -37,6 +37,7 @@
    원인: `backend/app/graph/sample.py`의 `dedupe`가 통과할 때 `decision`/`reason`을 초기화하지 않음.
    실제 그래프를 설계할 때 같은 실수를 반복하지 않도록, 고치는 방법(입력 시 초기화 vs 실행 단위 필드 분리 vs 이력 필드를 별도 저장소로)을 같이 정하고 싶다.
    현재 테스트는 이 순서를 검증하지 않아서 CI가 통과했다 → 테스트 공백.
+   → **2026-12-14 사용자 지시로 수정함: reviews/002, PR #1** (001에서는 이 항목을 별도로 다루지 않아도 됨)
 2. `docker compose up`은 **미검증.** Docker Desktop이 켜지자마자 종료되어 엔진을 못 띄움. compose 파일 문법, pgvector 이미지, backend 컨테이너 빌드 모두 실제로 돌려보지 않았다.
 3. Windows 네이티브에서 백엔드는 실행 불가(스마트 앱 컨트롤이 `meteorjson` DLL 차단). README에 WSL 우회 방법을 적었지만 팀원 PC 환경은 모른다.
 4. `deepagents`, `langchain-postgres`, `langgraph-checkpoint-postgres`는 설치·import만 했고 코드에서는 아직 안 쓴다.
