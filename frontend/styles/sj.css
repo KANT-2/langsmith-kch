@@ -1,0 +1,1118 @@
+/* 선결제 지킴이 컴포넌트 스타일 (sj- 접두사). 원본: 디자인 시스템 bundle.css. React 컴포넌트는 components/ui 에서 이 클래스를 씁니다. */
+.sj {
+  font-family:
+    var(--font-pretendard),
+    -apple-system,
+    "Apple SD Gothic Neo",
+    sans-serif;
+  color: var(--ink);
+  font-size: 15px;
+  line-height: 1.62;
+  letter-spacing: -0.01em;
+  word-break: keep-all;
+  overflow-wrap: break-word;
+  -webkit-font-smoothing: antialiased;
+}
+.sj *,
+.sj *::before,
+.sj *::after {
+  box-sizing: border-box;
+}
+.sj :where(button, input, textarea) {
+  font: inherit;
+  color: inherit;
+  letter-spacing: inherit;
+}
+.sj :focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: 2px;
+  border-radius: var(--radius-lg);
+}
+/* 기본 크기·선 굵기. <Icon size strokeWidth>를 넘기면 인라인 스타일이 이 값과 자리별 값을 이깁니다. */
+.sj-icon {
+  width: 20px;
+  height: 20px;
+  stroke-width: 1.75;
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+/* type */
+.sj-eyebrow {
+  display: block;
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 600;
+  color: var(--brand);
+  margin: 0 0 6px;
+}
+.sj-display {
+  font-size: clamp(24px, 3.4vw, 32px);
+  line-height: 1.28;
+  font-weight: 700;
+  letter-spacing: -0.028em;
+  margin: 0;
+}
+.sj-title {
+  font-size: 19px;
+  line-height: 1.35;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  margin: 0;
+}
+.sj-subtitle {
+  font-size: 16px;
+  line-height: 1.4;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+  margin: 0;
+}
+.sj-lead {
+  font-size: 15.5px;
+  line-height: 1.6;
+  color: var(--ink-sub);
+  max-width: 760px;
+  margin: 8px 0 0;
+}
+.sj-caption {
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--ink-sub);
+}
+.sj-mute {
+  color: var(--ink-mute);
+}
+.sj-hl {
+  background: linear-gradient(transparent 55%, var(--highlight) 55%);
+  border-radius: 2px;
+}
+/* section header */
+.sj-sec {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 44px 0 12px;
+}
+/* button */
+.sj-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 48px;
+  padding: 0 20px;
+  border: 0;
+  border-radius: var(--radius-lg);
+  background: var(--brand);
+  color: var(--on-brand);
+  font-size: 16px;
+  font-weight: 600;
+  cursor: pointer;
+  transition:
+    background-color 0.15s,
+    box-shadow 0.15s,
+    transform 0.1s;
+  white-space: nowrap;
+}
+.sj-btn:hover {
+  /* 밝게 하면 회색·흰 버튼이 흰색으로 날아가서, 변형마다 한 단계 진하게 합니다. */
+  background: var(--brand-strong);
+}
+.sj-btn:active {
+  transform: scale(0.985);
+}
+.sj-btn--sm {
+  min-height: 40px;
+  padding: 0 14px;
+  font-size: 14px;
+  border-radius: 7px;
+}
+.sj-btn--secondary {
+  background: var(--quiet-tint);
+  color: var(--ink);
+}
+.sj-btn--secondary:hover {
+  background: var(--quiet-hover);
+}
+.sj-btn--outline {
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: inset 0 0 0 1px var(--ink);
+}
+.sj-btn--outline:hover {
+  background: var(--quiet-tint);
+}
+.sj-btn--text {
+  background: transparent;
+  color: var(--brand);
+  padding: 0 8px;
+}
+.sj-btn--text:hover {
+  background: var(--brand-tint);
+}
+.sj-btn--block {
+  width: 100%;
+}
+.sj-btn:disabled,
+.sj-btn[aria-disabled="true"] {
+  opacity: 0.45;
+  pointer-events: none;
+}
+/* chip */
+.sj-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 23px;
+  padding: 0 8px;
+  border-radius: var(--radius-sm);
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+}
+.sj-chip--action {
+  background: var(--brand-tint);
+  color: var(--brand);
+}
+.sj-chip--hold,
+.sj-chip--due {
+  background: var(--due-tint);
+  color: var(--due);
+}
+.sj-chip--silent {
+  background: var(--quiet-tint);
+  color: var(--quiet);
+}
+/* box & stat */
+.sj-box {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-xl);
+  padding: 20px 22px;
+}
+.sj-box--ruled {
+  border-top: 1.5px solid var(--ink);
+  border-radius: 0 0 var(--radius-lg) var(--radius-lg);
+}
+.sj-rule {
+  border-top: 1.5px solid var(--ink);
+  padding-top: 16px;
+}
+.sj-stats {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+}
+.sj-stat {
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  padding: 14px 16px;
+  background: var(--surface);
+}
+.sj-stat b {
+  display: block;
+  font-size: 28px;
+  line-height: 1.15;
+  letter-spacing: -0.03em;
+  color: var(--brand);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.sj-stat b small {
+  font-size: 14px;
+  font-weight: 600;
+}
+.sj-stat span {
+  display: block;
+  font-size: 13px;
+  color: var(--ink-sub);
+  margin-top: 4px;
+}
+.sj-stat--due b {
+  color: var(--due);
+}
+@media (max-width: 899px) {
+  .sj-stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .sj-stat b {
+    font-size: 24px;
+  }
+}
+/* progress bar */
+.sj-bar {
+  height: 8px;
+  border-radius: 99px;
+  background: var(--quiet-tint);
+  overflow: hidden;
+  display: flex;
+}
+.sj-bar i {
+  display: block;
+  height: 100%;
+  background: var(--brand);
+}
+/* table */
+.sj-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14.5px;
+  line-height: 1.55;
+}
+.sj-table th {
+  background: var(--surface-2);
+  color: var(--ink-sub);
+  font-weight: 600;
+  text-align: left;
+  padding: 10px 12px;
+  border-top: 1.5px solid var(--ink);
+  border-bottom: 1px solid var(--line);
+  white-space: nowrap;
+}
+.sj-table td {
+  padding: 12px;
+  border-bottom: 1px solid var(--line);
+  vertical-align: top;
+}
+.sj-table tbody tr[data-href] {
+  cursor: pointer;
+}
+.sj-rowbtn {
+  /* 눈에는 안 보이고 Tab으로 오면 행 전체가 강조됩니다 */
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  border: 0;
+  white-space: nowrap;
+}
+.sj-table tbody tr[data-href]:focus-within {
+  outline: 2px solid var(--brand);
+  outline-offset: -2px;
+}
+.sj-table tbody tr[data-href]:focus-within td,
+.sj-table tbody tr[data-href]:hover td {
+  background: var(--surface-2);
+}
+@media (max-width: 599px) {
+  .sj-table thead {
+    display: none;
+  }
+  .sj-table tbody {
+    display: block;
+    border-top: 1.5px solid var(--ink);
+  }
+  .sj-table tr {
+    display: grid;
+    padding: 12px 0;
+    border-bottom: 1px solid var(--line);
+  }
+  .sj-table td {
+    border: 0;
+    padding: 2px 0;
+  }
+}
+/* callout & banner */
+.sj-callout {
+  border-left: 3px solid var(--brand);
+  background: var(--surface-2);
+  padding: 14px 18px;
+  border-radius: 0 var(--radius-md) var(--radius-md) 0;
+  font-size: 14.5px;
+}
+.sj-callout b {
+  color: var(--brand);
+}
+.sj-banner {
+  display: flex;
+  gap: 12px;
+  padding: 15px 18px;
+  border-left: 3px solid var(--due);
+  background: var(--due-tint);
+  border-radius: 0 var(--radius-md) var(--radius-md) 0;
+}
+.sj-banner > svg {
+  color: var(--due);
+  margin-top: 2px;
+}
+.sj-banner--done {
+  border-left-color: var(--brand);
+  background: var(--brand-tint);
+}
+.sj-banner--done > svg {
+  color: var(--brand);
+}
+.sj-banner--quiet {
+  border-left-color: var(--quiet);
+  background: var(--quiet-tint);
+}
+.sj-banner--quiet > svg {
+  color: var(--quiet);
+}
+/* tabs */
+.sj-tabs {
+  display: flex;
+  gap: 4px;
+  box-shadow: inset 0 -1px 0 var(--line);
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+}
+.sj-tabs::-webkit-scrollbar {
+  display: none;
+}
+.sj-tabs button {
+  flex: none;
+  height: 46px;
+  padding: 0 14px;
+  border: 0;
+  background: none;
+  font-size: 15.5px;
+  font-weight: 500;
+  color: var(--ink-sub);
+  white-space: nowrap;
+  cursor: pointer;
+}
+.sj-tabs button:focus-visible {
+  outline-offset: -3px;
+  border-radius: var(--radius-md);
+}
+.sj-tabs button:hover {
+  color: var(--ink);
+}
+.sj-tabs button[aria-selected="true"] {
+  color: var(--ink);
+  font-weight: 700;
+  box-shadow: inset 0 -2px 0 var(--ink);
+}
+.sj-tabs b {
+  color: var(--ink-mute);
+  font-weight: 500;
+  margin-left: 4px;
+}
+/* nav */
+.sj-head {
+  background: var(--surface);
+  border-bottom: 1px solid var(--line);
+}
+.sj-runhead {
+  border-bottom: 1px solid var(--line);
+}
+.sj-runhead > div {
+  max-width: 1120px;
+  margin: 0 auto;
+  display: flex;
+  justify-content: space-between;
+  font-size: 12px;
+  color: var(--ink-mute);
+  padding: 10px 24px 8px;
+}
+.sj-runhead b {
+  color: var(--brand);
+  font-weight: 600;
+}
+.sj-navbar {
+  max-width: 1120px;
+  margin: 0 auto;
+  height: 52px;
+  display: flex;
+  align-items: center;
+  gap: 28px;
+  padding: 0 24px;
+}
+.sj-brand {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 700;
+  font-size: 17px;
+  letter-spacing: -0.02em;
+  color: var(--ink);
+  text-decoration: none;
+}
+.sj-nav {
+  display: flex;
+  gap: 4px;
+}
+.sj-nav a,
+.sj-nav button {
+  height: 52px;
+  display: flex;
+  align-items: center;
+  padding: 0 14px;
+  color: var(--ink-sub);
+  font-size: 15px;
+  font-weight: 500;
+  text-decoration: none;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+.sj-nav a:hover,
+.sj-nav button:hover {
+  color: var(--ink);
+}
+.sj-nav [aria-current="page"] {
+  color: var(--brand);
+  font-weight: 700;
+  box-shadow: inset 0 -2px 0 var(--brand);
+}
+.sj-tabbar {
+  display: none;
+  grid-template-columns: repeat(4, 1fr);
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 20;
+  background: var(--surface);
+  border-top: 1px solid var(--line);
+  padding: 6px 4px calc(6px + env(safe-area-inset-bottom));
+}
+.sj-tabbar a,
+.sj-tabbar button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  height: 52px;
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--ink-mute);
+  text-decoration: none;
+  border: 0;
+  background: none;
+}
+.sj-tabbar .sj-icon {
+  width: 22px;
+  height: 22px;
+}
+.sj-tabbar [aria-current="page"] {
+  color: var(--ink);
+  font-weight: 600;
+}
+@media (max-width: 899px) {
+  .sj-nav,
+  .sj-navbar .sj-btn {
+    display: none;
+  }
+  .sj-navbar {
+    height: 54px;
+    padding: 0 16px;
+  }
+  .sj-runhead > div {
+    padding: 8px 16px 6px;
+  }
+  .sj-tabbar {
+    display: grid;
+  }
+  /* 하단 탭이 마지막 내용을 가리지 않도록 화면마다 여백을 따로 주지 않아도 되게 합니다. */
+  body:has(.sj-tabbar:not(.sj-tabbar--static)) {
+    padding-bottom: calc(var(--tabbar-h) + env(safe-area-inset-bottom));
+  }
+}
+.sj-tabbar--static {
+  display: grid !important;
+  position: static !important;
+}
+/* fields */
+.sj-field {
+  display: block;
+}
+.sj-field > span {
+  display: block;
+  font-size: 14px;
+  color: var(--ink-sub);
+  margin-bottom: 6px;
+  font-weight: 500;
+}
+.sj-input,
+.sj-textarea {
+  width: 100%;
+  min-height: 52px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  padding: 13px 16px;
+  font-size: 16px;
+  line-height: 1.6;
+}
+.sj-textarea {
+  min-height: 200px;
+  resize: vertical;
+}
+.sj-input:focus,
+.sj-textarea:focus {
+  outline: 0;
+  border-color: var(--brand);
+  box-shadow: inset 0 0 0 1px var(--brand);
+}
+.sj-input[aria-invalid="true"] {
+  border-color: var(--danger);
+}
+.sj-field__error {
+  color: var(--danger);
+  font-size: 13px;
+  margin-top: 6px;
+}
+.sj-input:disabled,
+.sj-textarea:disabled {
+  background: var(--surface-2);
+  color: var(--ink-sub);
+}
+/* dropdown */
+.sj-dd {
+  position: relative;
+}
+.sj-dd > button {
+  width: 100%;
+  min-height: 56px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 14px 10px 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  text-align: left;
+  font-size: 16px;
+  line-height: 1.45;
+  cursor: pointer;
+}
+.sj-dd > button > span {
+  flex: 1;
+}
+.sj-dd > button > svg {
+  color: var(--ink-mute);
+  transition: transform 0.2s;
+}
+.sj-dd > button:hover {
+  border-color: var(--ink-mute);
+}
+.sj-dd[data-open] > button {
+  border-color: var(--brand);
+}
+.sj-dd[data-open] > button > svg {
+  transform: rotate(180deg);
+}
+.sj-dd ul {
+  list-style: none;
+  margin: 0;
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: calc(100% + 6px);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-pop);
+  padding: 6px;
+  z-index: 30;
+  max-height: 320px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.sj-dd[data-single] > button {
+  min-height: 0;
+  padding: 13px 14px 13px 16px;
+  line-height: 1.6;
+}
+.sj-dd[data-single] li button {
+  min-height: 44px;
+}
+.sj-dd[data-up] ul {
+  top: auto;
+  bottom: calc(100% + 6px);
+}
+.sj-dd li button {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 52px;
+  padding: 8px 12px;
+  border: 0;
+  background: none;
+  border-radius: var(--radius-md);
+  text-align: left;
+  cursor: pointer;
+}
+.sj-dd li button:hover,
+.sj-dd li button:focus-visible {
+  background: var(--quiet-tint);
+}
+.sj-dd li button > span {
+  flex: 1;
+}
+.sj-dd li small {
+  display: block;
+  color: var(--ink-mute);
+  font-size: 13px;
+}
+.sj-dd li button[aria-selected="true"] {
+  color: var(--brand);
+  font-weight: 600;
+}
+.sj-dd li button svg {
+  visibility: hidden;
+}
+.sj-dd li button[aria-selected="true"] svg {
+  visibility: visible;
+}
+/* tab panel */
+.sj-tabpanel:focus-visible {
+  outline-offset: 4px;
+}
+/* checklist */
+.sj-check {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  padding: 10px 0;
+  font-size: 15px;
+}
+.sj-check > i {
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  border: 1.75px solid var(--line);
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-top: 1px;
+}
+.sj-check[data-on] > i {
+  background: var(--brand);
+  border-color: var(--brand);
+  color: var(--on-brand);
+}
+.sj-check > i svg {
+  width: 13px;
+  height: 13px;
+  stroke-width: 2.4;
+}
+.sj-check {
+  align-items: center;
+}
+.sj-check > i {
+  margin-top: 0;
+}
+.sj-check__label {
+  flex: 1;
+}
+.sj-check__meta {
+  color: var(--ink-mute);
+  font-size: 13px;
+}
+/* requirement row */
+.sj-req {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  gap: 12px;
+  align-items: start;
+  padding: 14px 0;
+}
+.sj-req + .sj-req {
+  border-top: 1px solid var(--line);
+}
+.sj-req__ic {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.sj-req__ic svg {
+  width: 16px;
+  height: 16px;
+  stroke-width: 2.2;
+}
+.sj-req--ok .sj-req__ic {
+  background: var(--brand-tint);
+  color: var(--brand);
+}
+.sj-req--no .sj-req__ic {
+  background: var(--quiet-tint);
+  color: var(--quiet);
+}
+.sj-req--ask .sj-req__ic {
+  background: var(--due-tint);
+  color: var(--due);
+}
+/* timeline */
+.sj-timeline {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  position: relative;
+  margin: 8px 0;
+  padding: 0;
+  list-style: none;
+}
+.sj-timeline::before {
+  content: "";
+  position: absolute;
+  left: 10%;
+  right: 10%;
+  top: 9px;
+  height: 2px;
+  background: var(--line);
+}
+.sj-timeline li {
+  position: relative;
+  text-align: center;
+  font-size: 13.5px;
+  line-height: 1.45;
+}
+.sj-timeline li::before {
+  content: "";
+  display: block;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--surface);
+  border: 2px solid var(--line);
+  margin: 0 auto 8px;
+  box-sizing: border-box;
+}
+.sj-timeline li[data-state="done"]::before {
+  background: var(--brand);
+  border-color: var(--brand);
+}
+.sj-timeline li[data-state="due"]::before {
+  background: var(--due);
+  border-color: var(--due);
+}
+/* progress steps */
+.sj-steps {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.sj-steps li {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  padding: 9px 0;
+  font-size: 15px;
+  color: var(--ink-mute);
+}
+.sj-steps li > i {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  border: 1.75px solid var(--line);
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-top: 1px;
+}
+.sj-steps li[data-state="run"] {
+  color: var(--ink);
+}
+.sj-steps li[data-state="run"] > i {
+  border-color: var(--brand);
+  border-top-color: transparent;
+  animation: sj-spin 0.8s linear infinite;
+}
+.sj-steps li[data-state="done"] {
+  color: var(--ink);
+}
+.sj-steps li[data-state="done"] > i {
+  background: var(--brand);
+  border-color: var(--brand);
+  color: var(--on-brand);
+}
+.sj-steps li > i svg {
+  width: 13px;
+  height: 13px;
+  stroke-width: 2.4;
+}
+@keyframes sj-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+/* consult table */
+.sj-ct {
+  display: grid;
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr) 72px;
+  gap: 20px;
+  background: var(--surface-2);
+  border-top: 1.5px solid var(--ink);
+  padding: 20px;
+}
+.sj-paper {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  padding: 22px 24px;
+  font-size: 15px;
+  line-height: 1.8;
+  color: var(--ink-sub);
+}
+.sj-paper + .sj-paper {
+  margin-top: 14px;
+}
+.sj-paper__meta {
+  font-size: 13px;
+  color: var(--ink-mute);
+  margin-bottom: 6px;
+  display: flex;
+  justify-content: space-between;
+}
+.sj-paper h4 {
+  font-size: 15px;
+  color: var(--ink);
+  font-weight: 700;
+  margin: 10px 0 0;
+}
+.sj-paper [data-dim] {
+  opacity: 0.45;
+}
+.sj-mark {
+  display: inline-flex;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--ink);
+  color: var(--surface);
+  font-size: 11.5px;
+  font-weight: 700;
+  align-items: center;
+  justify-content: center;
+  vertical-align: 2px;
+  margin-right: 4px;
+}
+.sj-mark--warn {
+  background: var(--due);
+}
+.sj-note {
+  display: block;
+  width: 100%;
+  text-align: left;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  padding: 15px 18px;
+}
+button.sj-note {
+  cursor: pointer;
+}
+.sj-note + .sj-note {
+  margin-top: 10px;
+}
+button.sj-note:hover {
+  border-color: var(--ink-mute);
+}
+.sj-note[aria-pressed="true"] {
+  border-left: 3px solid var(--brand);
+  padding-left: 16px;
+}
+.sj-note h3 {
+  display: flex;
+  align-items: flex-start;
+  gap: 4px;
+  margin: 0 0 4px;
+  font-size: 16px;
+  line-height: 1.4;
+}
+.sj-note p {
+  margin: 0;
+  font-size: 14.5px;
+  color: var(--ink-sub);
+}
+.sj-minimap {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  align-items: center;
+}
+.sj-minimap i {
+  width: 56px;
+  height: 72px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-xs);
+}
+.sj-minimap i[data-on] {
+  border: 2px solid var(--brand);
+}
+@media (max-width: 899px) {
+  .sj-ct {
+    grid-template-columns: minmax(0, 1fr);
+    padding: 12px;
+  }
+  .sj-minimap {
+    display: none;
+  }
+  .sj-paper {
+    padding: 16px 18px;
+    font-size: 14.5px;
+  }
+}
+/* list row */
+.sj-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  text-align: left;
+  padding: 16px 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+.sj-row + .sj-row {
+  border-top: 1px solid var(--line);
+}
+.sj-row > span {
+  flex: 1;
+}
+.sj-row > svg {
+  color: var(--ink-mute);
+}
+/* sheet */
+.sj-scrim {
+  position: fixed;
+  inset: 0;
+  background: var(--scrim);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  z-index: 50;
+}
+.sj-sheet {
+  background: var(--surface);
+  border-radius: var(--radius-sheet);
+  border-top: 3px solid var(--brand);
+  width: min(480px, 100%);
+  max-height: 88vh;
+  overflow: auto;
+  padding: 24px;
+  box-shadow: var(--shadow-sheet);
+}
+@media (max-width: 599px) {
+  .sj-scrim {
+    align-items: flex-end;
+    padding: 0;
+  }
+  .sj-sheet {
+    border-radius: var(--radius-sheet) var(--radius-sheet) 0 0;
+    width: 100%;
+    padding: 20px 20px calc(20px + env(safe-area-inset-bottom));
+  }
+}
+/* toast */
+.sj-toast {
+  display: inline-block;
+  background: var(--ink);
+  color: var(--surface);
+  padding: 12px 18px;
+  border-radius: var(--radius-md);
+  font-size: 15px;
+}
+/* upload */
+.sj-drop {
+  display: block;
+  border: 1.5px dashed #c9d0d6;
+  border-radius: var(--radius-xl);
+  padding: 40px 20px;
+  text-align: center;
+  cursor: pointer;
+}
+.sj-drop__icon {
+  display: block;
+  margin: 0 auto;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: var(--brand-tint);
+  color: var(--brand);
+}
+/* 칸 바탕이 연초록이 되면 원은 흰색으로 바꿔 구분되게 합니다 */
+.sj-drop[data-over] .sj-drop__icon,
+.sj-drop:hover .sj-drop__icon {
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1px var(--brand);
+}
+.sj-drop__icon svg {
+  /* 아이콘 상자를 원과 같은 크기로 두고 안쪽 여백으로 줄입니다.
+     원과 아이콘이 같은 좌표에서 그려져서 소수점 위치에서도 1px씩 밀리지 않습니다. */
+  display: block;
+  width: 100%;
+  height: 100%;
+  padding: 11px;
+  box-sizing: border-box;
+}
+.sj-drop:focus-within {
+  border-color: var(--brand);
+}
+.sj-drop[data-over],
+.sj-drop:hover {
+  border-color: var(--brand);
+  background: var(--brand-tint);
+}
+@media (prefers-reduced-motion: reduce) {
+  .sj * {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+/* consult table camera (프로토타입의 시점 이동) */
+.sj-cam {
+  position: relative;
+  height: 520px;
+  overflow: hidden;
+  border-radius: var(--radius-sm);
+}
+.sj-cam__sheet {
+  transition: transform 0.55s cubic-bezier(0.3, 0.7, 0.2, 1);
+}
+.sj-ct[data-overview] .sj-cam {
+  height: auto;
+}
+.sj-ct[data-overview] .sj-cam__sheet {
+  transform: none !important;
+}
+.sj-ct:not([data-overview]) .sj-paper [data-mark]:not([data-active]) {
+  opacity: 0.45;
+  transition: opacity 0.3s;
+}
+.sj-ct__notes {
+  display: flex;
+  flex-direction: column;
+}
+@media (max-width: 899px) {
+  .sj-cam {
+    height: 52vh;
+    max-height: 420px;
+  }
+  /* 한 단계씩 볼 때만 지금 해설 하나를 보여 줍니다. 전체 보기에서는 모두 보입니다. */
+  .sj-ct:not([data-overview]) .sj-ct__notes .sj-note:not([aria-pressed="true"]) {
+    display: none;
+  }
+}
+/* visually hidden */
+.sj-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}

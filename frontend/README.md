@@ -31,6 +31,13 @@ lib/
 - 진행 단계 표시(SSE) 이벤트 이름은 백엔드와 1:1로 맞춥니다: `event.received`, `precheck.done`, `contract.read`, `rules.search`, `verify.done`, `draft.ready`
 - 백엔드가 붙기 전에는 `data/fixtures/`의 가상 데이터로 화면을 만들어도 됩니다
 
+## 디자인 시스템
+
+- 스타일 가이드: `/design` 페이지 · 규칙: [`docs/design/design-system.md`](../docs/design/design-system.md)
+- 컴포넌트는 `components/ui`에서 가져와 씁니다 (`import { Button, DataTable } from "@/components/ui"`). 레이아웃만 Tailwind로 잡습니다
+- 색은 토큰 이름으로: `bg-brand`, `text-ink-sub`, `border-line` (원본 `styles/tokens.css`)
+- 흰 종이 톤 고정입니다. 다크 모드를 따로 두지 않습니다
+
 ## 실행
 
 ```bash

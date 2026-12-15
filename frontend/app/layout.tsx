@@ -1,28 +1,27 @@
 import type { Metadata } from "next";
-import { Geist, Geist_Mono } from "next/font/google";
+import localFont from "next/font/local";
 import "./globals.css";
 
-const geistSans = Geist({
-  variable: "--font-geist-sans",
-  subsets: ["latin"],
-});
-
-const geistMono = Geist_Mono({
-  variable: "--font-geist-mono",
-  subsets: ["latin"],
+// Pretendard (SIL OFL 1.1) — 한국어 KS X 1001 서브셋, 4굵기
+const pretendard = localFont({
+  src: [
+    { path: "./fonts/Pretendard-Regular.subset.woff2", weight: "400", style: "normal" },
+    { path: "./fonts/Pretendard-Medium.subset.woff2", weight: "500", style: "normal" },
+    { path: "./fonts/Pretendard-SemiBold.subset.woff2", weight: "600", style: "normal" },
+    { path: "./fonts/Pretendard-Bold.subset.woff2", weight: "700", style: "normal" },
+  ],
+  variable: "--font-pretendard",
+  display: "swap",
 });
 
 export const metadata: Metadata = {
-  title: "langsmith-kch",
-  description: "Advanced RAG Personal AI Agent",
+  title: "선결제 지킴이",
+  description: "미리 낸 이용권, 남은 권리까지 챙겨요.",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html
-      lang="ko"
-      className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
-    >
+    <html lang="ko" className={`${pretendard.variable} h-full antialiased`}>
       <body className="min-h-full flex flex-col">{children}</body>
     </html>
   );
