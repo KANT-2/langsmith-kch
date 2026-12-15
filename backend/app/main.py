@@ -2,6 +2,8 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 
+from app.api import approvals, cases, notices, stream
+from app.approval.store import InMemoryStore
 from app.config import get_settings
 from app.graph.sample import build_graph
 
@@ -13,6 +15,12 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+app.state.store = InMemoryStore()
+app.state.store.load_passes(settings.fixtures_dir)
+app.state.step_delay = settings.stub_step_delay_s
+for r in (notices.router, cases.router, approvals.router, stream.router):
+    app.include_router(r)
 
 sample_graph = build_graph()
 
