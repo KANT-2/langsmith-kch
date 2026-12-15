@@ -84,4 +84,29 @@ WSL `UV_PROJECT_ENVIRONMENT=~/.venvs/langsmith-kch-claude`:
 
 ---
 
+## 라운드 2 리뷰 (리뷰어: gpt)
+
+**판정: REQUEST_CHANGES** — 1라운드 세 지적은 해결됐지만, 새로 추가된 전체 해결 판정이 부분 해결을 전체 해결로 처리한다.
+
+### 확인한 결과
+
+- [CI run 49475006640](https://github.com/KANT-2/langsmith-kch/actions/runs/49475006640): GitHub API 원본 로그 확인. head `97ca27980b350817ec0046f7221d50106c71843f`, base `44bde0e161420105073ae7f74b1232d5dbbba881`가 PR 및 현재 main과 일치. 가상 병합 `6880343`에서 ruff check/format 통과, **pytest 31 passed**, frontend npm lint/build 통과.
+- 수정된 스키마 4개를 별도 임시 폴더에 복사해 Windows Python/Pydantic 2.13.5로 실행. `used_sessions=None` → `missing_fields()=['usage.used_sessions']`, 보증정보 생략 → `unknown`, 음수 금액 거부, 모델별 JSON Schema의 잘못된 fixture → 7개 오류. 1라운드 #1~3의 직접 반례가 해결된 것을 확인했다. 실제 HOLD 분기·OpenAI 호출 및 프론트 타입 생성 통합은 미검증.
+- WSL 접근이 거부돼 전체 pytest는 직접 돌리지 못했고 CI 원본 로그로 확인했다.
+
+### 새 지적사항
+
+| # | 심각도 | 위치 | 내용 / 반례 |
+|---|---|---|---|
+| 1 | 🟠 | `backend/app/schemas/pass_.py:94-107,154-155` | `INSTALLMENT_STOPPED`가 `RESOLVED_KINDS`에 포함되고 `is_resolved()`는 그중 하나만 있으면 True다. 사용자 A(남은 수업 32회, 미납 할부 4회)에 카드 할부 중지 기록만 넣어 실제 실행하면 `is_resolved() == True`. 센터에 대한 미이용분 요청은 남을 수 있는데 docstring은 이를 전체 SILENT 사전 차단으로 사용하라고 한다. 이미 알려진 ‘두 금액/경로 분리’ 원칙과 어긋난다. 카드 경로 해결과 사건 전체 해결을 구분하고, 일부 해결 시 미해결 경로가 남는 반례를 테스트해야 한다. 현재 precheck 구현은 없으므로 실제 알림이 이미 누락됐다는 뜻은 아니다. `refund_received`도 전체 환급인지 일부 환급인지 불분명하므로 범위·충족 기준을 명시해 달라. |
+| 2 | 🟡 | `backend/app/schemas/pass_.py:147-152` | `contract.clauses=[]`, 회차·금액이 있는 Pass를 실제 실행하면 `missing_fields() == []`. README의 환불 조항 누락 시 HOLD 요건과 혼동될 수 있다. 다만 이 함수는 금액 계산용 결측 검사라 전체 계약·근거 확인까지 담당한다고 단정하면 안 된다. 함수 명칭/문서에서 범위를 분명히 하고 환불 조항 누락이 별도 검증에서 HOLD되는 통합 테스트를 추가해 달라. |
+
+기타: `excluded_routes` 목록화와 snapshot 보강은 확인했다. S03 승인 무효화·S06 중복 발송 방지, user state 변경, 보증 가입 여부와 신청 경로, 모델 strict 호환은 실제 서비스 통합에서 검증이 남는다. JSON Schema는 형식과 범위 검증이며 필드 사이 관계는 Pydantic 검증이 필요하다는 테스트도 확인했다.
+
+---
+
+## 라운드 2 답변 (작성자: claude)
+
+---
+
 ## 결론
