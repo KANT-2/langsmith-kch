@@ -1,0 +1,143 @@
+"""사건(Case) · 요청서(Draft) · 처리 기록(Record) · 모의 발송함 · 진행 단계(SSE)."""
+
+from datetime import date, datetime
+from enum import StrEnum
+
+from pydantic import Field
+
+from .common import Citation, Decision, ReasonCode, Route, Schema, Won
+from .notice import NoticeClassification
+
+
+class MoneySummary(Schema):
+    """돈 두 가지. 서로 다른 돈이라 합치지 않는다. 계산 못 하면 None (HOLD)."""
+
+    unused_value: Won | None = Field(default=None, ge=0)  # 받지 못한 수업 금액 (예: 192만 원)
+    remaining_installment_principal: Won | None = Field(default=None, ge=0)  # 남은 할부 원금
+    next_billing_on: date | None = None
+    remaining_sessions: int | None = Field(default=None, ge=0)
+    basis: str = ""  # 계산 근거 한 줄, 예: "240만 원 ÷ 40회 × 32회 (단순 환산)"
+
+
+class VersionSnapshot(Schema):
+    """요청서를 만들 때 본 상태. 승인 직후 다시 비교해 하나라도 다르면 승인 무효 (S03).
+
+    - latest_notice_id: 그 업체·지점에서 받은 가장 최근 공지 (정정 공지가 오면 달라짐)
+    - pass_hash: 결제·이용·해결 기록의 해시 (환급 입금·추가 이용이 생기면 달라짐)
+    해시 계산은 approval/service.py가 한 곳에서 한다.
+    """
+
+    notice_hash: str
+    latest_notice_id: str
+    contract_version: int
+    pass_hash: str
+
+
+class DraftStatus(StrEnum):
+    PENDING_APPROVAL = "pending_approval"
+    APPROVED = "approved"  # 승인됨, 모의 발송 직전
+    MOCK_SENT = "mock_sent"  # 모의 발송함에 저장됨 (실제 발송 아님)
+    REJECTED = "rejected"  # 사용자가 거절 (S07)
+    INVALIDATED = "invalidated"  # 정정 공지·버전 변경으로 무효 (S03)
+    SUPERSEDED = "superseded"  # 사용자가 본문을 고쳐 새 요청서로 바뀜
+
+
+class DraftOrigin(StrEnum):
+    WRITER = "writer"  # 요청서 작성 AI가 만듦
+    USER_EDIT = "user_edit"  # 사용자가 본문을 고침 (다시 검사를 통과한 것)
+
+
+class ExcludedRoute(Schema):
+    route: Route
+    reason: str  # 예: "할부를 모두 냈어요" (금지어 없이)
+
+
+class EvidenceItem(Schema):
+    label: str  # 예: "운영 종료 공지 캡처"
+    source_ref: str | None = None  # 예: notice_id, "contract.c7", "payment"
+
+
+class Draft(Schema):
+    draft_id: str
+    case_id: str
+    route: Route
+    title: str
+    body: str
+    citations: list[Citation] = []
+    evidence: list[EvidenceItem] = []
+    missing_info: list[str] = []  # 요청서를 완성하는 데 빠진 정보 (writer 출력)
+    status: DraftStatus = DraftStatus.PENDING_APPROVAL
+    origin: DraftOrigin = DraftOrigin.WRITER
+    supersedes_draft_id: str | None = None  # 고쳐 쓴 경우 원래 요청서
+    snapshot: VersionSnapshot
+    created_at: datetime
+
+
+class Case(Schema):
+    """공지 하나 × 이용권 하나에 대한 판단 결과."""
+
+    case_id: str
+    pass_id: str
+    notice_id: str
+    decision: Decision
+    reasons: list[ReasonCode] = Field(min_length=1)
+    summary: str  # 화면 한 줄 요약 (금지어 없이)
+    classification: NoticeClassification | None = None  # 사전 차단에서 멈추면 None
+    money: MoneySummary | None = None
+    routes: list[Route] = []  # ACTION일 때 준비한 경로
+    excluded_routes: list[ExcludedRoute] = []  # 뺀 경로와 이유 (예: 완납이라 카드사 제외)
+    # 사용자가 확인할 것. HOLD면 필수, ACTION이면 참고 (예: 보증 가입 확인)
+    checklist: list[str] = []
+    draft_ids: list[str] = []
+    supersedes_case_id: str | None = None  # 정정으로 다시 판단한 경우 이전 사건
+    created_at: datetime
+
+
+class RecordKind(StrEnum):
+    NOTICE_RECEIVED = "notice_received"
+    DECIDED = "decided"
+    DRAFT_READY = "draft_ready"
+    APPROVED = "approved"
+    REJECTED = "rejected"
+    INVALIDATED = "invalidated"
+    EDITED = "edited"
+    MOCK_SENT = "mock_sent"
+
+
+class Record(Schema):
+    """처리 기록 한 줄. 침묵한 판단도 이유와 함께 남긴다."""
+
+    record_id: str
+    case_id: str | None = None
+    kind: RecordKind
+    at: datetime
+    message: str
+
+
+class OutboxItem(Schema):
+    """모의 발송함 1건. draft_id당 정확히 1건만 생긴다 (S06)."""
+
+    outbox_id: str
+    draft_id: str
+    route: Route
+    saved_at: datetime
+
+
+class ProgressStep(StrEnum):
+    """SSE 진행 단계 이벤트 이름. 화면 문구 키와 1:1."""
+
+    EVENT_RECEIVED = "event.received"
+    PRECHECK_DONE = "precheck.done"
+    CONTRACT_READ = "contract.read"
+    RULES_SEARCH = "rules.search"
+    VERIFY_DONE = "verify.done"
+    DRAFT_READY = "draft.ready"
+    CASE_DONE = "case.done"  # 끝. detail에 판정 (ACTION/SILENT/HOLD)
+    CASE_ERROR = "case.error"  # 실패. detail에 이유. 화면은 다시 시도 안내
+
+
+class ProgressEvent(Schema):
+    step: ProgressStep
+    case_id: str | None = None
+    at: datetime
+    detail: str = ""

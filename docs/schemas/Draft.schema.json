@@ -1,0 +1,220 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$defs": {
+    "Citation": {
+      "additionalProperties": false,
+      "description": "근거 인용. 검증(verify/citations.py)이 원문에 실제로 있는지 확인한다.",
+      "properties": {
+        "citation_id": {
+          "title": "Citation Id",
+          "type": "string"
+        },
+        "source_id": {
+          "title": "Source Id",
+          "type": "string"
+        },
+        "article": {
+          "title": "Article",
+          "type": "string"
+        },
+        "quote": {
+          "title": "Quote",
+          "type": "string"
+        },
+        "source_version": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Source Version"
+        }
+      },
+      "required": [
+        "citation_id",
+        "source_id",
+        "article",
+        "quote"
+      ],
+      "title": "Citation",
+      "type": "object"
+    },
+    "DraftOrigin": {
+      "enum": [
+        "writer",
+        "user_edit"
+      ],
+      "title": "DraftOrigin",
+      "type": "string"
+    },
+    "DraftStatus": {
+      "enum": [
+        "pending_approval",
+        "approved",
+        "mock_sent",
+        "rejected",
+        "invalidated",
+        "superseded"
+      ],
+      "title": "DraftStatus",
+      "type": "string"
+    },
+    "EvidenceItem": {
+      "additionalProperties": false,
+      "properties": {
+        "label": {
+          "title": "Label",
+          "type": "string"
+        },
+        "source_ref": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Source Ref"
+        }
+      },
+      "required": [
+        "label"
+      ],
+      "title": "EvidenceItem",
+      "type": "object"
+    },
+    "Route": {
+      "description": "요청 경로 = 요청서 종류.",
+      "enum": [
+        "card_company",
+        "business",
+        "consumer_agency",
+        "successor",
+        "guarantor"
+      ],
+      "title": "Route",
+      "type": "string"
+    },
+    "VersionSnapshot": {
+      "additionalProperties": false,
+      "description": "요청서를 만들 때 본 상태. 승인 직후 다시 비교해 하나라도 다르면 승인 무효 (S03).\n\n- latest_notice_id: 그 업체·지점에서 받은 가장 최근 공지 (정정 공지가 오면 달라짐)\n- pass_hash: 결제·이용·해결 기록의 해시 (환급 입금·추가 이용이 생기면 달라짐)\n해시 계산은 approval/service.py가 한 곳에서 한다.",
+      "properties": {
+        "notice_hash": {
+          "title": "Notice Hash",
+          "type": "string"
+        },
+        "latest_notice_id": {
+          "title": "Latest Notice Id",
+          "type": "string"
+        },
+        "contract_version": {
+          "title": "Contract Version",
+          "type": "integer"
+        },
+        "pass_hash": {
+          "title": "Pass Hash",
+          "type": "string"
+        }
+      },
+      "required": [
+        "notice_hash",
+        "latest_notice_id",
+        "contract_version",
+        "pass_hash"
+      ],
+      "title": "VersionSnapshot",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "draft_id": {
+      "title": "Draft Id",
+      "type": "string"
+    },
+    "case_id": {
+      "title": "Case Id",
+      "type": "string"
+    },
+    "route": {
+      "$ref": "#/$defs/Route"
+    },
+    "title": {
+      "title": "Title",
+      "type": "string"
+    },
+    "body": {
+      "title": "Body",
+      "type": "string"
+    },
+    "citations": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/Citation"
+      },
+      "title": "Citations",
+      "type": "array"
+    },
+    "evidence": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/EvidenceItem"
+      },
+      "title": "Evidence",
+      "type": "array"
+    },
+    "missing_info": {
+      "default": [],
+      "items": {
+        "type": "string"
+      },
+      "title": "Missing Info",
+      "type": "array"
+    },
+    "status": {
+      "$ref": "#/$defs/DraftStatus",
+      "default": "pending_approval"
+    },
+    "origin": {
+      "$ref": "#/$defs/DraftOrigin",
+      "default": "writer"
+    },
+    "supersedes_draft_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Supersedes Draft Id"
+    },
+    "snapshot": {
+      "$ref": "#/$defs/VersionSnapshot"
+    },
+    "created_at": {
+      "format": "date-time",
+      "title": "Created At",
+      "type": "string"
+    }
+  },
+  "required": [
+    "draft_id",
+    "case_id",
+    "route",
+    "title",
+    "body",
+    "snapshot",
+    "created_at"
+  ],
+  "title": "Draft",
+  "type": "object"
+}

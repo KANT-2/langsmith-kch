@@ -1,5 +1,105 @@
 """팀 공용 데이터 모양 (Pydantic). 담당: 테크 리드. 바꿀 때는 PR에 모든 역할 담당자를 리뷰어로.
 
-들어갈 것 (예정): Pass(이용권), Notice(공지), Case(사건), Draft(요청서), Record(처리 기록)
-프론트 frontend/lib/types.ts와 필드 이름을 맞춘다.
+- common.py  값 목록(Decision, NoticeType, PaymentMethod, ReasonCode, Route)과 Citation
+- pass_.py   이용권 묶음 Pass = 사용자 · 업체 · 계약 · 결제 · 이용 · 해결 기록 (data/fixtures 1파일)
+- notice.py  Notice(공지), NoticeClassification(공지 분류기 출력)
+- case.py    Case(사건), MoneySummary, Draft(요청서), Record(처리 기록), OutboxItem, ProgressEvent
+- writer.py  RequestWriterInput / RequestWriterOutput (요청서 작성 AI)
+- export.py  모델별 JSON Schema → docs/schemas/<모델>.schema.json (프론트 타입·fixtures 검사)
+
+필드 이름은 영어 snake_case, 돈은 int(원), 날짜는 "YYYY-MM-DD".
 """
+
+from .case import (
+    Case,
+    Draft,
+    DraftOrigin,
+    DraftStatus,
+    EvidenceItem,
+    ExcludedRoute,
+    MoneySummary,
+    OutboxItem,
+    ProgressEvent,
+    ProgressStep,
+    Record,
+    RecordKind,
+    VersionSnapshot,
+)
+from .common import (
+    Citation,
+    Decision,
+    NoticeType,
+    PaymentMethod,
+    ReasonCode,
+    Route,
+    Won,
+)
+from .notice import Notice, NoticeChannel, NoticeClassification
+from .pass_ import (
+    Business,
+    Contract,
+    ContractClause,
+    GuaranteeStatus,
+    Installment,
+    Member,
+    Pass,
+    Payment,
+    Resolution,
+    ResolutionKind,
+    Usage,
+)
+from .writer import RequestWriterInput, RequestWriterOutput, WriterDraft
+
+EXPORTED_MODELS = [
+    Pass,
+    Notice,
+    NoticeClassification,
+    Case,
+    Draft,
+    Record,
+    OutboxItem,
+    ProgressEvent,
+    RequestWriterInput,
+    RequestWriterOutput,
+]
+
+__all__ = [
+    "Business",
+    "Case",
+    "Citation",
+    "Contract",
+    "ContractClause",
+    "Decision",
+    "Draft",
+    "DraftOrigin",
+    "DraftStatus",
+    "EXPORTED_MODELS",
+    "EvidenceItem",
+    "ExcludedRoute",
+    "GuaranteeStatus",
+    "Installment",
+    "Member",
+    "MoneySummary",
+    "Notice",
+    "NoticeChannel",
+    "NoticeClassification",
+    "NoticeType",
+    "OutboxItem",
+    "Pass",
+    "Payment",
+    "PaymentMethod",
+    "ProgressEvent",
+    "ProgressStep",
+    "ReasonCode",
+    "Record",
+    "RequestWriterInput",
+    "RequestWriterOutput",
+    "RecordKind",
+    "Resolution",
+    "ResolutionKind",
+    "Route",
+    "Usage",
+    "VersionSnapshot",
+    "Won",
+    "WriterDraft",
+]

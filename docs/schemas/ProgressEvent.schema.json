@@ -1,0 +1,54 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$defs": {
+    "ProgressStep": {
+      "description": "SSE 진행 단계 이벤트 이름. 화면 문구 키와 1:1.",
+      "enum": [
+        "event.received",
+        "precheck.done",
+        "contract.read",
+        "rules.search",
+        "verify.done",
+        "draft.ready",
+        "case.done",
+        "case.error"
+      ],
+      "title": "ProgressStep",
+      "type": "string"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "step": {
+      "$ref": "#/$defs/ProgressStep"
+    },
+    "case_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Case Id"
+    },
+    "at": {
+      "format": "date-time",
+      "title": "At",
+      "type": "string"
+    },
+    "detail": {
+      "default": "",
+      "title": "Detail",
+      "type": "string"
+    }
+  },
+  "required": [
+    "step",
+    "at"
+  ],
+  "title": "ProgressEvent",
+  "type": "object"
+}

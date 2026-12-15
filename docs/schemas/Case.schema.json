@@ -1,0 +1,318 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$defs": {
+    "Decision": {
+      "description": "최종 판정. 화면 문구: 준비했어요 / 조용히 확인했어요 / 확인이 더 필요해요.",
+      "enum": [
+        "ACTION",
+        "SILENT",
+        "HOLD"
+      ],
+      "title": "Decision",
+      "type": "string"
+    },
+    "ExcludedRoute": {
+      "additionalProperties": false,
+      "properties": {
+        "route": {
+          "$ref": "#/$defs/Route"
+        },
+        "reason": {
+          "title": "Reason",
+          "type": "string"
+        }
+      },
+      "required": [
+        "route",
+        "reason"
+      ],
+      "title": "ExcludedRoute",
+      "type": "object"
+    },
+    "MoneySummary": {
+      "additionalProperties": false,
+      "description": "돈 두 가지. 서로 다른 돈이라 합치지 않는다. 계산 못 하면 None (HOLD).",
+      "properties": {
+        "unused_value": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Unused Value"
+        },
+        "remaining_installment_principal": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Remaining Installment Principal"
+        },
+        "next_billing_on": {
+          "anyOf": [
+            {
+              "format": "date",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Next Billing On"
+        },
+        "remaining_sessions": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Remaining Sessions"
+        },
+        "basis": {
+          "default": "",
+          "title": "Basis",
+          "type": "string"
+        }
+      },
+      "title": "MoneySummary",
+      "type": "object"
+    },
+    "NoticeClassification": {
+      "additionalProperties": false,
+      "description": "공지 분류기(LangChain 구조화 출력)의 출력. 판단은 하지 않고 공지 내용만 읽는다.",
+      "properties": {
+        "notice_type": {
+          "$ref": "#/$defs/NoticeType"
+        },
+        "effective_on": {
+          "anyOf": [
+            {
+              "format": "date",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Effective On"
+        },
+        "ends_on": {
+          "anyOf": [
+            {
+              "format": "date",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Ends On"
+        },
+        "successor_name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Successor Name"
+        },
+        "is_official": {
+          "title": "Is Official",
+          "type": "boolean"
+        },
+        "evidence_quote": {
+          "title": "Evidence Quote",
+          "type": "string"
+        }
+      },
+      "required": [
+        "notice_type",
+        "is_official",
+        "evidence_quote"
+      ],
+      "title": "NoticeClassification",
+      "type": "object"
+    },
+    "NoticeType": {
+      "description": "공지 분류기(PM)의 출력 값.",
+      "enum": [
+        "closure",
+        "suspension",
+        "transfer",
+        "rumor",
+        "other"
+      ],
+      "title": "NoticeType",
+      "type": "string"
+    },
+    "ReasonCode": {
+      "description": "판정 이유. 화면 설명과 평가(판정 일치율)에 쓴다. 한 사건에 여러 개 가능.",
+      "enum": [
+        "backlog_at_start",
+        "already_resolved",
+        "duplicate_notice",
+        "other_branch",
+        "no_remaining_sessions",
+        "short_suspension_no_impact",
+        "not_relevant",
+        "missing_notice_source",
+        "missing_contract_info",
+        "status_conflict",
+        "citation_not_verified",
+        "closure_with_remaining",
+        "correction_received",
+        "status_closed_no_notice"
+      ],
+      "title": "ReasonCode",
+      "type": "string"
+    },
+    "Route": {
+      "description": "요청 경로 = 요청서 종류.",
+      "enum": [
+        "card_company",
+        "business",
+        "consumer_agency",
+        "successor",
+        "guarantor"
+      ],
+      "title": "Route",
+      "type": "string"
+    }
+  },
+  "additionalProperties": false,
+  "description": "공지 하나 × 이용권 하나에 대한 판단 결과.",
+  "properties": {
+    "case_id": {
+      "title": "Case Id",
+      "type": "string"
+    },
+    "pass_id": {
+      "title": "Pass Id",
+      "type": "string"
+    },
+    "notice_id": {
+      "title": "Notice Id",
+      "type": "string"
+    },
+    "decision": {
+      "$ref": "#/$defs/Decision"
+    },
+    "reasons": {
+      "items": {
+        "$ref": "#/$defs/ReasonCode"
+      },
+      "minItems": 1,
+      "title": "Reasons",
+      "type": "array"
+    },
+    "summary": {
+      "title": "Summary",
+      "type": "string"
+    },
+    "classification": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/NoticeClassification"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "money": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/MoneySummary"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "routes": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/Route"
+      },
+      "title": "Routes",
+      "type": "array"
+    },
+    "excluded_routes": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/ExcludedRoute"
+      },
+      "title": "Excluded Routes",
+      "type": "array"
+    },
+    "checklist": {
+      "default": [],
+      "items": {
+        "type": "string"
+      },
+      "title": "Checklist",
+      "type": "array"
+    },
+    "draft_ids": {
+      "default": [],
+      "items": {
+        "type": "string"
+      },
+      "title": "Draft Ids",
+      "type": "array"
+    },
+    "supersedes_case_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Supersedes Case Id"
+    },
+    "created_at": {
+      "format": "date-time",
+      "title": "Created At",
+      "type": "string"
+    }
+  },
+  "required": [
+    "case_id",
+    "pass_id",
+    "notice_id",
+    "decision",
+    "reasons",
+    "summary",
+    "created_at"
+  ],
+  "title": "Case",
+  "type": "object"
+}

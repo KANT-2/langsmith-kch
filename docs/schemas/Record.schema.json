@@ -1,0 +1,59 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$defs": {
+    "RecordKind": {
+      "enum": [
+        "notice_received",
+        "decided",
+        "draft_ready",
+        "approved",
+        "rejected",
+        "invalidated",
+        "edited",
+        "mock_sent"
+      ],
+      "title": "RecordKind",
+      "type": "string"
+    }
+  },
+  "additionalProperties": false,
+  "description": "처리 기록 한 줄. 침묵한 판단도 이유와 함께 남긴다.",
+  "properties": {
+    "record_id": {
+      "title": "Record Id",
+      "type": "string"
+    },
+    "case_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Case Id"
+    },
+    "kind": {
+      "$ref": "#/$defs/RecordKind"
+    },
+    "at": {
+      "format": "date-time",
+      "title": "At",
+      "type": "string"
+    },
+    "message": {
+      "title": "Message",
+      "type": "string"
+    }
+  },
+  "required": [
+    "record_id",
+    "kind",
+    "at",
+    "message"
+  ],
+  "title": "Record",
+  "type": "object"
+}

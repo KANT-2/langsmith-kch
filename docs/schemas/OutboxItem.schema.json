@@ -1,0 +1,45 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$defs": {
+    "Route": {
+      "description": "요청 경로 = 요청서 종류.",
+      "enum": [
+        "card_company",
+        "business",
+        "consumer_agency",
+        "successor",
+        "guarantor"
+      ],
+      "title": "Route",
+      "type": "string"
+    }
+  },
+  "additionalProperties": false,
+  "description": "모의 발송함 1건. draft_id당 정확히 1건만 생긴다 (S06).",
+  "properties": {
+    "outbox_id": {
+      "title": "Outbox Id",
+      "type": "string"
+    },
+    "draft_id": {
+      "title": "Draft Id",
+      "type": "string"
+    },
+    "route": {
+      "$ref": "#/$defs/Route"
+    },
+    "saved_at": {
+      "format": "date-time",
+      "title": "Saved At",
+      "type": "string"
+    }
+  },
+  "required": [
+    "outbox_id",
+    "draft_id",
+    "route",
+    "saved_at"
+  ],
+  "title": "OutboxItem",
+  "type": "object"
+}

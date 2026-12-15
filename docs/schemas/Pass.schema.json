@@ -1,0 +1,401 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$defs": {
+    "Business": {
+      "additionalProperties": false,
+      "properties": {
+        "business_id": {
+          "title": "Business Id",
+          "type": "string"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "branch": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Branch"
+        },
+        "biz_reg_no": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Biz Reg No"
+        }
+      },
+      "required": [
+        "business_id",
+        "name"
+      ],
+      "title": "Business",
+      "type": "object"
+    },
+    "Contract": {
+      "additionalProperties": false,
+      "properties": {
+        "product_name": {
+          "title": "Product Name",
+          "type": "string"
+        },
+        "total_sessions": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Total Sessions"
+        },
+        "price": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Price"
+        },
+        "signed_on": {
+          "format": "date",
+          "title": "Signed On",
+          "type": "string"
+        },
+        "expires_on": {
+          "anyOf": [
+            {
+              "format": "date",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Expires On"
+        },
+        "prepayment_guarantee": {
+          "$ref": "#/$defs/GuaranteeStatus",
+          "default": "unknown"
+        },
+        "clauses": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/ContractClause"
+          },
+          "title": "Clauses",
+          "type": "array"
+        },
+        "version": {
+          "default": 1,
+          "title": "Version",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "product_name",
+        "total_sessions",
+        "price",
+        "signed_on"
+      ],
+      "title": "Contract",
+      "type": "object"
+    },
+    "ContractClause": {
+      "additionalProperties": false,
+      "properties": {
+        "clause_id": {
+          "title": "Clause Id",
+          "type": "string"
+        },
+        "title": {
+          "title": "Title",
+          "type": "string"
+        },
+        "text": {
+          "title": "Text",
+          "type": "string"
+        }
+      },
+      "required": [
+        "clause_id",
+        "title",
+        "text"
+      ],
+      "title": "ContractClause",
+      "type": "object"
+    },
+    "GuaranteeStatus": {
+      "description": "선수금 보증(보증보험 등). 확인 못 한 것과 없다고 확인한 것을 구분한다.",
+      "enum": [
+        "unknown",
+        "not_stated",
+        "stated",
+        "verified"
+      ],
+      "title": "GuaranteeStatus",
+      "type": "string"
+    },
+    "Installment": {
+      "additionalProperties": false,
+      "properties": {
+        "months": {
+          "minimum": 2,
+          "title": "Months",
+          "type": "integer"
+        },
+        "paid_count": {
+          "minimum": 0,
+          "title": "Paid Count",
+          "type": "integer"
+        },
+        "next_billing_on": {
+          "anyOf": [
+            {
+              "format": "date",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Next Billing On"
+        }
+      },
+      "required": [
+        "months",
+        "paid_count"
+      ],
+      "title": "Installment",
+      "type": "object"
+    },
+    "Member": {
+      "additionalProperties": false,
+      "properties": {
+        "member_id": {
+          "title": "Member Id",
+          "type": "string"
+        },
+        "display_name": {
+          "title": "Display Name",
+          "type": "string"
+        }
+      },
+      "required": [
+        "member_id",
+        "display_name"
+      ],
+      "title": "Member",
+      "type": "object"
+    },
+    "Payment": {
+      "additionalProperties": false,
+      "properties": {
+        "method": {
+          "$ref": "#/$defs/PaymentMethod"
+        },
+        "amount": {
+          "minimum": 0,
+          "title": "Amount",
+          "type": "integer"
+        },
+        "paid_on": {
+          "format": "date",
+          "title": "Paid On",
+          "type": "string"
+        },
+        "card_label": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Card Label"
+        },
+        "installment": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Installment"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "method",
+        "amount",
+        "paid_on"
+      ],
+      "title": "Payment",
+      "type": "object"
+    },
+    "PaymentMethod": {
+      "enum": [
+        "card_installment",
+        "card_lump_sum",
+        "bank_transfer",
+        "cash"
+      ],
+      "title": "PaymentMethod",
+      "type": "string"
+    },
+    "Resolution": {
+      "additionalProperties": false,
+      "description": "해결·진행 기록. 항상 어느 경로의 기록인지 적는다.",
+      "properties": {
+        "kind": {
+          "$ref": "#/$defs/ResolutionKind"
+        },
+        "route": {
+          "$ref": "#/$defs/Route"
+        },
+        "settles_all": {
+          "default": false,
+          "title": "Settles All",
+          "type": "boolean"
+        },
+        "recorded_at": {
+          "format": "date-time",
+          "title": "Recorded At",
+          "type": "string"
+        },
+        "note": {
+          "default": "",
+          "title": "Note",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "route",
+        "recorded_at"
+      ],
+      "title": "Resolution",
+      "type": "object"
+    },
+    "ResolutionKind": {
+      "enum": [
+        "refund_received",
+        "installment_stopped",
+        "successor_accepted",
+        "claim_filed"
+      ],
+      "title": "ResolutionKind",
+      "type": "string"
+    },
+    "Route": {
+      "description": "요청 경로 = 요청서 종류.",
+      "enum": [
+        "card_company",
+        "business",
+        "consumer_agency",
+        "successor",
+        "guarantor"
+      ],
+      "title": "Route",
+      "type": "string"
+    },
+    "Usage": {
+      "additionalProperties": false,
+      "properties": {
+        "used_sessions": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Used Sessions"
+        },
+        "last_used_on": {
+          "anyOf": [
+            {
+              "format": "date",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Last Used On"
+        }
+      },
+      "required": [
+        "used_sessions"
+      ],
+      "title": "Usage",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "pass_id": {
+      "title": "Pass Id",
+      "type": "string"
+    },
+    "member": {
+      "$ref": "#/$defs/Member"
+    },
+    "business": {
+      "$ref": "#/$defs/Business"
+    },
+    "contract": {
+      "$ref": "#/$defs/Contract"
+    },
+    "payment": {
+      "$ref": "#/$defs/Payment"
+    },
+    "usage": {
+      "$ref": "#/$defs/Usage"
+    },
+    "resolutions": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/Resolution"
+      },
+      "title": "Resolutions",
+      "type": "array"
+    }
+  },
+  "required": [
+    "pass_id",
+    "member",
+    "business",
+    "contract",
+    "payment",
+    "usage"
+  ],
+  "title": "Pass",
+  "type": "object"
+}
