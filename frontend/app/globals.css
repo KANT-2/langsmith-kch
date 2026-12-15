@@ -1,26 +1,43 @@
 @import "tailwindcss";
+@import "../styles/tokens.css";
+@import "../styles/sj.css";
+
+/*
+ * 선결제 지킴이 디자인 시스템 — Tailwind 연결
+ * 토큰 원본은 styles/tokens.css, 컴포넌트 스타일은 styles/sj.css (sj- 클래스).
+ * 화면에서는 components/ui 의 React 컴포넌트를 먼저 쓰고, 레이아웃만 Tailwind 유틸리티로 잡습니다.
+ * 예: bg-surface-2, text-ink-sub, border-line, text-brand. 모서리·그림자는 sj- 클래스나 var(--radius-lg) 등 토큰을 직접 씁니다.
+ * 흰 종이 톤 고정: 다크 모드를 따로 두지 않습니다 (docs/design/design-system.md).
+ */
+@theme inline {
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-brand: var(--brand);
+  --color-brand-tint: var(--brand-tint);
+  --color-on-brand: var(--on-brand);
+  --color-ink: var(--ink);
+  --color-ink-sub: var(--ink-sub);
+  --color-ink-mute: var(--ink-mute);
+  --color-line: var(--line);
+  --color-highlight: var(--highlight);
+  --color-due: var(--due);
+  --color-due-tint: var(--due-tint);
+  --color-quiet: var(--quiet);
+  --color-quiet-tint: var(--quiet-tint);
+  --color-danger: var(--danger);
+  --color-background: var(--surface);
+  --color-foreground: var(--ink);
+  --font-sans: var(--font-pretendard), -apple-system, "Apple SD Gothic Neo", sans-serif;
+}
 
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
-}
-
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+  color-scheme: light;
 }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  background: var(--surface);
+  color: var(--ink);
+  font-family: var(--font-pretendard), -apple-system, "Apple SD Gothic Neo", sans-serif;
+  letter-spacing: -0.01em;
+  word-break: keep-all;
 }
