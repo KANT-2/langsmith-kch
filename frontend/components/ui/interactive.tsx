@@ -16,7 +16,7 @@ import { Icon, type IconName, Logo } from "./Icon";
 /* ---------- Tabs ---------- */
 export type TabItem = { value: string; label: ReactNode; count?: number };
 
-/** 밑줄 탭. 탭을 바꿔도 화면을 맨 위로 올리지 않습니다. ←/→ 키로 이동. */
+/** 밑줄 탭. 탭을 바꿔도 화면을 맨 위로 올리지 않습니다. ←/→·Home/End 키로 이동하고, 초점도 함께 옮깁니다. */
 export function Tabs({
   items,
   value,
@@ -28,17 +28,28 @@ export function Tabs({
   onChange: (v: string) => void;
   label: string;
 }) {
+  const refs = useRef<(HTMLButtonElement | null)[]>([]);
   const onKey = (e: KeyboardEvent<HTMLDivElement>) => {
-    if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return;
     const i = items.findIndex((t) => t.value === value);
-    const next = items[(i + (e.key === "ArrowRight" ? 1 : items.length - 1)) % items.length];
-    onChange(next.value);
+    let n: number;
+    if (e.key === "ArrowRight") n = (i + 1) % items.length;
+    else if (e.key === "ArrowLeft") n = (i + items.length - 1) % items.length;
+    else if (e.key === "Home") n = 0;
+    else if (e.key === "End") n = items.length - 1;
+    else return;
+    e.preventDefault();
+    onChange(items[n].value);
+    // 선택과 키보드 초점을 같은 탭에 둡니다.
+    refs.current[n]?.focus();
   };
   return (
     <div className="sj-tabs" role="tablist" aria-label={label} onKeyDown={onKey}>
-      {items.map((t) => (
+      {items.map((t, idx) => (
         <button
           key={t.value}
+          ref={(el) => {
+            refs.current[idx] = el;
+          }}
           type="button"
           role="tab"
           aria-selected={t.value === value}
@@ -249,7 +260,8 @@ export function Dropdown({
 }
 
 /* ---------- Sheet ---------- */
-/** 결정을 받는 대화상자. 599px 이하에서는 아래에서 올라오는 시트. 외부로 나가는 행동은 항상 이걸 거칩니다. */
+/** 결정을 받는 대화상자. 599px 이하에서는 아래에서 올라오는 시트. 외부로 나가는 행동은 항상 이걸 거칩니다.
+ *  열리면 초점이 창 안에 머물고(Tab 순환·Esc 닫기), 닫히면 연 버튼으로 돌아갑니다. */
 export function Sheet({
   open,
   onClose,
@@ -267,12 +279,44 @@ export function Sheet({
   const titleId = useId();
   useEffect(() => {
     if (!open) return;
-    const onEsc = (e: globalThis.KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
+    // 창을 연 버튼을 기억했다가 닫힐 때 그 버튼으로 초점을 돌려줍니다.
+    const opener = document.activeElement as HTMLElement | null;
+    const focusables = () =>
+      Array.from(
+        ref.current?.querySelectorAll<HTMLElement>(
+          'button:not([disabled]), [href], input:not([disabled]), textarea:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])',
+        ) ?? [],
+      );
+    const onKey = (e: globalThis.KeyboardEvent) => {
+      if (e.key === "Escape") {
+        onClose();
+        return;
+      }
+      if (e.key !== "Tab") return;
+      // 초점이 창 밖으로 나가지 않게 처음과 끝을 잇습니다.
+      const list = focusables();
+      if (list.length === 0) {
+        e.preventDefault();
+        ref.current?.focus();
+        return;
+      }
+      const first = list[0];
+      const last = list[list.length - 1];
+      const active = document.activeElement;
+      if (e.shiftKey && (active === first || !ref.current?.contains(active))) {
+        e.preventDefault();
+        last.focus();
+      } else if (!e.shiftKey && (active === last || !ref.current?.contains(active))) {
+        e.preventDefault();
+        first.focus();
+      }
     };
-    document.addEventListener("keydown", onEsc);
-    ref.current?.querySelector<HTMLElement>("button, textarea, input")?.focus();
-    return () => document.removeEventListener("keydown", onEsc);
+    document.addEventListener("keydown", onKey);
+    (focusables()[0] ?? ref.current)?.focus();
+    return () => {
+      document.removeEventListener("keydown", onKey);
+      if (opener && document.contains(opener)) opener.focus();
+    };
   }, [open, onClose]);
   if (!open) return null;
   return (
@@ -282,7 +326,7 @@ export function Sheet({
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="sj-sheet" role="dialog" aria-modal="true" aria-labelledby={titleId} ref={ref}>
+      <div className="sj-sheet" role="dialog" aria-modal="true" aria-labelledby={titleId} ref={ref} tabIndex={-1}>
         <h2 id={titleId} className="sj-title">
           {title}
         </h2>

@@ -42,7 +42,15 @@ export function formatDate(iso: string): string {
   return `${m}월 ${d}일`;
 }
 
-/** 쓰지 않는 말이 들어 있으면 그 단어를 돌려줍니다. 요청서 초안 검사에 씁니다. */
-export function findBannedWords(text: string): string[] {
-  return BANNED_WORDS.filter((w) => text.includes(w));
+/**
+ * 금지어가 들어 있어도 정상 문장인 표현. 검사 전에 지우고 봅니다 (리뷰: "가상계좌로 결제했습니다"가 "가상"에 걸림).
+ * 사용자가 실제로 쓰는 결제·계약 용어가 걸리면 여기에 더합니다.
+ */
+export const ALLOWED_PHRASES = ["가상계좌", "가상 계좌"] as const;
+
+/** 쓰지 않는 말이 들어 있으면 그 단어를 돌려줍니다. 요청서 초안 검사에 씁니다. allow로 표현을 더 허용할 수 있어요. */
+export function findBannedWords(text: string, allow: readonly string[] = []): string[] {
+  let rest = text;
+  for (const p of [...ALLOWED_PHRASES, ...allow]) rest = rest.split(p).join(" ");
+  return BANNED_WORDS.filter((w) => rest.includes(w));
 }

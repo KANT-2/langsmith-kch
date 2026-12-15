@@ -236,14 +236,15 @@ export default function DesignPage() {
               { title: "종료까지 하루 전에 알렸어요", body: "공지는 12월 14일, 종료는 12월 15일이에요. 계약서 제9조는 7일 전, 표준약관은 14일 전 통지를 정하고 있어요.", warn: true },
               { title: "환급은 실제 결제한 240만 원 기준이에요", body: "40회 중 32회가 남아 아직 받지 못한 수업은 192만 원이에요. 실제 환급액은 아직 정해지지 않았어요." },
               { title: "계약서의 통지 약속도 지키지 않았어요", body: "계약서는 7일 전 통지를 약속했어요. 요청서에 이 조항을 근거로 적어 뒀어요.", warn: true },
-              { title: "보증보험 조항이 없어요", body: "보증기관 경로는 해당하지 않아요. 카드사 요청과 센터 요청으로 준비했어요." },
+              { title: "보증보험은 가입 여부를 확인해야 해요", body: "계약서 제10조가 비어 있어서 가입했는지 알 수 없어요. 센터나 보증기관에 따로 확인해야 해요." },
             ]}
           />
         </Section>
 
         <Section id="report" eyebrow="08 / 요건 · 타임라인" title="조사한 흔적을 보여 주는 블록">
           <RequirementRow status="ok" title="신용카드 할부 거래" basis="결제 내역 2건 확인" />
-          <RequirementRow status="no" title="보증보험 조항이 없어요" basis="4쪽 제10조가 비어 있어요" />
+          <RequirementRow status="no" title="현금 결제" basis="결제 내역은 신용카드 2건뿐이에요" />
+          <RequirementRow status="ask" title="보증보험 가입 여부" basis="4쪽 제10조가 비어 있어요 · 조항이 없다고 미가입은 아니에요" />
           <RequirementRow status="ask" title="할부 기간 요건" basis="할부거래법 원문 확인 중 · 숫자로 표시하지 않아요" />
           <div style={{ marginTop: 20 }}>
             <Timeline
