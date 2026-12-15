@@ -10,6 +10,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { createPortal } from "react-dom";
 import Link from "next/link";
 import { Icon, type IconName, Logo } from "./Icon";
 
@@ -22,11 +23,14 @@ export function Tabs({
   value,
   onChange,
   label,
+  id,
 }: {
   items: TabItem[];
   value: string;
   onChange: (v: string) => void;
   label: string;
+  /** 넘기면 탭과 TabPanel을 aria로 이어 줍니다. 같은 id를 TabPanel에도 넘기세요. */
+  id?: string;
 }) {
   const refs = useRef<(HTMLButtonElement | null)[]>([]);
   const onKey = (e: KeyboardEvent<HTMLDivElement>) => {
@@ -52,6 +56,8 @@ export function Tabs({
           }}
           type="button"
           role="tab"
+          id={id ? `${id}-tab-${t.value}` : undefined}
+          aria-controls={id ? `${id}-panel` : undefined}
           aria-selected={t.value === value}
           tabIndex={t.value === value ? 0 : -1}
           onClick={() => onChange(t.value)}
@@ -60,6 +66,15 @@ export function Tabs({
           {t.count !== undefined && <b>{t.count}</b>}
         </button>
       ))}
+    </div>
+  );
+}
+
+/** Tabs와 짝을 이루는 내용 영역. id·value는 Tabs에 넘긴 것과 같아야 합니다. */
+export function TabPanel({ id, value, children }: { id: string; value: string; children: ReactNode }) {
+  return (
+    <div role="tabpanel" id={`${id}-panel`} aria-labelledby={`${id}-tab-${value}`} tabIndex={0} className="sj-tabpanel">
+      {children}
     </div>
   );
 }
@@ -166,7 +181,9 @@ export function TextArea({
 /* ---------- Dropdown ---------- */
 export type Option = { value: string; label: string; description?: string };
 
-/** 두 줄(이름 + 설명) 선택 목록. 열린 상태도 같은 규격. Esc·바깥 클릭으로 닫힘, ↑/↓로 이동. */
+/** 두 줄(이름 + 설명) 선택 목록. 열린 상태도 같은 규격.
+ *  ↑/↓·Home/End로 이동, Enter로 선택, Esc·Tab·바깥 클릭으로 닫힘. 닫히면 초점은 버튼으로 돌아갑니다.
+ *  아래 공간이 모자라면 위로 열리고, 목록이 길면 안에서 스크롤됩니다. */
 export function Dropdown({
   label,
   options,
@@ -179,49 +196,84 @@ export function Dropdown({
   onChange: (v: string) => void;
 }) {
   const [open, setOpen] = useState(false);
+  const [up, setUp] = useState(false);
   const root = useRef<HTMLDivElement>(null);
+  const button = useRef<HTMLButtonElement>(null);
   const listId = useId();
+  const labelId = useId();
   const current = options.find((o) => o.value === value) ?? options[0];
+  // 설명이 하나도 없으면 한 줄형: 입력칸과 같은 높이로 맞춥니다.
+  const single = options.every((o) => !o.description);
+
+  const close = (returnFocus: boolean) => {
+    setOpen(false);
+    if (returnFocus) button.current?.focus();
+  };
+
+  const toggle = () => {
+    if (!open && button.current) {
+      // 목록 최대 높이(320px)가 아래에 안 들어가고 위가 더 넓으면 위로 엽니다.
+      const r = button.current.getBoundingClientRect();
+      const below = window.innerHeight - r.bottom;
+      setUp(below < 320 && r.top > below);
+    }
+    setOpen((o) => !o);
+  };
 
   useEffect(() => {
     if (!open) return;
     const onDoc = (e: MouseEvent) => {
       if (root.current && !root.current.contains(e.target as Node)) setOpen(false);
     };
-    const onEsc = (e: globalThis.KeyboardEvent) => {
-      if (e.key === "Escape") setOpen(false);
-    };
     document.addEventListener("mousedown", onDoc);
-    document.addEventListener("keydown", onEsc);
     root.current?.querySelector<HTMLButtonElement>("li [aria-selected=true]")?.focus();
-    return () => {
-      document.removeEventListener("mousedown", onDoc);
-      document.removeEventListener("keydown", onEsc);
-    };
+    return () => document.removeEventListener("mousedown", onDoc);
   }, [open]);
 
-  const onListKey = (e: KeyboardEvent<HTMLUListElement>) => {
-    if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
+  // 키 처리는 이 컴포넌트 안에서 끝냅니다. Esc가 바깥 확인창까지 닫지 않도록 전파를 막습니다.
+  const onRootKey = (e: KeyboardEvent<HTMLDivElement>) => {
+    if (!open) return;
+    if (e.key === "Escape") {
+      e.preventDefault();
+      e.stopPropagation();
+      close(true);
+      return;
+    }
+    if (e.key === "Tab") {
+      setOpen(false);
+      return;
+    }
+    const keys = ["ArrowDown", "ArrowUp", "Home", "End"];
+    if (!keys.includes(e.key)) return;
     e.preventDefault();
-    const btns = Array.from(e.currentTarget.querySelectorAll<HTMLButtonElement>("button"));
+    const btns = Array.from(root.current?.querySelectorAll<HTMLButtonElement>("li button") ?? []);
+    if (btns.length === 0) return;
     const i = btns.indexOf(document.activeElement as HTMLButtonElement);
-    const n = (i + (e.key === "ArrowDown" ? 1 : btns.length - 1)) % btns.length;
+    let n = i;
+    if (e.key === "ArrowDown") n = (i + 1) % btns.length;
+    else if (e.key === "ArrowUp") n = (i + btns.length - 1) % btns.length;
+    else if (e.key === "Home") n = 0;
+    else n = btns.length - 1;
     btns[n]?.focus();
   };
 
   return (
     <div className="sj-field">
-      <span>{label}</span>
-      <div className="sj-dd" ref={root} data-open={open || undefined}>
+      <span id={labelId}>{label}</span>
+      <div className="sj-dd" ref={root} data-open={open || undefined} data-up={up || undefined}
+        data-single={single || undefined}
+        onKeyDown={onRootKey}>
         <button
+          ref={button}
           type="button"
           aria-haspopup="listbox"
           aria-expanded={open}
           aria-controls={listId}
-          onClick={() => setOpen((o) => !o)}
+          aria-labelledby={`${labelId} ${listId}-value`}
+          onClick={toggle}
         >
-          <span>
-            <b>{current?.label}</b>
+          <span id={`${listId}-value`}>
+            {single ? current?.label : <b>{current?.label}</b>}
             {current?.description && (
               <>
                 <br />
@@ -232,7 +284,7 @@ export function Dropdown({
           <Icon name="chevron-down" />
         </button>
         {open && (
-          <ul role="listbox" id={listId} aria-label={label} onKeyDown={onListKey}>
+          <ul role="listbox" id={listId} aria-labelledby={labelId}>
             {options.map((o) => (
               <li key={o.value}>
                 <button
@@ -241,7 +293,7 @@ export function Dropdown({
                   aria-selected={o.value === value}
                   onClick={() => {
                     onChange(o.value);
-                    setOpen(false);
+                    close(true);
                   }}
                 >
                   <span>
@@ -260,8 +312,21 @@ export function Dropdown({
 }
 
 /* ---------- Sheet ---------- */
+const FOCUSABLE =
+  'button:not([disabled]), [href], input:not([disabled]):not([type="hidden"]), textarea:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])';
+
+/** 실제로 초점을 받을 수 있는 요소만: 숨김·비활성·inert 영역 제외 */
+function focusableIn(el: HTMLElement | null): HTMLElement[] {
+  if (!el) return [];
+  return Array.from(el.querySelectorAll<HTMLElement>(FOCUSABLE)).filter(
+    (n) => n.getClientRects().length > 0 && !n.closest("[inert], [aria-hidden='true']"),
+  );
+}
+
 /** 결정을 받는 대화상자. 599px 이하에서는 아래에서 올라오는 시트. 외부로 나가는 행동은 항상 이걸 거칩니다.
- *  열리면 초점이 창 안에 머물고(Tab 순환·Esc 닫기), 닫히면 연 버튼으로 돌아갑니다. */
+ *  body 바로 아래에 그려서 나머지 화면은 inert(초점·클릭 불가)로 막고, 뒤 화면 스크롤을 잠급니다.
+ *  열리면 초점이 창 안에 머물고(Tab 순환·Esc 닫기), 닫히면 연 버튼으로 돌아갑니다.
+ *  onClose가 렌더마다 새 함수여도 초점이 다시 잡히지 않도록 열림 상태에만 반응합니다. */
 export function Sheet({
   open,
   onClose,
@@ -276,25 +341,43 @@ export function Sheet({
   footer?: ReactNode;
 }) {
   const ref = useRef<HTMLDivElement>(null);
+  // body 바로 아래에 붙일 그릇. 서버 렌더에서는 없습니다(열린 상태로 시작하지 않으므로 문제없음).
+  const [host] = useState<HTMLDivElement | null>(() => {
+    if (typeof document === "undefined") return null;
+    const el = document.createElement("div");
+    el.className = "sj";
+    return el;
+  });
   const titleId = useId();
+  const onCloseRef = useRef(onClose);
   useEffect(() => {
-    if (!open) return;
+    onCloseRef.current = onClose;
+  }, [onClose]);
+
+  useEffect(() => {
+    if (!open || !host) return;
+    document.body.appendChild(host);
     // 창을 연 버튼을 기억했다가 닫힐 때 그 버튼으로 초점을 돌려줍니다.
     const opener = document.activeElement as HTMLElement | null;
-    const focusables = () =>
-      Array.from(
-        ref.current?.querySelectorAll<HTMLElement>(
-          'button:not([disabled]), [href], input:not([disabled]), textarea:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])',
-        ) ?? [],
-      );
+
+    // 배경 비활성화 + 스크롤 잠금
+    const others = Array.from(document.body.children).filter(
+      (n): n is HTMLElement => n instanceof HTMLElement && n !== host && !n.hasAttribute("inert"),
+    );
+    others.forEach((n) => n.setAttribute("inert", ""));
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+
     const onKey = (e: globalThis.KeyboardEvent) => {
+      // 창 안의 드롭다운 등이 이미 처리한 키는 건드리지 않습니다.
+      if (e.defaultPrevented) return;
       if (e.key === "Escape") {
-        onClose();
+        onCloseRef.current();
         return;
       }
       if (e.key !== "Tab") return;
       // 초점이 창 밖으로 나가지 않게 처음과 끝을 잇습니다.
-      const list = focusables();
+      const list = focusableIn(ref.current);
       if (list.length === 0) {
         e.preventDefault();
         ref.current?.focus();
@@ -312,28 +395,35 @@ export function Sheet({
       }
     };
     document.addEventListener("keydown", onKey);
-    (focusables()[0] ?? ref.current)?.focus();
+    (focusableIn(ref.current)[0] ?? ref.current)?.focus();
     return () => {
       document.removeEventListener("keydown", onKey);
+      others.forEach((n) => n.removeAttribute("inert"));
+      document.body.style.overflow = prevOverflow;
+      host.remove();
       if (opener && document.contains(opener)) opener.focus();
     };
-  }, [open, onClose]);
-  if (!open) return null;
-  return (
-    <div
-      className="sj-scrim"
-      onMouseDown={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
-    >
-      <div className="sj-sheet" role="dialog" aria-modal="true" aria-labelledby={titleId} ref={ref} tabIndex={-1}>
-        <h2 id={titleId} className="sj-title">
-          {title}
-        </h2>
-        <div style={{ marginTop: 6 }}>{children}</div>
-        {footer && <div style={{ display: "flex", gap: 8, marginTop: 16 }}>{footer}</div>}
+  }, [open, host]);
+
+  if (!open || !host) return null;
+  return createPortal(
+    <>
+      <div
+        className="sj-scrim"
+        onMouseDown={(e) => {
+          if (e.target === e.currentTarget) onCloseRef.current();
+        }}
+      >
+        <div className="sj-sheet" role="dialog" aria-modal="true" aria-labelledby={titleId} ref={ref} tabIndex={-1}>
+          <h2 id={titleId} className="sj-title">
+            {title}
+          </h2>
+          <div style={{ marginTop: 6 }}>{children}</div>
+          {footer && <div style={{ display: "flex", gap: 8, marginTop: 16 }}>{footer}</div>}
+        </div>
       </div>
-    </div>
+    </>,
+    host,
   );
 }
 
@@ -359,8 +449,10 @@ export function Upload({
         className="sj-sr"
         onChange={(e) => e.target.files?.length && onFiles(e.target.files)}
       />
-      <Icon name="upload" />
-      <p className="sj-subtitle" style={{ marginTop: 8 }}>
+      <span className="sj-drop__icon">
+        <Icon name="upload" size={22} />
+      </span>
+      <p className="sj-subtitle" style={{ marginTop: 10 }}>
         {title}
       </p>
       <p className="sj-caption" style={{ margin: "2px 0 0" }}>

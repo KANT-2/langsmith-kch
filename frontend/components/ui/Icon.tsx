@@ -1,3 +1,4 @@
+import type { CSSProperties } from "react";
 // 선 아이콘 16종 — 24px 격자, 선 1.75px, 둥근 끝. 색은 currentColor.
 const PATHS = {
   home: <path d="M4 10.5 12 4l8 6.5V19a1 1 0 0 1-1 1h-4.5v-5.5h-5V20H5a1 1 0 0 1-1-1z" />,
@@ -62,10 +63,14 @@ const PATHS = {
 export type IconName = keyof typeof PATHS;
 export const ICON_NAMES = Object.keys(PATHS) as IconName[];
 
+/**
+ * size·strokeWidth를 넘기면 그 값이 CSS보다 우선합니다(인라인 스타일).
+ * 넘기지 않으면 자리별 CSS 기본값을 따릅니다(본문 20px·1.75, 체크리스트 13px 등).
+ */
 export function Icon({
   name,
-  size = 20,
-  strokeWidth = 1.75,
+  size,
+  strokeWidth,
   label,
 }: {
   name: IconName;
@@ -74,13 +79,19 @@ export function Icon({
   /** 의미가 있는 아이콘이면 읽어 줄 이름. 장식이면 비워 둡니다. */
   label?: string;
 }) {
+  const style: CSSProperties = {};
+  if (size !== undefined) {
+    style.width = size;
+    style.height = size;
+  }
+  if (strokeWidth !== undefined) style.strokeWidth = strokeWidth;
   return (
     <svg
       className="sj-icon"
-      width={size}
-      height={size}
+      width={size ?? 20}
+      height={size ?? 20}
       viewBox="0 0 24 24"
-      strokeWidth={strokeWidth}
+      style={size !== undefined || strokeWidth !== undefined ? style : undefined}
       role={label ? "img" : undefined}
       aria-label={label}
       aria-hidden={label ? undefined : true}

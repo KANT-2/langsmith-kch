@@ -9,7 +9,7 @@
 | 토큰 (색·간격·모서리·그림자·선) | `frontend/styles/tokens.css` |
 | 컴포넌트 스타일 (`sj-` 클래스) | `frontend/styles/sj.css` |
 | Tailwind 연결 (`bg-brand`, `text-ink-sub` …) | `frontend/app/globals.css` `@theme inline` |
-| 폰트 Pretendard 4굵기 (SIL OFL 1.1) | `frontend/app/fonts/`, `app/layout.tsx`의 `localFont` |
+| 폰트 Pretendard 1.3.9 4굵기 (SIL OFL 1.1, 라이선스 전문 `OFL.txt`·출처 `README.md` 동봉) | `frontend/app/fonts/`, `app/layout.tsx`의 `localFont` |
 | React 컴포넌트 | `frontend/components/ui/` (`import { Button } from "@/components/ui"`) |
 | 문구 규칙·판정 문구·금액 표기 | `frontend/lib/copy.ts` |
 
@@ -23,9 +23,9 @@
 | `Chip`, `DecisionChip` | 판정 칩(준비했어요 · 조용히 확인했어요 · 확인이 더 필요해요), 기한 칩 |
 | `Stats`, `Stat`, `Bar` | 큰 숫자 박스, 이용 진행 막대 |
 | `Callout`, `Banner` | "알아두세요." 강조, 정정·완료·침묵 배너 |
-| `Tabs` | 상담 테이블 · 분석 보고서 · 요청서 |
+| `Tabs`, `TabPanel` | 상담 테이블 · 분석 보고서 · 요청서. 같은 `id`를 넘기면 탭과 내용이 aria로 이어집니다 |
 | `DataTable` | 할 일·공지함·처리 기록 표 (키보드로 행 열기, 모바일 세로 쌓기) |
-| `TextField`, `TextArea`, `Dropdown` | 입력, 요청서 편집, 결제 방식 선택(S05) |
+| `TextField`, `TextArea`, `Dropdown` | 입력, 요청서 편집, 결제 방식 선택(S05). 드롭다운은 옵션에 설명이 없으면 한 줄형(입력칸과 같은 높이), 있으면 두 줄형 |
 | `ConsultTable` | 상담 테이블 (원문 · 해설 · 전체 위치, 시점 이동, 전체 보기) |
 | `RequirementRow`, `Timeline` | 분석 보고서 요건 판정, 언제까지 |
 | `ProgressSteps` | SSE 진행 단계 (`event` = 백엔드 이벤트 이름) |
@@ -78,14 +78,16 @@
 
 | 의미 | 토큰 | 쓰는 곳 |
 |---|---|---|
-| 준비됨 · 행동 | `brand` `brand-tint` `on-brand` | 주 버튼, 현재 메뉴, 소제목, 큰 숫자, 준비했어요 칩 |
+| 준비됨 · 행동 | `brand` `brand-strong` `brand-tint` `on-brand` | 주 버튼, 현재 메뉴, 소제목, 큰 숫자, 준비했어요 칩 |
 | 기한 · 주의 · 확인 필요 | `due` `due-tint` | 카드 청구일, 정정·보류 배너, 확인이 더 필요해요 칩 |
-| 침묵 · 해당 없음 | `quiet` `quiet-tint` | 조용히 확인했어요 칩, 보조 버튼 |
+| 침묵 · 해당 없음 | `quiet` `quiet-tint` `quiet-hover` | 조용히 확인했어요 칩, 보조 버튼 |
 | 근거 | `highlight` | 원문 형광펜만 |
 | 글자 | `ink` > `ink-sub` > `ink-mute` | 제목·본문 > 설명 > 시각·머리줄 |
 | 오류 | `danger` | 입력 오류만 |
 
-접근성: `ink-mute`(3.0:1)와 `quiet` on `quiet-tint`(4.2:1)는 본문 기준(4.5:1) 미달입니다. 원본 그대로 두되, `ink-mute`는 시각·쪽 번호처럼 읽지 않아도 되는 정보에만, `quiet` 칩은 12.5px 600으로만 씁니다. 상태는 색만으로 구분하지 않고 항상 문구가 함께 갑니다.
+접근성: 모든 글자 색은 쓰이는 배경(흰 종이·`surface-2`·`brand-tint`·`due-tint`·`quiet-tint`) 위에서 본문 기준 4.5:1 이상입니다. 시각·계약서 쪽 번호도 근거 정보라서 `ink-mute`를 #8B95A1(3.0:1) → **#636D7B**(흰 배경 5.2:1, 가장 어두운 틴트 위 4.6:1)로, `quiet`를 #6B7684 → **#5E6875**(`quiet-tint` 위 5.1:1)로 올렸습니다. 상태는 색만으로 구분하지 않고 항상 문구가 함께 갑니다.
+
+호버: 버튼은 밝게 하지 않고 한 단계 진하게 합니다. 주 버튼 `brand-strong`, 보조 버튼 `quiet-hover`, 테두리 버튼 `quiet-tint` 바탕, 글자 버튼 `brand-tint` 바탕.
 
 ## 4. 글자 — Pretendard
 

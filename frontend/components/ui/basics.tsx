@@ -256,11 +256,11 @@ export function Checklist({ items }: { items: CheckItem[] }) {
       {items.map((it) => (
         <div key={it.label} className="sj-check" data-on={it.checked || undefined}>
           <i>{it.checked && <Icon name="check" />}</i>
-          <span>
+          <span className="sj-check__label">
             {it.label}
             <span className="sj-sr">{it.checked ? " (준비됨)" : " (필요)"}</span>
           </span>
-          {it.meta && <span className="sj-caption sj-mute">{it.meta}</span>}
+          {it.meta && <span className="sj-check__meta">{it.meta}</span>}
           {it.action}
         </div>
       ))}

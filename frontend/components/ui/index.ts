@@ -22,6 +22,7 @@ export {
 } from "./basics";
 export {
   Tabs,
+  TabPanel,
   DataTable,
   TextField,
   TextArea,

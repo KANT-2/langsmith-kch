@@ -21,6 +21,7 @@ import {
   Sheet,
   Stat,
   Stats,
+  TabPanel,
   Tabs,
   TextArea,
   TextField,
@@ -39,7 +40,7 @@ const COLORS = [
   ["surface-2", "회색 초록 바탕", "표 머리칸, 상담 테이블 판, 강조 박스"],
   ["ink", "본문 검정", "제목, 본문, 표 윗줄"],
   ["ink-sub", "보조 글자", "설명문, 비활성 탭"],
-  ["ink-mute", "흐린 글자", "시각·쪽 번호만 (대비 3.0:1)"],
+  ["ink-mute", "흐린 글자", "시각·쪽 번호·보조 설명 (흰 바탕 대비 5.2:1)"],
   ["line", "괘선", "행 구분, 테두리"],
   ["highlight", "형광펜", "근거 문장에만"],
   ["due", "기한·주의", "청구일, 확인 필요"],
@@ -63,6 +64,18 @@ const RECORDS: Rec[] = [
   { at: "12월 14일 18:02", title: "같은 공지 재수신 (문자)", state: "SILENT", reason: "이미 확인한 공지와 내용이 같아 알리지 않았어요." },
 ];
 
+const DESTS = [
+  { value: "card", label: "카드사 고객센터" },
+  { value: "center", label: "A필라테스 연남점" },
+  { value: "agency", label: "소비자 상담 기관" },
+];
+
+const DRAFTS: Rec2[] = [
+  { to: "카드사 고객센터", kind: "할부 항변 요청서", state: "모의 발송함", at: "12월 14일 18:20" },
+  { to: "A필라테스 연남점", kind: "환급 요청서", state: "작성 중", at: "12월 14일 18:12" },
+];
+type Rec2 = { to: string; kind: string; state: string; at: string };
+
 const PAYMENTS = [
   { value: "A", label: "신용카드 6개월 할부", description: "8회 이용 · 2회 납부" },
   { value: "B", label: "신용카드 2개월 할부", description: "8회 이용 · 1회 납부" },
@@ -82,6 +95,7 @@ function Section({ id, eyebrow, title, children }: { id: string; eyebrow: string
 export default function DesignPage() {
   const [tab, setTab] = useState("table");
   const [pay, setPay] = useState("A");
+  const [dest, setDest] = useState("card");
   const [sheet, setSheet] = useState(false);
   const [toast, setToast] = useState("");
   const [body, setBody] = useState("A필라테스 연남점 대표자님께\n\n계약서 제7조에 따라 남은 32회분 환급을 요청드립니다.");
@@ -174,6 +188,7 @@ export default function DesignPage() {
 
         <Section id="table" eyebrow="05 / 표 · 탭" title="목록은 문서의 표로">
           <Tabs
+            id="design-tabs"
             label="사건 보기"
             value={tab}
             onChange={setTab}
@@ -184,26 +199,54 @@ export default function DesignPage() {
             ]}
           />
           <div style={{ marginTop: 20 }}>
-            <DataTable
-              columns={[
-                { key: "s", header: "판단", width: 140, render: (r: Rec) => <DecisionChip decision={r.state} /> },
-                { key: "a", header: "시각", width: 140, render: (r) => <span className="sj-caption">{r.at}</span> },
-                { key: "t", header: "공지", render: (r) => <b>{r.title}</b> },
-                { key: "r", header: "이유", render: (r) => <span className="sj-caption">{r.reason}</span> },
-              ]}
-              rows={RECORDS}
-              rowKey={(r) => r.at}
-              rowLabel={(r) => `${r.title} 열기`}
-              onRowClick={(r) => showToast(`${r.title} 열기`)}
-            />
+            <TabPanel id="design-tabs" value={tab}>
+              {tab === "table" && (
+                <DataTable
+                  columns={[
+                    { key: "s", header: "판단", width: 140, render: (r: Rec) => <DecisionChip decision={r.state} /> },
+                    { key: "a", header: "시각", width: 140, render: (r) => <span className="sj-caption">{r.at}</span> },
+                    { key: "t", header: "공지", render: (r) => <b>{r.title}</b> },
+                    { key: "r", header: "이유", render: (r) => <span className="sj-caption">{r.reason}</span> },
+                  ]}
+                  rows={RECORDS}
+                  rowKey={(r) => r.at}
+                  rowLabel={(r) => `${r.title} 열기`}
+                  onRowClick={(r) => showToast(`${r.title} 열기`)}
+                />
+              )}
+              {tab === "report" && (
+                <div style={{ display: "grid", gap: 16 }}>
+                  <Stats>
+                    <Stat value="192만" unit="원" label="아직 받지 못한 수업" />
+                    <Stat value="160만" unit="원" label="앞으로 낼 할부 원금" />
+                  </Stats>
+                  <Callout>두 금액은 기준이 달라 더하지 않아요. 요청서에는 각각 따로 적어요.</Callout>
+                </div>
+              )}
+              {tab === "draft" && (
+                <DataTable
+                  columns={[
+                    { key: "k", header: "요청서", render: (r: Rec2) => <b>{r.kind}</b> },
+                    { key: "t", header: "받는 곳", render: (r) => r.to },
+                    { key: "s", header: "상태", width: 140, render: (r) => <Chip tone={r.state === "작성 중" ? "due" : "silent"}>{r.state}</Chip> },
+                    { key: "a", header: "수정 시각", width: 150, render: (r) => <span className="sj-caption">{r.at}</span> },
+                  ]}
+                  rows={DRAFTS}
+                  rowKey={(r) => r.kind}
+                  rowLabel={(r) => `${r.kind} 열기`}
+                  onRowClick={(r) => showToast(`${r.kind} 열기`)}
+                />
+              )}
+            </TabPanel>
           </div>
         </Section>
 
         <Section id="forms" eyebrow="06 / 입력 · 드롭다운" title="열린 상태도 같은 규격">
           <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(280px,1fr))", gap: 16 }}>
             <TextField label="받는 곳" defaultValue="카드사 고객센터 · 할부 항변 접수" />
+            <Dropdown label="보낼 곳 · 한 줄형" options={DESTS} value={dest} onChange={setDest} />
             <TextField label="결제 금액" defaultValue="1,600,00" error="금액을 다시 확인해 주세요." />
-            <Dropdown label="결제 방식" options={PAYMENTS} value={pay} onChange={setPay} />
+            <Dropdown label="결제 방식 · 두 줄형" options={PAYMENTS} value={pay} onChange={setPay} />
             <TextArea label="내용 · 직접 고칠 수 있어요" value={body} onChange={(e) => setBody(e.target.value)} />
           </div>
         </Section>

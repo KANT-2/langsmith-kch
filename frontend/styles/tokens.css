@@ -5,16 +5,18 @@
   --surface-2: #f4f8f6;
   --brand: #156b52;
   --brand-tint: #e8f2ee;
+  --brand-strong: #0f5641; /* 주 버튼 hover */
   --on-brand: #ffffff;
   --ink: #191f28;
   --ink-sub: #4e5968;
-  --ink-mute: #8b95a1;
+  --ink-mute: #636d7b;
   --line: #e5e8eb;
   --highlight: #ffe27a;
   --due: #a15c07;
   --due-tint: #fff4e0;
-  --quiet: #6b7684;
+  --quiet: #5e6875;
   --quiet-tint: #f2f4f6;
+  --quiet-hover: #e5e8eb; /* 보조 버튼 hover */
   --danger: #c0392b;
   --scrim: rgba(10, 14, 12, 0.42);
   /* spacing */
