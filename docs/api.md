@@ -7,10 +7,12 @@
 
 ```bash
 cd backend
-FIXTURES_DIR=$PWD/tests/fixtures uv run uvicorn app.main:app --reload   # 사용자 A 예제로 시작
+FIXTURES_DIR=$PWD/tests/fixtures ALLOW_INCOMPLETE_APPROVAL=true uv run uvicorn app.main:app --reload
 ```
 
-`FIXTURES_DIR`을 안 주면 `data/fixtures/`의 이용권을 읽습니다. API 문서: http://localhost:8000/docs
+- `FIXTURES_DIR`: 이용권 JSON 폴더 (안 주면 `data/fixtures/`). 위 예는 사용자 A 예제
+- `ALLOW_INCOMPLETE_APPROVAL=true`: 근거 인용이 없는 요청서도 승인 허용. **가짜 파이프라인으로 화면 만들 때만** 켭니다 (기본 false → 409 `incomplete`)
+- API 문서: http://localhost:8000/docs
 
 ## 흐름
 
@@ -31,7 +33,10 @@ GET  /api/outbox · /api/records?case_id= · /api/passes
 { "pass_id": "pass-a", "body": "12월 15일부로 운영을 종료합니다.", "channel": "group_chat" }
 ```
 
-정정 공지는 `"corrects_notice_id": "<원래 notice_id>"`를 붙입니다. 새 공지가 오면 그 이용권의 **대기 중 요청서는 모두 무효**(`invalidated`)가 되고, 새 사건의 `supersedes_case_id`에 옛 사건이 들어갑니다 (S03).
+정정 공지는 `"corrects_notice_id": "<원래 notice_id>"`를 붙입니다. 지점은 `branch_text`로, 없으면 본문 속 "OO점"으로 비교해 내 지점이 아니면 SILENT(`other_branch`)입니다.
+
+**관련 공지**(종료·승계 공지, 또는 정정 공지)가 처리되면 그 이용권의 대기 중 요청서는 무효(`invalidated`)가 되고, 새 사건의 `supersedes_case_id`에 옛 사건이 들어갑니다 (S03). 가격 안내·휴업·소문은 기존 요청서를 건드리지 않습니다.
+공지가 거의 동시에 여러 건 와도 **나중에 접수된 관련 공지가 기준**입니다. 먼저 접수됐는데 늦게 끝난 공지는 요청서를 만들지 않고 SILENT(`newer_notice_exists`)로 끝납니다.
 
 ## 진행 단계 (SSE)
 
@@ -43,18 +48,22 @@ GET  /api/outbox · /api/records?case_id= · /api/passes
 - `case.done`의 `detail` = 판정(`ACTION`/`SILENT`/`HOLD`). 받으면 `GET /api/cases/{id}`로 사건을 불러옵니다
 - `case.error`: 실패. `detail`에 안내 문구. 다시 시도 버튼
 - 늦게 연결해도 지나간 단계부터 다시 보냅니다. **끊기면** `GET /api/cases/{id}`를 2초마다 → 200이면 멈춤 (202 처리 중, 500 실패)
+- 120초 안에 끝나지 않으면 `case.error`(같은 `ProgressEvent` 모양, `detail` = 시간 초과)를 보내고 닫습니다
 
 ## 승인 · 거절 · 본문 수정
 
 | 요청 | 성공 | 실패 |
 |---|---|---|
-| `POST /api/drafts/{id}/approve` (보내는 값 없음) | 200 Draft `status: "mock_sent"`. 다시 눌러도 200 같은 결과, 모의 발송함 1건 | 409 `stale`, 409 `rejected` |
+| `POST /api/drafts/{id}/approve` (보내는 값 없음) | 200 Draft `status: "mock_sent"`. 다시 눌러도 200 같은 결과, 모의 발송함 1건 | 409 `stale`, `rejected`, `busy`, `incomplete` |
 | `POST /api/drafts/{id}/reject` | 200 Draft `status: "rejected"` | 409 `already_sent`, 409 `stale` |
-| `PUT /api/drafts/{id}` `{"body": "…"}` | 201 **새** Draft (`origin: "user_edit"`, `supersedes_draft_id`). 옛 것은 `superseded` | 422 `banned_words`(`words`), 422 `invalid_body`, 409 `not_editable`, 409 `stale` |
+| `PUT /api/drafts/{id}` `{"body": "…"}` | 201 **새** Draft (`origin: "user_edit"`, `supersedes_draft_id`). 옛 것은 `superseded` | 422 `banned_words`(`words`), 422 `invalid_body`, 409 `not_editable`, `stale`, `busy` |
 
 실패 본문: `{ "error": "<코드>", "draft": {…지금 상태}, "new_case_id": …, "new_draft_id": … }`
 
-- **`stale`**: 승인 직전에 다시 확인해 보니 공지·계약·결제·이용 기록이 바뀌어 무효. `new_case_id`(정정 사건)나 `new_draft_id`(고친 요청서)를 다시 불러옵니다
+- **`stale`**: 승인 직전에 다시 확인해 보니 공지·계약·결제·이용 기록이 바뀌어 무효. `new_case_id`(정정 사건)나 `new_draft_id`(고친 요청서)를 다시 불러옵니다. 둘 다 `null`이면(예: 결제·이용 기록만 바뀜) 사건 목록을 새로 고치고 안내만 보여 줍니다
+- **`busy`**: 같은 이용권의 새 공지를 처리하는 중. 그 사건의 SSE가 `case.done`이 되거나 `retry_after_s`(2초) 뒤 다시 시도합니다. 처리 결과에 따라 이 요청서가 `stale`이 될 수 있습니다
+- **`incomplete`**: 근거 인용이 없거나 `missing_info`가 남아 승인할 수 없음. `missing_info`를 화면에 보여 줍니다
+- 404(없는 ID)와 입력 모양 오류(FastAPI 기본 422 `{"detail": [...]}`)는 위 `{error, draft}` 모양이 아닙니다
 - 버튼은 누른 직후 비활성화해 주세요 (서버도 중복을 막지만 화면이 깔끔해집니다)
 - 본문 검사는 `backend/app/verify/wording.py` (= `frontend/lib/copy.ts`의 금지어). 인용·증빙은 고칠 수 없고 그대로 옮겨집니다
 

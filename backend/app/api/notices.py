@@ -51,9 +51,7 @@ def post_notice(
             body=data.body,
             corrects_notice_id=data.corrects_notice_id,
         )
-        store.notices[notice.notice_id] = notice
-        case_id = new_id("case")
-        store.runs[case_id] = ("running", "")
+        case_id = store.accept_notice(notice, data.pass_id)
     background.add_task(
         stub_pipeline.run,
         store,

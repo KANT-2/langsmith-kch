@@ -1,14 +1,19 @@
 """공지 → 사건 → 요청서 → 승인·거절 흐름 (가짜 파이프라인 + 메모리 저장소)."""
 
+import asyncio
 import json
+import threading
 from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
 
-from app.approval.store import InMemoryStore
+from app.api import stream as stream_api
+from app.approval import service
+from app.approval.store import InMemoryStore, new_id, now
+from app.graph import stub_pipeline
 from app.main import app
-from app.schemas import Pass
+from app.schemas import DraftStatus, Notice, Pass, ProgressEvent
 
 FIX = Path(__file__).parent / "fixtures"
 CLOSURE = "안녕하세요 A필라테스 연남점입니다. 사정으로 12월 15일부로 운영을 종료합니다."
@@ -39,6 +44,7 @@ def client():
     ):
         store.passes[p.pass_id] = p
     app.state.store, app.state.step_delay = store, 0
+    app.state.allow_incomplete = True  # 가짜 파이프라인 요청서는 근거가 비어 있다
     with TestClient(app) as c:
         yield c
 
@@ -202,3 +208,116 @@ def test_polling_running_and_unknown(client):
     assert r.status_code == 202 and r.json()["status"] == "running"
     assert client.get("/api/cases/nope").status_code == 404
     assert client.post("/api/drafts/nope/approve").status_code == 404
+
+
+# --- 리뷰 004 반례 ---
+
+CORRECTION = "정정: B스튜디오가 회원권을 승계합니다. 남은 횟수는 그대로 이용 가능합니다."
+
+
+def _accept(store: InMemoryStore, body: str, **kw) -> tuple[str, str]:
+    n = Notice(
+        notice_id=new_id("notice"),
+        business_id="biz-a-yeonnam",
+        channel="manual",
+        received_at=now(),
+        body=body,
+        **kw,
+    )
+    return n.notice_id, store.accept_notice(n, "pass-a")
+
+
+@pytest.mark.parametrize("inject_after", [0.05, 0.25])  # 기준 공지 등록 전 / 후
+def test_r004_1_old_notice_finishing_late_cannot_produce_sendable_draft(inject_after):
+    """옛 공지 처리가 멈춘 사이 정정 공지가 먼저 끝나도, 옛 공지로 보낼 요청서가 없어야 한다."""
+    store = InMemoryStore()
+    store.passes["pass-a"] = user("pass-a")
+
+    async def scenario():
+        old_n, old_c = _accept(store, CLOSURE)
+        new_n, new_c = _accept(store, CORRECTION, corrects_notice_id=old_n)
+        old_task = asyncio.create_task(stub_pipeline.run(store, old_c, old_n, "pass-a", 0.1))
+        await asyncio.sleep(inject_after)
+        await stub_pipeline.run(store, new_c, new_n, "pass-a", 0)
+        await old_task
+        return old_c, new_c
+
+    old_c, new_c = asyncio.run(scenario())
+    assert store.relevant_notice["pass-a"] == store.cases[new_c].notice_id
+    for d in store.drafts.values():
+        if d.case_id == old_c:
+            with pytest.raises(service.StaleDraft):
+                service.approve(store, d.draft_id, allow_incomplete=True)
+    assert store.outbox == {}
+    new_drafts = [d for d in store.drafts.values() if d.case_id == new_c]
+    assert new_drafts and all(d.status == DraftStatus.PENDING_APPROVAL for d in new_drafts)
+
+
+def test_r004_1_approve_while_new_notice_is_processing_is_busy(client):
+    d = drafts(client, notice(client)["case"]["case_id"])["business"]
+    store = app.state.store
+    _accept(store, CORRECTION)  # 접수만 되고 아직 처리 전
+    r = client.post(f"/api/drafts/{d['draft_id']}/approve")
+    assert r.status_code == 409 and r.json()["error"] == "busy"
+    assert client.get("/api/outbox").json() == []
+
+
+def test_r004_2_unrelated_notice_keeps_pending_drafts(client):
+    d = drafts(client, notice(client)["case"]["case_id"])["business"]
+    price = notice(client, body="1월부터 1회 이용료가 7만 원으로 오릅니다.")["case"]
+    assert price["decision"] == "SILENT"
+    assert client.get(f"/api/drafts/{d['draft_id']}").json()["status"] == "pending_approval"
+    assert client.post(f"/api/drafts/{d['draft_id']}/approve").status_code == 200
+
+
+@pytest.mark.parametrize(
+    "kw",
+    [
+        {"branch_text": "강남점"},
+        {"body": "A필라테스 강남점은 12월 15일부로 운영을 종료합니다."},
+    ],
+)
+def test_r004_3_other_branch_is_silent(client, kw):
+    case = notice(client, **{"body": CLOSURE, **kw})["case"]
+    assert (case["decision"], case["reasons"]) == ("SILENT", ["other_branch"])
+
+
+def test_r004_3_same_branch_named_or_unnamed_is_action(client):
+    assert notice(client, branch_text="연남 점")["case"]["decision"] == "ACTION"
+    assert (
+        notice(client, pass_id="pass-b", body="12월 15일부로 운영 종료합니다.")["case"]["decision"]
+        == "ACTION"
+    )
+
+
+def test_r004_4_draft_without_citations_cannot_be_approved_by_default(client):
+    d = drafts(client, notice(client)["case"]["case_id"])["business"]
+    app.state.allow_incomplete = False
+    r = client.post(f"/api/drafts/{d['draft_id']}/approve")
+    assert r.status_code == 409 and r.json()["error"] == "incomplete"
+    assert r.json()["missing_info"] and client.get("/api/outbox").json() == []
+
+
+def test_r004_5_sse_timeout_sends_progress_event_shape(client, monkeypatch):
+    monkeypatch.setattr(stream_api, "TIMEOUT_S", 0.3)
+    _, case_id = _accept(app.state.store, CLOSURE)  # 처리되지 않고 running으로 남음
+    with client.stream("GET", f"/api/cases/{case_id}/stream") as r:
+        lines = [ln for ln in r.iter_lines() if ln.startswith(("event: ", "data: "))]
+    assert lines[-2] == "event: case.error"
+    ev = ProgressEvent.model_validate_json(lines[-1].removeprefix("data: "))
+    assert ev.case_id == case_id and ev.step == "case.error"
+
+
+def test_s06_concurrent_approve_threads_save_one(client):
+    d = drafts(client, notice(client)["case"]["case_id"])["business"]
+    store, results = app.state.store, []
+
+    def click():
+        results.append(service.approve(store, d["draft_id"], allow_incomplete=True).status)
+
+    threads = [threading.Thread(target=click) for _ in range(20)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    assert set(results) == {DraftStatus.MOCK_SENT} and len(store.outbox) == 1

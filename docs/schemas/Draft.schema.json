@@ -103,7 +103,7 @@
     },
     "VersionSnapshot": {
       "additionalProperties": false,
-      "description": "요청서를 만들 때 본 상태. 승인 직후 다시 비교해 하나라도 다르면 승인 무효 (S03).\n\n- latest_notice_id: 그 업체·지점에서 받은 가장 최근 공지 (정정 공지가 오면 달라짐)\n- pass_hash: 결제·이용·해결 기록의 해시 (환급 입금·추가 이용이 생기면 달라짐)\n해시 계산은 approval/service.py가 한 곳에서 한다.",
+      "description": "요청서를 만들 때 본 상태. 승인 직후 다시 비교해 하나라도 다르면 승인 무효 (S03).\n\n- latest_notice_id: 이용권의 기준 공지 (종료·승계·정정 중 가장 늦게 접수, 정정이 오면 달라짐)\n- pass_hash: 결제·이용·해결 기록의 해시 (환급 입금·추가 이용이 생기면 달라짐)\n해시 계산은 approval/service.py가 한 곳에서 한다.",
       "properties": {
         "notice_hash": {
           "title": "Notice Hash",

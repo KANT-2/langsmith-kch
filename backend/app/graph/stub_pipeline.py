@@ -2,10 +2,18 @@
 
 화면·승인·SSE를 먼저 붙이기 위한 임시 판단이다. 진짜 그래프(LangGraph + Deep Agents)가 생기면
 run()만 바꾼다. 공지 분류는 단어 몇 개로 흉내 낸다 → PM의 분류기로 교체.
+
+정정·순서 규칙 (S03, 리뷰 004):
+- "관련 공지" = 종료·승계 공지, 또는 정정 공지(corrects_notice_id)
+  휴업·기타·소문은 관련 공지가 아니다
+- 관련 공지만 이용권의 기준 공지(store.relevant_notice)를 바꾸고, 그때 대기 중 요청서를 무효로 한다
+- 기준 공지는 접수 순서(seq)로만 앞으로 간다. 늦게 끝난 옛 공지가 새 공지를 덮지 않는다
+- 요청서를 저장하기 직전에 내 공지가 아직 기준 공지인지 다시 본다. 아니면 요청서를 만들지 않는다
 """
 
 import asyncio
 import logging
+import re
 
 from app.approval import snapshot
 from app.approval.store import InMemoryStore, new_id, now
@@ -15,8 +23,10 @@ from app.schemas import (
     Draft,
     DraftStatus,
     EvidenceItem,
+    Notice,
     NoticeClassification,
     NoticeType,
+    Pass,
     ProgressStep,
     ReasonCode,
     RecordKind,
@@ -26,6 +36,7 @@ from app.verify.money import summarize
 from app.verify.routes import plan_routes
 
 S = ProgressStep
+MISSING_CITATIONS = "근거 조항 (검색 기능 연결 전)"
 log = logging.getLogger(__name__)
 
 DRAFT_TEXT = {
@@ -71,6 +82,46 @@ def _won(v: int | None) -> str:
     return "확인 필요" if v is None else f"{v:,}원"
 
 
+_BRANCH = re.compile(r"(\S+점)")
+
+
+def _norm(branch: str) -> str:
+    return branch.replace(" ", "")
+
+
+def _other_branch(p: Pass, n: Notice) -> bool:
+    """다른 업체이거나, 공지가 가리키는 지점이 내 지점이 아니면 True."""
+    if n.business_id not in (None, p.business.business_id):
+        return True
+    mine = p.business.branch
+    if not mine:
+        return False
+    if n.branch_text:
+        return _norm(n.branch_text) != _norm(mine)
+    named = {_norm(b) for b in _BRANCH.findall(n.body)}
+    return bool(named) and _norm(mine) not in named
+
+
+def _relevant(n: Notice, cls: NoticeClassification) -> bool:
+    return n.corrects_notice_id is not None or cls.notice_type in (
+        NoticeType.CLOSURE,
+        NoticeType.TRANSFER,
+    )
+
+
+def _invalidate_pending(store: InMemoryStore, pass_id: str, by_notice: str) -> str | None:
+    """대기 중 요청서를 무효로 하고, 그 요청서들의 사건 ID를 돌려준다 (lock 안에서 호출)."""
+    superseded = None
+    for d in store.drafts.values():
+        if store.cases[d.case_id].pass_id == pass_id and d.status == DraftStatus.PENDING_APPROVAL:
+            d.status = DraftStatus.INVALIDATED
+            superseded = d.case_id
+            store.record(
+                RecordKind.INVALIDATED, f"{d.draft_id}: 새 공지({by_notice})로 무효", d.case_id
+            )
+    return superseded
+
+
 async def run(
     store: InMemoryStore, case_id: str, notice_id: str, pass_id: str, delay: float
 ) -> None:
@@ -98,48 +149,28 @@ async def run(
             store.emit(case_id, S.CASE_DONE, decision.value)
         return case
 
-    superseded: str | None = None
+    newer = (ReasonCode.NEWER_NOTICE_EXISTS, "더 최근 공지가 있어 그 공지 기준으로 판단해요")
+
     try:
         await step(S.EVENT_RECEIVED)
         with store.lock:
             p, n = store.passes[pass_id], store.notices[notice_id]
-            biz_id = p.business.business_id
             h = snapshot.notice_hash(n)
             store.record(RecordKind.NOTICE_RECEIVED, f"공지 {notice_id} 받음", case_id)
-
             # 사전 차단 (AI 호출 없이)
-            if n.business_id not in (None, biz_id):
+            if _other_branch(p, n):
                 pre = (ReasonCode.OTHER_BRANCH, "내 지점 공지가 아니에요")
             elif (pass_id, h) in store.seen_hashes:
                 pre = (ReasonCode.DUPLICATE_NOTICE, "같은 공지를 다시 받았어요")
+            elif p.is_settled():
+                pre = (ReasonCode.ALREADY_RESOLVED, "이미 해결된 이용권이에요")
+            elif p.usage.used_sessions is not None and (
+                p.usage.used_sessions == p.contract.total_sessions
+            ):
+                pre = (ReasonCode.NO_REMAINING_SESSIONS, "남은 수업이 없어요")
             else:
+                pre = None
                 store.seen_hashes[(pass_id, h)] = case_id
-                # 새 공지 → 이 업체의 최신 공지가 바뀜. 대기 중 요청서는 무효 (S03)
-                store.latest_notice[biz_id] = notice_id
-                prev = store.latest_case_for_pass(pass_id, exclude=case_id)
-                for d in store.drafts.values():
-                    if (
-                        store.cases[d.case_id].pass_id == pass_id
-                        and d.status == DraftStatus.PENDING_APPROVAL
-                    ):
-                        d.status = DraftStatus.INVALIDATED
-                        superseded = d.case_id
-                        store.record(
-                            RecordKind.INVALIDATED,
-                            f"{d.draft_id}: 새 공지({notice_id})로 무효",
-                            d.case_id,
-                        )
-                if n.corrects_notice_id and prev:
-                    superseded = superseded or prev.case_id
-                if p.is_settled():
-                    pre = (ReasonCode.ALREADY_RESOLVED, "이미 해결된 이용권이에요")
-                elif (
-                    p.usage.used_sessions is not None
-                    and p.usage.used_sessions == p.contract.total_sessions
-                ):
-                    pre = (ReasonCode.NO_REMAINING_SESSIONS, "남은 수업이 없어요")
-                else:
-                    pre = None
         if pre:
             await step(S.PRECHECK_DONE, "사전 확인에서 멈춤")
             finish(Decision.SILENT, [pre[0]], pre[1])
@@ -147,19 +178,28 @@ async def run(
         await step(S.PRECHECK_DONE)
 
         cls = _classify(n.body)
+        superseded: str | None = None
+        correction = [ReasonCode.CORRECTION_RECEIVED] if n.corrects_notice_id else []
+        if _relevant(n, cls):
+            with store.lock:
+                if not store.is_latest_relevant(pass_id, notice_id):
+                    finish(Decision.SILENT, [newer[0]], newer[1], classification=cls)
+                    return
+                store.relevant_notice[pass_id] = notice_id
+                superseded = _invalidate_pending(store, pass_id, notice_id)
+                if superseded is None and n.corrects_notice_id:
+                    corrected = store.case_for_notice(pass_id, n.corrects_notice_id)
+                    superseded = corrected.case_id if corrected else None
         common = {"classification": cls, "supersedes_case_id": superseded}
+
         if cls.notice_type == NoticeType.SUSPENSION:
-            finish(
-                Decision.SILENT,
-                [ReasonCode.SHORT_SUSPENSION_NO_IMPACT],
-                "짧은 휴업이라 남은 횟수에 영향이 없어요",
-                **common,
-            )
+            reasons = [ReasonCode.SHORT_SUSPENSION_NO_IMPACT, *correction]
+            msg = "짧은 휴업이라 남은 횟수에 영향이 없어요"
+            finish(Decision.SILENT, reasons, msg, **common)
             return
         if cls.notice_type == NoticeType.OTHER:
-            finish(
-                Decision.SILENT, [ReasonCode.NOT_RELEVANT], "돈이 걸린 변화가 아니에요", **common
-            )
+            reasons = [ReasonCode.NOT_RELEVANT, *correction]
+            finish(Decision.SILENT, reasons, "돈이 걸린 변화가 아니에요", **common)
             return
         if cls.notice_type == NoticeType.RUMOR:
             finish(
@@ -190,9 +230,6 @@ async def run(
             routes.append(Route.SUCCESSOR)
         await step(S.VERIFY_DONE)
 
-        reasons = [ReasonCode.CLOSURE_WITH_REMAINING]
-        if n.corrects_notice_id:
-            reasons.append(ReasonCode.CORRECTION_RECEIVED)
         biz = f"{p.business.name} {p.business.branch or ''}".strip()
         fill = {
             "biz": biz,
@@ -201,38 +238,52 @@ async def run(
             "principal": _won(money.remaining_installment_principal),
         }
         with store.lock:
+            # 저장 직전 재확인: 그사이 더 새 관련 공지가 처리됐으면 옛 공지로 요청서를 만들지 않는다
+            if store.relevant_notice.get(pass_id) != notice_id:
+                finish(Decision.SILENT, [newer[0]], newer[1], **common)
+                return
             snap = snapshot.take(store, pass_id, notice_id)
             draft_ids = []
             for r in routes:
-                title, body = DRAFT_TEXT[r]
+                title, text = DRAFT_TEXT[r]
                 d = Draft(
                     draft_id=new_id("draft"),
                     case_id=case_id,
                     route=r,
                     title=title,
-                    body=body.format(**fill),
+                    body=text.format(**fill),
                     evidence=[EvidenceItem(label="운영 종료 공지", source_ref=notice_id)],
-                    missing_info=["근거 조항 (검색 기능 연결 전)"],
+                    missing_info=[MISSING_CITATIONS],
                     snapshot=snap,
                     created_at=now(),
                 )
                 store.drafts[d.draft_id] = d
                 draft_ids.append(d.draft_id)
                 store.record(RecordKind.DRAFT_READY, f"{d.draft_id} ({r}) 준비", case_id)
+            # 사건을 drafts와 같은 lock 구간에서 저장 (승인이 사건 없는 요청서를 보지 않게)
+            case = Case(
+                case_id=case_id,
+                pass_id=pass_id,
+                notice_id=notice_id,
+                decision=Decision.ACTION,
+                reasons=[ReasonCode.CLOSURE_WITH_REMAINING, *correction],
+                summary=f"{biz} 운영 종료, 요청서 {len(draft_ids)}건 준비",
+                created_at=now(),
+                money=money,
+                routes=routes,
+                excluded_routes=plan.excluded,
+                checklist=plan.checklist,
+                draft_ids=draft_ids,
+                **common,
+            )
+            store.cases[case_id] = case
+            store.record(RecordKind.DECIDED, f"ACTION: {case.summary}", case_id)
         await step(S.DRAFT_READY, f"요청서 {len(draft_ids)}건")
-        finish(
-            Decision.ACTION,
-            reasons,
-            f"{biz} 운영 종료, 요청서 {len(draft_ids)}건 준비",
-            money=money,
-            routes=routes,
-            excluded_routes=plan.excluded,
-            checklist=plan.checklist,
-            draft_ids=draft_ids,
-            **common,
-        )
-    except Exception as e:  # 화면이 멈추지 않게 오류도 이벤트로 알린다
         with store.lock:
-            store.runs[case_id] = ("error", str(e))
+            store.runs[case_id] = ("done", "")
+            store.emit(case_id, S.CASE_DONE, Decision.ACTION.value)
+    except Exception:  # 화면이 멈추지 않게 오류도 이벤트로 알린다
+        with store.lock:
+            store.runs[case_id] = ("error", "처리 중 문제가 생겼어요")
             store.emit(case_id, S.CASE_ERROR, "처리 중 문제가 생겼어요. 다시 시도해 주세요")
         log.exception("파이프라인 실패: %s", case_id)

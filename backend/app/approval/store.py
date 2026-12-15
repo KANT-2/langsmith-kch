@@ -52,7 +52,9 @@ class InMemoryStore:
         self.outbox: dict[str, OutboxItem] = {}  # draft_id → 1건
         self.events: dict[str, list[ProgressEvent]] = defaultdict(list)
         self.runs: dict[str, tuple[RunStatus, str]] = {}  # case_id → (상태, 오류 이유)
-        self.latest_notice: dict[str, str] = {}  # business_id → 최근 공지 notice_id
+        self.notice_seq: dict[str, int] = {}  # notice_id → 접수 순서
+        self.relevant_notice: dict[str, str] = {}  # pass_id → 기준 공지 (종료·승계·정정)
+        self.run_pass: dict[str, str] = {}  # case_id → pass_id (처리 중 확인용)
         self.seen_hashes: dict[tuple[str, str], str] = {}  # (pass_id, notice_hash) → case_id
 
     # --- 읽기 도우미 ---
@@ -66,7 +68,33 @@ class InMemoryStore:
     def successor_draft(self, draft_id: str) -> Draft | None:
         return next((d for d in self.drafts.values() if d.supersedes_draft_id == draft_id), None)
 
+    def is_latest_relevant(self, pass_id: str, notice_id: str) -> bool:
+        """이 공지가 지금 기준 공지보다 나중에 접수됐거나 같은가."""
+        cur = self.relevant_notice.get(pass_id)
+        return cur is None or self.notice_seq[notice_id] >= self.notice_seq[cur]
+
+    def case_for_notice(self, pass_id: str, notice_id: str) -> Case | None:
+        return next(
+            (c for c in self.cases.values() if c.pass_id == pass_id and c.notice_id == notice_id),
+            None,
+        )
+
+    def running_for_pass(self, pass_id: str) -> bool:
+        return any(
+            st == "running" and self.run_pass.get(cid) == pass_id
+            for cid, (st, _) in self.runs.items()
+        )
+
     # --- 쓰기 도우미 ---
+    def accept_notice(self, notice: Notice, pass_id: str) -> str:
+        """공지를 접수 순서와 함께 저장하고 처리 중 사건 ID를 만든다."""
+        self.notices[notice.notice_id] = notice
+        self.notice_seq[notice.notice_id] = len(self.notice_seq)
+        case_id = new_id("case")
+        self.runs[case_id] = ("running", "")
+        self.run_pass[case_id] = pass_id
+        return case_id
+
     def record(self, kind: RecordKind, message: str, case_id: str | None = None) -> None:
         self.records.append(
             Record(record_id=new_id("rec"), case_id=case_id, kind=kind, at=now(), message=message)

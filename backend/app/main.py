@@ -19,6 +19,7 @@ app.add_middleware(
 app.state.store = InMemoryStore()
 app.state.store.load_passes(settings.fixtures_dir)
 app.state.step_delay = settings.stub_step_delay_s
+app.state.allow_incomplete = settings.allow_incomplete_approval
 for r in (notices.router, cases.router, approvals.router, stream.router):
     app.include_router(r)
 

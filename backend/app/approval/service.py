@@ -1,6 +1,8 @@
 """승인 · 거절 · 본문 수정. 모든 판단은 lock 안에서 (연속 클릭 S06).
 
-- 승인: 스냅샷을 다시 만들어 비교 → 다르면 무효(S03). 같으면 모의 발송함 1건 (실제 발송 없음)
+- 승인: 같은 이용권의 공지가 처리 중이면 409 busy (끝난 뒤 다시). 근거가 비었으면 409 incomplete
+  (allow_incomplete=True면 허용: 가짜 파이프라인으로 화면 만들 때만). 스냅샷을 다시 만들어 비교
+  → 다르면 무효(S03). 같으면 모의 발송함 1건 (실제 발송 없음)
 - 이미 모의 발송된 요청서를 다시 승인하면 같은 결과를 돌려준다 (두 번 눌러도 1건)
 - 거절: 발송 0건 (S07)
 - 본문 수정: 대기 중일 때만. 문구 검사를 통과하면 새 요청서, 옛 것은 superseded
@@ -58,14 +60,18 @@ def _check_fresh(store: InMemoryStore, d: Draft) -> None:
         raise _stale(store, d)
 
 
-def approve(store: InMemoryStore, draft_id: str) -> Draft:
+def approve(store: InMemoryStore, draft_id: str, allow_incomplete: bool = False) -> Draft:
     with store.lock:
         d = _get(store, draft_id)
         if d.status == DraftStatus.MOCK_SENT:
             return d
         if d.status == DraftStatus.REJECTED:
             raise DraftError("rejected", d)
+        if store.running_for_pass(store.cases[d.case_id].pass_id):
+            raise DraftError("busy", d, retry_after_s=2)
         _check_fresh(store, d)
+        if not allow_incomplete and (not d.citations or d.missing_info):
+            raise DraftError("incomplete", d, missing_info=d.missing_info)
         d.status = DraftStatus.APPROVED
         store.record(RecordKind.APPROVED, f"{d.draft_id} 승인", d.case_id)
         if d.draft_id not in store.outbox:
@@ -96,6 +102,8 @@ def edit(store: InMemoryStore, draft_id: str, body: str) -> Draft:
         d = _get(store, draft_id)
         if d.status in (DraftStatus.MOCK_SENT, DraftStatus.REJECTED):
             raise DraftError("not_editable", d)
+        if store.running_for_pass(store.cases[d.case_id].pass_id):
+            raise DraftError("busy", d, retry_after_s=2)
         _check_fresh(store, d)
         body = body.strip()
         if not body or len(body) > MAX_BODY:

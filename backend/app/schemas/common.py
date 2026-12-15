@@ -64,6 +64,8 @@ class ReasonCode(StrEnum):
     CLOSURE_WITH_REMAINING = "closure_with_remaining"  # 종료 + 남은 회차 + 미해결
     CORRECTION_RECEIVED = "correction_received"  # 승인 대기 중 정정 공지 (S03)
     STATUS_CLOSED_NO_NOTICE = "status_closed_no_notice"  # 공지 없이 조회상 폐업 (잠수 폐업)
+    # 순서
+    NEWER_NOTICE_EXISTS = "newer_notice_exists"  # 처리 중 더 최근 관련 공지가 먼저 반영됨 (SILENT)
 
 
 class Route(StrEnum):

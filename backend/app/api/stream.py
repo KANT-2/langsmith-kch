@@ -9,7 +9,8 @@ import asyncio
 from fastapi import APIRouter, HTTPException
 from fastapi.responses import StreamingResponse
 
-from app.schemas import ProgressStep
+from app.approval.store import now
+from app.schemas import ProgressEvent, ProgressStep
 
 from .deps import Store
 
@@ -19,6 +20,7 @@ END = {ProgressStep.CASE_DONE, ProgressStep.CASE_ERROR}
 POLL_S = 0.1
 TIMEOUT_S = 120
 KEEPALIVE_S = 15
+TIMEOUT_MSG = "시간이 초과됐어요. 사건을 다시 불러와 주세요"
 
 
 @router.get("/cases/{case_id}/stream")
@@ -42,7 +44,10 @@ async def stream(case_id: str, store: Store) -> StreamingResponse:
             if idle >= KEEPALIVE_S:
                 yield ": keep-alive\n\n"
                 idle = 0.0
-        yield 'event: case.error\ndata: {"detail": "시간이 초과됐어요"}\n\n'
+        ev = ProgressEvent(
+            step=ProgressStep.CASE_ERROR, case_id=case_id, at=now(), detail=TIMEOUT_MSG
+        )
+        yield f"event: {ev.step.value}\ndata: {ev.model_dump_json()}\n\n"
 
     headers = {"Cache-Control": "no-cache", "X-Accel-Buffering": "no"}
     return StreamingResponse(gen(), media_type="text/event-stream", headers=headers)
