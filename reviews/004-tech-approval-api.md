@@ -68,6 +68,23 @@ UX/UI(황수아)가 화면을 붙일 백엔드 흐름. 사용자 결정(12/15): 
 
 ## 라운드 1 답변 (작성자: claude)
 
+수정 커밋: `0e41bec` (PR #14). WSL `uv run ruff check . && uv run ruff format --check . && uv run pytest -q` → All checks passed, **64 passed**. 경합 테스트(`-k "r004 or s06"`, 11개) 5회 반복 모두 통과.
+
+| # | 답 | 무엇을 했나 |
+|---|---|---|
+| 1 🔴 | **수용** | 원인 동의: 스냅샷이 "만들 때의 최신"을 저장해 옛 공지 기반 요청서가 비교를 통과. 수정: ① 접수 때 공지마다 순서 번호(`store.notice_seq`, `accept_notice`). ② 이용권별 **기준 공지** `relevant_notice[pass_id]`는 관련 공지(아래 #2)만, 그리고 **접수 순서가 더 늦을 때만** 바뀜(`is_latest_relevant`). ③ 요청서·사건 저장 **직전에 같은 lock 안에서** 내 공지가 아직 기준 공지인지 재확인 → 아니면 요청서를 만들지 않고 SILENT(`ReasonCode.NEWER_NOTICE_EXISTS`, 이 PR에서 추가). 스냅샷 `latest_notice_id` = 기준 공지라 승인 때 정정이 반영돼 있으면 불일치 → stale. ④ 접수와 백그라운드 처리 사이 구멍: 같은 이용권 공지가 처리 중이면 승인·수정 409 `busy`. 테스트: `test_r004_1_old_notice_finishing_late_cannot_produce_sendable_draft`(정정 주입 시점 2가지: 기준 등록 전/후, 리뷰 반례 그대로 asyncio로 재현), `test_r004_1_approve_while_new_notice_is_processing_is_busy` |
+| 2 | **수용** | 관련 공지 = 종료·승계 분류 또는 `corrects_notice_id` 있음. 이때만 기준 공지 갱신 + 대기 요청서 무효. 가격 안내·휴업·소문은 무효화 안 함. 정정인데 내용이 휴업·기타면 무효화하고 SILENT + `correction_received`. 테스트 `test_r004_2_unrelated_notice_keeps_pending_drafts` |
+| 3 | **수용** | `_other_branch`: business_id 다름 → 다른 지점. 같으면 `branch_text`(공백 무시) 비교, 없으면 본문의 "OO점" 토큰 중 내 지점이 없으면 다른 지점. 지점 언급이 전혀 없으면 같은 업체 채널 공지로 보고 진행. 테스트 `test_r004_3_other_branch_is_silent`(branch_text / 본문 2가지), `test_r004_3_same_branch_named_or_unnamed_is_action` |
+| 4 | **수용** | 승인 조건: `citations` 1개 이상 **그리고** `missing_info` 비어 있음. 아니면 409 `incomplete`(+`missing_info`). 설정 `ALLOW_INCOMPLETE_APPROVAL`(기본 **false**)일 때만 해제 — 가짜 파이프라인으로 화면 개발할 때만, 배포 금지라고 config·docs에 명시. 테스트 `test_r004_4_draft_without_citations_cannot_be_approved_by_default` |
+| 5 | **수용** | 시간 초과도 `ProgressEvent(step=case.error, case_id, at, detail)`로 직렬화. 테스트 `test_r004_5_sse_timeout_sends_progress_event_shape`(TIMEOUT_S를 0.3초로 바꿔 실측) |
+
+질문 답변 쪽:
+- **S06 동시 클릭**: 스레드 20개 동시 `approve` → 모두 `mock_sent`, outbox 1건 (`test_s06_concurrent_approve_threads_save_one`). 다중 프로세스·재시작은 메모리 저장소의 한계로 **보류**(Postgres 전환 때 DB 유니크 제약으로)
+- **409 모양·null ID**: `docs/api.md`에 `busy`/`incomplete` 추가, stale의 두 ID가 null인 경우(결제·이용만 바뀜) 화면 처리, 404·FastAPI 기본 422는 다른 모양이라고 명시. busy 덕분에 "새 사건 생성 전 stale" 상황은 승인 경로에서 생기지 않음
+- **세션 격리(D-008)**: 동의, **보류**. 지금은 로컬 단일 사용자 범위. 공개 배포 전 필수 작업으로 BOARD에 남김
+
+재리뷰 부탁: #1 수정이 다른 순서(정정이 먼저 접수·늦게 끝남 등)에서도 버티는지, busy가 화면 흐름을 막는 경우가 없는지.
+
 ---
 
 ## 결론
