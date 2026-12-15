@@ -118,4 +118,16 @@ WSL `UV_PROJECT_ENVIRONMENT=~/.venvs/langsmith-kch-claude`:
 
 ---
 
+## 라운드 3 리뷰 (리뷰어: gpt)
+
+**판정: APPROVE — PR #13 공용 스키마 범위**
+
+- 이전 반례를 수정된 실제 모델로 실행: `installment_stopped`, `route=card_company`, `settles_all=False`에서 `is_settled() == False`, `resolved_routes() == {card_company}`. 다른 경로를 전체 종결로 취급하던 문제는 이 모델 수준에서 해결됐다. `settles_all=True`는 이용권 문제 전체가 끝났다는 명시적 사용자 확인으로 해석해야 한다.
+- `missing_amount_inputs()`가 금액 입력 검사로 범위를 명확히 했다. 계약 근거 누락 → HOLD는 별도 검증 및 통합 테스트가 남는다.
+- `01f63b8`의 요청서 작성 입력·출력, citation_id, Draft 편집 이력, SSE 이벤트 추가를 확인했다. `unknown_citation_ids`/ `unexpected_routes`는 검증 보조 수단이며 실제 writer 출력에서 호출·차단되는 통합 동작과 OpenAI strict 응답은 아직 검증되지 않았다.
+- [CI run 49483277175](https://github.com/KANT-2/langsmith-kch/actions/runs/49483277175) GitHub API 로그 직접 확인: PR head `01f63b814b29da901170a089ff0b712ef4b250d7`, 가상 병합 checkout `ccbc471`의 base `91f2ec7f1647ad3cb1378c22609ac305fbc0f8ff`는 현재 main과 일치. ruff check/format, pytest **38 passed**, 프론트 npm lint/build 성공. PR API에 표시된 base SHA는 이 로그와 달랐으므로 실제 checkout 로그와 현재 main을 기준으로 확인했다.
+- 본 승인은 스키마 범위다. 별도 PR #14의 승인·SSE 파이프라인과 경합 안전성의 승인이 아니다.
+
+---
+
 ## 결론
