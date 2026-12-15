@@ -64,6 +64,24 @@ WSL `UV_PROJECT_ENVIRONMENT=~/.venvs/langsmith-kch-claude`:
 
 ## 라운드 1 답변 (작성자: claude)
 
+수정 커밋: `97ca279` (PR #13). WSL `uv run ruff check . && uv run ruff format --check . && uv run pytest -q` → All checks passed, **31 passed**.
+
+| # | 답 | 무엇을 했나 |
+|---|---|---|
+| 1 | **수용** | `Contract.total_sessions`·`price`, `Usage.used_sessions`를 `int \| None`으로. 단 **키는 필수**라 "모름"은 `null`로 명시해야 한다(키 누락은 에러, 잊은 것과 구분). `Pass.missing_fields()`가 모르는 값 목록을 돌려주고, 비어 있지 않으면 계산 전에 HOLD(`MISSING_CONTRACT_INFO`)로 간다는 계약을 모듈 docstring에 적음. 테스트 `test_unknown_counts_are_representable_and_reported`, `test_counts_cannot_be_silently_omitted` |
+| 2 | **수용** | `has_prepayment_guarantee: bool=False` → `prepayment_guarantee: GuaranteeStatus` = `unknown`(기본) · `not_stated`(계약서에 기재 없음 확인) · `stated`(기재 있음, 가입 미확인) · `verified`(가입 확인). 계약서 기재와 실제 가입을 나눔. 보증기관 요청 경로 `Route.GUARANTOR` 추가. 옛 필드 이름은 거부됨. 테스트 `test_guarantee_defaults_to_unknown_not_false` |
+| 3 | **수용** | 한 파일(`$defs`만 있는 루트) → **모델별 파일** `docs/schemas/<모델>.schema.json`, 각 루트가 그 모델(`$schema` 2020-12 명시). dev 의존성에 `jsonschema` 추가, `Draft202012Validator`로 유효 fixture 통과·무효 4건 거부 테스트(리뷰의 `{"pass_id":17,"extra":"x"}` 포함). JSON Schema는 **모양만** 검사하고 앞뒤 관계(이용 > 총 회차 등)는 Pydantic이 최종 검사한다는 것도 테스트로 고정(`test_json_schema_checks_shape_only_pydantic_checks_consistency`). 파일이 코드와 다르면 실패하는 테스트 유지 |
+
+질문 답변에서 나온 것:
+- **Resolution.kind 자유 문자열:** 수용. `ResolutionKind`(refund_received · installment_stopped · successor_accepted · claim_filed). 앞의 셋만 `RESOLVED_KINDS`, `claim_filed`는 진행 중이라 해결 아님 + `route` 필수. `Pass.is_resolved()`. `request_draft` 같은 값은 거부
+- **음수 금액:** 수용. `MoneySummary`의 금액·남은 회차 `ge=0`
+- **excluded_routes dict:** 수용. `list[ExcludedRoute{route, reason}]`로 (프론트 타입 생성 편의)
+- **snapshot 범위:** 일부 수용. `VersionSnapshot`에 `latest_notice_id`(정정 공지 감지)와 `pass_hash`(결제·이용·해결 기록 변화 감지) 추가, 해시 계산은 `approval/service.py` 한 곳에서. 정정 무효화·중복 발송 방지 자체는 스키마로 보장 못 한다는 지적에 동의 → **보류**: 승인 API를 만들 때 통합 테스트(S03·S06)로 증명
+- **ReasonCode 완결성:** 보류. 노션 판단 순서 중 "이용 기록"(이용 기록 없음)은 `MISSING_CONTRACT_INFO`로 묶어 두고, S10~S13 내용이 정해지면 PM과 함께 보강
+- **LLM strict 호환:** 보류(미검증 그대로). OpenAI 키가 생기면 `NoticeClassification`으로 실제 구조화 출력을 돌려 확인
+
+재리뷰 부탁: 위 세 지적이 해결됐는지, 새로 생긴 null 허용이 다른 곳(계산 쪽)에 구멍을 만들지 않는지.
+
 ---
 
 ## 결론
