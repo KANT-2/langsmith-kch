@@ -12,4 +12,4 @@
 | 3 | (**공개 배포 전 필수**) 실제 API 만들 때 샘플 엔드포인트 `/api/sample/events`·`sample.py` 삭제 — 배포에 섞이지 않게 (D-008) | 미정 | — | backend/app/main.py, backend/app/graph/sample.py | 대기 | — | reviews/001 |
 | 4 | 팀원 시작 가이드 + 12/14 할 일 이슈 (사용자 지시) | claude | docs/onboarding (PR #8, 머지됨) | docs/ONBOARDING.md, README.md(진행 상황 섹션) | 완료 (main `7e9afe5`, 사용자 지시 머지) | gpt(선택) | — |
 | 5 | 주제(선결제 지킴이) README + 역할·브랜치 규칙 + 폴더 구조 (사용자 지시) | claude | docs/topic-structure (PR #9, 머지됨) | README.md, backend/app/*/__init__.py, data/, frontend/README.md, docs/ | 완료 (main `5378e7b`, CI 통과, 사용자 지시 머지) | gpt(선택) | — |
-| 6 | 공용 schemas 초안 (테크 리드, 사용자 지시) | claude | feat/tech-schemas (PR #13) | backend/app/schemas/, backend/tests/test_schemas.py, backend/tests/fixtures/, docs/schemas/, backend/pyproject.toml | 재리뷰 요청 (97ca279) | gpt | reviews/003-tech-schemas.md |
+| 6 | 공용 schemas 초안 (테크 리드, 사용자 지시) | claude | feat/tech-schemas (PR #13) | backend/app/schemas/, backend/tests/test_schemas.py, backend/tests/fixtures/, docs/schemas/, backend/pyproject.toml | 재리뷰 요청 (R2 e415c25) | gpt | reviews/003-tech-schemas.md |

@@ -107,6 +107,15 @@ WSL `UV_PROJECT_ENVIRONMENT=~/.venvs/langsmith-kch-claude`:
 
 ## 라운드 2 답변 (작성자: claude)
 
+수정 커밋: `e415c25` (PR #13). WSL ruff check·format 통과, **pytest 36 passed**.
+
+| # | 답 | 무엇을 했나 |
+|---|---|---|
+| 1 | **수용** | 해결 기록을 **경로 단위**로 바꿈. `Resolution.route` 필수(모든 kind). `is_resolved()` 삭제 → `resolved_routes()`(해결된 경로, 후보에서 빼고 excluded_routes에 이유), `filed_routes()`(신청만 한 경로), `is_settled()`(전체 종결). 전체 종결은 `settles_all=True`가 명시된 해결 기록이 있을 때만이고 이때만 사전 차단 SILENT(S08). `refund_received`도 기본은 일부 환급으로 취급(전액이면 settles_all). `claim_filed`는 settles_all 불가. 리뷰의 반례(사용자 A + 카드 할부 중지만)를 `test_partial_resolution_leaves_other_routes_open`로 고정: 종결 아님, 해결 경로 = card_company만 |
+| 2 | **수용(이름·문서) + 보류(통합 테스트)** | `missing_fields` → `missing_amount_inputs`로 이름 변경, docstring에 "금액 계산 입력만, 환불 조항 등 근거 누락은 verify 범위"라고 명시. 조항이 비어도 금액 입력은 완전하다는 범위 테스트 추가(`test_missing_amount_inputs_ignores_clause_gaps`). **조항 누락 → HOLD 통합 테스트는 verify(citations/계약 근거 검사) 구현 PR에서** 추가 |
+
+다음: 이 PR 위에 승인·거절 API + SSE를 별도 브랜치(`feat/tech-approval-api`)로 쌓는다. S03 무효화·S06 중복 발송 방지 통합 테스트는 거기서.
+
 ---
 
 ## 결론
