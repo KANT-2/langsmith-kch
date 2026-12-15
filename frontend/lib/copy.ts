@@ -30,10 +30,13 @@ export const BANNED_WORDS = [
 export const MOCK_SEND_NOTICE =
   "모의 발송함에 저장돼요. 실제로 카드사·센터에 보내지 않아요. 제출은 직접 해 주세요.";
 
-/** 1920000 → "192만 원", 1600000 → "160만 원", 그 외 → "1,234,567원" */
+/** 1920000 → "192만 원", 1600000 → "160만 원", 0 → "0원", -50000 → "-5만 원", 그 외 → "1,234,567원" */
 export function formatMoney(value: number): string {
-  if (value % 10000 === 0) return `${(value / 10000).toLocaleString("ko-KR")}만 원`;
-  return `${Math.round(value).toLocaleString("ko-KR")}원`;
+  if (!Number.isFinite(value)) return "-";
+  const v = Math.round(value);
+  if (v === 0) return "0원";
+  if (v % 10000 === 0) return `${(v / 10000).toLocaleString("ko-KR")}만 원`;
+  return `${v.toLocaleString("ko-KR")}원`;
 }
 
 /** "2026-12-25" → "12월 25일" (날짜 문자열을 UTC로 해석하지 않도록 직접 자릅니다) */
@@ -48,9 +51,12 @@ export function formatDate(iso: string): string {
  */
 export const ALLOWED_PHRASES = ["가상계좌", "가상 계좌"] as const;
 
-/** 쓰지 않는 말이 들어 있으면 그 단어를 돌려줍니다. 요청서 초안 검사에 씁니다. allow로 표현을 더 허용할 수 있어요. */
+/** 쓰지 않는 말이 들어 있으면 그 단어를 돌려줍니다. 요청서 초안 검사에 씁니다. allow로 표현을 더 허용할 수 있어요.
+ *  영어 금지어(ACTION·RAG 등)는 단어 단위로만 찾습니다: "STORAGE", "THRESHOLD" 같은 말은 걸리지 않아요. */
 export function findBannedWords(text: string, allow: readonly string[] = []): string[] {
   let rest = text;
   for (const p of [...ALLOWED_PHRASES, ...allow]) rest = rest.split(p).join(" ");
-  return BANNED_WORDS.filter((w) => rest.includes(w));
+  return BANNED_WORDS.filter((w) =>
+    /^[A-Za-z]+$/.test(w) ? new RegExp(`(^|[^A-Za-z])${w}([^A-Za-z]|$)`).test(rest) : rest.includes(w),
+  );
 }

@@ -14,6 +14,7 @@
   --color-surface-2: var(--surface-2);
   --color-brand: var(--brand);
   --color-brand-tint: var(--brand-tint);
+  --color-brand-strong: var(--brand-strong);
   --color-on-brand: var(--on-brand);
   --color-ink: var(--ink);
   --color-ink-sub: var(--ink-sub);
@@ -24,6 +25,7 @@
   --color-due-tint: var(--due-tint);
   --color-quiet: var(--quiet);
   --color-quiet-tint: var(--quiet-tint);
+  --color-quiet-hover: var(--quiet-hover);
   --color-danger: var(--danger);
   --color-background: var(--surface);
   --color-foreground: var(--ink);
@@ -32,6 +34,8 @@
 
 :root {
   color-scheme: light;
+  /* 시트가 스크롤을 잠가도 스크롤바 자리가 남아 화면이 옆으로 밀리지 않습니다. */
+  scrollbar-gutter: stable;
 }
 
 body {

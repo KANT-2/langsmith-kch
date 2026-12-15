@@ -113,7 +113,7 @@ export default function DesignPage() {
         current="/"
         action={<Button variant="outline" size="sm">+ 공지 전달하기</Button>}
       />
-      <main style={{ maxWidth: 1120, margin: "0 auto", padding: "32px 24px 120px" }}>
+      <main style={{ maxWidth: 1120, margin: "0 auto", padding: "32px 24px 64px" }}>
         <SectionHeader
           level="display"
           eyebrow="디자인 시스템 / v1.2"
@@ -217,8 +217,8 @@ export default function DesignPage() {
               {tab === "report" && (
                 <div style={{ display: "grid", gap: 16 }}>
                   <Stats>
-                    <Stat value="192만" unit="원" label="아직 받지 못한 수업" />
-                    <Stat value="160만" unit="원" label="앞으로 낼 할부 원금" />
+                    <Stat value={formatMoney(1920000)} label="아직 받지 못한 수업" />
+                    <Stat value={formatMoney(1600000)} label="앞으로 낼 할부 원금" />
                   </Stats>
                   <Callout>두 금액은 기준이 달라 더하지 않아요. 요청서에는 각각 따로 적어요.</Callout>
                 </div>

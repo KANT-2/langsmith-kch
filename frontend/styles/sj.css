@@ -281,6 +281,23 @@
 .sj-table tbody tr[data-href] {
   cursor: pointer;
 }
+.sj-rowbtn {
+  /* 눈에는 안 보이고 Tab으로 오면 행 전체가 강조됩니다 */
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  border: 0;
+  white-space: nowrap;
+}
+.sj-table tbody tr[data-href]:focus-within {
+  outline: 2px solid var(--brand);
+  outline-offset: -2px;
+}
+.sj-table tbody tr[data-href]:focus-within td,
 .sj-table tbody tr[data-href]:hover td {
   background: var(--surface-2);
 }
@@ -496,6 +513,10 @@
   }
   .sj-tabbar {
     display: grid;
+  }
+  /* 하단 탭이 마지막 내용을 가리지 않도록 화면마다 여백을 따로 주지 않아도 되게 합니다. */
+  body:has(.sj-tabbar:not(.sj-tabbar--static)) {
+    padding-bottom: calc(var(--tabbar-h) + env(safe-area-inset-bottom));
   }
 }
 .sj-tabbar--static {
@@ -884,12 +905,14 @@
   border: 1px solid var(--line);
   border-radius: var(--radius-md);
   padding: 15px 18px;
+}
+button.sj-note {
   cursor: pointer;
 }
 .sj-note + .sj-note {
   margin-top: 10px;
 }
-.sj-note:hover {
+button.sj-note:hover {
   border-color: var(--ink-mute);
 }
 .sj-note[aria-pressed="true"] {
@@ -1010,18 +1033,33 @@
   cursor: pointer;
 }
 .sj-drop__icon {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
+  display: block;
+  margin: 0 auto;
   width: 44px;
   height: 44px;
   border-radius: 50%;
   background: var(--brand-tint);
   color: var(--brand);
 }
+/* 칸 바탕이 연초록이 되면 원은 흰색으로 바꿔 구분되게 합니다 */
+.sj-drop[data-over] .sj-drop__icon,
+.sj-drop:hover .sj-drop__icon {
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1px var(--brand);
+}
+.sj-drop__icon svg {
+  /* 아이콘 상자를 원과 같은 크기로 두고 안쪽 여백으로 줄입니다.
+     원과 아이콘이 같은 좌표에서 그려져서 소수점 위치에서도 1px씩 밀리지 않습니다. */
+  display: block;
+  width: 100%;
+  height: 100%;
+  padding: 11px;
+  box-sizing: border-box;
+}
 .sj-drop:focus-within {
   border-color: var(--brand);
 }
+.sj-drop[data-over],
 .sj-drop:hover {
   border-color: var(--brand);
   background: var(--brand-tint);

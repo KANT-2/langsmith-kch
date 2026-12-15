@@ -82,7 +82,8 @@ export function TabPanel({ id, value, children }: { id: string; value: string; c
 /* ---------- DataTable ---------- */
 export type Column<T> = { key: string; header: string; width?: number | string; render: (row: T) => ReactNode };
 
-/** 문서형 표. 행을 누르면 열리는 표는 onRowClick을 주면 키보드(Tab, Enter)로도 열립니다. 599px 이하에서는 세로로 쌓입니다. */
+/** 문서형 표. onRowClick을 주면 행을 눌러 열 수 있고, 첫 칸에 숨은 버튼을 둬서 키보드·스크린리더로도 열립니다.
+ *  (행 전체에 aria-label을 붙이면 칸 내용을 안 읽어서 이 방식을 씁니다.) 599px 이하에서는 세로로 쌓입니다. */
 export function DataTable<T>({
   columns,
   rows,
@@ -112,25 +113,23 @@ export function DataTable<T>({
       </thead>
       <tbody>
         {rows.map((r) => (
-          <tr
-            key={rowKey(r)}
-            data-href={onRowClick ? "" : undefined}
-            tabIndex={onRowClick ? 0 : undefined}
-            aria-label={onRowClick && rowLabel ? rowLabel(r) : undefined}
-            onClick={onRowClick ? () => onRowClick(r) : undefined}
-            onKeyDown={
-              onRowClick
-                ? (e) => {
-                    if (e.key === "Enter" || e.key === " ") {
-                      e.preventDefault();
+          <tr key={rowKey(r)} data-href={onRowClick ? "" : undefined} onClick={onRowClick ? () => onRowClick(r) : undefined}>
+            {columns.map((c, ci) => (
+              <td key={c.key}>
+                {ci === 0 && onRowClick && (
+                  <button
+                    type="button"
+                    className="sj-rowbtn"
+                    onClick={(e) => {
+                      e.stopPropagation();
                       onRowClick(r);
-                    }
-                  }
-                : undefined
-            }
-          >
-            {columns.map((c) => (
-              <td key={c.key}>{c.render(r)}</td>
+                    }}
+                  >
+                    {rowLabel ? rowLabel(r) : "열기"}
+                  </button>
+                )}
+                {c.render(r)}
+              </td>
             ))}
           </tr>
         ))}
@@ -167,13 +166,25 @@ export function TextField({
 
 export function TextArea({
   label,
+  error,
   ...rest
-}: TextareaHTMLAttributes<HTMLTextAreaElement> & { label: string }) {
+}: TextareaHTMLAttributes<HTMLTextAreaElement> & { label: string; error?: string }) {
   const id = useId();
   return (
     <label className="sj-field" htmlFor={id}>
       <span>{label}</span>
-      <textarea id={id} className="sj-textarea" {...rest} />
+      <textarea
+        id={id}
+        className="sj-textarea"
+        aria-invalid={error ? true : undefined}
+        aria-describedby={error ? `${id}-err` : undefined}
+        {...rest}
+      />
+      {error && (
+        <div id={`${id}-err`} className="sj-field__error">
+          {error}
+        </div>
+      )}
     </label>
   );
 }
@@ -286,7 +297,7 @@ export function Dropdown({
         {open && (
           <ul role="listbox" id={listId} aria-labelledby={labelId}>
             {options.map((o) => (
-              <li key={o.value}>
+              <li key={o.value} role="presentation">
                 <button
                   type="button"
                   role="option"
@@ -440,17 +451,36 @@ export function Upload({
   hint?: string;
   notice?: string;
 }) {
+  const [over, setOver] = useState(false);
   return (
-    <label className="sj-drop">
+    <label
+      className="sj-drop"
+      data-over={over || undefined}
+      // 끌어다 놓은 파일을 브라우저가 열어 버리지 않게 막고, 같은 처리로 넘깁니다.
+      onDragOver={(e) => {
+        e.preventDefault();
+        setOver(true);
+      }}
+      onDragLeave={() => setOver(false)}
+      onDrop={(e) => {
+        e.preventDefault();
+        setOver(false);
+        if (e.dataTransfer.files.length) onFiles(e.dataTransfer.files);
+      }}
+    >
       <input
         type="file"
         accept="image/*,application/pdf"
         multiple
         className="sj-sr"
-        onChange={(e) => e.target.files?.length && onFiles(e.target.files)}
+        onChange={(e) => {
+          if (e.target.files?.length) onFiles(e.target.files);
+          // 같은 파일을 다시 골라도 onChange가 오도록 비웁니다.
+          e.target.value = "";
+        }}
       />
       <span className="sj-drop__icon">
-        <Icon name="upload" size={22} />
+        <Icon name="upload" />
       </span>
       <p className="sj-subtitle" style={{ marginTop: 10 }}>
         {title}
@@ -562,11 +592,19 @@ export function ConsultTable({
       s.style.transform = "none";
       return;
     }
-    const el = s.querySelector<HTMLElement>(`[data-mark="${step + 1}"]`);
-    if (!el) return;
-    const top = el.getBoundingClientRect().top - s.getBoundingClientRect().top;
-    const y = Math.max(0, Math.min(top - c.clientHeight * 0.28, s.scrollHeight - c.clientHeight));
-    s.style.transform = `translateY(${-y}px)`;
+    const place = () => {
+      const el = s.querySelector<HTMLElement>(`[data-mark="${step + 1}"]`);
+      if (!el) return;
+      const top = el.getBoundingClientRect().top - s.getBoundingClientRect().top;
+      const y = Math.max(0, Math.min(top - c.clientHeight * 0.28, s.scrollHeight - c.clientHeight));
+      s.style.transform = `translateY(${-y}px)`;
+    };
+    place();
+    // 회전·창 크기 변경·폰트 로딩으로 판 높이가 바뀌면 다시 맞춥니다.
+    const ro = new ResizeObserver(place);
+    ro.observe(c);
+    ro.observe(s);
+    return () => ro.disconnect();
   }, [step, overview]);
 
   const markPage = (n: number) => papers.findIndex((p) => p.blocks.some((b) => b.mark === n));

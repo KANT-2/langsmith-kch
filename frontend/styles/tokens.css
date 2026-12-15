@@ -5,6 +5,7 @@
   --surface-2: #f4f8f6;
   --brand: #156b52;
   --brand-tint: #e8f2ee;
+  --tabbar-h: 64px; /* 모바일 하단 탭 높이 */
   --brand-strong: #0f5641; /* 주 버튼 hover */
   --on-brand: #ffffff;
   --ink: #191f28;

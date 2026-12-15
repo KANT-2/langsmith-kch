@@ -96,7 +96,8 @@ export function Stats({ children }: { children: ReactNode }) {
   return <div className="sj-stats">{children}</div>;
 }
 
-/** 큰 숫자 하나 + 기준 설명. 기준이 다른 금액을 더한 숫자는 만들지 않습니다. */
+/** 큰 숫자 하나 + 기준 설명. 기준이 다른 금액을 더한 숫자는 만들지 않습니다.
+ *  unit은 회·일처럼 짧은 단위만. 금액은 formatMoney 결과를 value에 통째로 넣습니다("192만 원"). */
 export function Stat({
   value,
   unit,
@@ -161,7 +162,8 @@ export function Banner({
   return (
     <div
       className={cx("sj-banner", tone !== "warn" && `sj-banner--${tone}`)}
-      role={tone === "warn" ? "alert" : "status"}
+      // alert는 화면을 열 때마다 끼어들어 읽혀서, 모두 status(차례 기다려 읽기)로 둡니다.
+      role="status"
     >
       <Icon name={BANNER_ICON[tone]} />
       <div>
@@ -233,14 +235,20 @@ export function Timeline({ points }: { points: TimelinePoint[] }) {
 /* ---------- ProgressSteps ---------- */
 export type Step = { event: string; label: string; state: "wait" | "run" | "done" };
 
+// 아이콘·색만으로 구분하지 않도록 스크린리더에 상태를 함께 읽힙니다.
+const STEP_STATE = { done: " (완료)", run: " (진행 중)", wait: " (대기)" } as const;
+
 /** SSE 진행 단계. event 이름은 백엔드 SSE 이벤트와 1:1. 사전 차단이면 남은 단계를 채우지 않습니다. */
 export function ProgressSteps({ steps }: { steps: Step[] }) {
   return (
     <ol className="sj-steps" aria-live="polite">
       {steps.map((s) => (
-        <li key={s.event} data-state={s.state === "wait" ? undefined : s.state}>
-          <i>{s.state === "done" && <Icon name="check" />}</i>
-          <span>{s.label}</span>
+        <li key={s.event} data-state={s.state === "wait" ? undefined : s.state} aria-current={s.state === "run" ? "step" : undefined}>
+          <i aria-hidden>{s.state === "done" && <Icon name="check" />}</i>
+          <span>
+            {s.label}
+            <span className="sj-sr">{STEP_STATE[s.state]}</span>
+          </span>
         </li>
       ))}
     </ol>
