@@ -1,0 +1,1017 @@
+{
+  "$defs": {
+    "Business": {
+      "additionalProperties": false,
+      "properties": {
+        "business_id": {
+          "title": "Business Id",
+          "type": "string"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "branch": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Branch"
+        },
+        "biz_reg_no": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Biz Reg No"
+        }
+      },
+      "required": [
+        "business_id",
+        "name"
+      ],
+      "title": "Business",
+      "type": "object"
+    },
+    "Case": {
+      "additionalProperties": false,
+      "description": "공지 하나 × 이용권 하나에 대한 판단 결과.",
+      "properties": {
+        "case_id": {
+          "title": "Case Id",
+          "type": "string"
+        },
+        "pass_id": {
+          "title": "Pass Id",
+          "type": "string"
+        },
+        "notice_id": {
+          "title": "Notice Id",
+          "type": "string"
+        },
+        "decision": {
+          "$ref": "#/$defs/Decision"
+        },
+        "reasons": {
+          "items": {
+            "$ref": "#/$defs/ReasonCode"
+          },
+          "minItems": 1,
+          "title": "Reasons",
+          "type": "array"
+        },
+        "summary": {
+          "title": "Summary",
+          "type": "string"
+        },
+        "classification": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/NoticeClassification"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "money": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/MoneySummary"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "routes": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/Route"
+          },
+          "title": "Routes",
+          "type": "array"
+        },
+        "excluded_routes": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "default": {},
+          "propertyNames": {
+            "$ref": "#/$defs/Route"
+          },
+          "title": "Excluded Routes",
+          "type": "object"
+        },
+        "hold_checklist": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Hold Checklist",
+          "type": "array"
+        },
+        "draft_ids": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Draft Ids",
+          "type": "array"
+        },
+        "supersedes_case_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Supersedes Case Id"
+        },
+        "created_at": {
+          "format": "date-time",
+          "title": "Created At",
+          "type": "string"
+        }
+      },
+      "required": [
+        "case_id",
+        "pass_id",
+        "notice_id",
+        "decision",
+        "reasons",
+        "summary",
+        "created_at"
+      ],
+      "title": "Case",
+      "type": "object"
+    },
+    "Citation": {
+      "additionalProperties": false,
+      "description": "근거 인용. 검증(verify/citations.py)이 원문에 실제로 있는지 확인한다.",
+      "properties": {
+        "source_id": {
+          "title": "Source Id",
+          "type": "string"
+        },
+        "article": {
+          "title": "Article",
+          "type": "string"
+        },
+        "quote": {
+          "title": "Quote",
+          "type": "string"
+        },
+        "source_version": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Source Version"
+        }
+      },
+      "required": [
+        "source_id",
+        "article",
+        "quote"
+      ],
+      "title": "Citation",
+      "type": "object"
+    },
+    "Contract": {
+      "additionalProperties": false,
+      "properties": {
+        "product_name": {
+          "title": "Product Name",
+          "type": "string"
+        },
+        "total_sessions": {
+          "exclusiveMinimum": 0,
+          "title": "Total Sessions",
+          "type": "integer"
+        },
+        "price": {
+          "minimum": 0,
+          "title": "Price",
+          "type": "integer"
+        },
+        "signed_on": {
+          "format": "date",
+          "title": "Signed On",
+          "type": "string"
+        },
+        "expires_on": {
+          "anyOf": [
+            {
+              "format": "date",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Expires On"
+        },
+        "has_prepayment_guarantee": {
+          "default": false,
+          "title": "Has Prepayment Guarantee",
+          "type": "boolean"
+        },
+        "clauses": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/ContractClause"
+          },
+          "title": "Clauses",
+          "type": "array"
+        },
+        "version": {
+          "default": 1,
+          "title": "Version",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "product_name",
+        "total_sessions",
+        "price",
+        "signed_on"
+      ],
+      "title": "Contract",
+      "type": "object"
+    },
+    "ContractClause": {
+      "additionalProperties": false,
+      "properties": {
+        "clause_id": {
+          "title": "Clause Id",
+          "type": "string"
+        },
+        "title": {
+          "title": "Title",
+          "type": "string"
+        },
+        "text": {
+          "title": "Text",
+          "type": "string"
+        }
+      },
+      "required": [
+        "clause_id",
+        "title",
+        "text"
+      ],
+      "title": "ContractClause",
+      "type": "object"
+    },
+    "Decision": {
+      "description": "최종 판정. 화면 문구: 준비했어요 / 조용히 확인했어요 / 확인이 더 필요해요.",
+      "enum": [
+        "ACTION",
+        "SILENT",
+        "HOLD"
+      ],
+      "title": "Decision",
+      "type": "string"
+    },
+    "Draft": {
+      "additionalProperties": false,
+      "properties": {
+        "draft_id": {
+          "title": "Draft Id",
+          "type": "string"
+        },
+        "case_id": {
+          "title": "Case Id",
+          "type": "string"
+        },
+        "route": {
+          "$ref": "#/$defs/Route"
+        },
+        "title": {
+          "title": "Title",
+          "type": "string"
+        },
+        "body": {
+          "title": "Body",
+          "type": "string"
+        },
+        "citations": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/Citation"
+          },
+          "title": "Citations",
+          "type": "array"
+        },
+        "evidence": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/EvidenceItem"
+          },
+          "title": "Evidence",
+          "type": "array"
+        },
+        "status": {
+          "$ref": "#/$defs/DraftStatus",
+          "default": "pending_approval"
+        },
+        "snapshot": {
+          "$ref": "#/$defs/VersionSnapshot"
+        },
+        "created_at": {
+          "format": "date-time",
+          "title": "Created At",
+          "type": "string"
+        }
+      },
+      "required": [
+        "draft_id",
+        "case_id",
+        "route",
+        "title",
+        "body",
+        "snapshot",
+        "created_at"
+      ],
+      "title": "Draft",
+      "type": "object"
+    },
+    "DraftStatus": {
+      "enum": [
+        "pending_approval",
+        "approved",
+        "mock_sent",
+        "rejected",
+        "invalidated"
+      ],
+      "title": "DraftStatus",
+      "type": "string"
+    },
+    "EvidenceItem": {
+      "additionalProperties": false,
+      "properties": {
+        "label": {
+          "title": "Label",
+          "type": "string"
+        },
+        "source_ref": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Source Ref"
+        }
+      },
+      "required": [
+        "label"
+      ],
+      "title": "EvidenceItem",
+      "type": "object"
+    },
+    "Installment": {
+      "additionalProperties": false,
+      "properties": {
+        "months": {
+          "minimum": 2,
+          "title": "Months",
+          "type": "integer"
+        },
+        "paid_count": {
+          "minimum": 0,
+          "title": "Paid Count",
+          "type": "integer"
+        },
+        "next_billing_on": {
+          "anyOf": [
+            {
+              "format": "date",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Next Billing On"
+        }
+      },
+      "required": [
+        "months",
+        "paid_count"
+      ],
+      "title": "Installment",
+      "type": "object"
+    },
+    "Member": {
+      "additionalProperties": false,
+      "properties": {
+        "member_id": {
+          "title": "Member Id",
+          "type": "string"
+        },
+        "display_name": {
+          "title": "Display Name",
+          "type": "string"
+        }
+      },
+      "required": [
+        "member_id",
+        "display_name"
+      ],
+      "title": "Member",
+      "type": "object"
+    },
+    "MoneySummary": {
+      "additionalProperties": false,
+      "description": "돈 두 가지. 서로 다른 돈이라 합치지 않는다. 계산 못 하면 None (HOLD).",
+      "properties": {
+        "unused_value": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Unused Value"
+        },
+        "remaining_installment_principal": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Remaining Installment Principal"
+        },
+        "next_billing_on": {
+          "anyOf": [
+            {
+              "format": "date",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Next Billing On"
+        },
+        "remaining_sessions": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Remaining Sessions"
+        },
+        "basis": {
+          "default": "",
+          "title": "Basis",
+          "type": "string"
+        }
+      },
+      "title": "MoneySummary",
+      "type": "object"
+    },
+    "Notice": {
+      "additionalProperties": false,
+      "properties": {
+        "notice_id": {
+          "title": "Notice Id",
+          "type": "string"
+        },
+        "business_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Business Id"
+        },
+        "branch_text": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Branch Text"
+        },
+        "channel": {
+          "$ref": "#/$defs/NoticeChannel"
+        },
+        "received_at": {
+          "format": "date-time",
+          "title": "Received At",
+          "type": "string"
+        },
+        "body": {
+          "title": "Body",
+          "type": "string"
+        },
+        "content_hash": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Content Hash"
+        },
+        "corrects_notice_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Corrects Notice Id"
+        }
+      },
+      "required": [
+        "notice_id",
+        "channel",
+        "received_at",
+        "body"
+      ],
+      "title": "Notice",
+      "type": "object"
+    },
+    "NoticeChannel": {
+      "enum": [
+        "group_chat",
+        "sms",
+        "manual",
+        "replay",
+        "status_lookup"
+      ],
+      "title": "NoticeChannel",
+      "type": "string"
+    },
+    "NoticeClassification": {
+      "additionalProperties": false,
+      "description": "공지 분류기(LangChain 구조화 출력)의 출력. 판단은 하지 않고 공지 내용만 읽는다.",
+      "properties": {
+        "notice_type": {
+          "$ref": "#/$defs/NoticeType"
+        },
+        "effective_on": {
+          "anyOf": [
+            {
+              "format": "date",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Effective On"
+        },
+        "ends_on": {
+          "anyOf": [
+            {
+              "format": "date",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Ends On"
+        },
+        "successor_name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Successor Name"
+        },
+        "is_official": {
+          "title": "Is Official",
+          "type": "boolean"
+        },
+        "evidence_quote": {
+          "title": "Evidence Quote",
+          "type": "string"
+        }
+      },
+      "required": [
+        "notice_type",
+        "is_official",
+        "evidence_quote"
+      ],
+      "title": "NoticeClassification",
+      "type": "object"
+    },
+    "NoticeType": {
+      "description": "공지 분류기(PM)의 출력 값.",
+      "enum": [
+        "closure",
+        "suspension",
+        "transfer",
+        "rumor",
+        "other"
+      ],
+      "title": "NoticeType",
+      "type": "string"
+    },
+    "OutboxItem": {
+      "additionalProperties": false,
+      "description": "모의 발송함 1건. draft_id당 정확히 1건만 생긴다 (S06).",
+      "properties": {
+        "outbox_id": {
+          "title": "Outbox Id",
+          "type": "string"
+        },
+        "draft_id": {
+          "title": "Draft Id",
+          "type": "string"
+        },
+        "route": {
+          "$ref": "#/$defs/Route"
+        },
+        "saved_at": {
+          "format": "date-time",
+          "title": "Saved At",
+          "type": "string"
+        }
+      },
+      "required": [
+        "outbox_id",
+        "draft_id",
+        "route",
+        "saved_at"
+      ],
+      "title": "OutboxItem",
+      "type": "object"
+    },
+    "Pass": {
+      "additionalProperties": false,
+      "properties": {
+        "pass_id": {
+          "title": "Pass Id",
+          "type": "string"
+        },
+        "member": {
+          "$ref": "#/$defs/Member"
+        },
+        "business": {
+          "$ref": "#/$defs/Business"
+        },
+        "contract": {
+          "$ref": "#/$defs/Contract"
+        },
+        "payment": {
+          "$ref": "#/$defs/Payment"
+        },
+        "usage": {
+          "$ref": "#/$defs/Usage"
+        },
+        "resolutions": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/Resolution"
+          },
+          "title": "Resolutions",
+          "type": "array"
+        }
+      },
+      "required": [
+        "pass_id",
+        "member",
+        "business",
+        "contract",
+        "payment",
+        "usage"
+      ],
+      "title": "Pass",
+      "type": "object"
+    },
+    "Payment": {
+      "additionalProperties": false,
+      "properties": {
+        "method": {
+          "$ref": "#/$defs/PaymentMethod"
+        },
+        "amount": {
+          "minimum": 0,
+          "title": "Amount",
+          "type": "integer"
+        },
+        "paid_on": {
+          "format": "date",
+          "title": "Paid On",
+          "type": "string"
+        },
+        "card_label": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Card Label"
+        },
+        "installment": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Installment"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "method",
+        "amount",
+        "paid_on"
+      ],
+      "title": "Payment",
+      "type": "object"
+    },
+    "PaymentMethod": {
+      "enum": [
+        "card_installment",
+        "card_lump_sum",
+        "bank_transfer",
+        "cash"
+      ],
+      "title": "PaymentMethod",
+      "type": "string"
+    },
+    "ProgressEvent": {
+      "additionalProperties": false,
+      "properties": {
+        "step": {
+          "$ref": "#/$defs/ProgressStep"
+        },
+        "case_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Case Id"
+        },
+        "at": {
+          "format": "date-time",
+          "title": "At",
+          "type": "string"
+        },
+        "detail": {
+          "default": "",
+          "title": "Detail",
+          "type": "string"
+        }
+      },
+      "required": [
+        "step",
+        "at"
+      ],
+      "title": "ProgressEvent",
+      "type": "object"
+    },
+    "ProgressStep": {
+      "description": "SSE 진행 단계 이벤트 이름. 화면 문구 키와 1:1.",
+      "enum": [
+        "event.received",
+        "precheck.done",
+        "contract.read",
+        "rules.search",
+        "verify.done",
+        "draft.ready"
+      ],
+      "title": "ProgressStep",
+      "type": "string"
+    },
+    "ReasonCode": {
+      "description": "판정 이유. 화면 설명과 평가(판정 일치율)에 쓴다. 한 사건에 여러 개 가능.",
+      "enum": [
+        "backlog_at_start",
+        "already_resolved",
+        "duplicate_notice",
+        "other_branch",
+        "no_remaining_sessions",
+        "short_suspension_no_impact",
+        "not_relevant",
+        "missing_notice_source",
+        "missing_contract_info",
+        "status_conflict",
+        "citation_not_verified",
+        "closure_with_remaining",
+        "correction_received",
+        "status_closed_no_notice"
+      ],
+      "title": "ReasonCode",
+      "type": "string"
+    },
+    "Record": {
+      "additionalProperties": false,
+      "description": "처리 기록 한 줄. 침묵한 판단도 이유와 함께 남긴다.",
+      "properties": {
+        "record_id": {
+          "title": "Record Id",
+          "type": "string"
+        },
+        "case_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Case Id"
+        },
+        "kind": {
+          "$ref": "#/$defs/RecordKind"
+        },
+        "at": {
+          "format": "date-time",
+          "title": "At",
+          "type": "string"
+        },
+        "message": {
+          "title": "Message",
+          "type": "string"
+        }
+      },
+      "required": [
+        "record_id",
+        "kind",
+        "at",
+        "message"
+      ],
+      "title": "Record",
+      "type": "object"
+    },
+    "RecordKind": {
+      "enum": [
+        "notice_received",
+        "decided",
+        "draft_ready",
+        "approved",
+        "rejected",
+        "invalidated",
+        "mock_sent"
+      ],
+      "title": "RecordKind",
+      "type": "string"
+    },
+    "Resolution": {
+      "additionalProperties": false,
+      "description": "해결 기록. 하나라도 있으면 사전 차단에서 SILENT (S08).",
+      "properties": {
+        "kind": {
+          "title": "Kind",
+          "type": "string"
+        },
+        "recorded_at": {
+          "format": "date-time",
+          "title": "Recorded At",
+          "type": "string"
+        },
+        "note": {
+          "default": "",
+          "title": "Note",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "recorded_at"
+      ],
+      "title": "Resolution",
+      "type": "object"
+    },
+    "Route": {
+      "description": "요청 경로 = 요청서 종류.",
+      "enum": [
+        "card_company",
+        "business",
+        "consumer_agency",
+        "successor"
+      ],
+      "title": "Route",
+      "type": "string"
+    },
+    "Usage": {
+      "additionalProperties": false,
+      "properties": {
+        "used_sessions": {
+          "minimum": 0,
+          "title": "Used Sessions",
+          "type": "integer"
+        },
+        "last_used_on": {
+          "anyOf": [
+            {
+              "format": "date",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Last Used On"
+        }
+      },
+      "required": [
+        "used_sessions"
+      ],
+      "title": "Usage",
+      "type": "object"
+    },
+    "VersionSnapshot": {
+      "additionalProperties": false,
+      "description": "요청서를 만들 때 본 버전. 승인 직후 다시 비교해 다르면 승인 무효 (S03).",
+      "properties": {
+        "notice_hash": {
+          "title": "Notice Hash",
+          "type": "string"
+        },
+        "contract_version": {
+          "title": "Contract Version",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "notice_hash",
+        "contract_version"
+      ],
+      "title": "VersionSnapshot",
+      "type": "object"
+    }
+  },
+  "title": "선결제 지킴이 schemas"
+}
