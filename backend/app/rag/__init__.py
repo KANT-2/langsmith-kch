@@ -1,4 +1,4 @@
-"""법·규정 검색 (Advanced RAG). 담당: 조영우 (파트 rag).
+"""법·규정 검색 (Advanced RAG). 담당: 데이터·도메인 (파트 data). 검색은 Kiwi BM25 + Dense Hybrid.
 
 들어갈 것 (예정):
 - ingest.py  data/sources/ 원문 적재 → 조항·표 단위 청킹 (문서 ID·조항·시행일 보존)

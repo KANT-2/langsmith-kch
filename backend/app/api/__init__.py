@@ -1,4 +1,4 @@
-"""HTTP API 라우터. 담당: 김여름 (파트 backend), SSE 화면 연결은 고나경과 함께.
+"""HTTP API 라우터. 담당: 테크 리드 (파트 tech), SSE 화면 연결은 UX/UI와 함께.
 
 들어갈 것 (예정):
 - notices.py    POST /api/notices (공지 전달)

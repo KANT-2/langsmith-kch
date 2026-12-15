@@ -96,8 +96,8 @@ Mac이나 이 에러가 안 나는 Windows는 3장 그대로 하면 됩니다.
 ```
 
 - **main에 직접 push하지 않습니다.** 항상 브랜치 → PR
-- 브랜치 이름: `종류/파트-내용` — 파트는 `agent` · `rag` · `backend` · `ui` 중 자기 것 ([README 브랜치 규칙](../README.md#브랜치-규칙))
-  예) `feat/rag-law-ingest`, `feat/backend-precheck`, `fix/ui-consult-table`, `docs/rag-sources`
+- 브랜치 이름: `종류/파트-내용` — 파트는 `pm` · `tech` · `data` · `ui` 중 자기 역할 ([README 브랜치 규칙](../README.md#브랜치-규칙))
+  예) `feat/tech-schemas`, `feat/pm-precheck-branch`, `feat/data-hybrid-search`, `fix/ui-consult-table`
 - PR에 라벨 붙이기: 영역(`area:rag`, `area:graph`, …)과 관련 시나리오(`S01 정상` ~ `S07 거절`)
 - PR 템플릿의 체크 항목 채우기: 테스트 통과, **LangSmith Run ID**(LLM이 도는 기능이면), 키·개인정보 미포함
 - CI(ruff · pytest · eslint · build)가 초록불이어야 머지합니다. 로컬에서 미리:
