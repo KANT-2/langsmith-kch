@@ -96,7 +96,8 @@ Mac이나 이 에러가 안 나는 Windows는 3장 그대로 하면 됩니다.
 ```
 
 - **main에 직접 push하지 않습니다.** 항상 브랜치 → PR
-- 브랜치 이름: `종류/내용` — 예) `feat/rag-hybrid`, `fix/dedupe-version`, `docs/data-sources`
+- 브랜치 이름: `종류/파트-내용` — 파트는 `agent` · `rag` · `backend` · `ui` 중 자기 것 ([README 브랜치 규칙](../README.md#브랜치-규칙))
+  예) `feat/rag-law-ingest`, `feat/backend-precheck`, `fix/ui-consult-table`, `docs/rag-sources`
 - PR에 라벨 붙이기: 영역(`area:rag`, `area:graph`, …)과 관련 시나리오(`S01 정상` ~ `S07 거절`)
 - PR 템플릿의 체크 항목 채우기: 테스트 통과, **LangSmith Run ID**(LLM이 도는 기능이면), 키·개인정보 미포함
 - CI(ruff · pytest · eslint · build)가 초록불이어야 머지합니다. 로컬에서 미리:
@@ -106,15 +107,20 @@ Mac이나 이 에러가 안 나는 Windows는 3장 그대로 하면 됩니다.
 
 ## 6. 폴더 지도
 
+폴더별 담당자는 [README 폴더 구조](../README.md#폴더-구조)에 있습니다. 각 `backend/app/*/__init__.py` 맨 위에 그 폴더에 들어갈 파일 목록을 적어 뒀습니다.
+
 | 폴더 | 무엇이 들어가나 | 발제 STEP |
 |---|---|---|
-| `backend/app/events/` | 이벤트 수신, 버전·해시 비교, 중복 방지 | 1 |
-| `backend/app/rag/` | 문서 적재·분할·색인, 검색 도구 | 2–3 |
-| `backend/app/graph/` | LangGraph 상태와 ACTION/SILENT/HOLD 분기 (지금은 샘플) | 4 |
-| `backend/app/agents/` | Deep Agents (계획·위임·작업 파일) | 5 |
+| `backend/app/events/` | 공지 수신, 장부(해시·버전 비교), 사전 차단 | 1 |
+| `backend/app/passes/` | 이용권·계약서·결제·이용 기록 조회 도구 | 1 |
+| `backend/app/rag/` | 법·규정 원문 적재·청킹·색인, 검색 도구 | 2–3 |
+| `backend/app/graph/` | LangGraph 흐름과 ACTION/SILENT/HOLD 분기 (지금은 샘플) | 4 |
+| `backend/app/agents/` | Deep Agents 메인 + 하위 3개 | 5 |
+| `backend/app/verify/` | 금액 계산·할부 요건·인용·버전 확인 (코드가 확정) | 5 |
 | `backend/app/approval/` | 승인·거절, 모의 발송함 | 7 |
-| `frontend/` | 공개 체험 화면 | — |
-| `data/sources/`, `data/events/` | 원문 자료(출처는 `data/README.md`), 예제 이벤트 | 1–2 |
+| `backend/app/api/`, `schemas/` | HTTP·SSE 라우터, 팀 공용 데이터 모양 | — |
+| `frontend/` | 화면 ([frontend/README.md](../frontend/README.md)) | — |
+| `data/` | 원문 자료(`sources/`), 가상 데이터(`fixtures/`), 시나리오(`events/`) — [data/README.md](../data/README.md) | 1–2 |
 | `eval/` | LangSmith 데이터셋·실험·결과 | 6 |
 | `docs/` | 설계 자료, 대표 실행 기록, 기여 기록 | — |
 
