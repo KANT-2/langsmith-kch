@@ -18,6 +18,7 @@ from app.schemas import (
     Pass,
     PaymentMethod,
     ReasonCode,
+    Route,
 )
 from app.schemas.export import OUT_DIR, build, dump
 
@@ -101,13 +102,13 @@ def test_classification_shape_for_llm_output():
 
 
 def test_unknown_counts_are_representable_and_reported():
-    """S04: 회차를 못 읽어도 Pass는 만들어지고, missing_fields로 HOLD 근거가 된다."""
+    """S04: 회차를 못 읽어도 Pass는 만들어지고, missing_amount_inputs로 HOLD 근거가 된다."""
     data = load("pass_user_a.json")
     data["contract"]["total_sessions"] = None
     data["usage"]["used_sessions"] = None
     p = Pass.model_validate(data)
-    assert p.missing_fields() == ["contract.total_sessions", "usage.used_sessions"]
-    assert Pass.model_validate(load("pass_user_a.json")).missing_fields() == []
+    assert p.missing_amount_inputs() == ["contract.total_sessions", "usage.used_sessions"]
+    assert Pass.model_validate(load("pass_user_a.json")).missing_amount_inputs() == []
 
 
 def test_counts_cannot_be_silently_omitted():
@@ -127,25 +128,56 @@ def test_guarantee_defaults_to_unknown_not_false():
         Pass.model_validate(data)
 
 
-def test_only_resolved_kinds_count_as_resolved():
+def _res(kind, route, settles_all=False, at="2026-12-20T10:00:00+09:00"):
+    return {"kind": kind, "route": route, "settles_all": settles_all, "recorded_at": at}
+
+
+def test_partial_resolution_leaves_other_routes_open():
+    """리뷰 003 R2 반례: 카드 할부만 멈췄어도 센터 미이용분 요청은 남는다."""
     data = load("pass_user_a.json")
-    filed = {
-        "kind": "claim_filed",
-        "route": "card_company",
-        "recorded_at": "2026-12-14T10:00:00+09:00",
-    }
-    data["resolutions"] = [filed]
-    assert not Pass.model_validate(data).is_resolved()
-    data["resolutions"].append(
-        {"kind": "refund_received", "recorded_at": "2026-12-20T10:00:00+09:00"}
-    )
-    assert Pass.model_validate(data).is_resolved()
-    data["resolutions"] = [{**filed, "route": None}]  # 신청 기록은 경로 필수
+    data["resolutions"] = [_res("installment_stopped", "card_company")]
+    p = Pass.model_validate(data)
+    assert not p.is_settled()
+    assert p.resolved_routes() == {Route.CARD_COMPANY}
+
+
+def test_settled_only_when_explicitly_marked():
+    data = load("pass_user_a.json")
+    data["resolutions"] = [_res("refund_received", "business")]  # 일부 환급일 수 있음
+    assert not Pass.model_validate(data).is_settled()
+    data["resolutions"] = [_res("refund_received", "business", settles_all=True)]
+    assert Pass.model_validate(data).is_settled()
+
+
+def test_claim_filed_is_in_progress_not_resolved():
+    data = load("pass_user_a.json")
+    data["resolutions"] = [_res("claim_filed", "card_company")]
+    p = Pass.model_validate(data)
+    assert p.filed_routes() == {Route.CARD_COMPANY} and p.resolved_routes() == set()
+    data["resolutions"] = [_res("claim_filed", "card_company", settles_all=True)]
     with pytest.raises(ValidationError):
         Pass.model_validate(data)
-    data["resolutions"] = [{"kind": "request_draft", "recorded_at": "2026-12-14T10:00:00+09:00"}]
+
+
+@pytest.mark.parametrize(
+    "bad",
+    [
+        {"kind": "refund_received", "recorded_at": "2026-12-20T10:00:00+09:00"},  # 경로 없음
+        _res("request_draft", "business"),  # 없는 값
+    ],
+)
+def test_resolution_needs_route_and_known_kind(bad):
+    data = load("pass_user_a.json")
+    data["resolutions"] = [bad]
     with pytest.raises(ValidationError):
         Pass.model_validate(data)
+
+
+def test_missing_amount_inputs_ignores_clause_gaps():
+    """환불 조항이 없어도 금액 입력은 다 있다. 조항 누락 HOLD는 verify 담당 (범위 분리)."""
+    data = load("pass_user_a.json")
+    data["contract"]["clauses"] = []
+    assert Pass.model_validate(data).missing_amount_inputs() == []
 
 
 def test_money_cannot_be_negative():

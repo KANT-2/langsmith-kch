@@ -268,21 +268,18 @@
     },
     "Resolution": {
       "additionalProperties": false,
-      "description": "해결·진행 기록. RESOLVED_KINDS에 속하는 것만 '해결됨'이다.",
+      "description": "해결·진행 기록. 항상 어느 경로의 기록인지 적는다.",
       "properties": {
         "kind": {
           "$ref": "#/$defs/ResolutionKind"
         },
         "route": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/Route"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null
+          "$ref": "#/$defs/Route"
+        },
+        "settles_all": {
+          "default": false,
+          "title": "Settles All",
+          "type": "boolean"
         },
         "recorded_at": {
           "format": "date-time",
@@ -297,6 +294,7 @@
       },
       "required": [
         "kind",
+        "route",
         "recorded_at"
       ],
       "title": "Resolution",

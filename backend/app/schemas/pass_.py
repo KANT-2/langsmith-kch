@@ -4,8 +4,12 @@ data/fixtures의 사용자 A·B·C·D JSON 하나가 Pass 하나다.
 남은 회차·금액 같은 계산값은 여기 두지 않는다 (verify가 계산).
 
 "모름"은 None(또는 unknown)으로 둔다. 0이나 False로 채우지 않는다.
-계약서에서 못 읽은 값이 있으면 Pass.missing_fields()가 알려 주고, 판단은 HOLD
+금액 계산에 필요한 값을 못 읽었으면 Pass.missing_amount_inputs()가 알려 주고, 판단은 HOLD
 (ReasonCode.MISSING_CONTRACT_INFO)로 간다 (S04). 추측으로 채워 계산하지 않는다.
+환불 조항이 없는 경우 같은 "근거" 쪽 누락은 이 함수 범위가 아니다 → verify에서 따로 HOLD.
+
+해결 기록은 경로 단위다. 한 경로가 해결돼도 다른 경로(센터 미이용분 등)는 남을 수 있다.
+사건 전체를 끝난 것으로 보는 건 settles_all=True인 해결 기록이 있을 때뿐이다 (S08).
 """
 
 from datetime import date, datetime
@@ -92,11 +96,11 @@ class Usage(Schema):
 
 
 class ResolutionKind(StrEnum):
-    # 해결됨 → 사전 차단에서 SILENT (S08)
-    REFUND_RECEIVED = "refund_received"  # 환급 입금됨
-    INSTALLMENT_STOPPED = "installment_stopped"  # 카드사가 남은 할부 청구를 멈춤
+    # 해결됨: 그 경로(route)는 다시 요청하지 않는다
+    REFUND_RECEIVED = "refund_received"  # 환급 입금됨 (전액인지는 settles_all로 표시)
+    INSTALLMENT_STOPPED = "installment_stopped"  # 카드사가 남은 할부 청구를 멈춤 (카드 경로만)
     SUCCESSOR_ACCEPTED = "successor_accepted"  # 승계 업체에서 계속 이용하기로 함
-    # 진행 중 → 해결 아님. 같은 경로 요청서를 다시 만들지 않는 데만 쓴다
+    # 진행 중: 해결 아님. 같은 경로 요청서를 다시 만들지 않는 데만 쓴다
     CLAIM_FILED = "claim_filed"  # 카드사·센터·소비자원에 신청함
 
 
@@ -110,17 +114,18 @@ RESOLVED_KINDS = frozenset(
 
 
 class Resolution(Schema):
-    """해결·진행 기록. RESOLVED_KINDS에 속하는 것만 '해결됨'이다."""
+    """해결·진행 기록. 항상 어느 경로의 기록인지 적는다."""
 
     kind: ResolutionKind
-    route: Route | None = None  # 어느 경로의 기록인지 (claim_filed면 필수)
+    route: Route
+    settles_all: bool = False  # 사용자 쪽에서 이 이용권 문제가 전부 끝났다고 확인한 경우만 True
     recorded_at: datetime
     note: str = ""
 
     @model_validator(mode="after")
-    def _claim_needs_route(self) -> Self:
-        if self.kind == ResolutionKind.CLAIM_FILED and self.route is None:
-            raise ValueError("claim_filed에는 route가 필요합니다")
+    def _only_resolutions_settle(self) -> Self:
+        if self.settles_all and self.kind not in RESOLVED_KINDS:
+            raise ValueError("진행 중 기록(claim_filed)은 settles_all이 될 수 없습니다")
         return self
 
 
@@ -140,8 +145,11 @@ class Pass(Schema):
             raise ValueError("used_sessions가 total_sessions보다 클 수 없습니다")
         return self
 
-    def missing_fields(self) -> list[str]:
-        """금액 계산에 필요한데 모르는 값. 비어 있지 않으면 HOLD (S04)."""
+    def missing_amount_inputs(self) -> list[str]:
+        """금액 계산(verify/money.py)에 필요한데 모르는 값. 비어 있지 않으면 HOLD (S04).
+
+        계약 근거(환불 조항 등)의 누락은 검사하지 않는다.
+        """
         missing = []
         if self.contract.total_sessions is None:
             missing.append("contract.total_sessions")
@@ -151,5 +159,14 @@ class Pass(Schema):
             missing.append("usage.used_sessions")
         return missing
 
-    def is_resolved(self) -> bool:
-        return any(r.kind in RESOLVED_KINDS for r in self.resolutions)
+    def resolved_routes(self) -> set[Route]:
+        """해결된 경로. 요청 경로 후보에서 빼고 excluded_routes에 이유를 남긴다."""
+        return {r.route for r in self.resolutions if r.kind in RESOLVED_KINDS}
+
+    def filed_routes(self) -> set[Route]:
+        """신청만 한 경로 (진행 중). 같은 요청서를 다시 만들지 않는다."""
+        return {r.route for r in self.resolutions if r.kind == ResolutionKind.CLAIM_FILED}
+
+    def is_settled(self) -> bool:
+        """이용권 문제 전체가 끝났나. True일 때만 사전 차단 SILENT (S08)."""
+        return any(r.settles_all for r in self.resolutions)
