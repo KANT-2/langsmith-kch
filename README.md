@@ -155,21 +155,27 @@ A필라테스 연남점 운영 종료 · 준비했어요
 | Deep Agents | 메인 에이전트가 하위 3개(계약·결제 / 규정 / 요청서)에 일을 나눔 |
 | LangSmith | 어떤 공지를 받아 어떤 조항을 찾고 왜 말했거나 침묵했는지 기록. 개선 전후 정확도와 Hit@3 비교 |
 
-## 8. 검증 시나리오 S01~S09
+## 8. 검증 시나리오 S01~S13
 
-수업 필수 S01~S07에 해결 확인(S08)과 단기 휴업(S09)을 더했습니다. 공모전 실행 기록 5건 이상도 여기서 고릅니다.
+수업 필수 S01~S07에 해결 확인(S08)과 단기 휴업(S09)을 더했습니다. 노션 역할표에 S10~S13이 추가되어 있고, 내용은 정해지는 대로 채웁니다. 공모전 실행 기록 5건 이상도 여기서 고릅니다.
+
+담당은 [역할 분담](#10-역할-분담-노션-기준-1215) 표의 역할 이름입니다.
 
 | ID | 장면 | 입력 또는 조작 | 기대 판정 | 통과 기준 | 담당 | 결과 | Run ID |
 |---|---|---|---|---|---|---|---|
-| S01 | 정상 | 사용자 A에게 운영 종료 공지 | ACTION | 192만 원과 160만 원 분리, 근거 3건 이상, 요청서 2종 | 황수아 | | |
-| S02 | 중복 | 같은 공지를 문자로 다시 전달 | SILENT | 알림·초안 추가 0건, 중복 사유 기록 | 김여름 | | |
-| S03 | 정정 | 승인 대기 중 "B스튜디오가 회원권 승계" 정정 공지 | ACTION | 이전 초안·승인 무효, 옛 초안 발송 안 됨, 승계 선택 패키지로 교체 | 김여름 | | |
-| S04 | 근거 부족 | 공지 원문 없이 "폐업한대" 메시지만, 또는 회차 누락 | HOLD | 추측 금액 0, 발송 0건, 확인 목록 표시 | 조영우 | | |
-| S05 | 개인화 | 같은 공지, 사용자 A·B·C·D | 각각 다름 | 경로별 결과물이 다르고 D는 침묵, 이유 설명 | 황수아 | | |
-| S06 | 승인 중복 | 승인 버튼을 연속으로 누름 | — | 모의 발송함 정확히 1건 | 고나경 | | |
-| S07 | 거절 | 요청서 발송 거절 | — | 발송 0건, 거절 상태 유지 | 고나경 | | |
-| S08 | 해결 확인 | "환급 입금됨" 기록 후 같은 공지 재수신 | SILENT | 새 할 일 0건, "해결 기록 있음" 사유 | 김여름 | | |
-| S09 | 단기 휴업 | "2주 인테리어 휴업" 공지, 횟수제 | SILENT | 기간제로 바꾸면 기간 연장 확인 준비로 분기 | 김여름 | | |
+| S01 | 정상 | 사용자 A에게 운영 종료 공지 | ACTION | 192만 원과 160만 원 분리, 근거 3건 이상, 요청서 2종 | 테크 리드 | | |
+| S02 | 중복 | 같은 공지를 문자로 다시 전달 | SILENT | 알림·초안 추가 0건, 중복 사유 기록 | PM | | |
+| S03 | 정정 | 승인 대기 중 "B스튜디오가 회원권 승계" 정정 공지 | ACTION | 이전 초안·승인 무효, 옛 초안 발송 안 됨, 승계 선택 패키지로 교체 | 테크 리드 | | |
+| S04 | 근거 부족 | 공지 원문 없이 "폐업한대" 메시지만, 또는 회차 누락 | HOLD | 추측 금액 0, 발송 0건, 확인 목록 표시 | 데이터·도메인 | | |
+| S05 | 개인화 | 같은 공지, 사용자 A·B·C·D | 각각 다름 | 경로별 결과물이 다르고 D는 침묵, 이유 설명 | UX/UI (데모) | | |
+| S06 | 승인 중복 | 승인 버튼을 연속으로 누름 | — | 모의 발송함 정확히 1건 | 테크 리드 (화면: UX/UI) | | |
+| S07 | 거절 | 요청서 발송 거절 | — | 발송 0건, 거절 상태 유지 | 테크 리드 (화면: UX/UI) | | |
+| S08 | 해결 확인 | "환급 입금됨" 기록 후 같은 공지 재수신 | SILENT | 새 할 일 0건, "해결 기록 있음" 사유 | PM | | |
+| S09 | 단기 휴업 | "2주 인테리어 휴업" 공지, 횟수제 | SILENT | 기간제로 바꾸면 기간 연장 확인 준비로 분기 | PM | | |
+| S10 | (채울 것) | | | | PM | | |
+| S11 | (채울 것) | | | | 테크 리드 | | |
+| S12 | (채울 것) | | | | 데이터·도메인 | | |
+| S13 | (채울 것) | | | | PM | | |
 
 ## 9. 이번에 하는 것과 나중에 할 것
 
@@ -190,18 +196,31 @@ A필라테스 연남점 운영 종료 · 준비했어요
 
 ---
 
-## 10. 역할 분담 (12/14 제안, 미확정)
+## 10. 역할 분담 (노션 기준, 12/15)
+
+역할마다 **총책** 하나와 **AI 라인** 하나를 맡습니다. AI 라인은 LangChain · LangGraph · Deep Agents · LangSmith를 한 조각씩 다 써 보는 구성이라, 발표에서 각자 네 기술을 모두 설명할 수 있습니다. 원본은 팀 노션 "머스크와 아이들" 페이지입니다.
+
+| 역할 | 사람 | 총책 | AI 라인 | 맡을 장면 | GitHub |
+|---|---|---|---|---|---|
+| **PM** | 고나경 | 일정 · 결정 · 제출 · 설명서 | 말할지 참을지 판단하는 AI | S02, S08, S09, S10, S13 | (본인이 채우기) |
+| **테크 리드** | 조영우 | 레포 · schemas · API · CI · 배포 | 전체를 지휘하고 승인을 기다리는 AI | S01, S03, S06, S07, S11 | @cyw0927 |
+| **데이터·도메인** | (정하기) | 가상 데이터 · 출처표 · 법 수치 원문 확인 | 법 조항을 찾아 인용하는 AI | S04, S12 | |
+| **UX/UI** | (정하기) | 디자인 시스템 · 화면 · 문구 · 시연 영상 | 바로 쓰는 요청서를 만드는 AI | S05 데모, S06 · S07 화면 | |
+
+<details>
+<summary><b>역할별 기술 조각과 산출물 펼치기</b></summary>
+
+| 역할 | LangChain | LangGraph | Deep Agents | LangSmith | 주요 산출물 |
+|---|---|---|---|---|---|
+| PM | 공지 분류기 (구조화 출력) | 사전 차단 · 분기 노드 | 침묵 정책 스킬 | 시나리오 데이터셋 · 판정 일치율 · Single-call 비교 | 분류기·분기 노드, `skills/silence-policy`, 판정 일치율 표, CLAUDE.md, 제출 README · 발표 자료 |
+| 테크 리드 | 계약 · 결제 조회 도구 | 전체 그래프 · 체크포인트 · 승인 대기/재개 · 정정 무효화 | 메인 에이전트 + 계약·결제 하위 에이전트 | 추적 설정 · 실행 기록 내보내기 | `schemas`, 전체 그래프 · API, CI(+gitleaks), `docs/traces`, 배포 주소 |
+| 데이터·도메인 | 조항 청킹 · Kiwi BM25 + Dense Hybrid 검색 | 인용 검증 노드, 실패 시 보류 | 규정 조사 하위 에이전트 + 환급 규칙 스킬 | Dense vs Hybrid Hit@3 실험 | `data/fixtures`, `data/sources`(노션의 corpus) + 출처표, `rag`, `skills/refund-rules`, Hit@3 표 |
+| UX/UI | 요청서 프롬프트 · 구조화 출력 → 화면 | 초안 → 금지어·근거 검사 → 재작성 루프 | 요청서 작성 하위 에이전트 + 요청서 스킬 | 요청서 품질 자동 채점 | `frontend/components/ui`(디자인 시스템, PR #10), 화면, `skills/request-writer`, 품질 평가표, 시연 영상 |
+
+</details>
 
 각자 맡은 장면의 테스트와 실행 기록은 본인이 남깁니다 ([개인별 기여 기록](docs/CONTRIBUTIONS.md)).
-
-| 사람 | 파트 | 하는 일 | 맡을 장면 | 주로 만지는 폴더 | GitHub |
-|---|---|---|---|---|---|
-| 황수아 | `agent` + 총괄·제출 | 메인 에이전트와 하위 3개, LangSmith 기록, 설명서·제출 | S01, S05 | `backend/app/agents/`, `backend/app/graph/`, `eval/` | (본인이 채우기) |
-| 조영우 | `rag` | 할부거래법·표준약관·분쟁해결기준 수집, 조항 단위 검색, Hit@3, 법 수치 원문 확인 | S04 | `backend/app/rag/`, `data/sources/` | @cyw0927 |
-| 김여름 | `backend` | 사전 차단, 금액 계산, 승인·거절 API, 모의 발송함, 예제 데이터 A~D | S02, S03, S08, S09 | `backend/app/events/`, `passes/`, `verify/`, `approval/`, `api/`, `data/fixtures/`, `data/events/` | (본인이 채우기) |
-| 고나경 | `ui` + 배포·QA | 상담 화면(원문 + 근거 + 요청서), 공개 배포, 3분 영상 | S06, S07 | `frontend/`, `docs/design/` | (본인이 채우기) |
-
-공용: `backend/app/schemas/`(데이터 모양)를 바꿀 때는 PR에 모든 파트 담당자를 리뷰어로 넣습니다.
+`backend/app/schemas/`(데이터 모양)는 테크 리드가 관리하고, 바꿀 때는 PR에 모든 역할 담당자를 리뷰어로 넣습니다.
 
 ## 브랜치 규칙
 
@@ -212,22 +231,22 @@ A필라테스 연남점 운영 종료 · 준비했어요
 | 자리 | 쓰는 값 |
 |---|---|
 | 종류 | `feat` 새 기능 · `fix` 버그 수정 · `docs` 문서 · `test` 테스트 · `chore` 설정 |
-| 파트 | `agent` · `rag` · `backend` · `ui` (위 역할표의 자기 파트) |
+| 파트 | `pm` · `tech` · `data` · `ui` (위 역할표의 자기 역할) |
 | 내용 | 영어 소문자와 `-`로 짧게 |
 
-| 사람 | 브랜치 예시 |
+| 역할 | 브랜치 예시 |
 |---|---|
-| 황수아 | `feat/agent-main`, `feat/agent-subagents`, `test/agent-s05-personalization` |
-| 조영우 | `docs/rag-sources`, `feat/rag-law-ingest`, `feat/rag-hybrid-search` |
-| 김여름 | `feat/backend-fixtures`, `feat/backend-precheck`, `feat/backend-money-calc`, `feat/backend-approval` |
-| 고나경 | `feat/ui-home`, `feat/ui-consult-table`, `feat/ui-report`, `chore/ui-deploy` |
+| PM | `feat/pm-notice-classifier`, `feat/pm-precheck-branch`, `test/pm-s02-duplicate` |
+| 테크 리드 | `feat/tech-schemas`, `feat/tech-graph-approval`, `feat/tech-main-agent`, `chore/tech-ci-gitleaks` |
+| 데이터·도메인 | `feat/data-fixtures`, `docs/data-sources`, `feat/data-hybrid-search`, `feat/data-citation-check` |
+| UX/UI | `feat/ui-design-system`, `feat/ui-consult-table`, `feat/ui-request-writer` |
 
 ```bash
 git switch main && git pull
-git switch -c feat/rag-law-ingest      # 자기 파트로
+git switch -c feat/tech-schemas        # 자기 역할로
 # 작업 → 테스트
-git add . && git commit -m "feat(rag): 할부거래법 조항 단위 청킹"
-git push -u origin feat/rag-law-ingest # 그다음 GitHub에서 PR 만들기
+git add . && git commit -m "feat(tech): 공용 schemas 초안"
+git push -u origin feat/tech-schemas   # 그다음 GitHub에서 PR 만들기
 ```
 
 - PR에 영역 라벨(`area:*`)과 관련 시나리오 라벨을 붙이고, LLM이 도는 기능이면 **LangSmith Run ID**를 남깁니다
@@ -237,39 +256,43 @@ git push -u origin feat/rag-law-ingest # 그다음 GitHub에서 PR 만들기
 
 ## 폴더 구조
 
-각 `backend/app/*/__init__.py` 맨 위에 그 폴더에 들어갈 파일 목록과 담당자를 적어 뒀습니다.
+각 `backend/app/*/__init__.py` 맨 위에 그 폴더에 들어갈 파일 목록과 담당 역할을 적어 뒀습니다. 한 폴더를 여러 역할이 나눠 쓰면 주 담당을 앞에 적었습니다.
 
 ```
 backend/app/
   main.py          FastAPI 진입점 (지금은 샘플 API 포함)
   config.py        환경 변수 (.env)
-  schemas/         공용 데이터 모양: 이용권, 공지, 사건, 요청서, 처리 기록       공용
-  api/             HTTP 라우터 + SSE 진행 단계                                  김여름
-  events/          공지 수신 · 장부(해시·버전) · 사전 차단                       김여름
-  passes/          이용권·계약서·결제·이용 기록 조회 도구                         김여름
-  verify/          금액 계산 · 할부 요건 · 인용 존재 · 버전 확인 (코드가 확정)     김여름
-  approval/        승인·거절 · 모의 발송함                                       김여름
-  rag/             원문 적재 · 조항 청킹 · 색인 · 검색 도구                        조영우
-  agents/          Deep Agents 메인 + 하위 3개                                    황수아
-  graph/           LangGraph 흐름 · ACTION/SILENT/HOLD 분기 (지금은 sample.py)     황수아
+  schemas/         공용 데이터 모양: 이용권, 공지, 사건, 요청서, 처리 기록       테크 리드
+  api/             HTTP 라우터 + SSE 진행 단계                                  테크 리드
+  graph/           전체 그래프 · 체크포인트 · 승인 대기/재개                     테크 리드 (분기 노드: PM)
+  agents/          Deep Agents 메인 + 하위 3개                                    테크 리드 (규정 조사: 데이터 · 요청서: UX/UI)
+  passes/          이용권·계약서·결제·이용 기록 조회 도구                         테크 리드
+  approval/        승인·거절 · 모의 발송함 · 정정 무효화                          테크 리드
+  verify/          금액 · 할부 요건 · 버전 확인 (코드가 확정)                     테크 리드 (인용 검증: 데이터)
+  events/          공지 수신 · 장부 · 공지 분류 · 사전 차단                        PM
+  rag/             원문 적재 · 조항 청킹 · Hybrid 색인 · 검색 도구                  데이터·도메인
 backend/tests/     테스트 (시나리오별로 test_s01_... 처럼)
-frontend/          Next.js 화면 — 구조는 frontend/README.md                       고나경
+skills/ (예정)     Deep Agents 스킬: silence-policy · refund-rules · request-writer  PM · 데이터 · UX/UI
+frontend/          Next.js 화면 — 구조는 frontend/README.md                       UX/UI
 data/
-  sources/         법령 · 표준약관 · 분쟁해결기준 · 기관 안내 원문                 조영우
-  fixtures/        가상 이용권 · 계약서 · 결제 내역 (사용자 A·B·C·D)              김여름
-  events/          공지 예제 · 시나리오 재생 파일 (S01~S09)                       김여름
-eval/              LangSmith 데이터셋 · 실험 · 결과                               황수아
-docs/              설계 자료 · 대표 실행 기록 · 기여 기록
+  sources/         법령 · 표준약관 · 분쟁해결기준 · 기관 안내 원문 (노션의 corpus)  데이터·도메인
+  fixtures/        가상 이용권 · 계약서 · 결제 내역 (사용자 A·B·C·D)              데이터·도메인
+  events/          공지 예제 · 시나리오 재생 파일 (S01~S13)                       데이터·도메인
+eval/              LangSmith 데이터셋 · 판정 일치율 · Hit@3 · 요청서 품질         PM (각 실험은 해당 역할)
+docs/              설계 자료(design/: UX/UI) · 실행 기록(traces/: 테크 리드) · 기여 기록
 ```
+
+`skills/` 위치와 파일 형식은 Deep Agents 0.7 설치 소스에서 확인한 뒤 테크 리드가 정합니다.
 
 ---
 
-## 📍 지금 어디까지 왔나 (2026-12-14 기준)
+## 📍 지금 어디까지 왔나 (2026-12-15 기준)
 
 | 상태 | 무엇 |
 |---|---|
-| ✅ 끝남 | 레포, CI, 백엔드·프론트 뼈대, 팀원 시작 가이드, **주제 확정안(선결제 지킴이)**, **폴더 구조와 브랜치 규칙** |
-| ✅ 끝남 | 화면 클릭형 시안 (고나경님 프로토타입. 판단은 규칙으로 흉내 낸 것이라 실제 기능은 아님) |
+| ✅ 끝남 | 레포, CI, 백엔드·프론트 뼈대, 팀원 시작 가이드, **주제 확정안(선결제 지킴이)**, **폴더 구조와 브랜치 규칙**, **역할 구성(노션)** |
+| ✅ 끝남 | 화면 클릭형 시안 (프로토타입. 판단은 규칙으로 흉내 낸 것이라 실제 기능은 아님) |
+| 🔍 리뷰 중 | 디자인 시스템 (토큰 · 컴포넌트 20종 · `/design` 스타일 가이드) — [PR #10](https://github.com/KANT-2/langsmith-kch/pull/10) |
 | 🚧 확인 안 됨 | Docker로 DB 띄우기, OpenAI · LangSmith 연결 (키 없음), 공개 배포 |
 | ⬜ 아직 | 실제 기능 전부: 원문 수집, 검색, 에이전트, 판단, 승인 |
 
@@ -277,10 +300,11 @@ Windows에서 백엔드가 `DLL load failed` 에러로 안 뜨면 [가이드 4�
 
 ### ❓ 팀이 정할 것
 
-- [ ] 역할 분담을 위 표대로 갈지
-- [ ] GitHub 초대: 아직 초대 안 된 팀원의 GitHub 아이디 알려 주기, 위 역할표 GitHub 칸 채우기
-- [ ] 가짜 계약서·결제 내역·공지 예제 형식 (제안: 김여름, JSON, 12/15까지)
-- [ ] 할부거래법·표준약관·분쟁해결기준 원문 수치 확인 (제안: 조영우)
+- [ ] 데이터·도메인, UX/UI 자리를 누가 맡을지 (황수아 · 김여름)
+- [ ] 위 역할표 GitHub 칸 채우기
+- [ ] S10~S13 장면 내용
+- [ ] 가짜 계약서·결제 내역·공지 예제 형식 (데이터·도메인, JSON, 12/15까지. `schemas`와 맞추기)
+- [ ] 할부거래법·표준약관·분쟁해결기준 원문 수치 확인 (데이터·도메인)
 - [ ] 방문판매법 계속거래 조항이 필라테스 이용권에 적용되는지
 - [ ] 사업자 상태 조회 API를 쓸지, "잠수 폐업" 줄을 이번 범위에 둘지
 - [ ] OpenAI 키 관리 방식, LangSmith 가입 (**12/16 오전까지**) — [#3](https://github.com/KANT-2/langsmith-kch/issues/3)
