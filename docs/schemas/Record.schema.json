@@ -9,6 +9,7 @@
         "approved",
         "rejected",
         "invalidated",
+        "edited",
         "mock_sent"
       ],
       "title": "RecordKind",

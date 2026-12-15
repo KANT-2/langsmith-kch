@@ -5,6 +5,10 @@
       "additionalProperties": false,
       "description": "근거 인용. 검증(verify/citations.py)이 원문에 실제로 있는지 확인한다.",
       "properties": {
+        "citation_id": {
+          "title": "Citation Id",
+          "type": "string"
+        },
         "source_id": {
           "title": "Source Id",
           "type": "string"
@@ -31,6 +35,7 @@
         }
       },
       "required": [
+        "citation_id",
         "source_id",
         "article",
         "quote"
@@ -38,13 +43,22 @@
       "title": "Citation",
       "type": "object"
     },
+    "DraftOrigin": {
+      "enum": [
+        "writer",
+        "user_edit"
+      ],
+      "title": "DraftOrigin",
+      "type": "string"
+    },
     "DraftStatus": {
       "enum": [
         "pending_approval",
         "approved",
         "mock_sent",
         "rejected",
-        "invalidated"
+        "invalidated",
+        "superseded"
       ],
       "title": "DraftStatus",
       "type": "string"
@@ -155,9 +169,33 @@
       "title": "Evidence",
       "type": "array"
     },
+    "missing_info": {
+      "default": [],
+      "items": {
+        "type": "string"
+      },
+      "title": "Missing Info",
+      "type": "array"
+    },
     "status": {
       "$ref": "#/$defs/DraftStatus",
       "default": "pending_approval"
+    },
+    "origin": {
+      "$ref": "#/$defs/DraftOrigin",
+      "default": "writer"
+    },
+    "supersedes_draft_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Supersedes Draft Id"
     },
     "snapshot": {
       "$ref": "#/$defs/VersionSnapshot"

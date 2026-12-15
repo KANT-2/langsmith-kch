@@ -1,0 +1,105 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$defs": {
+    "EvidenceItem": {
+      "additionalProperties": false,
+      "properties": {
+        "label": {
+          "title": "Label",
+          "type": "string"
+        },
+        "source_ref": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Source Ref"
+        }
+      },
+      "required": [
+        "label"
+      ],
+      "title": "EvidenceItem",
+      "type": "object"
+    },
+    "Route": {
+      "description": "요청 경로 = 요청서 종류.",
+      "enum": [
+        "card_company",
+        "business",
+        "consumer_agency",
+        "successor",
+        "guarantor"
+      ],
+      "title": "Route",
+      "type": "string"
+    },
+    "WriterDraft": {
+      "additionalProperties": false,
+      "properties": {
+        "route": {
+          "$ref": "#/$defs/Route"
+        },
+        "title": {
+          "title": "Title",
+          "type": "string"
+        },
+        "body": {
+          "title": "Body",
+          "type": "string"
+        },
+        "citation_ids": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Citation Ids",
+          "type": "array"
+        },
+        "evidence": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/EvidenceItem"
+          },
+          "title": "Evidence",
+          "type": "array"
+        },
+        "missing_info": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Missing Info",
+          "type": "array"
+        }
+      },
+      "required": [
+        "route",
+        "title",
+        "body"
+      ],
+      "title": "WriterDraft",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "drafts": {
+      "items": {
+        "$ref": "#/$defs/WriterDraft"
+      },
+      "title": "Drafts",
+      "type": "array"
+    }
+  },
+  "required": [
+    "drafts"
+  ],
+  "title": "RequestWriterOutput",
+  "type": "object"
+}

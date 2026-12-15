@@ -79,6 +79,7 @@ class Route(StrEnum):
 class Citation(Schema):
     """근거 인용. 검증(verify/citations.py)이 원문에 실제로 있는지 확인한다."""
 
+    citation_id: str  # 이 인용의 ID. writer는 이 ID로 고른다 (입력에 없는 ID면 거부)
     source_id: str  # data/sources 문서 ID, 예: "installment_act"
     article: str  # 조항 위치, 예: "제16조 제2항"
     quote: str  # 원문에서 그대로 가져온 문장

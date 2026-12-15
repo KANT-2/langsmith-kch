@@ -270,12 +270,12 @@
       "title": "Excluded Routes",
       "type": "array"
     },
-    "hold_checklist": {
+    "checklist": {
       "default": [],
       "items": {
         "type": "string"
       },
-      "title": "Hold Checklist",
+      "title": "Checklist",
       "type": "array"
     },
     "draft_ids": {

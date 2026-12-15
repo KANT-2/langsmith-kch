@@ -17,7 +17,10 @@ from app.schemas import (
     NoticeClassification,
     Pass,
     PaymentMethod,
+    ProgressStep,
     ReasonCode,
+    RequestWriterInput,
+    RequestWriterOutput,
     Route,
 )
 from app.schemas.export import OUT_DIR, build, dump
@@ -234,3 +237,44 @@ def test_committed_json_schemas_are_up_to_date():
     assert set(files) == {m.__name__ for m in EXPORTED_MODELS}
     for name, path in files.items():
         assert path.read_text(encoding="utf-8") == dump(expected[name]), name
+
+
+def _case(**kw):
+    base = dict(
+        case_id="case-1",
+        pass_id="pass-a",
+        notice_id="n-closure-1",
+        decision="ACTION",
+        reasons=["closure_with_remaining"],
+        summary="운영 종료 공지를 확인했어요",
+        created_at="2026-12-14T19:31:00+09:00",
+    )
+    return Case.model_validate({**base, **kw})
+
+
+def test_writer_output_must_pick_given_citations_and_routes():
+    cite = {
+        "citation_id": "cit-1",
+        "source_id": "installment_act",
+        "article": "제16조",
+        "quote": "…",
+    }
+    given = RequestWriterInput(
+        case=_case(),
+        pass_record=Pass.model_validate(load("pass_user_a.json")),
+        routes=["card_company", "business"],
+        citations=[cite],
+    )
+    ok = RequestWriterOutput.model_validate(
+        {"drafts": [{"route": "business", "title": "t", "body": "b", "citation_ids": ["cit-1"]}]}
+    )
+    assert ok.unknown_citation_ids(given) == set() and ok.unexpected_routes(given) == set()
+    bad = RequestWriterOutput.model_validate(
+        {"drafts": [{"route": "guarantor", "title": "t", "body": "b", "citation_ids": ["cit-9"]}]}
+    )
+    assert bad.unknown_citation_ids(given) == {"cit-9"}
+    assert bad.unexpected_routes(given) == {Route.GUARANTOR}
+
+
+def test_progress_has_done_and_error():
+    assert {s.value for s in ProgressStep} >= {"case.done", "case.error"}

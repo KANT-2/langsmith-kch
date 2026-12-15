@@ -9,7 +9,9 @@
         "contract.read",
         "rules.search",
         "verify.done",
-        "draft.ready"
+        "draft.ready",
+        "case.done",
+        "case.error"
       ],
       "title": "ProgressStep",
       "type": "string"

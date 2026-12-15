@@ -39,6 +39,12 @@ class DraftStatus(StrEnum):
     MOCK_SENT = "mock_sent"  # 모의 발송함에 저장됨 (실제 발송 아님)
     REJECTED = "rejected"  # 사용자가 거절 (S07)
     INVALIDATED = "invalidated"  # 정정 공지·버전 변경으로 무효 (S03)
+    SUPERSEDED = "superseded"  # 사용자가 본문을 고쳐 새 요청서로 바뀜
+
+
+class DraftOrigin(StrEnum):
+    WRITER = "writer"  # 요청서 작성 AI가 만듦
+    USER_EDIT = "user_edit"  # 사용자가 본문을 고침 (다시 검사를 통과한 것)
 
 
 class ExcludedRoute(Schema):
@@ -59,7 +65,10 @@ class Draft(Schema):
     body: str
     citations: list[Citation] = []
     evidence: list[EvidenceItem] = []
+    missing_info: list[str] = []  # 요청서를 완성하는 데 빠진 정보 (writer 출력)
     status: DraftStatus = DraftStatus.PENDING_APPROVAL
+    origin: DraftOrigin = DraftOrigin.WRITER
+    supersedes_draft_id: str | None = None  # 고쳐 쓴 경우 원래 요청서
     snapshot: VersionSnapshot
     created_at: datetime
 
@@ -77,7 +86,8 @@ class Case(Schema):
     money: MoneySummary | None = None
     routes: list[Route] = []  # ACTION일 때 준비한 경로
     excluded_routes: list[ExcludedRoute] = []  # 뺀 경로와 이유 (예: 완납이라 카드사 제외)
-    hold_checklist: list[str] = []  # HOLD일 때 사용자가 확인할 것
+    # 사용자가 확인할 것. HOLD면 필수, ACTION이면 참고 (예: 보증 가입 확인)
+    checklist: list[str] = []
     draft_ids: list[str] = []
     supersedes_case_id: str | None = None  # 정정으로 다시 판단한 경우 이전 사건
     created_at: datetime
@@ -90,6 +100,7 @@ class RecordKind(StrEnum):
     APPROVED = "approved"
     REJECTED = "rejected"
     INVALIDATED = "invalidated"
+    EDITED = "edited"
     MOCK_SENT = "mock_sent"
 
 
@@ -121,6 +132,8 @@ class ProgressStep(StrEnum):
     RULES_SEARCH = "rules.search"
     VERIFY_DONE = "verify.done"
     DRAFT_READY = "draft.ready"
+    CASE_DONE = "case.done"  # 끝. detail에 판정 (ACTION/SILENT/HOLD)
+    CASE_ERROR = "case.error"  # 실패. detail에 이유. 화면은 다시 시도 안내
 
 
 class ProgressEvent(Schema):

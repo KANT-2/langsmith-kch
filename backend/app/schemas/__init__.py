@@ -4,6 +4,7 @@
 - pass_.py   이용권 묶음 Pass = 사용자 · 업체 · 계약 · 결제 · 이용 · 해결 기록 (data/fixtures 1파일)
 - notice.py  Notice(공지), NoticeClassification(공지 분류기 출력)
 - case.py    Case(사건), MoneySummary, Draft(요청서), Record(처리 기록), OutboxItem, ProgressEvent
+- writer.py  RequestWriterInput / RequestWriterOutput (요청서 작성 AI)
 - export.py  모델별 JSON Schema → docs/schemas/<모델>.schema.json (프론트 타입·fixtures 검사)
 
 필드 이름은 영어 snake_case, 돈은 int(원), 날짜는 "YYYY-MM-DD".
@@ -12,6 +13,7 @@
 from .case import (
     Case,
     Draft,
+    DraftOrigin,
     DraftStatus,
     EvidenceItem,
     ExcludedRoute,
@@ -46,6 +48,7 @@ from .pass_ import (
     ResolutionKind,
     Usage,
 )
+from .writer import RequestWriterInput, RequestWriterOutput, WriterDraft
 
 EXPORTED_MODELS = [
     Pass,
@@ -56,6 +59,8 @@ EXPORTED_MODELS = [
     Record,
     OutboxItem,
     ProgressEvent,
+    RequestWriterInput,
+    RequestWriterOutput,
 ]
 
 __all__ = [
@@ -66,6 +71,7 @@ __all__ = [
     "ContractClause",
     "Decision",
     "Draft",
+    "DraftOrigin",
     "DraftStatus",
     "EXPORTED_MODELS",
     "EvidenceItem",
@@ -86,6 +92,8 @@ __all__ = [
     "ProgressStep",
     "ReasonCode",
     "Record",
+    "RequestWriterInput",
+    "RequestWriterOutput",
     "RecordKind",
     "Resolution",
     "ResolutionKind",
@@ -93,4 +101,5 @@ __all__ = [
     "Usage",
     "VersionSnapshot",
     "Won",
+    "WriterDraft",
 ]
