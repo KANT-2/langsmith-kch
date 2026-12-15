@@ -4,7 +4,7 @@
 - pass_.py   이용권 묶음 Pass = 사용자 · 업체 · 계약 · 결제 · 이용 · 해결 기록 (data/fixtures 1파일)
 - notice.py  Notice(공지), NoticeClassification(공지 분류기 출력)
 - case.py    Case(사건), MoneySummary, Draft(요청서), Record(처리 기록), OutboxItem, ProgressEvent
-- export.py  JSON Schema 내보내기 → 프론트 frontend/lib/types.ts와 필드 이름을 맞춘다
+- export.py  모델별 JSON Schema → docs/schemas/<모델>.schema.json (프론트 타입·fixtures 검사)
 
 필드 이름은 영어 snake_case, 돈은 int(원), 날짜는 "YYYY-MM-DD".
 """
@@ -14,6 +14,7 @@ from .case import (
     Draft,
     DraftStatus,
     EvidenceItem,
+    ExcludedRoute,
     MoneySummary,
     OutboxItem,
     ProgressEvent,
@@ -36,11 +37,13 @@ from .pass_ import (
     Business,
     Contract,
     ContractClause,
+    GuaranteeStatus,
     Installment,
     Member,
     Pass,
     Payment,
     Resolution,
+    ResolutionKind,
     Usage,
 )
 
@@ -66,6 +69,8 @@ __all__ = [
     "DraftStatus",
     "EXPORTED_MODELS",
     "EvidenceItem",
+    "ExcludedRoute",
+    "GuaranteeStatus",
     "Installment",
     "Member",
     "MoneySummary",
@@ -83,6 +88,7 @@ __all__ = [
     "Record",
     "RecordKind",
     "Resolution",
+    "ResolutionKind",
     "Route",
     "Usage",
     "VersionSnapshot",

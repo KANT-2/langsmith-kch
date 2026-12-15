@@ -1,21 +1,38 @@
-"""스키마를 JSON Schema 하나로 내보낸다 (프론트 타입·fixtures 검사용).
+"""모델별 JSON Schema를 docs/schemas/<모델>.schema.json으로 내보낸다.
 
-cd backend && uv run python -m app.schemas.export > ../docs/schemas.json
+각 파일은 루트가 그 모델이라 그대로 검사기에 넣으면 된다 (예: Pass.schema.json으로 fixtures 검사).
+스키마를 바꾸면 다시 내보내기:
+
+    cd backend && uv run python -m app.schemas.export
 """
 
 import json
-
-from pydantic.json_schema import models_json_schema
+from pathlib import Path
 
 from . import EXPORTED_MODELS
 
+OUT_DIR = Path(__file__).resolve().parents[3] / "docs" / "schemas"
+DIALECT = "https://json-schema.org/draft/2020-12/schema"
 
-def build() -> dict:
-    _, schema = models_json_schema(
-        [(m, "validation") for m in EXPORTED_MODELS], title="선결제 지킴이 schemas"
-    )
-    return schema
+
+def build() -> dict[str, dict]:
+    """{"Pass": {...}, ...} — 값 하나가 독립된 JSON Schema 문서."""
+    return {
+        m.__name__: {"$schema": DIALECT, **m.model_json_schema(mode="validation")}
+        for m in EXPORTED_MODELS
+    }
+
+
+def dump(schema: dict) -> str:
+    return json.dumps(schema, ensure_ascii=False, indent=2) + "\n"
+
+
+def main() -> None:
+    OUT_DIR.mkdir(parents=True, exist_ok=True)
+    for name, schema in build().items():
+        (OUT_DIR / f"{name}.schema.json").write_text(dump(schema), encoding="utf-8")
+    print(f"{len(EXPORTED_MODELS)}개 → {OUT_DIR}")
 
 
 if __name__ == "__main__":
-    print(json.dumps(build(), ensure_ascii=False, indent=2))
+    main()

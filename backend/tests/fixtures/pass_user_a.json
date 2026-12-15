@@ -7,7 +7,7 @@
     "total_sessions": 40,
     "price": 2400000,
     "signed_on": "2026-09-20",
-    "has_prepayment_guarantee": false,
+    "prepayment_guarantee": "not_stated",
     "clauses": [{"clause_id": "c7", "title": "환불", "text": "(가상 계약서 조항 — 데이터·도메인이 채움)"}],
     "version": 1
   },

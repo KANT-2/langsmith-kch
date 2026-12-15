@@ -12,18 +12,25 @@ from .notice import NoticeClassification
 class MoneySummary(Schema):
     """돈 두 가지. 서로 다른 돈이라 합치지 않는다. 계산 못 하면 None (HOLD)."""
 
-    unused_value: Won | None = None  # 아직 받지 못한 수업 금액 (예: 192만 원)
-    remaining_installment_principal: Won | None = None  # 앞으로 낼 할부 원금 (예: 160만 원)
+    unused_value: Won | None = Field(default=None, ge=0)  # 받지 못한 수업 금액 (예: 192만 원)
+    remaining_installment_principal: Won | None = Field(default=None, ge=0)  # 남은 할부 원금
     next_billing_on: date | None = None
-    remaining_sessions: int | None = None
+    remaining_sessions: int | None = Field(default=None, ge=0)
     basis: str = ""  # 계산 근거 한 줄, 예: "240만 원 ÷ 40회 × 32회 (단순 환산)"
 
 
 class VersionSnapshot(Schema):
-    """요청서를 만들 때 본 버전. 승인 직후 다시 비교해 다르면 승인 무효 (S03)."""
+    """요청서를 만들 때 본 상태. 승인 직후 다시 비교해 하나라도 다르면 승인 무효 (S03).
+
+    - latest_notice_id: 그 업체·지점에서 받은 가장 최근 공지 (정정 공지가 오면 달라짐)
+    - pass_hash: 결제·이용·해결 기록의 해시 (환급 입금·추가 이용이 생기면 달라짐)
+    해시 계산은 approval/service.py가 한 곳에서 한다.
+    """
 
     notice_hash: str
+    latest_notice_id: str
     contract_version: int
+    pass_hash: str
 
 
 class DraftStatus(StrEnum):
@@ -32,6 +39,11 @@ class DraftStatus(StrEnum):
     MOCK_SENT = "mock_sent"  # 모의 발송함에 저장됨 (실제 발송 아님)
     REJECTED = "rejected"  # 사용자가 거절 (S07)
     INVALIDATED = "invalidated"  # 정정 공지·버전 변경으로 무효 (S03)
+
+
+class ExcludedRoute(Schema):
+    route: Route
+    reason: str  # 예: "할부를 모두 냈어요" (금지어 없이)
 
 
 class EvidenceItem(Schema):
@@ -64,7 +76,7 @@ class Case(Schema):
     classification: NoticeClassification | None = None  # 사전 차단에서 멈추면 None
     money: MoneySummary | None = None
     routes: list[Route] = []  # ACTION일 때 준비한 경로
-    excluded_routes: dict[Route, str] = {}  # 뺀 경로와 이유 (예: 완납이라 카드사 제외)
+    excluded_routes: list[ExcludedRoute] = []  # 뺀 경로와 이유 (예: 완납이라 카드사 제외)
     hold_checklist: list[str] = []  # HOLD일 때 사용자가 확인할 것
     draft_ids: list[str] = []
     supersedes_case_id: str | None = None  # 정정으로 다시 판단한 경우 이전 사건

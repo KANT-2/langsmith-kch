@@ -1,0 +1,77 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$defs": {
+    "NoticeType": {
+      "description": "공지 분류기(PM)의 출력 값.",
+      "enum": [
+        "closure",
+        "suspension",
+        "transfer",
+        "rumor",
+        "other"
+      ],
+      "title": "NoticeType",
+      "type": "string"
+    }
+  },
+  "additionalProperties": false,
+  "description": "공지 분류기(LangChain 구조화 출력)의 출력. 판단은 하지 않고 공지 내용만 읽는다.",
+  "properties": {
+    "notice_type": {
+      "$ref": "#/$defs/NoticeType"
+    },
+    "effective_on": {
+      "anyOf": [
+        {
+          "format": "date",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Effective On"
+    },
+    "ends_on": {
+      "anyOf": [
+        {
+          "format": "date",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Ends On"
+    },
+    "successor_name": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Successor Name"
+    },
+    "is_official": {
+      "title": "Is Official",
+      "type": "boolean"
+    },
+    "evidence_quote": {
+      "title": "Evidence Quote",
+      "type": "string"
+    }
+  },
+  "required": [
+    "notice_type",
+    "is_official",
+    "evidence_quote"
+  ],
+  "title": "NoticeClassification",
+  "type": "object"
+}

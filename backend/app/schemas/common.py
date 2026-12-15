@@ -73,6 +73,7 @@ class Route(StrEnum):
     BUSINESS = "business"  # 센터: 계약 해지 · 환급 요청
     CONSUMER_AGENCY = "consumer_agency"  # 한국소비자원 피해구제 신청 자료
     SUCCESSOR = "successor"  # 승계 업체: 승계 이용 또는 거절 선택
+    GUARANTOR = "guarantor"  # 보증기관: 선수금 보증 청구 (보증이 확인된 경우)
 
 
 class Citation(Schema):

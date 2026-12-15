@@ -4,19 +4,22 @@ import json
 from pathlib import Path
 
 import pytest
+from jsonschema import Draft202012Validator
 from pydantic import ValidationError
 
 from app.schemas import (
     EXPORTED_MODELS,
     Case,
     Decision,
+    GuaranteeStatus,
+    MoneySummary,
     Notice,
     NoticeClassification,
     Pass,
     PaymentMethod,
     ReasonCode,
 )
-from app.schemas.export import build
+from app.schemas.export import OUT_DIR, build, dump
 
 FIX = Path(__file__).parent / "fixtures"
 
@@ -97,15 +100,105 @@ def test_classification_shape_for_llm_output():
     assert out.notice_type == "closure"
 
 
-def test_json_schema_export_has_all_models():
-    defs = build()["$defs"]
-    for m in EXPORTED_MODELS:
-        assert m.__name__ in defs
+def test_unknown_counts_are_representable_and_reported():
+    """S04: 회차를 못 읽어도 Pass는 만들어지고, missing_fields로 HOLD 근거가 된다."""
+    data = load("pass_user_a.json")
+    data["contract"]["total_sessions"] = None
+    data["usage"]["used_sessions"] = None
+    p = Pass.model_validate(data)
+    assert p.missing_fields() == ["contract.total_sessions", "usage.used_sessions"]
+    assert Pass.model_validate(load("pass_user_a.json")).missing_fields() == []
 
 
-def test_committed_json_schema_is_up_to_date():
-    """docs/schemas.json이 코드와 다르면 실패. 고친 뒤 다시 내보내기:
-    cd backend && uv run python -m app.schemas.export > ../docs/schemas.json
+def test_counts_cannot_be_silently_omitted():
+    """모름은 null로 명시해야 한다. 키를 빼면 에러 (모르는 걸 잊은 것과 구분)."""
+    data = load("pass_user_a.json")
+    del data["usage"]["used_sessions"]
+    with pytest.raises(ValidationError):
+        Pass.model_validate(data)
+
+
+def test_guarantee_defaults_to_unknown_not_false():
+    data = load("pass_user_a.json")
+    del data["contract"]["prepayment_guarantee"]
+    assert Pass.model_validate(data).contract.prepayment_guarantee is GuaranteeStatus.UNKNOWN
+    data["contract"]["has_prepayment_guarantee"] = False  # 옛 필드 이름은 거부
+    with pytest.raises(ValidationError):
+        Pass.model_validate(data)
+
+
+def test_only_resolved_kinds_count_as_resolved():
+    data = load("pass_user_a.json")
+    filed = {
+        "kind": "claim_filed",
+        "route": "card_company",
+        "recorded_at": "2026-12-14T10:00:00+09:00",
+    }
+    data["resolutions"] = [filed]
+    assert not Pass.model_validate(data).is_resolved()
+    data["resolutions"].append(
+        {"kind": "refund_received", "recorded_at": "2026-12-20T10:00:00+09:00"}
+    )
+    assert Pass.model_validate(data).is_resolved()
+    data["resolutions"] = [{**filed, "route": None}]  # 신청 기록은 경로 필수
+    with pytest.raises(ValidationError):
+        Pass.model_validate(data)
+    data["resolutions"] = [{"kind": "request_draft", "recorded_at": "2026-12-14T10:00:00+09:00"}]
+    with pytest.raises(ValidationError):
+        Pass.model_validate(data)
+
+
+def test_money_cannot_be_negative():
+    with pytest.raises(ValidationError):
+        MoneySummary(unused_value=-1)
+    with pytest.raises(ValidationError):
+        MoneySummary(remaining_sessions=-3)
+
+
+# --- JSON Schema (docs/schemas/*.schema.json) ---
+
+
+def validator(name: str) -> Draft202012Validator:
+    return Draft202012Validator(build()[name])
+
+
+def test_exported_schema_accepts_valid_fixtures():
+    assert list(validator("Pass").iter_errors(load("pass_user_a.json"))) == []
+    assert list(validator("Notice").iter_errors(load("notice_closure.json"))) == []
+
+
+@pytest.mark.parametrize(
+    ("name", "bad"),
+    [
+        ("Pass", {"pass_id": 17, "extra": "x"}),  # 리뷰 003 반례
+        ("Pass", {**load("pass_user_a.json"), "typo": 1}),
+        ("Notice", {**load("notice_closure.json"), "channel": "email"}),
+        (
+            "NoticeClassification",
+            {"notice_type": "closed", "is_official": True, "evidence_quote": "x"},
+        ),
+    ],
+)
+def test_exported_schema_rejects_invalid(name, bad):
+    assert list(validator(name).iter_errors(bad)), f"{name}이 잘못된 데이터를 통과시킴"
+
+
+def test_json_schema_checks_shape_only_pydantic_checks_consistency():
+    """앞뒤 관계(이용 > 총 회차 등)는 JSON Schema로는 못 잡는다. 최종 검사는 Pydantic."""
+    data = load("pass_user_a.json")
+    data["usage"]["used_sessions"] = 99
+    assert list(validator("Pass").iter_errors(data)) == []
+    with pytest.raises(ValidationError):
+        Pass.model_validate(data)
+
+
+def test_committed_json_schemas_are_up_to_date():
+    """docs/schemas/가 코드와 다르면 실패.
+
+    다시 내보내기: cd backend && uv run python -m app.schemas.export
     """
-    committed = Path(__file__).parents[2] / "docs" / "schemas.json"
-    assert json.loads(committed.read_text(encoding="utf-8")) == build()
+    expected = build()
+    files = {p.name.removesuffix(".schema.json"): p for p in OUT_DIR.glob("*.schema.json")}
+    assert set(files) == {m.__name__ for m in EXPORTED_MODELS}
+    for name, path in files.items():
+        assert path.read_text(encoding="utf-8") == dump(expected[name]), name

@@ -1,0 +1,91 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$defs": {
+    "NoticeChannel": {
+      "enum": [
+        "group_chat",
+        "sms",
+        "manual",
+        "replay",
+        "status_lookup"
+      ],
+      "title": "NoticeChannel",
+      "type": "string"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "notice_id": {
+      "title": "Notice Id",
+      "type": "string"
+    },
+    "business_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Business Id"
+    },
+    "branch_text": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Branch Text"
+    },
+    "channel": {
+      "$ref": "#/$defs/NoticeChannel"
+    },
+    "received_at": {
+      "format": "date-time",
+      "title": "Received At",
+      "type": "string"
+    },
+    "body": {
+      "title": "Body",
+      "type": "string"
+    },
+    "content_hash": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Content Hash"
+    },
+    "corrects_notice_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Corrects Notice Id"
+    }
+  },
+  "required": [
+    "notice_id",
+    "channel",
+    "received_at",
+    "body"
+  ],
+  "title": "Notice",
+  "type": "object"
+}
