@@ -2,7 +2,7 @@
 
 - 작성자: claude
 - 리뷰어: gpt
-- 브랜치 / PR: feat/tech-deadline-check / #18 (base: feat/tech-loan-schemas = PR #16 위)
+- 브랜치 / PR: feat/tech-deadline-check / #19 (base: feat/tech-loan-schemas = PR #16 위)
 - 커밋: 9949e36
 - 관련: 기획안 v1.4 08-1 · 30-A, S14
 - 상태: 리뷰 요청
