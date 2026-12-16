@@ -1,0 +1,32 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "차용 모의 발송함 1건. artifact_id당 정확히 1건 (기존 OutboxItem과 타입 분리).",
+  "properties": {
+    "outbox_id": {
+      "title": "Outbox Id",
+      "type": "string"
+    },
+    "artifact_id": {
+      "title": "Artifact Id",
+      "type": "string"
+    },
+    "recipient_ref": {
+      "title": "Recipient Ref",
+      "type": "string"
+    },
+    "saved_at": {
+      "format": "date-time",
+      "title": "Saved At",
+      "type": "string"
+    }
+  },
+  "required": [
+    "outbox_id",
+    "artifact_id",
+    "recipient_ref",
+    "saved_at"
+  ],
+  "title": "LoanOutboxItem",
+  "type": "object"
+}

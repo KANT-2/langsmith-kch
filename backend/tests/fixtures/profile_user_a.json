@@ -1,0 +1,25 @@
+{
+  "owner_id": "user-a",
+  "profile_version": 1,
+  "default_tone": "warm",
+  "preferences": [
+    {
+      "ref": {"kind": "pass", "ref_id": "pass-a", "owner_id": "user-a"},
+      "version": 1,
+      "goal": "continue_using",
+      "updated_at": "2026-12-16T09:00:00+09:00"
+    },
+    {
+      "ref": {"kind": "loan", "ref_id": "loan-a-b", "owner_id": "user-a"},
+      "version": 1,
+      "goal": "deadline_matters",
+      "required_by": "2027-01-25",
+      "reminder_enabled": true,
+      "reminder_days": 3,
+      "tone": "plain",
+      "confirmed_at": "2026-12-16T09:00:00+09:00",
+      "updated_at": "2026-12-16T09:00:00+09:00"
+    }
+  ],
+  "updated_at": "2026-12-16T09:00:00+09:00"
+}
