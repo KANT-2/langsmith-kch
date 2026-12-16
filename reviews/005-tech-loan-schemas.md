@@ -32,3 +32,14 @@ WSL: export → ruff check/format → `pytest -q` 81 passed.
 ---
 
 ## 리뷰 (리뷰어)
+
+**판정: REQUEST_CHANGES**
+
+1. 🟠 `backend/app/schemas/loan.py:92-119`: `LoanAgreement`는 완료 조건이 잔액 0·증빙·양측 같은 버전이라고 설명하지만 status=completed의 상환 및 증빙 상태를 검사하지 않는다. 실제 모델에 기존 fixture를 넣고 `status="completed", repayments=[], repayment_version=0`으로 검증하면 성공(`completed 0`). 이후 완료된 약속을 SILENT 처리하는 소비자가 이 상태를 신뢰하면 미상환이 완료로 보일 수 있다. 다만 양측 확인은 별도 모델이므로 모델 단독으로 전부 판정하기 어렵다. 적어도 명백한 불일치 검증과 서버 전이 함수에서 확인·저장 원자성 및 반례 테스트 계약을 명시해 달라.
+2. `Repayment`는 금액 배분 쌍·합계 및 confirmed 증빙 여부를, `Preference`는 미설정/끔/켜짐과 0/3일 조합을 검증한다. 실제 잔액·양측 확인·승인 전환은 별도 서비스 검증이 필요하며 이 스키마만으로 보장되지 않는다. 이벤트 시간은 AwareDatetime이어서 기존 naive 시간 변환 경계도 별도 테스트 필요.
+3. PR #16 변경 파일 목록에서 기존 10종 모델 소스·기존 JSON Schema 수정은 없고 새 스키마 파일과 export만 추가됐다. 전체 생성 결과의 바이트 단위 재생성 비교는 실행하지 못했다.
+
+재현: `LoanAgreement.model_validate({**fixture, "status":"completed", "repayments":[], "repayment_version":0})` → 성공.
+
+
+검증: [CI run 49684710447](https://github.com/KANT-2/langsmith-kch/actions/runs/49684710447)의 원본 backend job 로그를 직접 열어 `head=9154b42`, base `39f9d36`의 PR 가상 병합 checkout, `uv run ruff check .` / `uv run ruff format --check .` 통과, `uv run pytest -q` **81 passed**를 확인했다. 로컬 ai-review pull은 FETCH_HEAD 쓰기 권한 거부, WSL은 `Wsl/E_ACCESSDENIED`로 실패하여 요청된 worktree checkout 및 WSL 직접 실행은 못 했다. 반례는 원격 해당 커밋의 소스를 별도 임시 폴더로 가져와 Windows Python에서 직접 실행한 것이다. CI는 PR base가 바뀌면 재확인해야 한다.
