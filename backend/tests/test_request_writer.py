@@ -263,12 +263,84 @@ def test_money_role_must_match(body, expect):
     assert any(expect in i for i in check_output(make_input(), out))
 
 
-def test_role_uses_nearest_word():
+MIXED = "남은 수업에 대한 할부 원금 {{remaining_installment_principal}}을 요청합니다."
+
+
+def test_mixed_roles_in_one_clause_must_be_rewritten():
     out = good_output()
-    out.drafts[
-        0
-    ].body = "남은 수업에 대한 할부 원금 {{remaining_installment_principal}}을 요청합니다."
-    assert check_output(make_input(), out) == []
+    out.drafts[0].body = MIXED
+    assert any("모호" in i for i in check_output(make_input(), out))
+
+
+# ---------- Codex U03 2차 리뷰 반례 (회귀) ----------
+
+
+def _held_without_crash(out):
+    gen = Scripted(*[out] * (MAX_REWRITES + 1))
+    r = write_requests(make_input(), gen)  # 예외 없이 끝나야 한다
+    assert not r.ok and r.output is None and r.attempts == MAX_REWRITES + 1
+    return r.issues
+
+
+def test_unknown_placeholder_in_evidence_is_held_not_crash():
+    out = good_output()
+    out.drafts[1].evidence = [EvidenceItem(label="{{unknown}} 영수증")]
+    assert any("없는 자리표시" in i for i in _held_without_crash(out))
+
+
+AFTER = "{{remaining_installment_principal}}은 남은 수업의 환급 요청 금액입니다."
+
+
+def test_role_written_after_amount_is_caught():
+    out = good_output()
+    out.drafts[1].body = AFTER
+    assert any("모호" in i and "수업" in i for i in _held_without_crash(out))
+
+
+@pytest.mark.parametrize("body", ["환급 요청액 {{unused_value} 확인 바랍니다.", "{unused_value}"])
+def test_broken_placeholder_is_caught(body):
+    out = good_output()
+    out.drafts[1].body = body
+    assert any("깨진 자리표시" in i for i in _held_without_crash(out))
+
+
+def test_placeholder_in_missing_info_is_caught():
+    out = good_output()
+    out.drafts[1].missing_info = ["{{unused_value}}"]
+    assert any("빠진 정보" in i and "자리표시" in i for i in _held_without_crash(out))
+
+
+TWO = "할부 원금 {{remaining_installment_principal}} {{payment_amount}}를 요청합니다."
+
+
+def test_two_amounts_in_one_clause_are_rewritten():
+    out = good_output()
+    out.drafts[0].body = TWO
+    assert any("하나만" in i for i in check_output(make_input(), out))
+
+
+NAMED = "남은 수업 금액 {{unused_value}}의 환급을 요청합니다. {{unused_value}}입니다."
+
+
+def test_render_adds_money_name_only_when_missing():
+    out = good_output()
+    out.drafts[1].body = NAMED
+    r = write_requests(make_input(), Scripted(out))
+    assert r.ok
+    body = r.output.drafts[1].body
+    assert "남은 수업 금액 1,920,000원의" in body  # 이름이 있으면 값만
+    assert "받지 못한 수업 금액 1,920,000원입니다" in body  # 없으면 이름+값
+
+
+def test_render_failure_is_held(monkeypatch):
+    import app.agents.request_writer as rw
+
+    def broken(inp, out):
+        raise KeyError("unknown")
+
+    monkeypatch.setattr(rw, "render", broken)
+    r = write_requests(make_input(), Scripted(good_output()))
+    assert not r.ok and r.output is None and "채우지 못했어요" in r.issues[0]
 
 
 @pytest.mark.parametrize(

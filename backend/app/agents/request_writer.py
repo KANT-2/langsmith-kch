@@ -47,8 +47,10 @@ SYSTEM_PROMPT = """너는 선결제 이용권 사용자를 돕는 요청서 작�
 1. routes에 있는 경로마다 정확히 한 장. excluded_routes의 경로는 쓰지 않는다.
 2. 금액은 숫자로 쓰지 않는다. 아래 자리표시만 쓰면 서버가 확정 값을 넣는다.
    {placeholders}
-   자리표시 바로 앞에는 그 돈의 이름을 쓴다.
-   예: "남은 할부 원금 {{{{remaining_installment_principal}}}}"
+   돈의 이름은 서버가 함께 넣으니 따로 설명하지 않아도 된다.
+   예: "{{{{remaining_installment_principal}}}}의 지급 거절을 요청드립니다."
+   한 구절(쉼표·마침표 사이)에는 자리표시 하나만, 다른 돈 이야기(수업/할부)는 섞지 않는다.
+   missing_info에는 자리표시를 쓰지 않는다.
    받지 못한 수업 금액과 남은 할부 원금은 서로 다른 돈이라 합치거나 바꿔 쓰지 않는다.
    목록에 없는 금액은 쓰지 말고 missing_info에 적는다.
 3. 근거 조항은 citations에 있는 것만 citation_ids로 고른다.
@@ -84,11 +86,13 @@ PLACEHOLDERS = {
 _PH = re.compile(r"\{\{\s*([A-Za-z_]+)\s*\}\}")
 
 # 자리표시 바로 앞(같은 구절)에서 가장 가까운 말로 용도를 본다
+# 금액이 든 구절(앞뒤 모두)에 다른 용도 말이 있으면 모호한 문장으로 보고 다시 쓰게 한다
 _ROLE_WORDS = {
     "unused": ("수업", "회차", "미수강", "이용하지 못한", "받지 못한", "남은 횟수"),
     "principal": ("할부", "원금", "청구"),
-    "total": ("계약", "결제", "이용권 금액", "총액"),
+    "total": ("계약 금액", "계약금액", "결제 금액", "결제한 금액", "결제액", "이용권 금액", "총액"),
 }
+_BRACE = re.compile(r"[{}｛｝]")
 _CLAUSE_BREAK = re.compile(r"[.!?\n,;]")
 
 # 금액 표기: 아라비아 숫자·한글 수사·혼합 + 만/억 + 원, ₩/KRW, 세 자리 쉼표
@@ -203,15 +207,51 @@ def allowed_amounts(inp: RequestWriterInput) -> set[int]:
     return set(_available(inp).values())
 
 
-def _role_before(text: str, pos: int) -> str | None:
-    clause = _CLAUSE_BREAK.split(text[:pos])[-1]
-    best: tuple[int, str] | None = None
-    for role, words in _ROLE_WORDS.items():
-        for w in words:
-            i = clause.rfind(w)
-            if i >= 0 and (best is None or i + len(w) > best[0]):
-                best = (i + len(w), role)
-    return best[1] if best else None
+def _clause_at(text: str, start: int, end: int) -> str:
+    """자리표시가 든 구절(앞뒤 구분 기호 사이)."""
+    left = max((m.end() for m in _CLAUSE_BREAK.finditer(text, 0, start)), default=0)
+    right = _CLAUSE_BREAK.search(text, end)
+    return text[left : right.start() if right else len(text)]
+
+
+def _roles_in(clause: str) -> set[str]:
+    clause = _LAW.sub(" ", _PH.sub(" ", clause))  # 법 이름(할부거래법)·자리표시는 빼고 본다
+    return {role for role, words in _ROLE_WORDS.items() if any(w in clause for w in words)}
+
+
+def _placeholder_issues(
+    where: str, text: str, available: dict[str, int], allowed: bool = True
+) -> list[str]:
+    """자리표시 이름·값·용도·짝 검사. allowed=False인 칸(빠진 정보)은 자리표시 자체를 못 쓴다."""
+    issues: list[str] = []
+    norm = unicodedata.normalize("NFKC", text)
+    found = list(_PH.finditer(norm))
+    if found and not allowed:
+        issues.append(f"{where} 금액 자리표시는 쓰지 않아요. 무엇이 빠졌는지 이름만 적어 주세요")
+    if _BRACE.search(_PH.sub(" ", norm)):
+        issues.append(f"{where} 깨진 자리표시가 있어요. {{{{이름}}}} 꼴로 정확히 써 주세요")
+    if not allowed:
+        return issues
+    per_clause: dict[str, int] = {}
+    for m in found:
+        name = m.group(1)
+        if name not in PLACEHOLDERS:
+            issues.append(f"{where} 없는 자리표시예요: {m.group(0)}")
+            continue
+        role, label = PLACEHOLDERS[name]
+        if name not in available:
+            issues.append(f"{where} 값이 없는 {label}을 썼어요. missing_info에 적어 주세요")
+        clause = _clause_at(norm, m.start(), m.end())
+        per_clause[clause] = per_clause.get(clause, 0) + 1
+        others = sorted(_ROLE_NAMES[r] for r in _roles_in(clause) - {role})
+        if others:
+            issues.append(
+                f"{where} 금액 용도가 모호해요: {label} 자리와 같은 구절에 "
+                f"'{', '.join(others)}' 말이 있어요. 한 구절에 한 가지 돈만 써 주세요"
+            )
+    if any(n > 1 for n in per_clause.values()):
+        issues.append(f"{where} 한 구절에 금액 자리표시는 하나만 써 주세요")
+    return issues
 
 
 def _norm_article(num: str, sub: str | None) -> str:
@@ -272,24 +312,14 @@ def check_output(inp: RequestWriterInput, out: RequestWriterOutput) -> list[str]
         if banned:
             issues.append(f"{where} 쓰지 않는 말이 있어요: {', '.join(banned)}")
 
-        for m in _PH.finditer(text):
-            name = m.group(1)
-            if name not in PLACEHOLDERS:
-                issues.append(f"{where} 없는 자리표시예요: {m.group(0)}")
-                continue
-            role, label = PLACEHOLDERS[name]
-            if name not in available:
-                issues.append(f"{where} 값이 없는 {label}을 썼어요. missing_info에 적어 주세요")
-            said = _role_before(text, m.start())
-            if said is not None and said != role:
-                issues.append(
-                    f"{where} 금액 용도가 맞지 않아요: {label} 자리에 "
-                    f"'{_ROLE_NAMES[said]}' 설명을 붙였어요"
-                )
+        issues += _placeholder_issues(where, d.title, available)
+        issues += _placeholder_issues(where, d.body, available)
         issues += _text_issues(where, text)
         for e in d.evidence:
+            issues += _placeholder_issues(f"{where} 증빙", e.label, available)
             issues += _text_issues(f"{where} 증빙", e.label)
         for info in d.missing_info:
+            issues += _placeholder_issues(f"{where} 빠진 정보", info, available, allowed=False)
             issues += _text_issues(f"{where} 빠진 정보", info)
 
         chosen = [by_id[c] for c in d.citation_ids if c in by_id]
@@ -331,11 +361,24 @@ def input_issues(inp: RequestWriterInput) -> list[str]:
 
 
 def render(inp: RequestWriterInput, out: RequestWriterOutput) -> RequestWriterOutput:
-    """검사를 통과한 출력의 자리표시를 서버 값으로 바꾼다."""
+    """검사를 통과한 출력의 자리표시를 서버 값으로 바꾼다.
+
+    구절에 그 돈의 이름이 이미 있으면 값만, 없으면 '이름 값'을 함께 넣어 용도가 늘 보이게 한다.
+    모르는 자리표시나 값이 없으면 KeyError — write_requests가 잡아서 보류한다.
+    """
     available = _available(inp)
 
     def fill(text: str) -> str:
-        return _PH.sub(lambda m: f"{available[m.group(1)]:,}원", text)
+        norm = unicodedata.normalize("NFKC", text)
+
+        def one(m: re.Match[str]) -> str:
+            name = m.group(1)
+            role, label = PLACEHOLDERS[name]
+            value = f"{available[name]:,}원"
+            named = role in _roles_in(_clause_at(norm, m.start(), m.end()))
+            return value if named else f"{label} {value}"
+
+        return _PH.sub(one, norm)
 
     drafts = [
         d.model_copy(
@@ -348,6 +391,16 @@ def render(inp: RequestWriterInput, out: RequestWriterOutput) -> RequestWriterOu
         for d in out.drafts
     ]
     return RequestWriterOutput(drafts=drafts)
+
+
+def leftover_syntax(out: RequestWriterOutput) -> list[str]:
+    """렌더 후 마지막 관문: 화면에 나가는 칸에 괄호가 남아 있으면 내보내지 않는다."""
+    issues: list[str] = []
+    for d in out.drafts:
+        fields = [d.title, d.body, *(e.label for e in d.evidence), *d.missing_info]
+        if any(_BRACE.search(unicodedata.normalize("NFKC", f)) for f in fields):
+            issues.append(f"[{d.route.value}] 자리표시가 남아 있어요")
+    return issues
 
 
 # ---------- 프롬프트 ----------
@@ -468,13 +521,18 @@ def write_requests(
     final = graph.invoke({"inp": inp, "attempts": 0, "issues": []})
     issues = final.get("issues") or []
     out = final.get("output")
-    ok = out is not None and not issues
-    return WriterResult(
-        ok=ok,
-        output=render(inp, out) if ok else None,
-        issues=issues,
-        attempts=final.get("attempts", 0),
-    )
+    attempts = final.get("attempts", 0)
+    if out is None or issues:
+        return WriterResult(ok=False, output=None, issues=issues, attempts=attempts)
+    try:
+        rendered = render(inp, out)
+    except Exception as e:  # 검사를 빠져나간 자리표시라도 멈추지 않고 보류
+        issue = f"자리표시를 채우지 못했어요: {type(e).__name__}"
+        return WriterResult(ok=False, output=None, issues=[issue], attempts=attempts)
+    leftover = leftover_syntax(rendered)
+    if leftover:
+        return WriterResult(ok=False, output=None, issues=leftover, attempts=attempts)
+    return WriterResult(ok=True, output=rendered, issues=[], attempts=attempts)
 
 
 def default_generator() -> Generator:
