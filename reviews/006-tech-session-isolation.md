@@ -35,3 +35,13 @@
 ---
 
 ## 리뷰 (리뷰어)
+
+**판정: BLOCK** — 공개 배포 시 익명의 반복 세션 생성으로 타인의 진행 중 데이터가 사라지는 결함이 재현된다.
+
+1. 🔴 `backend/app/session.py:39-51`, `backend/app/api/session.py:18-31`: 쿠키 없이 POST를 반복하면 새 세션을 만들고 상한에서 LRU 기존 세션을 삭제한다. 실제 SessionRegistry 클래스를 추출해 `max_sessions=2; victim,old=reg.create(); reg.create(); reg.create(); reg.get(victim)` → `None`. 500도 동일한 구조다. 실행 중인 작업은 옛 store 참조로 계속되지만 사용자는 접근할 수 없다: 축출 후 `old.data.append("background completed")` 가능, `get(victim)`은 None. 공개 엔드포인트 생성 제한 및 활성 작업 보호/명시적 용량 초과 처리와 회귀 테스트가 필요하다. 단순히 상한을 높이는 것으로는 해결되지 않는다.
+2. 🟠 `backend/app/api/session.py:21-33`, `backend/app/session.py:53-64`: 서버 TTL은 매 요청에 갱신되지만 쿠키 Max-Age는 생성 시에만 설정되므로 꾸준히 사용해도 생성 후 24시간에 브라우저가 쿠키를 삭제한다. 예: 23시간째 요청해도 Set-Cookie 갱신 없음, 24시간째 브라우저가 쿠키를 제거하면 401. 실제 브라우저 장시간 실측은 못 했다. 서버와 브라우저 수명 정책을 일치시키고 시간 제어 테스트가 필요하다.
+3. 세션 의존성에서 누락/위조는 401, 별도 store에 없는 사건·초안은 404로 처리하는 코드와 CI 테스트는 확인했다. 요청 본문 자체가 잘못된 경우 401 우선순위는 직접 HTTP 실행하지 못해 미검증이다. `SameSite=None`은 `Secure=true`, 명시적 CORS origin, fetch credentials/SSE withCredentials 조합이 필요하며 실제 배포 도메인·HTTPS 브라우저에서는 확인 못 했다. 이 PR의 기본 설정은 cross-site 배포 설정이 아니다.
+4. 샘플 라우터와 파일 삭제 diff 확인. 세션 삭제/만료/축출 시 작업 취소·종료, 저장소 및 SSE 참조 정리와 그 동시성 테스트를 추가해 달라.
+
+
+검증: [CI run 49700519742](https://github.com/KANT-2/langsmith-kch/actions/runs/49700519742)의 원본 backend job 로그를 직접 열어 `head=6bd4719`, base `acf57e6`의 PR 가상 병합 checkout, `uv run ruff check .` / `uv run ruff format --check .` 통과, `uv run pytest -q` **79 passed**를 확인했다. 로컬 ai-review pull은 FETCH_HEAD 쓰기 권한 거부, WSL은 `Wsl/E_ACCESSDENIED`로 실패하여 요청된 worktree checkout 및 WSL 직접 실행은 못 했다. 반례는 원격 해당 커밋의 소스를 별도 임시 폴더로 가져와 Windows Python에서 직접 실행한 것이다. CI는 PR base가 바뀌면 재확인해야 한다.
