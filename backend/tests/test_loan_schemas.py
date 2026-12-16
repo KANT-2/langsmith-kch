@@ -339,3 +339,63 @@ def test_counterparty_response_date_only_for_reschedule(choice, due, ok):
     else:
         with pytest.raises(ValidationError):
             CounterpartyResponse.model_validate(data)
+
+
+# --- 리뷰 005: completed 최소 조건 ---
+
+LOAN = load("loan_user_a.json")
+
+
+def _paid(rid: str, amount: int, status: str = "confirmed", **kw) -> dict:
+    return {
+        "repayment_id": rid,
+        "amount": amount,
+        "on": "2027-01-20",
+        "status": status,
+        "evidence_ref": None if status == "pending" else f"ev-{rid}",
+        **kw,
+    }
+
+
+def test_r005_completed_without_repayments_is_rejected():
+    """리뷰 반례: 상환 기록 없이 completed."""
+    bad = {**LOAN, "status": "completed", "repayments": [], "repayment_version": 0}
+    with pytest.raises(ValidationError, match="원금보다 적으면"):
+        LoanAgreement.model_validate(bad)
+
+
+def test_r005_completed_with_partial_repayment_is_rejected():
+    with pytest.raises(ValidationError, match="원금보다 적으면"):
+        LoanAgreement.model_validate({**LOAN, "status": "completed"})  # 30만 / 100만
+
+
+def test_r005_completed_with_pending_repayment_is_rejected():
+    reps = [_paid("r1", 1_000_000), _paid("r2", 10_000, status="pending")]
+    with pytest.raises(ValidationError, match="증빙 확인 전"):
+        LoanAgreement.model_validate(
+            {**LOAN, "status": "completed", "repayments": reps, "repayment_version": 2}
+        )
+
+
+def test_r005_interest_portion_does_not_count_toward_principal():
+    reps = [_paid("r1", 1_000_000, principal_applied=990_000, interest_applied=10_000)]
+    with pytest.raises(ValidationError, match="원금보다 적으면"):
+        LoanAgreement.model_validate(
+            {**LOAN, "status": "completed", "repayments": reps, "repayment_version": 1}
+        )
+
+
+def test_r005_reversed_repayment_does_not_count():
+    reps = [_paid("r1", 1_000_000, status="reversed")]
+    with pytest.raises(ValidationError, match="원금보다 적으면"):
+        LoanAgreement.model_validate(
+            {**LOAN, "status": "completed", "repayments": reps, "repayment_version": 1}
+        )
+
+
+def test_r005_fully_repaid_with_evidence_can_be_completed():
+    reps = [_paid("r1", 300_000), _paid("r2", 700_000)]
+    loan = LoanAgreement.model_validate(
+        {**LOAN, "status": "completed", "repayments": reps, "repayment_version": 2}
+    )
+    assert loan.confirmed_principal_paid() == 1_000_000

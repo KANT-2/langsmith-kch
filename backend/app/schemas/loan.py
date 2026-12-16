@@ -106,7 +106,31 @@ class LoanAgreement(Schema):
             raise ValueError("같은 상환 ID가 두 번 있음")
         if self.repayments and self.repayment_version == 0:
             raise ValueError("상환 기록이 있으면 repayment_version ≥ 1")
+        if self.status is LoanStatus.COMPLETED:
+            self._check_completed()
         return self
+
+    def confirmed_principal_paid(self) -> int:
+        """증빙 확인된 상환 중 원금으로 들어간 합. 배분 전이면 상환액 전체를 원금으로 본다."""
+        return sum(
+            r.amount if r.principal_applied is None else r.principal_applied
+            for r in self.repayments
+            if r.status is RepaymentStatus.CONFIRMED
+        )
+
+    def _check_completed(self) -> None:
+        """completed의 최소 조건 (리뷰 005). 이 모델이 볼 수 있는 것만 검사한다.
+
+        - 증빙 확인된 원금 상환 합 ≥ 원금 (이자 정산은 약정 이자가 있을 때 서버가 따로 확인)
+        - 증빙 확인 전(pending) 상환이 남아 있으면 안 됨
+        양측 확인(LoanConfirmation)이 같은 terms_version·repayment_version인지는 이 모델 밖이라,
+        완료 전이 함수(서버)가 확인과 저장을 한 번에(원자적으로) 처리한다.
+        그 함수만 completed를 만든다.
+        """
+        if any(r.status is RepaymentStatus.PENDING for r in self.repayments):
+            raise ValueError("증빙 확인 전 상환이 있으면 완료(completed) 불가")
+        if self.principal is None or self.confirmed_principal_paid() < self.principal:
+            raise ValueError("증빙 확인된 원금 상환이 원금보다 적으면 완료(completed) 불가")
 
 
 class LoanReasonCode(StrEnum):
