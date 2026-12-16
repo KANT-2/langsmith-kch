@@ -13,8 +13,15 @@
 - 상환 중(active)이고 원금·기한이 있는 차용만. 완료·취소·검토 대기는 만들지 않는다
 - as_of가 여러 시점을 지나쳤으면 가장 최근 시점 하나만 (지난 D-3 알림을 기한 뒤에 보내지 않음)
 
-중복 방지 키 = 사용자 · 약속 · 기한 · 조건 버전 · 시점(D-n).
+중복 방지 키 = 출처(live 또는 replay:<id>) · 사용자 · 약속 · 기한 · 조건 버전 · 시점(D-n).
 같은 키는 다시 만들지 않는다. 기한이나 조건 버전이 바뀌면(양측 확인 후) 새 키라 다시 점검한다.
+
+리뷰 007 반영
+- 키는 이벤트를 전부 만든 뒤에만 seen_keys에 넣는다. 도중에 실패하면 아무 키도 남지 않아 재시도된다
+- 호출자(저장소)는 돌려받은 이벤트와 seen_keys를 같은 lock 안에서 함께 저장한다.
+  저장이 실패하면 이번에 추가된 키도 되돌린다 (이 함수는 lock·영속 저장을 하지 않는다)
+- 재생(replay_id)과 실제 점검은 키 앞부분이 달라 서로 막지 않는다.
+  같은 재생을 처음부터 다시 돌리려면 replay_key_prefix(replay_id)로 시작하는 키를 지운다
 """
 
 import hashlib
@@ -36,10 +43,15 @@ from app.schemas import (
 KST = ZoneInfo("Asia/Seoul")
 
 
-def deadline_key(loan: LoanAgreement, offset_days: int) -> str:
+def replay_key_prefix(replay_id: str | None) -> str:
+    """키의 출처 부분. 실제 점검은 'live|', 재생은 'replay:<id>|'."""
+    return f"replay:{replay_id}|" if replay_id else "live|"
+
+
+def deadline_key(loan: LoanAgreement, offset_days: int, replay_id: str | None = None) -> str:
     """중복 방지 키. 같은 키의 기한 이벤트는 한 번만 만든다."""
     parts = (loan.owner_id, f"loan:{loan.loan_id}", loan.due_on, f"t{loan.terms_version}")
-    return "|".join(map(str, parts)) + f"|D-{offset_days}"
+    return replay_key_prefix(replay_id) + "|".join(map(str, parts)) + f"|D-{offset_days}"
 
 
 def trigger_offsets(pref: Preference | None) -> list[int]:
@@ -77,26 +89,28 @@ def check_deadlines(
 ) -> list[EventEnvelope]:
     """새로 만들 DEADLINE 이벤트 목록. 모델을 부르지 않는 순수 코드다.
 
-    seen_keys: 이미 만든 키 (저장소가 갖고 있다). 만든 키는 여기에 추가한다
+    seen_keys: 이미 만든 키 (저장소가 갖고 있다). 전부 성공한 뒤에만 새 키를 추가한다
     next_sequence: 사용자별 접수 순번을 하나 받는 함수 (저장소가 부여)
     replay_id: 시연·평가 재생이면 시나리오 ID (예: "S14-A"). 실제 점검이면 None
     """
     if as_of.tzinfo is None:
         raise ValueError("as_of는 시간대가 있어야 함")
-    prefs = {p.ref.ref_id: p for p in preferences if p.ref.kind is AgreementKind.LOAN}
+    # (사용자, 약속) 기준. 다른 사용자가 같은 loan_id를 써도 서로의 선호를 덮지 않는다
+    prefs = {
+        (p.ref.owner_id, p.ref.ref_id): p for p in preferences if p.ref.kind is AgreementKind.LOAN
+    }
     out: list[EventEnvelope] = []
-    for loan in sorted(loans, key=lambda x: x.loan_id):
-        pref = prefs.get(loan.loan_id)
-        if pref is not None and pref.ref.owner_id != loan.owner_id:
-            pref = None  # 다른 사용자의 선호는 쓰지 않는다
+    new_keys: list[str] = []
+    for loan in sorted(loans, key=lambda x: (x.owner_id, x.loan_id)):
+        pref = prefs.get((loan.owner_id, loan.loan_id))
         hit = due_trigger(loan, pref, as_of)
         if hit is None:
             continue
         offset, on = hit
-        key = deadline_key(loan, offset)
-        if key in seen_keys:
+        key = deadline_key(loan, offset, replay_id)
+        if key in seen_keys or key in new_keys:
             continue
-        seen_keys.add(key)
+        new_keys.append(key)
         digest = hashlib.sha256(key.encode()).hexdigest()
         out.append(
             EventEnvelope(
@@ -116,4 +130,5 @@ def check_deadlines(
                 replay_id=replay_id,
             )
         )
+    seen_keys.update(new_keys)  # 여기까지 오면 전부 성공
     return out

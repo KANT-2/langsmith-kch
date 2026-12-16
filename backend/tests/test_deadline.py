@@ -8,7 +8,7 @@ from zoneinfo import ZoneInfo
 
 import pytest
 
-from app.events.deadline import check_deadlines, deadline_key, trigger_offsets
+from app.events.deadline import check_deadlines, deadline_key, replay_key_prefix, trigger_offsets
 from app.schemas import LoanAgreement, Preference
 
 FIX = Path(__file__).parent / "fixtures"
@@ -104,9 +104,23 @@ def test_jumping_past_points_creates_only_the_latest():
     assert e.source_ref.endswith(":D-0")
 
 
-@pytest.mark.parametrize("status", ["completed", "cancelled"])
-def test_finished_loans_get_no_events(status):
-    assert run(at("2027-01-25"), loans=[loan(status=status)]) == []
+PAID_OFF = [
+    {
+        "repayment_id": "r-all",
+        "amount": 1_000_000,
+        "on": "2027-01-20",
+        "evidence_ref": "ev",
+        "status": "confirmed",
+    }
+]
+
+
+@pytest.mark.parametrize(
+    "kw",
+    [{"status": "completed", "repayments": PAID_OFF}, {"status": "cancelled"}],
+)
+def test_finished_loans_get_no_events(kw):
+    assert run(at("2027-01-25"), loans=[loan(**kw)]) == []
 
 
 def test_pending_review_loan_gets_no_events():
@@ -125,7 +139,8 @@ def test_changed_terms_are_checked_again():
 
 
 def test_key_includes_owner_loan_due_terms_and_offset():
-    assert deadline_key(loan(), 3) == "user-a|loan:loan-a-b|2027-01-25|t1|D-3"
+    assert deadline_key(loan(), 3) == "live|user-a|loan:loan-a-b|2027-01-25|t1|D-3"
+    assert deadline_key(loan(), 3, "S14-A").startswith("replay:S14-A|user-a|")
 
 
 def test_event_id_is_stable_for_same_key():
@@ -159,3 +174,65 @@ def test_as_of_uses_korean_date():
     """UTC 1/21 16:00 = KST 1/22 01:00 → D-3."""
     utc = datetime(2027, 1, 21, 16, tzinfo=ZoneInfo("UTC"))
     assert len(run(utc)) == 1
+
+
+# --- 리뷰 007 ---
+
+
+def test_r007_1_sequence_failure_leaves_no_key_and_retry_works():
+    """리뷰 반례: 순번 발급이 실패해도 키가 남아 영구 누락되면 안 된다."""
+    seen: set[str] = set()
+
+    def broken() -> int:
+        raise ValueError("순번 발급 실패")
+
+    with pytest.raises(ValueError):
+        check_deadlines([loan()], [pref()], at("2027-01-22"), seen, broken, now=lambda: NOW)
+    assert seen == set()
+    assert len(run(at("2027-01-22"), seen=seen)) == 1
+
+
+def test_r007_1_failure_on_second_loan_keeps_first_loan_key_out_too():
+    seen: set[str] = set()
+    calls = itertools.count(1)
+
+    def fail_second() -> int:
+        n = next(calls)
+        if n == 2:
+            raise ValueError("두 번째에서 실패")
+        return n
+
+    loans = [loan(loan_id="loan-a"), loan(loan_id="loan-b")]
+    with pytest.raises(ValueError):
+        check_deadlines(loans, [], at("2027-01-25"), seen, fail_second, now=lambda: NOW)
+    assert seen == set()
+    assert len(run(at("2027-01-25"), loans=loans, prefs=[], seen=seen)) == 2
+
+
+def test_r007_2_replay_and_live_do_not_block_each_other():
+    """리뷰 반례: D-3 재생 뒤 같은 날 실제 점검이 빈 결과가 되면 안 된다."""
+    seen: set[str] = set()
+    [r] = run(at("2027-01-22"), seen=seen, replay_id="S14-A")
+    [live] = run(at("2027-01-22"), seen=seen)
+    assert (r.source_kind, live.source_kind) == ("replay", "internal")
+    assert r.event_id != live.event_id
+    assert run(at("2027-01-22"), seen=seen, replay_id="S14-B") != []  # 다른 재생도 따로
+
+
+def test_r007_2_rewinding_a_replay_clears_only_that_replay():
+    seen: set[str] = set()
+    run(at("2027-01-22"), seen=seen, replay_id="S14-A")
+    run(at("2027-01-22"), seen=seen)
+    assert run(at("2027-01-22"), seen=seen, replay_id="S14-A") == []
+    seen -= {k for k in seen if k.startswith(replay_key_prefix("S14-A"))}  # 되감기
+    assert len(run(at("2027-01-22"), seen=seen, replay_id="S14-A")) == 1
+    assert run(at("2027-01-22"), seen=seen) == []  # 실제 점검 기록은 그대로
+
+
+@pytest.mark.parametrize("order", [1, -1])
+def test_r007_3_same_loan_id_for_two_users_keeps_each_preference(order):
+    """리뷰 반례: 다른 사용자가 같은 loan_id를 쓰면 선호가 덮였다."""
+    loans = [loan(), loan(owner_id="user-b")]
+    prefs = [pref(owner="user-a"), pref(enabled=False, days=None, owner="user-b")][::order]
+    events = run(at("2027-01-22"), loans=loans, prefs=prefs)
+    assert [e.owner_id for e in events] == ["user-a"]  # A만 D-3 켬, B는 끔
