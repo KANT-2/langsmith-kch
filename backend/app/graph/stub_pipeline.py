@@ -82,15 +82,23 @@ def _won(v: int | None) -> str:
     return "확인 필요" if v is None else f"{v:,}원"
 
 
-_BRANCH = re.compile(r"(\S+점)")
+def _norm(text: str) -> str:
+    return re.sub(r"\s+", "", text)
 
 
-def _norm(branch: str) -> str:
-    return branch.replace(" ", "")
+def _named_branches(business_name: str, body: str) -> set[str]:
+    """본문에서 '업체명 + OO점'으로 적힌 지점만 뽑는다.
+
+    "시설 문제점으로"처럼 '점'으로 끝나는 일반 단어를 지점으로 오인하지 않게,
+    업체명 바로 뒤에 붙은 것만 지점으로 본다 (리뷰 004 라운드 2). 업체명 없이 지점만 적힌 공지는
+    근거가 약하므로 다른 지점으로 단정하지 않는다.
+    """
+    pattern = re.escape(_norm(business_name)) + r"([^\s.,!?]+?점)"
+    return set(re.findall(pattern, _norm(body)))
 
 
 def _other_branch(p: Pass, n: Notice) -> bool:
-    """다른 업체이거나, 공지가 가리키는 지점이 내 지점이 아니면 True."""
+    """다른 업체이거나, 공지가 분명히 다른 지점을 가리키면 True. 애매하면 False(내 공지로 봄)."""
     if n.business_id not in (None, p.business.business_id):
         return True
     mine = p.business.branch
@@ -98,8 +106,9 @@ def _other_branch(p: Pass, n: Notice) -> bool:
         return False
     if n.branch_text:
         return _norm(n.branch_text) != _norm(mine)
-    named = {_norm(b) for b in _BRANCH.findall(n.body)}
-    return bool(named) and _norm(mine) not in named
+    if _norm(mine) in _norm(n.body):
+        return False  # 내 지점 이름이 있으면 다른 지점과 함께 적혀 있어도 내 공지
+    return bool(_named_branches(p.business.name, n.body))
 
 
 def _relevant(n: Notice, cls: NoticeClassification) -> bool:

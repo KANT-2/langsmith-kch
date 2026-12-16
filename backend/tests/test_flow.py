@@ -282,6 +282,25 @@ def test_r004_3_other_branch_is_silent(client, kw):
     assert (case["decision"], case["reasons"]) == ("SILENT", ["other_branch"])
 
 
+@pytest.mark.parametrize(
+    "body",
+    [
+        "시설 문제점으로 12월 15일부로 운영을 종료합니다.",  # 리뷰 004 라운드 2 반례
+        "A필라테스연남점입니다. 12월 15일부로 운영을 종료합니다.",  # 업체명·지점 붙여 씀
+        "A필라테스 연남점과 강남점 모두 12월 15일부로 운영을 종료합니다.",  # 내 지점 포함
+        "강남점 공사 문제로 12월 15일부로 운영을 종료합니다.",  # 업체명 없는 지점 → 단정 안 함
+    ],
+)
+def test_r004_r2_words_ending_in_jeom_are_not_other_branch(client, body):
+    case = notice(client, body=body)["case"]
+    assert case["decision"] == "ACTION", (body, case["reasons"])
+
+
+def test_r004_r2_business_name_attached_other_branch_is_silent(client):
+    case = notice(client, body="A필라테스강남점은 12월 15일부로 운영을 종료합니다.")["case"]
+    assert (case["decision"], case["reasons"]) == ("SILENT", ["other_branch"])
+
+
 def test_r004_3_same_branch_named_or_unnamed_is_action(client):
     assert notice(client, branch_text="연남 점")["case"]["decision"] == "ACTION"
     assert (
