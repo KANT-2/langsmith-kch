@@ -2,6 +2,7 @@
 
 from functools import lru_cache
 from pathlib import Path
+from typing import Literal
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
@@ -29,6 +30,13 @@ class Settings(BaseSettings):
     allow_incomplete_approval: bool = False
 
     cors_origins: list[str] = ["http://localhost:3000"]
+
+    # 게스트 세션 (app/session.py). 배포(https)에서는 SESSION_COOKIE_SECURE=true
+    session_ttl_s: int = 24 * 3600  # 마지막 사용 후 이 시간이 지나면 세션 삭제
+    max_sessions: int = 500  # 넘으면 가장 오래 안 쓴 세션부터 삭제 (메모리 상한)
+    session_cookie_secure: bool = False
+    # 화면과 API가 다른 사이트(도메인)면 "none" + secure=true. 같은 사이트면 "lax"
+    session_cookie_samesite: Literal["lax", "strict", "none"] = "lax"
     max_requests_per_session: int = 30
     max_tokens_per_session: int = 200_000
 

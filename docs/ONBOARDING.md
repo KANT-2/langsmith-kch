@@ -38,7 +38,7 @@
 ```bash
 git clone https://github.com/KANT-2/langsmith-kch.git
 cd langsmith-kch
-cp .env.example .env                              # 키는 나중에 채움. 지금은 비워 둬도 샘플은 돈다
+cp .env.example .env                              # 키는 나중에 채움. 지금은 비워 둬도 가짜 파이프라인은 돈다
 cp frontend/.env.example frontend/.env.local
 ```
 
@@ -59,14 +59,8 @@ npm install
 npm run dev                              # http://localhost:3000
 ```
 
-**동작 확인:** http://localhost:3000 에서
-
-1. [사건 보내기] → **ACTION** (근거가 있고 할 일이 있음)
-2. 같은 내용으로 한 번 더 → **SILENT** (이미 처리한 사건)
-3. 버전을 2로 올려서 보내기 → **ACTION** (새 버전은 다시 판단)
-4. 원문을 비우고 새 사건 ID로 보내기 → **HOLD** (근거 부족)
-
-여기까지 되면 세팅 끝입니다. 지금 화면은 **세팅 확인용 샘플**이라 LLM 없이 규칙으로만 판단합니다. 주제가 정해지면 교체합니다.
+**동작 확인:** http://localhost:3000 에서 "세션 새로 시작 · 예제 이용권 N개"가 보이면 백엔드 연결 끝입니다.
+(예제 이용권은 `FIXTURES_DIR=$PWD/tests/fixtures`로 백엔드를 켜야 들어갑니다. API 흐름은 [docs/api.md](api.md))
 
 ## 4. Windows 사용자 주의
 
@@ -114,7 +108,7 @@ Mac이나 이 에러가 안 나는 Windows는 3장 그대로 하면 됩니다.
 | `backend/app/events/` | 공지 수신, 장부(해시·버전 비교), 사전 차단 | 1 |
 | `backend/app/passes/` | 이용권·계약서·결제·이용 기록 조회 도구 | 1 |
 | `backend/app/rag/` | 법·규정 원문 적재·청킹·색인, 검색 도구 | 2–3 |
-| `backend/app/graph/` | LangGraph 흐름과 ACTION/SILENT/HOLD 분기 (지금은 샘플) | 4 |
+| `backend/app/graph/` | LangGraph 흐름과 ACTION/SILENT/HOLD 분기 (지금은 가짜 파이프라인 `stub_pipeline.py`) | 4 |
 | `backend/app/agents/` | Deep Agents 메인 + 하위 3개 | 5 |
 | `backend/app/verify/` | 금액 계산·할부 요건·인용·버전 확인 (코드가 확정) | 5 |
 | `backend/app/approval/` | 승인·거절, 모의 발송함 | 7 |
