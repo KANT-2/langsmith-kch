@@ -3,21 +3,39 @@
 - 세션 ID는 서버가 만들고 HttpOnly 쿠키로만 주고받는다 (화면 코드가 읽거나 바꿀 수 없음)
 - 쿠키인 이유: SSE(EventSource)는 헤더를 붙일 수 없지만 쿠키는 보낸다
 - 세션마다 InMemoryStore를 하나씩 두고, 만들 때 예제 이용권(fixtures)을 넣는다
-- 오래 안 쓴 세션은 지우고(ttl), 개수가 상한을 넘으면 가장 오래 안 쓴 것부터 지운다
 - 세션 ID는 나중에 PersonalProfile·EventEnvelope의 owner_id가 된다
 - 서버를 다시 켜면 사라진다 (재시작 복원은 Postgres 단계, 12/18)
+
+남의 세션을 지우지 않는다 (리뷰 006)
+- 상한에 닿아도 쓰고 있는 세션을 밀어내지 않는다. 만료된 것만 정리하고,
+  그래도 꽉 차면 새 세션을 거절(503)
+- 만들고 한 번도 안 쓴 세션은 짧게(fresh_ttl_s) 두어, 반복 생성으로 자리를 오래 차지하지 못하게 한다
+- 같은 곳(IP)에서 짧은 시간에 너무 많이 만들면 429 (SessionCreateLimiter)
+- 세션을 지우면 저장소를 닫는다(closed). 진행 중인 파이프라인과 SSE는 다음 단계에서 멈춘다
 """
 
 import secrets
 import threading
 import time
-from collections import OrderedDict
+from collections import deque
 from collections.abc import Callable
+from dataclasses import dataclass
 from pathlib import Path
 
 from app.approval.store import InMemoryStore
 
 COOKIE = "kch_session"
+
+
+class CapacityFull(Exception):
+    """세션 자리가 없음 → 503. 기존 세션은 건드리지 않는다."""
+
+
+@dataclass
+class _Entry:
+    store: InMemoryStore
+    last_seen: float
+    used: bool = False  # 만든 뒤 한 번이라도 썼는지
 
 
 class SessionRegistry:
@@ -26,28 +44,29 @@ class SessionRegistry:
         fixtures_dir: Path,
         ttl_s: float,
         max_sessions: int,
+        fresh_ttl_s: float = 600,
         clock: Callable[[], float] = time.monotonic,
     ) -> None:
         self.fixtures_dir = fixtures_dir
         self.ttl_s = ttl_s
+        self.fresh_ttl_s = min(fresh_ttl_s, ttl_s)
         self.max_sessions = max_sessions
         self.clock = clock
         self.lock = threading.Lock()
-        # session_id → (저장소, 마지막 사용 시각). 앞쪽이 가장 오래 안 쓴 세션
-        self._sessions: OrderedDict[str, tuple[InMemoryStore, float]] = OrderedDict()
+        self._sessions: dict[str, _Entry] = {}
 
     def __len__(self) -> int:
         return len(self._sessions)
 
     def create(self) -> tuple[str, InMemoryStore]:
-        store = InMemoryStore()
-        store.load_passes(self.fixtures_dir)
-        session_id = secrets.token_urlsafe(32)
         with self.lock:
             self._expire()
-            while len(self._sessions) >= self.max_sessions:
-                self._sessions.popitem(last=False)
-            self._sessions[session_id] = (store, self.clock())
+            if len(self._sessions) >= self.max_sessions:
+                raise CapacityFull
+            session_id = secrets.token_urlsafe(32)
+            store = InMemoryStore()
+            self._sessions[session_id] = _Entry(store, self.clock())
+        store.load_passes(self.fixtures_dir)
         return session_id, store
 
     def get(self, session_id: str | None) -> InMemoryStore | None:
@@ -56,21 +75,50 @@ class SessionRegistry:
             return None
         with self.lock:
             self._expire()
-            hit = self._sessions.get(session_id)
-            if hit is None:
+            entry = self._sessions.get(session_id)
+            if entry is None:
                 return None
-            self._sessions[session_id] = (hit[0], self.clock())
-            self._sessions.move_to_end(session_id)
-            return hit[0]
+            entry.last_seen, entry.used = self.clock(), True
+            return entry.store
 
     def drop(self, session_id: str | None) -> bool:
         with self.lock:
-            return self._sessions.pop(session_id or "", None) is not None
+            entry = self._sessions.pop(session_id or "", None)
+        if entry is None:
+            return False
+        entry.store.close()
+        return True
 
     def _expire(self) -> None:
-        limit = self.clock() - self.ttl_s
-        while self._sessions:
-            sid, (_, last) = next(iter(self._sessions.items()))
-            if last > limit:
-                break
-            del self._sessions[sid]
+        now = self.clock()
+        dead = [
+            sid
+            for sid, e in self._sessions.items()
+            if now - e.last_seen >= (self.ttl_s if e.used else self.fresh_ttl_s)
+        ]
+        for sid in dead:
+            self._sessions.pop(sid).store.close()
+
+
+class SessionCreateLimiter:
+    """같은 곳(IP)에서 window_s 동안 limit개까지만 세션을 만든다. 넘으면 429."""
+
+    def __init__(
+        self, limit: int, window_s: float, clock: Callable[[], float] = time.monotonic
+    ) -> None:
+        self.limit, self.window_s, self.clock = limit, window_s, clock
+        self.lock = threading.Lock()
+        self._hits: dict[str, deque[float]] = {}
+
+    def allow(self, client: str) -> bool:
+        now = self.clock()
+        with self.lock:
+            for key in [k for k, q in self._hits.items() if q and now - q[-1] >= self.window_s]:
+                del self._hits[key]  # 오래된 기록 정리 (메모리 상한)
+            q = self._hits.setdefault(client, deque())
+            while q and now - q[0] >= self.window_s:
+                q.popleft()
+            if len(q) >= self.limit:
+                return False
+            q.append(now)
+            return True

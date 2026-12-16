@@ -31,7 +31,7 @@ async def stream(case_id: str, store: Store) -> StreamingResponse:
     async def gen():
         yield "retry: 2000\n\n"
         sent, waited, idle = 0, 0.0, 0.0
-        while waited < TIMEOUT_S:
+        while waited < TIMEOUT_S and not store.closed:
             events = store.events.get(case_id, [])
             for ev in events[sent:]:
                 yield f"event: {ev.step.value}\ndata: {ev.model_dump_json()}\n\n"

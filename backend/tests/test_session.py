@@ -3,13 +3,16 @@
 세션이 없으면 401, 다른 세션의 사건·요청서·발송함은 보이지도 바뀌지도 않는다.
 """
 
+import asyncio
 from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
 
+from app.approval.store import new_id
+from app.graph import stub_pipeline
 from app.main import app
-from app.session import COOKIE, SessionRegistry
+from app.session import COOKIE, CapacityFull, SessionCreateLimiter, SessionRegistry
 
 FIX = Path(__file__).parent / "fixtures"
 CLOSURE = "안녕하세요 A필라테스 연남점입니다. 사정으로 12월 15일부로 운영을 종료합니다."
@@ -17,11 +20,13 @@ CLOSURE = "안녕하세요 A필라테스 연남점입니다. 사정으로 12월 
 
 @pytest.fixture
 def registry():
-    old = app.state.sessions, app.state.step_delay, app.state.allow_incomplete
-    app.state.sessions = SessionRegistry(FIX, ttl_s=3600, max_sessions=10)
-    app.state.step_delay, app.state.allow_incomplete = 0, True
-    yield app.state.sessions
-    app.state.sessions, app.state.step_delay, app.state.allow_incomplete = old
+    st = app.state
+    old = st.sessions, st.session_limiter, st.step_delay, st.allow_incomplete
+    st.sessions = SessionRegistry(FIX, ttl_s=3600, max_sessions=10)
+    st.session_limiter = SessionCreateLimiter(limit=1000, window_s=600)
+    st.step_delay, st.allow_incomplete = 0, True
+    yield st.sessions
+    st.sessions, st.session_limiter, st.step_delay, st.allow_incomplete = old
 
 
 def guest() -> TestClient:
@@ -75,6 +80,8 @@ def test_cookie_is_httponly_and_session_is_reused(registry):
     r = c.post("/api/session")
     header = r.headers["set-cookie"].lower()
     assert "httponly" in header and "samesite=lax" in header
+    # 리뷰 006-2: 쿠키 수명은 브라우저 세션, 만료는 서버가 마지막 사용 기준으로만 정함
+    assert "max-age" not in header and "expires" not in header
     again = c.post("/api/session")
     assert again.status_code == 200 and again.json()["created"] is False
     assert len(registry) == 1
@@ -132,19 +139,123 @@ def test_expired_session_is_401(registry):
     assert len(app.state.sessions) == 0
 
 
-def test_oldest_idle_session_is_dropped_over_cap(registry):
-    t = [0.0]
-    app.state.sessions = SessionRegistry(FIX, ttl_s=3600, max_sessions=2, clock=lambda: t[0])
-    first = guest()
-    t[0] = 1
-    second = guest()
-    t[0] = 2
-    assert first.get("/api/passes").status_code == 200  # first를 최근에 씀 → second가 가장 오래됨
-    t[0] = 3
+def test_full_registry_refuses_new_session_without_evicting_users(registry):
+    """리뷰 006-1 반례: 반복 생성으로 기존 사용자 세션이 밀려나면 안 된다."""
+    app.state.sessions = SessionRegistry(FIX, ttl_s=3600, max_sessions=2)
+    victim = guest()
+    victim.get("/api/passes")
     guest()
+    for _ in range(5):
+        r = TestClient(app).post("/api/session")
+        assert r.status_code == 503 and r.headers["retry-after"]
+    assert victim.get("/api/passes").status_code == 200
     assert len(app.state.sessions) == 2
-    assert first.get("/api/passes").status_code == 200
-    assert second.get("/api/passes").status_code == 401
+
+
+def test_registry_level_repro_victim_survives(registry):
+    reg = SessionRegistry(FIX, ttl_s=3600, max_sessions=2)
+    victim, _ = reg.create()
+    reg.get(victim)
+    reg.create()
+    with pytest.raises(CapacityFull):
+        reg.create()
+    assert reg.get(victim) is not None
+
+
+def test_unused_new_sessions_expire_fast_used_ones_stay(registry):
+    t = [0.0]
+    app.state.sessions = SessionRegistry(
+        FIX, ttl_s=3600, max_sessions=2, fresh_ttl_s=60, clock=lambda: t[0]
+    )
+    user = guest()
+    user.get("/api/passes")  # 씀
+    guest()  # 만들고 안 씀
+    assert TestClient(app).post("/api/session").status_code == 503
+    t[0] = 61
+    assert TestClient(app).post("/api/session").status_code == 201  # 안 쓴 자리만 비워짐
+    assert user.get("/api/passes").status_code == 200
+
+
+def test_too_many_creations_from_one_client_is_429(registry):
+    t = [0.0]
+    app.state.session_limiter = SessionCreateLimiter(limit=3, window_s=600, clock=lambda: t[0])
+    for _ in range(3):
+        assert TestClient(app).post("/api/session").status_code == 201
+    r = TestClient(app).post("/api/session")
+    assert r.status_code == 429 and r.headers["retry-after"]
+    t[0] = 601
+    assert TestClient(app).post("/api/session").status_code == 201
+
+
+def test_existing_session_reuse_is_not_rate_limited(registry):
+    app.state.session_limiter = SessionCreateLimiter(limit=1, window_s=600)
+    c = guest()
+    for _ in range(5):
+        assert c.post("/api/session").status_code == 200
+
+
+def test_forwarded_for_is_used_only_when_trusted(registry, monkeypatch):
+    from app.api import session as session_api
+
+    app.state.session_limiter = SessionCreateLimiter(limit=1, window_s=600)
+    h = {"x-forwarded-for": "203.0.113.1"}
+    assert TestClient(app).post("/api/session", headers=h).status_code == 201
+    # 믿지 않으면 헤더를 바꿔도 같은 클라이언트로 본다
+    assert TestClient(app).post("/api/session", headers={"x-forwarded-for": "x"}).status_code == 429
+
+    class S:
+        trust_forwarded_for = True
+        session_cookie_samesite, session_cookie_secure = "lax", False
+
+    monkeypatch.setattr(session_api, "get_settings", lambda: S)
+    app.state.session_limiter = SessionCreateLimiter(limit=1, window_s=600)
+    assert TestClient(app).post("/api/session", headers=h).status_code == 201
+    assert TestClient(app).post("/api/session", headers=h).status_code == 429
+    h2 = {"x-forwarded-for": "198.51.100.7, 10.0.0.1"}
+    assert TestClient(app).post("/api/session", headers=h2).status_code == 201
+
+
+def test_deleted_session_stops_running_pipeline(registry):
+    """리뷰 006-4: 세션을 지우면 진행 중인 처리가 닫힌 저장소에 결과를 쓰지 않는다."""
+    reg = app.state.sessions
+    sid, store = reg.create()
+    case_id = new_id("case")
+
+    async def scenario():
+        from app.schemas import Notice
+
+        n = Notice(
+            notice_id=new_id("notice"),
+            channel="group_chat",
+            received_at="2026-12-16T09:00:00+09:00",
+            body=CLOSURE,
+        )
+        with store.lock:
+            store.accept_notice(n, "pass-a")
+        task = asyncio.create_task(stub_pipeline.run(store, case_id, n.notice_id, "pass-a", 0.05))
+        await asyncio.sleep(0.07)
+        reg.drop(sid)
+        await task
+
+    asyncio.run(scenario())
+    assert store.closed
+    assert case_id not in store.cases and store.drafts == {}
+    assert store.runs.get(case_id, ("running",))[0] != "error"
+
+
+def test_sse_ends_when_session_is_deleted(registry):
+    c = guest()
+    store = app.state.sessions.get(c.cookies.get(COOKIE))
+    store.runs["case-x"] = ("running", "")
+    app.state.sessions.drop(c.cookies.get(COOKIE))
+    from app.api.stream import stream
+
+    async def drain():
+        resp = await stream("case-x", store)
+        return [chunk async for chunk in resp.body_iterator]
+
+    chunks = asyncio.run(asyncio.wait_for(drain(), timeout=2))
+    assert all("case.done" not in x for x in chunks)
 
 
 def test_session_ids_are_unguessable(registry):

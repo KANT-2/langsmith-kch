@@ -33,7 +33,12 @@ class Settings(BaseSettings):
 
     # 게스트 세션 (app/session.py). 배포(https)에서는 SESSION_COOKIE_SECURE=true
     session_ttl_s: int = 24 * 3600  # 마지막 사용 후 이 시간이 지나면 세션 삭제
-    max_sessions: int = 500  # 넘으면 가장 오래 안 쓴 세션부터 삭제 (메모리 상한)
+    session_fresh_ttl_s: int = 600  # 만들고 한 번도 안 쓴 세션은 이만큼만 유지
+    max_sessions: int = 500  # 꽉 차면 새 세션을 거절(503). 쓰는 세션은 밀어내지 않음
+    session_create_limit: int = 10  # 같은 IP에서 session_create_window_s 동안 만들 수 있는 수
+    session_create_window_s: int = 600
+    # 프록시(배포 플랫폼) 뒤에서만 true: X-Forwarded-For 첫 값을 클라이언트 IP로 씀
+    trust_forwarded_for: bool = False
     session_cookie_secure: bool = False
     # 화면과 API가 다른 사이트(도메인)면 "none" + secure=true. 같은 사이트면 "lax"
     session_cookie_samesite: Literal["lax", "strict", "none"] = "lax"

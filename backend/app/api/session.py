@@ -1,31 +1,54 @@
 """게스트 세션 시작 · 끝내기. 화면은 처음 열 때 POST /api/session을 한 번 부른다."""
 
-from fastapi import APIRouter, Request, Response
+from fastapi import APIRouter, HTTPException, Request, Response
 from pydantic import BaseModel
 
 from app.config import get_settings
-from app.session import COOKIE
+from app.session import COOKIE, CapacityFull
 
 router = APIRouter(prefix="/api", tags=["session"])
+
+TOO_MANY = "잠시 뒤 다시 시도해 주세요 (새 세션을 너무 자주 만들었어요)"
+FULL = "지금 사용자가 많아요. 잠시 뒤 다시 시도해 주세요"
 
 
 class SessionOut(BaseModel):
     created: bool  # True = 새 세션(예제 데이터로 시작), False = 기존 세션 계속
-    expires_in_s: int  # 마지막 사용 후 이 시간이 지나면 만료
+    expires_in_s: int  # 마지막 사용 후 이 시간이 지나면 서버에서 만료
 
 
-@router.post("/session", response_model=SessionOut)
+def client_key(request: Request) -> str:
+    if get_settings().trust_forwarded_for:
+        fwd = request.headers.get("x-forwarded-for", "")
+        if fwd.strip():
+            return fwd.split(",")[0].strip()
+    return request.client.host if request.client else "unknown"
+
+
+@router.post(
+    "/session",
+    response_model=SessionOut,
+    responses={201: {"description": "새 세션"}, 429: {}, 503: {}},
+)
 def start(request: Request, response: Response) -> SessionOut:
-    """쿠키가 살아 있으면 그대로 이어 쓰고(200), 없거나 만료면 새로 만든다(201)."""
+    """쿠키가 살아 있으면 그대로 이어 쓰고(200), 없거나 만료면 새로 만든다(201).
+
+    쿠키에는 Max-Age를 두지 않는다(브라우저를 닫을 때까지). 수명은 서버가 마지막 사용 기준으로
+    정하고, 만료되면 401 → 화면이 이 API를 다시 부른다 (리뷰 006: 쿠키·서버 수명 불일치 제거).
+    """
     reg, s = request.app.state.sessions, get_settings()
     if reg.get(request.cookies.get(COOKIE)) is not None:
         return SessionOut(created=False, expires_in_s=int(reg.ttl_s))
-    session_id, _ = reg.create()
+    if not request.app.state.session_limiter.allow(client_key(request)):
+        raise HTTPException(429, TOO_MANY, headers={"Retry-After": "60"})
+    try:
+        session_id, _ = reg.create()
+    except CapacityFull:
+        raise HTTPException(503, FULL, headers={"Retry-After": "60"}) from None
     response.status_code = 201
     response.set_cookie(
         COOKIE,
         session_id,
-        max_age=int(reg.ttl_s),
         httponly=True,
         samesite=s.session_cookie_samesite,
         secure=s.session_cookie_secure,
@@ -36,7 +59,7 @@ def start(request: Request, response: Response) -> SessionOut:
 
 @router.delete("/session", status_code=204)
 def end(request: Request, response: Response) -> Response:
-    """세션 데이터를 지우고 쿠키를 없앤다 (내 데이터 삭제). 없는 세션이어도 204."""
+    """세션 데이터를 지우고 쿠키를 없앤다 (내 데이터 삭제). 진행 중인 처리도 멈춘다."""
     s = get_settings()
     request.app.state.sessions.drop(request.cookies.get(COOKIE))
     response.status_code = 204
