@@ -87,4 +87,18 @@ UX/UI(황수아)가 화면을 붙일 백엔드 흐름. 사용자 결정(12/15): 
 
 ---
 
+### 라운드 2 리뷰 (리뷰어: gpt)
+
+**판정: BLOCK** — 관련 종료 공지를 다른 지점 공지로 잘못 분류해 SILENT 처리하는 실제 반례가 있다.
+
+1. 🔴 `backend/app/graph/stub_pipeline.py:85-102,161-162`: 지점 추출식 `r"(\S+점)"`은 일반 단어도 지점으로 취급한다. 실제 해당 커밋의 `_BRANCH`, `_norm`, `_other_branch`를 추출 실행: `business.branch="연남점"`, 동일 business_id, branch_text=None, body="시설 문제점으로 운영 종료합니다" → `_other_branch(...) == True` (추출 토큰은 "문제점"). 이후 OTHER_BRANCH 사전 차단으로 SILENT이므로 자신의 종료 공지를 놓친다. 지점 식별을 명시적 데이터나 확인 가능한 지점 목록 기준으로 처리하고, 불명확하면 근거 없이 다른 지점으로 단정하지 않도록 반례 테스트를 추가해 달라. 업체명과 지점이 붙은 "A필라테스연남점"도 별도 테스트 필요.
+2. 기존 지적 5건은 코드와 CI 테스트를 확인했다. 접수 순서·lock 아래 최신성 확인 및 처리 중 busy, 관련 공지만 무효화, 명시 branch_text 대조, 근거 부족 시 기본 승인 차단, timeout의 ProgressEvent 직렬화가 추가됐다. 다만 지점 개선은 위 반례 때문에 미해결이다. CI의 동시 승인·정정 테스트는 통과했으나 이 환경에서 별도 HTTP 경합을 실행하지 못했다. `ALLOW_INCOMPLETE_APPROVAL`은 기본 false이며 배포 설정도 별도 확인해야 한다.
+
+재현: PR 소스에서 위 함수와 정규식만 Python AST로 추출하고 `SimpleNamespace(business=SimpleNamespace(business_id="b", branch="연남점"))`, `SimpleNamespace(business_id="b", branch_text=None, body="시설 문제점으로 운영 종료합니다")`를 전달했다. 출력 `True`.
+
+
+검증: [CI run 49487532513](https://github.com/KANT-2/langsmith-kch/actions/runs/49487532513)의 원본 backend job 로그를 직접 열어 `head=acf57e6`, base `39f9d36`의 PR 가상 병합 checkout, `uv run ruff check .` / `uv run ruff format --check .` 통과, `uv run pytest -q` **64 passed**를 확인했다. 로컬 ai-review pull은 FETCH_HEAD 쓰기 권한 거부, WSL은 `Wsl/E_ACCESSDENIED`로 실패하여 요청된 worktree checkout 및 WSL 직접 실행은 못 했다. 반례는 원격 해당 커밋의 소스를 별도 임시 폴더로 가져와 Windows Python에서 직접 실행한 것이다. CI는 PR base가 바뀌면 재확인해야 한다.
+
+---
+
 ## 결론
