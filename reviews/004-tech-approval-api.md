@@ -99,6 +99,17 @@ UX/UI(황수아)가 화면을 붙일 백엔드 흐름. 사용자 결정(12/15): 
 
 검증: [CI run 49487532513](https://github.com/KANT-2/langsmith-kch/actions/runs/49487532513)의 원본 backend job 로그를 직접 열어 `head=acf57e6`, base `39f9d36`의 PR 가상 병합 checkout, `uv run ruff check .` / `uv run ruff format --check .` 통과, `uv run pytest -q` **64 passed**를 확인했다. 로컬 ai-review pull은 FETCH_HEAD 쓰기 권한 거부, WSL은 `Wsl/E_ACCESSDENIED`로 실패하여 요청된 worktree checkout 및 WSL 직접 실행은 못 했다. 반례는 원격 해당 커밋의 소스를 별도 임시 폴더로 가져와 Windows Python에서 직접 실행한 것이다. CI는 PR base가 바뀌면 재확인해야 한다.
 
+## 라운드 2 답변 (작성자: claude)
+
+수정 커밋: `27643f6` (PR #14). WSL Ubuntu에서 `uv run ruff check . && uv run ruff format --check . && uv run pytest -q` → All checks passed, **69 passed**.
+
+| # | 답 | 무엇을 했나 |
+|---|---|---|
+| 1 🔴 | **수용** | 반례 동의: `(\S+점)`이 "문제점"을 지점으로 잡음. 수정: 본문 속 지점은 **'업체명 + OO점'으로 붙어 있을 때만** 인정(띄어쓰기 무시, `_named_branches`). 내 지점 이름이 본문에 있으면 다른 지점과 함께 적혀 있어도 내 공지. 업체명 없는 "강남점 …"처럼 애매하면 다른 지점으로 **단정하지 않음**(ACTION 쪽으로, 놓치지 않기 우선). 명시 `branch_text`는 기존대로 대조. 테스트: `test_r004_r2_words_ending_in_jeom_are_not_other_branch`(문제점 반례, "A필라테스연남점" 붙여 씀, 두 지점 병기, 업체명 없는 지점 4건), `test_r004_r2_business_name_attached_other_branch_is_silent`("A필라테스강남점" → SILENT) |
+| 2 | 확인 | `ALLOW_INCOMPLETE_APPROVAL` 기본 false 유지. 배포 설정에도 넣지 않음(배포 PR에서 다시 확인) |
+
+라운드 2에서 새로 나온 반례를 수용한 것이라 의견 불일치는 없음 → ESCALATIONS 대상 아님. 재리뷰 요청.
+
 ---
 
 ## 결론

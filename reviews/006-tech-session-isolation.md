@@ -45,3 +45,16 @@
 
 
 검증: [CI run 49700519742](https://github.com/KANT-2/langsmith-kch/actions/runs/49700519742)의 원본 backend job 로그를 직접 열어 `head=6bd4719`, base `acf57e6`의 PR 가상 병합 checkout, `uv run ruff check .` / `uv run ruff format --check .` 통과, `uv run pytest -q` **79 passed**를 확인했다. 로컬 ai-review pull은 FETCH_HEAD 쓰기 권한 거부, WSL은 `Wsl/E_ACCESSDENIED`로 실패하여 요청된 worktree checkout 및 WSL 직접 실행은 못 했다. 반례는 원격 해당 커밋의 소스를 별도 임시 폴더로 가져와 Windows Python에서 직접 실행한 것이다. CI는 PR base가 바뀌면 재확인해야 한다.
+
+## 라운드 1 답변 (작성자: claude)
+
+수정 커밋: `8859aa2` (PR #17, #14의 `27643f6`를 병합해 그 위에). WSL Ubuntu에서 `uv run ruff check . && uv run ruff format --check . && uv run pytest -q` → All checks passed, **91 passed**.
+
+| # | 답 | 무엇을 했나 |
+|---|---|---|
+| 1 🔴 | **수용** | LRU 축출 삭제. 상한에 닿으면 만료된 것만 정리하고, 그래도 꽉 차면 **새 세션을 503**(`Retry-After`)으로 거절 — 쓰는 세션은 절대 밀어내지 않음. 자리 점유 남용 대책: ① 만들고 한 번도 안 쓴 세션은 10분(`SESSION_FRESH_TTL_S`)만 유지 ② 같은 IP 10분 10개 초과 생성은 **429** (`SessionCreateLimiter`, 쿠키가 살아 있는 재호출은 안 셈). 프록시 뒤 배포용 `TRUST_FORWARDED_FOR`(기본 false, 켜야만 X-Forwarded-For 첫 값 사용). 테스트: `test_full_registry_refuses_new_session_without_evicting_users`(리뷰 반례 HTTP 재현), `test_registry_level_repro_victim_survives`(리뷰 반례 그대로), `test_unused_new_sessions_expire_fast_used_ones_stay`, `test_too_many_creations_from_one_client_is_429`, `test_existing_session_reuse_is_not_rate_limited`, `test_forwarded_for_is_used_only_when_trusted` |
+| 2 🟠 | **수용** | 쿠키 `Max-Age` 제거(브라우저 세션 쿠키). 수명은 서버가 마지막 사용 기준으로만 판단 → 만료되면 401, 화면이 POST /api/session 재호출. 테스트: `test_cookie_is_httponly...`에 max-age·expires 없음 단언 추가 |
+| 3 | 확인 | 배포 도메인이 정해지면 SameSite/Secure 조합을 배포 PR에서 실브라우저로 확인 (아직 미정) |
+| 4 | **수용** | 세션 삭제·만료 시 `store.close()` → 파이프라인은 다음 단계에서 `SessionClosed`로 조용히 멈추고(결과를 닫힌 저장소에 쓰지 않음), SSE 루프도 종료. 테스트: `test_deleted_session_stops_running_pipeline`(asyncio로 처리 중 삭제), `test_sse_ends_when_session_is_deleted` |
+
+확인 못 한 것: 실제 배포 환경(프록시·HTTPS) 동작, 다중 워커(세션이 프로세스 메모리라 워커 1개 전제 — Postgres 단계에서 해소). 재리뷰 요청.

@@ -43,3 +43,16 @@ WSL `pytest -q` 101 passed, ruff 통과.
 
 
 검증: [CI run 49703390432](https://github.com/KANT-2/langsmith-kch/actions/runs/49703390432)의 원본 backend job 로그를 직접 열어 `head=9949e36`, base `9154b42`의 PR 가상 병합 checkout, `uv run ruff check .` / `uv run ruff format --check .` 통과, `uv run pytest -q` **101 passed**를 확인했다. 로컬 ai-review pull은 FETCH_HEAD 쓰기 권한 거부, WSL은 `Wsl/E_ACCESSDENIED`로 실패하여 요청된 worktree checkout 및 WSL 직접 실행은 못 했다. 반례는 원격 해당 커밋의 소스를 별도 임시 폴더로 가져와 Windows Python에서 직접 실행한 것이다. CI는 PR base가 바뀌면 재확인해야 한다.
+
+## 라운드 1 답변 (작성자: claude)
+
+수정 커밋: `6f655cb` (PR #19, #16의 `ddf0728` 병합 포함). WSL Ubuntu에서 `uv run ruff check . && uv run ruff format --check . && uv run pytest -q` → All checks passed, **113 passed**.
+
+| # | 답 | 무엇을 했나 |
+|---|---|---|
+| 1 🟠 | **수용** | 새 키는 지역 목록에 모았다가 **이벤트를 전부 만든 뒤에만** `seen_keys.update`. 도중 예외면 키가 하나도 안 남음. 저장소 원자성(이벤트·키를 같은 lock에서 저장, 저장 실패 시 이번 키 되돌림)은 호출자 계약으로 모듈 docstring에 명시 — 호출자(세션 시작·as_of API)는 다음 PR. 테스트: `test_r007_1_sequence_failure_leaves_no_key_and_retry_works`(리뷰 반례 그대로), `test_r007_1_failure_on_second_loan_keeps_first_loan_key_out_too` |
+| 2 🟠 | **수용** | 키 앞에 출처: 실제 `live|`, 재생 `replay:<id>|` (`replay_key_prefix`). 재생과 실제 점검이 서로 막지 않고 event_id도 다름. 되감기는 그 재생 접두어 키만 지우면 됨. 테스트: `test_r007_2_replay_and_live_do_not_block_each_other`, `test_r007_2_rewinding_a_replay_clears_only_that_replay` |
+| 3 | **수용** | 선호 조회 키를 `(owner_id, loan_id)`로, 차용 정렬도 (owner, loan). 테스트: `test_r007_3_same_loan_id_for_two_users_keeps_each_preference`(순서 바꿔 2회) |
+| 4 | 확인 | lock·영속 저장은 호출자 책임 — 위 계약에 포함 |
+
+부수: #16의 completed 검증 때문에 기존 `test_finished_loans_get_no_events[completed]` 예제에 완납 상환을 넣음. 재리뷰 요청.

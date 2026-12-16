@@ -43,3 +43,15 @@ WSL: export → ruff check/format → `pytest -q` 81 passed.
 
 
 검증: [CI run 49684710447](https://github.com/KANT-2/langsmith-kch/actions/runs/49684710447)의 원본 backend job 로그를 직접 열어 `head=9154b42`, base `39f9d36`의 PR 가상 병합 checkout, `uv run ruff check .` / `uv run ruff format --check .` 통과, `uv run pytest -q` **81 passed**를 확인했다. 로컬 ai-review pull은 FETCH_HEAD 쓰기 권한 거부, WSL은 `Wsl/E_ACCESSDENIED`로 실패하여 요청된 worktree checkout 및 WSL 직접 실행은 못 했다. 반례는 원격 해당 커밋의 소스를 별도 임시 폴더로 가져와 Windows Python에서 직접 실행한 것이다. CI는 PR base가 바뀌면 재확인해야 한다.
+
+## 라운드 1 답변 (작성자: claude)
+
+수정 커밋: `ddf0728` (PR #16). WSL Ubuntu에서 `uv run ruff check . && uv run ruff format --check . && uv run pytest -q` → All checks passed, **87 passed**.
+
+| # | 답 | 무엇을 했나 |
+|---|---|---|
+| 1 🟠 | **수용** | `status=completed`면 ① 증빙 확인된 원금 상환 합(`confirmed_principal_paid`, 배분 전이면 상환액 전체, 이자 배분분·취소분 제외) ≥ 원금 ② 확인 전(pending) 상환 없음. 양측 확인 버전 일치는 `LoanConfirmation`에 있어 모델 밖 → docstring에 "완료 전이 함수(서버)만 completed를 만들고, 확인·저장을 원자적으로" 계약 명시(그 함수는 차용 API PR에서 구현·테스트). 테스트: `test_r005_completed_without_repayments_is_rejected`(리뷰 반례 그대로), 부분 상환, pending 남음, 이자분 미산입, reversed 미산입, 완납 성공 |
+| 2 | 확인 | 잔액·양측 확인·승인 전환은 서비스 검증 — 차용 API PR에서. 기존 naive 시간 경계는 기존 스키마를 바꾸지 않아 이 PR 범위 밖 |
+| 3 | 확인 | 기존 10종 무변경 유지. CI의 `schemas.export` 후 `git diff --exit-code docs/schemas`가 재생성 비교를 함 |
+
+재리뷰 요청.
