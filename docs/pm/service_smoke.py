@@ -190,8 +190,40 @@ def run_isolated(backend, fixture_root):
             check("QUALITY/incomplete-approval", {
                 "status": response.status_code, "outbox_count": len(outbox(client))
             }, {"status": 409, "outbox_count": 0})
+            # API half of UI-08: the browser test still has to show the disabled
+            # button. An edit that only claims the missing info is filled must not
+            # make the new draft approvable.
+            client = guest(stack)
+            _, case = submit(client, data["closure"])
+            target = "/api/drafts/" + case["draft_ids"][0]
+            edited = client.put(target, json={"body": "승인번호를 기입했어요."})
+            new_id = edited.json().get("draft_id") if edited.status_code == 201 else None
+            approval = client.post(f"/api/drafts/{new_id}/approve") if new_id else None
+            check("UI-08/http-only", {
+                "edit": edited.status_code,
+                "approve": approval.status_code if approval is not None else None,
+                "missing_info_kept": bool(new_id and edited.json().get("missing_info")),
+                "outbox_count": len(outbox(client)),
+            }, {"edit": 201, "approve": 409, "missing_info_kept": True, "outbox_count": 0})
         finally:
             app.state.allow_incomplete = previous
+        # API half of UI-10 and UI-11: SSE ends with case.done and no draft.ready
+        # for a duplicate (SILENT) and an unsure rumor (HOLD).
+        client = guest(stack)
+        submit(client, data["closure"])
+        silent, case = submit(client, {**data["closure"], "channel": "sms"})
+        hold_client = guest(stack)
+        held, hold_case = submit(hold_client, {**data["closure"], "body": "A필라테스 폐업한대"})
+        for case_id, who, acc, decision in (
+            ("UI-10/http-only", client, silent, case["decision"]),
+            ("UI-11/http-only", hold_client, held, hold_case["decision"]),
+        ):
+            sse = who.get(acc["stream_url"])
+            names = [line[7:].strip() for line in sse.text.splitlines() if line.startswith("event: ")]
+            check(case_id, {"decision": decision, "terminal": names[-1] if names else None,
+                            "draft_ready": "draft.ready" in names},
+                  {"decision": "SILENT" if case_id.startswith("UI-10") else "HOLD",
+                   "terminal": "case.done", "draft_ready": False})
     # Execute the actual writer with deterministic model outputs, not HTTP evidence.
     # The service still uses the stub; these observations are explicitly component-only.
     import importlib.util
