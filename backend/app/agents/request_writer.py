@@ -317,8 +317,41 @@ def _text_issues(where: str, text: str) -> list[str]:
     return issues
 
 
+# 3글자 이상이면서 "~점"으로 끝나는 일반 낱말 (지점 이름이 아님)
+_COMMON_JEOM = frozenset(
+    "문제점 백화점 편의점 공통점 차이점 출발점 시작점 종착점 교차점 개선점 중간점 대리점 "
+    "가맹점 직영점 판매점 음식점 할인점 전문점 미흡점 취약점 유의점 주의점 의문점 모순점 "
+    "연결점 합의점 착안점 기준점 결정점 보완점 접촉점".split()
+)
+_JOSA = r"(?=$|[^가-힣]|을|를|이|가|은|는|의|에|에서|으로|로|과|와|도|만|이용|회원|센터)"
+_BRANCH_TOKEN = re.compile(rf"(?<![가-힣A-Za-z0-9])([가-힣A-Za-z0-9]{{2,}}점){_JOSA}")
+_BUSINESS_TOKEN = re.compile(
+    r"(?<![가-힣A-Za-z0-9])([A-Za-z0-9가-힣]+(?:필라테스|요가|피트니스|헬스장?|스튜디오|아카데미|학원))"
+)
+_KOREAN_COUNT = re.compile(r"[일이삼사오육칠팔구]?[십백][일이삼사오육칠팔구십백]*\s*(?:회|개월)")
+_SESSION_WORDS = re.compile(r"수업|수강|레슨|회차|이용 횟수")
+_PAY_VERB = re.compile(r"결제|구매|지불|냈|납부|계산")
+_METHOD_WORDS = {
+    "cash": ("현금",),
+    "bank_transfer": ("계좌이체", "이체", "체크카드"),
+    "card_lump_sum": ("일시불",),
+    "card_installment": ("할부",),
+}
+_ISO_DATE = re.compile(r"(?<!\d)(\d{4})-(\d{2})-(\d{2})(?!\d)")
+_TEXT_DATE = re.compile(
+    r"(?<!\d)(\d{4})\s*(?:[-./]|년\s*)(\d{1,2})\s*(?:[-./]|월\s*)(\d{1,2})\s*일?(?!\d)"
+)
+
+
+def _known_dates(inp: RequestWriterInput) -> set[tuple[int, int, int]]:
+    """서버가 준 입력 어디에든 있는 날짜만 확인된 날짜로 본다."""
+    raw = inp.model_dump_json()
+    return {(int(y), int(m), int(d)) for y, m, d in _ISO_DATE.findall(raw)}
+
+
 def _contract_fact_issues(inp: RequestWriterInput, text: str) -> list[str]:
-    """Conservative numeric and branch checks against server-owned contract facts."""
+    """Conservative checks against server-owned contract facts (counts, months,
+    branch, business, payment method, dates). Unreadable forms fail closed."""
     p = inp.pass_record
     norm = _clean(text)
     issues = []
@@ -328,11 +361,8 @@ def _contract_fact_issues(inp: RequestWriterInput, text: str) -> list[str]:
     if type(total) is int and type(used) is int and total >= used:
         allowed_sessions.add(total - used)
     installment = p.payment.installment
-    for match in re.finditer(r"(?<![\d.])(\d+)\s*회(?:차|분)?", norm):
-        if re.match(r"\s*(?:납부|결제|지불)", norm[match.end() :]):
-            if installment is None or int(match.group(1)) != installment.paid_count:
-                issues.append("계약과 다른 납부 횟수를 썼어요")
-            continue
+
+    def session_count(match, number):
         prefix = norm[max(0, match.start() - 30) : match.start()]
         expected = allowed_sessions
         if re.search(r"(?:받지 못한|남은|미수강|미이용)\s*(?:수업|이용권)?\s*$", prefix):
@@ -341,15 +371,59 @@ def _contract_fact_issues(inp: RequestWriterInput, text: str) -> list[str]:
             expected = {used} if type(used) is int else set()
         elif re.search(r"(?:총|전체)\s*(?:수업)?\s*$", prefix):
             expected = {total} if type(total) is int else set()
-        if int(match.group(1)) not in expected:
+        if number not in expected:
             issues.append("계약과 다른 이용 횟수를 썼어요")
-    for match in re.finditer(r"(?<![\d.])(\d+)\s*개월\s*할부", norm):
-        if installment is None or int(match.group(1)) != installment.months:
-            issues.append("계약과 다른 할부 기간을 썼어요")
+
+    for match in re.finditer(r"(?<![\d.])(\d+)\s*회(?:차|분)?", norm):
+        if re.match(r"\s*(?:납부|결제|지불)", norm[match.end() :]):
+            if installment is None or int(match.group(1)) != installment.paid_count:
+                issues.append("계약과 다른 납부 횟수를 썼어요")
+            continue
+        session_count(match, int(match.group(1)))
+    # "N번·N차례"는 문의 횟수일 수 있어, 수업 이야기를 하는 구절에서만 이용 횟수로 본다
+    for clause in re.split(r"[.!?\n,;]", norm):
+        if not _SESSION_WORDS.search(clause):
+            continue
+        for match in re.finditer(r"(?<![\d.])(\d+)\s*(?:번|차례)", clause):
+            if int(match.group(1)) not in allowed_sessions:
+                issues.append("계약과 다른 이용 횟수를 썼어요")
+    if _KOREAN_COUNT.search(norm):
+        issues.append("횟수·기간은 숫자로 써 주세요 (한글 수사는 확인할 수 없어요)")
+
+    allowed_months = {installment.months} if installment is not None else set()
+    if p.contract.expires_on is not None:
+        start, end = p.contract.signed_on, p.contract.expires_on
+        allowed_months.add((end.year - start.year) * 12 + end.month - start.month)
+    for match in re.finditer(r"(?<![\d.])(\d+)\s*개월", norm):
+        if int(match.group(1)) not in allowed_months:
+            issues.append("계약과 다른 할부·계약 기간을 썼어요")
+
     branch = p.business.branch
-    for match in re.finditer(r"([가-힣]+점)\s*(?=이용권|회원권|센터|에서|의)", norm):
-        if branch and match.group(1) != branch:
-            issues.append("계약과 다른 지점을 썼어요")
+    for match in _BRANCH_TOKEN.finditer(norm):
+        token = match.group(1)
+        if token in _COMMON_JEOM or (branch and token == branch):
+            continue
+        issues.append("계약과 다른 지점을 썼어요")
+    name = re.sub(r"\s+", "", p.business.name)
+    for match in _BUSINESS_TOKEN.finditer(norm):
+        if match.group(1) != name:
+            issues.append("계약과 다른 업체 이름을 썼어요")
+
+    method = p.payment.method.value
+    for clause in re.split(r"[.!?\n]", norm):
+        if not _PAY_VERB.search(clause):
+            continue
+        for other, words in _METHOD_WORDS.items():
+            if other != method and any(w in clause for w in words):
+                issues.append("계약과 다른 결제 방법을 썼어요")
+                break
+
+    known = _known_dates(inp)
+    for match in _TEXT_DATE.finditer(norm):
+        y, m, d = (int(x) for x in match.groups())
+        if (y, m, d) in known or norm[match.end() :].lstrip().startswith("기준"):
+            continue
+        issues.append("입력에 없는 날짜를 썼어요")
     return issues
 
 

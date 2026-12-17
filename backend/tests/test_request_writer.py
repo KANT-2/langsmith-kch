@@ -623,3 +623,40 @@ def test_pm_timeout_exhausts_rewrites_without_draft():
     assert result.output is None
     assert result.attempts == 3
     assert "private diagnostic" not in str(result.issues)
+
+
+@pytest.mark.parametrize(
+    "index,body,issue",
+    [
+        (0, "A필라테스 연남점 이용권을 99개월로 나눠 결제했습니다.", "기간"),
+        (0, "할부 99개월로 결제했습니다.", "기간"),
+        (0, "A필라테스 강남점을 이용했습니다.", "지점"),
+        (0, "B필라테스 연남점 이용권을 6개월 할부로 결제했습니다.", "업체"),
+        (0, "A필라테스 연남점 이용권을 현금으로 결제했습니다.", "결제 방법"),
+        (0, "A필라테스 연남점 이용권을 일시불로 결제했습니다.", "결제 방법"),
+        (0, "2026-08-01에 계약했습니다.", "날짜"),
+        (0, "2026년 8월 1일에 계약했습니다.", "날짜"),
+        (1, "받지 못한 수업 구십구회분 {{unused_value}}의 환급을 요청드립니다.", "한글 수사"),
+        (1, "받지 못한 수업 99번분 {{unused_value}}의 환급을 요청드립니다.", "이용 횟수"),
+    ],
+)
+def test_pm_contract_fact_bypasses_are_rejected(index, body, issue):
+    out = good_output()
+    out.drafts[index].body = body
+    assert any(issue in found for found in _held_without_crash(out))
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        "A필라테스 연남점 이용권을 6개월 할부로 결제했습니다.",
+        "2026-09-20에 계약하고 같은 날 신용카드로 결제했습니다.",
+        "2026년 9월 20일에 40회 이용권을 구매했습니다.",
+        "운영 종료 시점과 문제점을 확인해 주세요.",
+        "센터로 3 차례 문의했습니다.",
+    ],
+)
+def test_pm_true_contract_facts_still_pass(body):
+    out = good_output()
+    out.drafts[0].body = body
+    assert check_output(make_input(), out) == []
