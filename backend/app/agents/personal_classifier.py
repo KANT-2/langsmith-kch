@@ -1,5 +1,6 @@
 """Untrusted text classification. Model output is a candidate, never verified facts."""
 
+import re
 from typing import Literal
 
 from pydantic import BaseModel, Field, ValidationError
@@ -82,6 +83,17 @@ def classify_message(text: str, model, *, usage: dict | None = None, budget=None
         raise InvalidModelOutput("candidate schema violation") from exc
     if not candidate.evidence_excerpt.strip() or candidate.evidence_excerpt not in text:
         return Candidate(category="uncertain", rationale="근거 확인 필요", evidence_excerpt="")
+    # Literal evidence is not sufficient when the surrounding notice negates it.
+    if candidate.category in {"closure", "temporary_closure", "succession"}:
+        ambiguous = re.search(
+            r"(?:폐업|휴업|운영\s*종료|승계|양도)\s*(?:을|를|은|는|이|가)?\s*"
+            r"(?:하지\s*않|하지\s*않을|아니|없|취소|철회|미정|확정되지)",
+            text,
+        )
+        if ambiguous:
+            return Candidate(
+                category="uncertain", rationale="정정 또는 부정 표현 확인 필요", evidence_excerpt=""
+            )
     return candidate
 
 

@@ -151,6 +151,8 @@ def run_skill_agent(agent, authorized_facts: dict, question: str, *, retries: in
 
     from .personal_policy import Plan
 
+    if type(retries) is not int or not 0 <= retries <= 1:
+        raise ValueError("invalid retry limit")
     plan = evaluate(deepcopy(authorized_facts)).as_dict()  # PermissionError propagates
     attempts = 0
     while True:

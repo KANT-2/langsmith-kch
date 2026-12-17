@@ -292,3 +292,27 @@ def test_history_rejects_stale_terms_version():
     facts = dict(owner_id="a", agreement_id="loan", kind="repayment", terms_version=2)
     with pytest.raises(ValueError, match="terms version"):
         evaluate_history_graph(facts, event, [], authorized_owner_id="a")
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "폐업하지 않습니다.",
+        "폐업은 취소되었습니다.",
+        "폐업이 확정되지 않았습니다.",
+        "폐업 안내를 철회합니다. 폐업은 취소되었습니다.",
+    ],
+)
+def test_negated_closure_candidate_holds(text):
+    from app.agents.personal_classifier import classify_message
+
+    result = classify_message(text, BoundedModel(), budget=ExecutionBudget())
+    assert result.category == "uncertain"
+
+
+@pytest.mark.parametrize("retries", [-1, 2, True, 1.5])
+def test_skill_retry_limit_cannot_be_bypassed(retries):
+    from app.agents.personal_skill import run_skill_agent
+
+    with pytest.raises(ValueError, match="retry limit"):
+        run_skill_agent(None, BASE, "확인", retries=retries)
