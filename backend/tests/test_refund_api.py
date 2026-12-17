@@ -20,8 +20,9 @@ from fastapi.testclient import TestClient
 
 from app.events.deadline import KST
 from app.main import app
-from app.refund.api import SESSION_COOKIE, get_clock, get_repo
+from app.refund.api import get_clock
 from app.refund.store import InMemoryRefundRepository
+from app.session import COOKIE, SessionCreateLimiter, SessionRegistry, owner_for
 
 NOW = datetime(2026, 12, 18, 10, tzinfo=KST)
 TEXT = "회원님, 남은 금액 192만 원은 다음 주 금요일까지 환불해 드리겠습니다."
@@ -29,15 +30,29 @@ TEXT = "회원님, 남은 금액 192만 원은 다음 주 금요일까지 환불
 
 @pytest.fixture(autouse=True)
 def repo():
+    """테스트마다 새 세션 저장소 · 환불 원장. main.py처럼 세션 삭제 → 원장 삭제를 잇는다."""
+    st = app.state
+    old = st.sessions, st.session_limiter, st.refund_repo
     r = InMemoryRefundRepository()
-    app.dependency_overrides[get_repo] = lambda: r
+    st.sessions = SessionRegistry(ttl_s=3600, max_sessions=100)
+    st.session_limiter = SessionCreateLimiter(limit=1000, window_s=600)
+    st.refund_repo = r
+    st.sessions.add_drop_listener(r.drop)
     app.dependency_overrides[get_clock] = lambda: (lambda: NOW)
     yield r
     app.dependency_overrides.clear()
+    st.sessions, st.session_limiter, st.refund_repo = old
 
 
-def client(owner: str | None = "user_a") -> TestClient:
-    return TestClient(app, cookies={SESSION_COOKIE: owner} if owner else None)
+def client() -> TestClient:
+    """새 게스트. POST /api/session이 준 HttpOnly 쿠키를 그대로 쓴다."""
+    c = TestClient(app)
+    assert c.post("/api/session").status_code == 201
+    return c
+
+
+def owner(c: TestClient) -> str:
+    return owner_for(c.cookies[COOKIE])
 
 
 def reply(reply_id="rp-1", text=TEXT, due_quote="다음 주 금요일까지", amount_quote="192만 원",
@@ -90,11 +105,12 @@ def verdict(r):
 
 # ── 답변 접수 → 후보 ─────────────────────────────────────────
 def test_reply_creates_candidate_202_with_server_parsed_terms():
-    r = submit(client())
+    c = client()
+    r = submit(c)
     assert r.status_code == 202
     assert verdict(r) == ("ACTION", "promise_candidate")
     p = r.json()["refund"]["refund"]
-    assert p["status"] == "pending_review" and p["owner_id"] == "user_a"
+    assert p["status"] == "pending_review" and p["owner_id"] == owner(c)
     assert p["due_on"] == "2026-12-25" and p["due_basis"] == "relative_resolved"
     assert p["amount"] == 1_920_000 and p["terms_version"] == 1
 
@@ -176,7 +192,7 @@ def test_s17a_tick_on_day_after_due():
     out = check(c, "2026-12-26")
     assert len(out["events"]) == 1
     ev = out["events"][0]
-    assert ev["ref"] == {"kind": "refund", "ref_id": rid, "owner_id": "user_a"}
+    assert ev["ref"] == {"kind": "refund", "ref_id": rid, "owner_id": owner(c)}
     assert ev["kind"] == "deadline" and ev["source_kind"] == "internal"
     o = out["outcomes"][0]
     assert (o["decision"], o["reasons"][0]) == ("ACTION", "receipt_check_due")
@@ -390,7 +406,7 @@ def test_received_without_evidence_holds_with_evidence_counts():
 
 # ── 사용자 격리 ──────────────────────────────────────────────
 def test_cross_user_access_is_404_everywhere():
-    a, b = client("user_a"), client("user_b")
+    a, b = client(), client()
     rid = active(a)
     assert b.get(f"/api/refunds/{rid}").status_code == 404
     assert b.get("/api/refunds").json() == []
@@ -406,7 +422,7 @@ def test_cross_user_access_is_404_everywhere():
 
 
 def test_same_ids_in_two_users_do_not_collide():
-    a, b = client("user_a"), client("user_b")
+    a, b = client(), client()
     ra, rb = active(a), active(b)
     assert ra != rb
     receipt(a, ra, "r1", 1_920_000, "same-hash")
@@ -415,7 +431,7 @@ def test_same_ids_in_two_users_do_not_collide():
 
 
 def test_no_session_is_401():
-    assert client(None).get("/api/refunds").status_code == 401
+    assert TestClient(app).get("/api/refunds").status_code == 401
 
 
 def test_owner_id_in_body_is_rejected():
@@ -463,11 +479,11 @@ def test_idempotency_key_on_reply_keeps_202():
 
 
 def test_idempotency_keys_are_per_user():
-    a, b = client("user_a"), client("user_b")
+    a, b = client(), client()
     ra = submit(a, **{"Idempotency-Key": "same"})
     rb = submit(b, **{"Idempotency-Key": "same"})
     assert ra.json()["refund"]["refund"]["refund_id"] != rb.json()["refund"]["refund"]["refund_id"]
-    assert rb.json()["refund"]["refund"]["owner_id"] == "user_b"
+    assert rb.json()["refund"]["refund"]["owner_id"] == owner(b)
 
 
 def test_get_detail_has_cases_in_order():
@@ -476,3 +492,52 @@ def test_get_detail_has_cases_in_order():
     check(c, "2026-12-26")
     cases = c.get(f"/api/refunds/{rid}").json()["cases"]
     assert [x["reasons"][0] for x in cases] == ["promise_candidate", "receipt_check_due"]
+
+
+# ── 세션 저장소 연결 (쿠키 값을 owner로 믿지 않는다) ─────────────
+def test_forged_cookie_is_401():
+    victim = client()
+    rid = active(victim)
+    for forged in ("user_a", owner(victim)):  # 지어낸 값, 남의 owner_id를 쿠키에 넣어도
+        c = TestClient(app, cookies={COOKIE: forged})
+        assert c.get("/api/refunds").status_code == 401
+        assert c.get(f"/api/refunds/{rid}").status_code == 401
+
+
+def test_session_id_never_appears_in_responses():
+    c = client()
+    rid = active(c)
+    sid = c.cookies[COOKIE]
+    out = c.post("/api/refunds/check", json={"as_of": "2026-12-26T09:00:00+09:00"}).text
+    assert sid not in out and sid not in c.get(f"/api/refunds/{rid}").text
+    assert owner(c) != sid
+
+
+def test_ending_session_deletes_refund_data(repo):
+    c = client()
+    rid = active(c)
+    who = owner(c)
+    sid = c.cookies[COOKIE]
+    assert c.delete("/api/session").status_code == 204
+    assert repo.read(who).promises == {}
+    assert TestClient(app, cookies={COOKIE: sid}).get(f"/api/refunds/{rid}").status_code == 401
+
+
+def test_expired_session_is_401_and_data_is_dropped(repo):
+    t = [0.0]
+    app.state.sessions = reg = SessionRegistry(ttl_s=100, max_sessions=10, clock=lambda: t[0])
+    reg.add_drop_listener(repo.drop)
+    c = client()
+    rid = active(c)
+    who = owner(c)
+    t[0] = 101
+    assert c.get(f"/api/refunds/{rid}").status_code == 401
+    assert repo.read(who).promises == {}
+
+
+def test_restarting_session_starts_empty():
+    c = client()
+    active(c)
+    c.delete("/api/session")
+    assert c.post("/api/session").status_code == 201
+    assert c.get("/api/refunds").json() == []

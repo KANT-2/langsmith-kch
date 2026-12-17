@@ -1,6 +1,8 @@
 """S17 환불 후속 추적 API (기획안 11-G 후보 경로). 문서: docs/refund-api.md
 
-- owner는 세션 쿠키(kch_session)에서만 정한다. 본문에 owner_id 필드는 없다 (있으면 422)
+- owner는 서버가 만든 게스트 세션(app/session.py)에서만 정한다. 쿠키 kch_session의 세션 ID가
+  app.state.sessions에 살아 있어야 하고, owner_id는 그 해시(owner_for). 지어낸 쿠키·만료 세션은 401.
+  본문에 owner_id 필드는 없다 (있으면 422)
 - 다른 사용자의 약속은 404 (존재 여부도 드러내지 않음)
 - 변경 요청은 Idempotency-Key 헤더를 받는다. 같은 키 + 같은 요청 → 처음 응답 그대로
 - 오류 본문: {"error": 코드, "message": 설명, ...추가 필드}
@@ -10,6 +12,8 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Request
 from fastapi.responses import JSONResponse
+
+from app.session import COOKIE, owner_for
 
 from . import service
 from .models import (
@@ -23,17 +27,15 @@ from .models import (
     RefundView,
     ReplyIn,
 )
-from .store import InMemoryRefundRepository, RefundRepository
+from .store import RefundRepository
 
-SESSION_COOKIE = "kch_session"  # 팀 세션 격리(app/session.py)와 같은 이름
-NO_SESSION = "세션이 없어요. 다시 시작해 주세요"
+NO_SESSION = "세션이 없거나 만료됐어요. POST /api/session으로 다시 시작해 주세요"
 STATUS = {"not_found": 404, "quote_not_in_reply": 422, "invalid_override": 422}  # 나머지 409
 
-_default_repo = InMemoryRefundRepository()
 
-
-def get_repo() -> RefundRepository:
-    return _default_repo
+def get_repo(request: Request) -> RefundRepository:
+    """main.py가 app.state.refund_repo에 둔다 (세션 삭제 시 원장도 지우려고 같은 객체를 씀)."""
+    return request.app.state.refund_repo
 
 
 def get_clock() -> service.Clock:
@@ -41,11 +43,14 @@ def get_clock() -> service.Clock:
 
 
 def get_owner(request: Request) -> str:
-    """세션 → owner_id. 팀 세션 저장소가 합쳐지면 쿠키 값 대신 세션 조회 결과로 바꾼다."""
-    owner = request.cookies.get(SESSION_COOKIE)
-    if not owner:
+    """살아 있는 세션 → owner_id. 쿠키 값을 그대로 owner로 쓰지 않는다.
+
+    registry.get()이 None인지만 본다 → 팀 브랜치 SessionRegistry(저장소를 돌려줌)와도 맞는다.
+    """
+    session_id = request.cookies.get(COOKIE)
+    if request.app.state.sessions.get(session_id) is None:
         raise HTTPException(401, NO_SESSION)
-    return owner
+    return owner_for(session_id)
 
 
 Owner = Annotated[str, Depends(get_owner)]

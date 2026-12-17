@@ -12,7 +12,8 @@
 
 | 항목 | 규칙 |
 |---|---|
-| 사용자 | 쿠키 `kch_session`의 값으로 정한다. 없으면 401. 본문에 `owner_id`를 넣으면 422 (모든 입력이 `extra=forbid`) |
+| 사용자 | 먼저 `POST /api/session`으로 게스트 세션을 받는다(HttpOnly 쿠키 `kch_session`, 서버가 만든 무작위 ID). 쿠키의 세션이 서버에 살아 있어야 하고, owner_id는 세션 ID의 해시(`guest-…`)라 응답·기록에 세션 ID가 남지 않는다. 쿠키가 없거나 지어낸 값·만료 세션이면 401. 본문에 `owner_id`를 넣으면 422 (모든 입력이 `extra=forbid`) |
+| 데이터 삭제 | `DELETE /api/session`(204) 또는 세션 만료(마지막 사용 후 `SESSION_TTL_S`, 기본 24시간)면 그 사용자의 환불 원장도 지운다 |
 | 격리 | 다른 사용자의 약속은 모든 경로에서 404. 같은 `refund_id`·`receipt_id`·증빙 해시·Idempotency-Key도 사용자마다 따로 |
 | 금액 | `int`, 단위 원. 약속 금액은 서버가 `amount_quote` 원문을 다시 읽은 값만 쓴다. 모델 금액(`candidate.amount`)은 대조에만 쓴다 |
 | 날짜 | 기한은 서버가 `due_quote` + `message_date`로 계산한다 ("다음 주 금요일" → 날짜). 모호하면 기한 없음 → HOLD |
@@ -138,7 +139,7 @@
 
 | HTTP | `error` | 언제 | 추가 필드 |
 |---|---|---|---|
-| 401 | (`detail`) | 세션 쿠키 없음 | — |
+| 401 | (`detail`) | 세션 쿠키가 없거나, 서버에 없는(지어낸·만료·삭제된) 세션 | — |
 | 404 | `not_found` | 약속이 없거나 다른 사용자의 것 | — |
 | 409 | `stale_terms` | `expected_terms_version`이 현재와 다름 | `terms_version` |
 | 409 | `request_unconfirmed` | 실제 요청 확인 없이 confirm | — |
@@ -157,12 +158,15 @@
 ## curl 예시
 
 로컬 서버: `cd backend && uv run uvicorn app.main:app --reload` (기본 http://127.0.0.1:8000).
-아래 `rf-…`는 앞 응답의 `refund.refund.refund_id`로 바꾼다.
+아래 `rf-…`는 앞 응답의 `refund.refund.refund_id`로 바꾼다. 쿠키는 `-c`/`-b`로 파일(`jar.txt`)에 담아 이어 쓴다.
 
 ```bash
+# 0) 게스트 세션 시작 → 201, Set-Cookie: kch_session=… (HttpOnly). 다시 부르면 200 created=false
+curl -s -X POST http://127.0.0.1:8000/api/session -c jar.txt -b jar.txt
+
 # 1) 업체 답변 접수 → 202, ACTION promise_candidate, pending_review
 curl -s -X POST http://127.0.0.1:8000/api/cases/case-s01/refund-replies \
-  -b 'kch_session=user_a' -H 'Content-Type: application/json' -H 'Idempotency-Key: reply-rp-1' \
+  -b jar.txt -H 'Content-Type: application/json' -H 'Idempotency-Key: reply-rp-1' \
   -d '{
     "reply_text": "회원님, 남은 금액 192만 원은 다음 주 금요일까지 환불해 드리겠습니다.",
     "candidate": {"reply_id": "rp-1", "message_date": "2026-12-18",
@@ -173,33 +177,33 @@ curl -s -X POST http://127.0.0.1:8000/api/cases/case-s01/refund-replies \
 
 # 2) 사용자 확인 → active (기한 2026-12-25)
 curl -s -X POST http://127.0.0.1:8000/api/refunds/rf-…/confirm \
-  -b 'kch_session=user_a' -H 'Content-Type: application/json' \
+  -b jar.txt -H 'Content-Type: application/json' \
   -d '{"expected_terms_version": 1}'
 
 # 3) 예정일 다음 날 점검 → ACTION receipt_check_due (같은 as_of로 다시 부르면 0건)
 curl -s -X POST http://127.0.0.1:8000/api/refunds/check \
-  -b 'kch_session=user_a' -H 'Content-Type: application/json' \
+  -b jar.txt -H 'Content-Type: application/json' \
   -d '{"as_of": "2026-12-26T09:00:00+09:00"}'
 
 # 3') 시연 재생: 키가 따로라 tick은 나오지만, 3)에서 이미 물었으므로 SILENT already_asked_this_cycle
 curl -s -X POST http://127.0.0.1:8000/api/refunds/check \
-  -b 'kch_session=user_a' -H 'Content-Type: application/json' \
+  -b jar.txt -H 'Content-Type: application/json' \
   -d '{"as_of": "2026-12-26T09:00:00+09:00", "replay_id": "S17-A"}'
 
 # 4) 아직이에요 → 후속 문의 초안 (발송하지 않음)
 curl -s -X POST http://127.0.0.1:8000/api/refunds/rf-…/answer \
-  -b 'kch_session=user_a' -H 'Content-Type: application/json' \
+  -b jar.txt -H 'Content-Type: application/json' \
   -d '{"answer": "not_received", "expected_terms_version": 1}'
 
 # 5) 일부 수령 (증빙 포함) → ACTION partial_receipt
 curl -s -X POST http://127.0.0.1:8000/api/refunds/rf-…/receipts \
-  -b 'kch_session=user_a' -H 'Content-Type: application/json' -H 'Idempotency-Key: rcp-r1' \
+  -b jar.txt -H 'Content-Type: application/json' -H 'Idempotency-Key: rcp-r1' \
   -d '{"receipt_id": "r1", "amount": 900000, "on": "2026-12-26",
        "evidence_ref": "transfer-1.png", "evidence_hash": "sha256:…"}'
 
 # 6) 업체 정정 → ACTION correction_received, pending_terms에 대기, 옛 기한 초안 invalidated
 curl -s -X POST http://127.0.0.1:8000/api/cases/case-s01/refund-replies \
-  -b 'kch_session=user_a' -H 'Content-Type: application/json' \
+  -b jar.txt -H 'Content-Type: application/json' \
   -d '{
     "reply_text": "안내드린 환불 일정이 1월 8일로 변경되었습니다.",
     "candidate": {"reply_id": "rp-2", "message_date": "2026-12-22",
@@ -209,18 +213,22 @@ curl -s -X POST http://127.0.0.1:8000/api/cases/case-s01/refund-replies \
 
 # 7) 정정 확인 → terms_version 2, 기한 2027-01-08. 옛 기한(12/25) tick은 더 나오지 않음
 curl -s -X POST http://127.0.0.1:8000/api/refunds/rf-…/confirm \
-  -b 'kch_session=user_a' -H 'Content-Type: application/json' \
+  -b jar.txt -H 'Content-Type: application/json' \
   -d '{"expected_terms_version": 1}'
 
 # 8) 조회
-curl -s http://127.0.0.1:8000/api/refunds -b 'kch_session=user_a'
-curl -s http://127.0.0.1:8000/api/refunds/rf-… -b 'kch_session=user_a'
+curl -s http://127.0.0.1:8000/api/refunds -b jar.txt
+curl -s http://127.0.0.1:8000/api/refunds/rf-… -b jar.txt
+
+# 9) 세션 끝내기 → 204. 이 사용자의 환불 기록도 지워지고 이후 요청은 401
+curl -s -X DELETE http://127.0.0.1:8000/api/session -b jar.txt -c jar.txt
 ```
 
 ## 알려진 한계
 
 - 저장소는 메모리 구현만 있다. 서버를 다시 켜면 사라진다. Postgres 구현은 같은 인터페이스(`RefundRepository.unit`)로 붙인다
-- 세션: 이 브랜치에는 팀 세션 저장소(`app/session.py`)가 없어 쿠키 값을 그대로 owner로 쓴다. 합칠 때 `app/refund/api.py`의 `get_owner`만 세션 조회로 바꾼다
+- 세션 저장소(`app/session.py`, `app/api/session.py`)는 팀 브랜치 `feat/tech-session-isolation`에서 옮겨 온 것이다(바깥 모양 같음, 세션별 승인 저장소만 뺌). 팀 브랜치를 합칠 때는 그쪽 파일을 쓰고 `add_drop_listener`만 옮긴다. `get_owner`는 `sessions.get()`이 None인지만 보므로 그대로 동작한다
+- 세션도 메모리에만 있다. 서버를 다시 켜면 모든 게스트가 401 → `POST /api/session`부터 다시 시작한다
 - `unused_value`는 사건 저장소가 연결될 때까지 요청 본문으로 받는다 (서버 사실이 아닌 클라이언트 입력)
 - 증빙 확인은 `evidence_ref` + `evidence_hash`가 있는지까지만 본다. 이체 내역 이미지의 금액·날짜를 서버가 대조하지 않는다
 - 후속 문의 초안은 승인·모의 발송 흐름이 아직 없다 (초안 생성과 무효화까지만)

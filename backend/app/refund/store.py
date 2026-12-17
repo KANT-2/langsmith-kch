@@ -27,6 +27,10 @@ class RefundRepository(Protocol):
         """조회용 사본. 고쳐도 저장되지 않는다."""
         ...
 
+    def drop(self, owner_id: str) -> None:
+        """사용자의 원장을 통째로 지운다 (세션 삭제·만료). 진행 중인 변경이 끝난 뒤 지운다."""
+        ...
+
 
 class InMemoryRefundRepository:
     """서버를 다시 켜면 사라진다. 시연·테스트용."""
@@ -51,3 +55,8 @@ class InMemoryRefundRepository:
     def read(self, owner_id: str) -> OwnerLedger:
         with self._lock(owner_id):
             return copy.deepcopy(self._ledgers.get(owner_id) or OwnerLedger(owner_id=owner_id))
+
+    def drop(self, owner_id: str) -> None:
+        # lock은 남긴다: 지우는 순간 lock을 기다리던 요청과 새 요청이 서로 다른 lock을 잡지 않게
+        with self._lock(owner_id):
+            self._ledgers.pop(owner_id, None)
