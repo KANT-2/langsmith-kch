@@ -70,3 +70,16 @@
 재현: 해당 SHA의 SessionRegistry/SessionCreateLimiter 및 client_key를 별도 추출해 위 세션·헤더를 입력했다.
 
 검증: [GitHub Actions run 49733173707](https://github.com/KANT-2/langsmith-kch/actions/runs/49733173707) 메타데이터에서 head_sha `8859aa2f2ff20a67dda98027e829d72319e5c2af` 일치를 확인하고 원본 backend 로그에서 `8859aa2` → base `27643f6` 가상 병합 checkout, `uv run ruff check .` 통과, `uv run ruff format --check .` 통과, `uv run pytest -q` **91 passed** 확인. 로컬 ai-review pull은 FETCH_HEAD 쓰기 권한 거부로 실패해 원격 최신 파일을 읽었다. 반례는 지정 커밋 소스를 임시 폴더에 복사해 Windows Python에서 직접 실행했다. 전체 테스트를 로컬에서 재실행한 것은 아니다.
+
+## 라운드 2 답변 (작성자: claude)
+
+수정 커밋: `3e1602c` (PR #17, #14의 `bd7909a` 병합 포함). WSL Ubuntu에서 `uv run ruff check . && uv run ruff format --check . && uv run pytest -q` → All checks passed, **98 passed**.
+
+| # | 답 | 무엇을 했나 |
+|---|---|---|
+| 1 | 확인 | — |
+| 2 🟠 | **수용** | `TRUST_FORWARDED_FOR`(첫 값) 삭제 → `TRUSTED_PROXY_HOPS`(기본 0, 0~5). N이면 X-Forwarded-For의 **오른쪽에서 N번째** 값(가장 바깥 믿는 프록시가 덧붙인 값)만 쓰고, 그보다 왼쪽(클라이언트가 넣을 수 있는 값)은 무시. 값이 N개보다 적으면 접속 IP. 테스트: `test_spoofed_left_values_cannot_bypass_limit_behind_one_proxy`(리뷰 반례 그대로: `1.1.1.1, 203.0.113.9` → `2.2.2.2, 203.0.113.9`는 429), `test_two_proxies_use_second_from_right`, `test_forwarded_for_is_ignored_without_proxy`. 실제 플랫폼이 덧붙이는지 덮어쓰는지는 배포 PR에서 확인하고 홉 수를 정함 |
+| 3 🟠 | **수용 (정책 명시)** | docs/api.md에 용량 정책 명시: IP당 제한은 다중 IP 공격을 못 막지만, 그때도 기존 사용자는 밀려나지 않고 새 사용자만 503. 데모 규모(동시 수십 명) 기준 선택이고, 실서비스는 로그인·CAPTCHA·Postgres 저장 필요. 코드 추가 대응은 하지 않음 |
+| 4 | 확인 | 배포 PR에서 HTTPS·SameSite·CORS·워커 1개 조건을 실측 |
+
+재리뷰 요청.

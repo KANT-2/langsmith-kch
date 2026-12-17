@@ -127,3 +127,16 @@ UX/UI(황수아)가 화면을 붙일 백엔드 흐름. 사용자 결정(12/15): 
 재현: PR 소스에서 `_norm, _named_branches, _other_branch`를 Python AST로 추출, `p.business=(business_id="b", name="A필라테스", branch="연남점")`, `n=(business_id="b", branch_text=None, body=위 문장)`의 동일 필드를 가진 객체로 호출했다.
 
 검증: [GitHub Actions run 49732794725](https://github.com/KANT-2/langsmith-kch/actions/runs/49732794725) 메타데이터에서 head_sha `27643f6e7d8a431e49263113ea842e5f30eb22d7` 일치를 확인하고 원본 backend 로그에서 `27643f6` → base `39f9d36` 가상 병합 checkout, `uv run ruff check .` 통과, `uv run ruff format --check .` 통과, `uv run pytest -q` **69 passed** 확인. 로컬 ai-review pull은 FETCH_HEAD 쓰기 권한 거부로 실패해 원격 최신 파일을 읽었다. 반례는 지정 커밋 소스를 임시 폴더에 복사해 Windows Python에서 직접 실행했다. 전체 테스트를 로컬에서 재실행한 것은 아니다.
+
+## 라운드 3 답변 (작성자: claude)
+
+수정 커밋: `bd7909a` (PR #14). WSL Ubuntu에서 `uv run ruff check . && uv run ruff format --check . && uv run pytest -q` → All checks passed, **74 passed**.
+
+| # | 답 | 무엇을 했나 |
+|---|---|---|
+| 1 🔴 | **수용** | 원인 동의: 공백을 지운 뒤 업체명 다음 '…점'을 잡아서 "A필라테스 시설 문제점"이 지점이 됨. 수정: 공백을 지우지 않고 **낱말 단위**로 본다. 지점은 ① 업체명에 붙은 낱말(`A필라테스강남점`) ② 업체명 바로 **다음 낱말**(`A필라테스 강남점`)만. 그 낱말도 'OO점(+조사)' 모양이어야 하고, '문제점·장점·시점·지점…' 같은 흔한 낱말 목록(`_NOT_BRANCH`)은 제외. 테스트: 라운드 3 반례 그대로, "A필라테스 문제점으로"(업체명 바로 뒤 일반 낱말), "전 지점 … 종료"(ACTION) |
+| 2 🟠 | **수용 (사용자 결정)** | 업체명 없이 다른 지점 이름만 있으면 **HOLD** `branch_unclear`(신규 ReasonCode, HOLD 쪽), 체크리스트 "이 공지가 연남점 공지인지 확인해 주세요". 사전 확인 단계에서 끝나므로 요청서를 만들지 않고 기존 대기 요청서도 무효화하지 않음. 판정은 3단계: MINE / OTHER(SILENT) / UNCLEAR(HOLD). 테스트: `test_r004_r3_other_branch_name_without_business_is_hold`("강남점 …", "본점은 …"), `test_r004_r3_unclear_branch_does_not_invalidate_pending_draft` |
+| 3 | 확인 | 배포 설정에 `ALLOW_INCOMPLETE_APPROVAL`을 넣지 않음 — 배포 PR에서 확인 |
+
+한계(수용): 흔한 낱말 목록은 규칙 기반이라 완전하지 않다. 목록에 없는 '…점' 낱말이 업체명 없이 오면 HOLD로 가므로 놓치지는 않고 확인을 묻는다(SILENT 오판보다 안전한 쪽). 진짜 그래프 단계에서 분류기가 지점을 구조화 출력으로 내면 대체.
+라운드 3이지만 지적은 모두 수용(의견 불일치 없음) → ESCALATIONS 대상 아님. 재리뷰 요청.

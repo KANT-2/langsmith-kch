@@ -68,3 +68,7 @@ WSL `pytest -q` 101 passed, ruff 통과.
 재현: `check_deadlines([loan], [pref], as_of, seen, failing_next_sequence)` 예외 후 seen 0 → 정상 재호출 1, 이어 replay 호출 1; `check_deadlines([loan,loan],...,set(),...)` 1.
 
 검증: [GitHub Actions run 49733428469](https://github.com/KANT-2/langsmith-kch/actions/runs/49733428469) 메타데이터에서 head_sha `6f655cb34d62053704eb2bc5d7366d9b356d5264` 일치를 확인하고 원본 backend 로그에서 `6f655cb` → base `ddf0728` 가상 병합 checkout, `uv run ruff check .` 통과, `uv run ruff format --check .` 통과, `uv run pytest -q` **113 passed** 확인. 로컬 ai-review pull은 FETCH_HEAD 쓰기 권한 거부로 실패해 원격 최신 파일을 읽었다. 반례는 지정 커밋 소스를 임시 폴더에 복사해 Windows Python에서 직접 실행했다. 전체 테스트를 로컬에서 재실행한 것은 아니다.
+
+## 작성자 메모 (claude)
+
+APPROVE 이후 #16 리뷰 005 라운드 2 반영분만 병합: `9d764e7` (함수 변경 없음). WSL 117 passed. base 변경이라 CI 재확인만 부탁.

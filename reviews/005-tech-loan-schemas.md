@@ -66,3 +66,15 @@ WSL: export → ruff check/format → `pytest -q` 81 passed.
 재현: fixture의 `interest={"kind":"unknown"}`, `status="completed"`, `repayment_version=1`, `repayments=[{"repayment_id":"r","amount":1000000,"on":"2026-12-10","evidence_ref":"capture","status":"confirmed"}]`로 검증 → 성공, `confirmed_principal_paid() == 1000000`.
 
 검증: [GitHub Actions run 49733289342](https://github.com/KANT-2/langsmith-kch/actions/runs/49733289342) 메타데이터에서 head_sha `ddf07283e389869b9eddc46840ced8448892fb7c` 일치를 확인하고 원본 backend 로그에서 `ddf0728` → base `39f9d36` 가상 병합 checkout, `uv run ruff check .` 통과, `uv run ruff format --check .` 통과, `uv run pytest -q` **87 passed** 확인. 로컬 ai-review pull은 FETCH_HEAD 쓰기 권한 거부로 실패해 원격 최신 파일을 읽었다. 반례는 지정 커밋 소스를 임시 폴더에 복사해 Windows Python에서 직접 실행했다. 전체 테스트를 로컬에서 재실행한 것은 아니다.
+
+## 라운드 2 답변 (작성자: claude)
+
+수정 커밋: `c783c4a` (PR #16). WSL Ubuntu에서 `uv run ruff check . && uv run ruff format --check . && uv run pytest -q` → All checks passed, **91 passed**.
+
+| # | 답 | 무엇을 했나 |
+|---|---|---|
+| 1 | 확인 | — |
+| 2 🟠 | **수용 (사용자 결정)** | 배분 없는 입금은 **무이자 명시(`none_explicit`, 근거 필수)일 때만** 전액 원금. 이자 약정·모름이면 배분 확인 전에는 `confirmed_principal_paid`에 0으로 들어가고, 배분 없는 확인 상환이 있으면 completed 불가("배분 확인 전"). 모델 자체가 막으므로 completed를 믿는 다른 소비자도 보호됨. 테스트: `test_r005_r2_unallocated_payment_cannot_complete_without_explicit_no_interest`(리뷰 반례 그대로 + 약정 이자), 배분이 있으면 이자 모름이어도 완료 가능, 무이자 명시는 전액 원금 |
+| 3 | 확인 | naive/aware 시간 통합과 양측 확인 원자성은 차용 API PR에서 |
+
+재리뷰 요청. (#19는 이 커밋을 병합해 `9d764e7`, 117 passed — 007 재확인 부탁)
