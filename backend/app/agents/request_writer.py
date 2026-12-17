@@ -989,10 +989,13 @@ def check_output(inp: RequestWriterInput, out: RequestWriterOutput) -> list[str]
             issues += _placeholder_issues(f"{where} 증빙", e.label, available)
             issues += _text_issues(f"{where} 증빙", e.label)
             issues += _contract_fact_issues(inp, e.label)
+            # Auxiliary labels are not a channel for unverified legal conclusions.
+            issues += _legal_claim_issues(f"{where} 증빙", _clean(e.label), [])
         for info in d.missing_info:
             issues += _placeholder_issues(f"{where} 빠진 정보", info, available, allowed=False)
             issues += _text_issues(f"{where} 빠진 정보", info)
             issues += _contract_fact_issues(inp, info)
+            issues += _legal_claim_issues(f"{where} 빠진 정보", _clean(info), [])
 
         chosen = [by_id[c] for c in d.citation_ids if c in by_id]
         ok_articles = {a for c in chosen for a in _articles(_clean(c.article))}
@@ -1030,6 +1033,9 @@ def input_issues(inp: RequestWriterInput) -> list[str]:
     dup = sorted({r.value for r in inp.routes if inp.routes.count(r) > 1})
     if dup:
         issues.append(f"입력 모순: 같은 경로가 여러 번 있어요: {', '.join(dup)}")
+    citation_ids = [c.citation_id for c in inp.citations]
+    if len(citation_ids) != len(set(citation_ids)):
+        issues.append("입력 모순: 같은 인용 ID가 여러 근거를 가리켜요")
     if inp.routes and inp.case.decision != Decision.ACTION:
         issues.append(f"입력 모순: 판정이 {inp.case.decision.value}인데 쓸 경로가 있어요")
     return issues

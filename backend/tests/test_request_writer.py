@@ -766,3 +766,30 @@ def test_s01_writer_graph_integration(fault, request, monkeypatch):
         assert not app.state.store.drafts
         assert client.post("/api/drafts/no-draft/approve").status_code == 404
     assert client.get("/api/outbox").json() == []
+
+
+@pytest.mark.parametrize("field", ["evidence", "missing_info"])
+def test_pm_blocks_unsupported_legal_claim_in_auxiliary_text(field):
+    inp = make_input()
+    out = good_output()
+    phrase = "할부거래법 제16조에 따라 센터는 환급해야 합니다."
+    out.drafts[1].citation_ids = ["cit-1"]
+    if field == "evidence":
+        out.drafts[1].evidence = [EvidenceItem(label=phrase)]
+    else:
+        out.drafts[1].missing_info = [phrase]
+    assert any("법적 주장" in issue for issue in check_output(inp, out))
+
+
+def test_pm_duplicate_citation_identity_refused_before_model():
+    inp = make_input()
+    inp.citations.append(inp.citations[0].model_copy(update={"quote": "다른 근거"}))
+    calls = []
+
+    def generate(messages):
+        calls.append(messages)
+        return good_output()
+
+    result = write_requests(inp, generate)
+    assert not result.ok and not calls
+    assert any("같은 인용 ID" in issue for issue in result.issues)
