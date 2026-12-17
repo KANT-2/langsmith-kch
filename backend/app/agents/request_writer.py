@@ -526,6 +526,11 @@ _BRANCH_AFTER = (
 )
 _BRANCH_TOKEN = re.compile(rf"([가-힣A-Za-z0-9]+점){_BRANCH_AFTER}")
 _BRANCH_SPACED = re.compile(rf"(?<![가-힣])([가-힣]{{2,}})\s+(?:지점|점){_BRANCH_AFTER}")
+_CENTER_TOKEN = re.compile(r"(?<![가-힣A-Za-z0-9])([가-힣]{2,6})센터")
+_GENERIC_CENTER = tuple(
+    "고객 상담 관리 서비스 콜 민원 소비자 조정 분쟁 지원 문화 운동 피트니스 필라테스 요가 헬스 "
+    "스포츠 체육 의료 건강 복지 행정 주민 안내 접수 처리 보상 고객지원 고객상담".split()
+)
 _BIZ_KINDS = r"필라테스|요가|피트니스|헬스장?|스튜디오|아카데미|학원"
 _BUSINESS_TOKEN = re.compile(rf"(?<![가-힣A-Za-z0-9])([A-Za-z0-9가-힣]+(?:{_BIZ_KINDS}))")
 # 영문 이름 + 띄어쓰기·붙임표 + 업종(B 필라테스, B-필라테스), 영문 업종이나 짐·센터(B Pilates, B짐)
@@ -541,6 +546,16 @@ _METHOD_WORDS = {
     "bank_transfer": ("계좌이체", "이체", "체크카드", "무통장", "송금으로", "입금으로"),
     "card_lump_sum": ("일시불", "일시납", "한번에"),
     "card_installment": ("할부",),
+    # 간편결제는 그 자체로 결제 방법이다(카드 할부 여부를 입력과 맞출 수 없다)
+    "easy_pay": (
+        "카카오페이",
+        "네이버페이",
+        "토스페이",
+        "페이코",
+        "삼성페이",
+        "애플페이",
+        "간편결제",
+    ),
 }
 # 한 문장 안의 이어진 구절(…했고 / …했으나 / 쉼표). 부정된 구절의 결제 방법은 주장이 아니다.
 _SUBCLAUSE = re.compile(r"(?:(?<=고)|(?<=며)|(?<=지만)|(?<=으나)|(?<=는데))\s+|,")
@@ -559,6 +574,8 @@ _SHORT_DATE = re.compile(r"(?<![\d.])(\d{2})\s*([-./])\s*(\d{1,2})\s*\2\s*(\d{1,
 _US_DATE = re.compile(r"(?<!\d)(\d{1,2})/(\d{1,2})/(\d{4})(?!\d)")
 _KOR_DATE = re.compile(rf"([{_KDIG}{_KUNIT}]+)\s*년\s*([{_KDIG}십]+)\s*월\s*([{_KDIG}십]+)\s*일")
 _MONTH_DAY = re.compile(r"(?<!\d)(\d{1,2})\s*월\s*(\d{1,2})\s*일")
+# 일 없이 달만 쓴 날짜(지난 11월에). 입력 날짜의 달과 같아야 한다. 개월·매월은 날짜가 아니다.
+_MONTH_ONLY = re.compile(r"(?<![\d개매])(\d{1,2})\s*월(?!\s*\d)(?!분)")
 # 날짜 바로 뒤(같은 문장)의 동사나 바로 앞의 '○○일은'으로 그 날짜에 무슨 일이 있었다는지 본다
 _DATE_ROLE_AFTER = (
     ("계약", re.compile(r"계약|가입|등록")),
@@ -693,7 +710,25 @@ def _date_issues(inp: RequestWriterInput, norm: str) -> list[str]:
         if all(b <= m.start() or a >= m.end() for a, b in taken):
             add(m, [(int(m[1]), int(m[2]))])
 
-    issues = []
+    # 달만 쓴 날짜: 그 달에 입력상 한 일(계약·결제·이용·청구)이 있고, 문장의 용도가 그 일과
+    # 같을 때만 쓸 수 있다. 할부 청구 달은 다음 청구일과 납부 횟수로 정해진다.
+    month_roles: dict[int, set[str]] = {}
+    for (_, mo, _d), r in roles.items():
+        month_roles.setdefault(mo, set()).update(r)
+    inst = inp.pass_record.payment.installment
+    if inst is not None and inst.next_billing_on is not None:
+        for k in range(1, inst.paid_count + 1):
+            month_roles.setdefault((inst.next_billing_on.month - k - 1) % 12 + 1, set()).add("청구")
+    month_issues = []
+    for m in _MONTH_ONLY.finditer(norm):
+        if not (1 <= int(m[1]) <= 12) or any(a < m.end() and m.start() < b for a, b in taken):
+            continue
+        before, after = _window(norm, m.start(), m.end(), 24)
+        role, known = _date_role(before, after), month_roles.get(int(m[1]))
+        if not known or role is None or ("*" not in known and role not in known):
+            month_issues.append("입력에 없는 날짜를 썼어요")
+
+    issues = list(month_issues)
     for start, end, day_roles in found:
         before, after = _window(norm, start, end, 24)
         if after.lstrip().startswith("기준"):
@@ -823,6 +858,14 @@ def _party_issues(inp: RequestWriterInput, norm: str) -> list[str]:
             name = name[:-2] + "점"  # 연남지점 = 연남점
         if not branch or name != branch:
             issues.append("계약과 다른 지점을 썼어요")
+
+    # ‘강남센터’처럼 센터로 부르는 지점. 고객센터·상담센터 같은 일반 기관은 지점이 아니다.
+    stem = branch[:-1] if branch and branch.endswith("점") else branch
+    for m in _CENTER_TOKEN.finditer(location_text):
+        place = m[1]
+        if place.endswith(_GENERIC_CENTER) or place == stem:
+            continue
+        issues.append("계약과 다른 지점을 썼어요")
 
     name = re.sub(r"\s+", "", p.business.name)
     for match in _BUSINESS_TOKEN.finditer(norm):
