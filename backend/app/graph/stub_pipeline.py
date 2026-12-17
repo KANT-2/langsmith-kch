@@ -87,10 +87,12 @@ def _norm(text: str) -> str:
     return re.sub(r"\s+", "", text)
 
 
-# '점'으로 끝나지만 지점이 아닌 흔한 낱말. '지점'(전 지점)도 특정 지점이 아니다.
+# '점'으로 끝나지만 지점이 아닌 흔한 낱말. 불필요한 HOLD(확인 질문)를 줄이는 용도일 뿐,
+# 목록에 없는 낱말이 와도 SILENT로 가지는 않는다 (본문 추정은 OTHER로 단정하지 않음).
 _NOT_BRANCH = frozenset(
     "문제점 장점 단점 시점 관점 요점 중점 쟁점 허점 약점 강점 초점 정점 결점 기점 거점 원점 "
-    "만점 종점 개선점 공통점 차이점 유의점 주의점 출발점 접점 지점 상점 매점 점".split()
+    "만점 종점 개선점 공통점 차이점 유의점 주의점 출발점 접점 지점 상점 매점 점 보완점 기준점 "
+    "미비점 한계점 취약점 불편점 맹점 교차점 분기점 반환점 전환점 변곡점".split()
 )
 _PARTICLE = r"(?:은|는|이|가|의|에|에서|도|과|와|으로|로|을|를|입니다|이에요|만)?"
 _BRANCH_WORD = re.compile(r"^([가-힣A-Za-z0-9]{1,8}?점)" + _PARTICLE + "$")
@@ -99,40 +101,34 @@ _PUNCT = ".,!?·()[]\"'“”‘’:;~"
 
 class BranchMatch(StrEnum):
     MINE = "mine"  # 내 지점 공지 (또는 지점 언급 없음)
-    OTHER = "other"  # 분명히 다른 지점
-    UNCLEAR = "unclear"  # 다른 지점 같지만 확실하지 않음 → HOLD
+    OTHER = "other"  # 분명히 다른 지점: 명시 branch_text·business_id가 다를 때만 → SILENT
+    UNCLEAR = "unclear"  # 본문에 다른 지점 같은 낱말이 있음 → HOLD (확인 질문)
 
 
-def _branch_words(body: str) -> list[str]:
-    """띄어쓰기 단위로 'OO점'(+조사) 모양의 낱말만 뽑는다. 흔한 일반 낱말은 뺀다."""
-    out = []
-    for tok in body.split():
-        m = _BRANCH_WORD.match(tok.strip(_PUNCT))
-        if m and m.group(1) not in _NOT_BRANCH:
-            out.append(m.group(1))
-    return out
+def _branch_mentions(business_name: str, body: str) -> set[str]:
+    """본문에서 'OO점'(+조사) 모양의 낱말을 띄어쓰기 단위로 뽑는다. 흔한 일반 낱말은 뺀다.
 
-
-def _named_branches(business_name: str, body: str) -> set[str]:
-    """업체명에 바로 붙거나(A필라테스강남점) 업체명 다음 낱말인(A필라테스 강남점) 지점만.
-
-    띄어쓰기를 지우지 않고 낱말 단위로 본다. "A필라테스 시설 문제점으로"는 업체명 다음 낱말이
-    '시설'이라 지점이 아니다 (리뷰 004 라운드 3).
+    업체명이 앞에 붙은 낱말(A필라테스강남점)은 업체명을 떼고 본다. 지점 이름은 낱말 전체가
+    같아야 같은 지점이다 — '신연남점'은 '연남점'이 아니다 (12/17 팀 리뷰 반례).
     """
     name, found = _norm(business_name), set()
-    toks = [t.strip(_PUNCT) for t in body.split()]
-    for i, tok in enumerate(toks):
-        if not tok.startswith(name):
-            continue
-        rest = tok[len(name) :] or (toks[i + 1] if i + 1 < len(toks) else "")
-        m = _BRANCH_WORD.match(rest)
+    for tok in body.split():
+        tok = tok.strip(_PUNCT)
+        if name and tok.startswith(name):
+            tok = tok[len(name) :]
+        m = _BRANCH_WORD.match(tok)
         if m and m.group(1) not in _NOT_BRANCH:
             found.add(m.group(1))
     return found
 
 
 def _branch_match(p: Pass, n: Notice) -> BranchMatch:
-    """공지가 내 지점 것인지. 다른 업체면 OTHER. 다른 지점 같지만 근거가 약하면 UNCLEAR."""
+    """공지가 내 지점 것인지.
+
+    SILENT(OTHER)는 구조화된 근거(business_id, branch_text)가 다를 때만. 본문 글자만 보고
+    다른 지점으로 단정하지 않는다 — 낱말 목록은 끝이 없어서 (리뷰 004 라운드 4, 사용자 결정).
+    본문에 다른 지점 같은 낱말이 있으면 UNCLEAR → HOLD로 사용자에게 묻는다.
+    """
     if n.business_id not in (None, p.business.business_id):
         return BranchMatch.OTHER
     mine = p.business.branch
@@ -141,13 +137,11 @@ def _branch_match(p: Pass, n: Notice) -> BranchMatch:
     if n.branch_text:
         same = _norm(n.branch_text) == _norm(mine)
         return BranchMatch.MINE if same else BranchMatch.OTHER
-    if _norm(mine) in _norm(n.body):
-        return BranchMatch.MINE  # 내 지점 이름이 있으면 다른 지점과 함께 적혀 있어도 내 공지
-    if _named_branches(p.business.name, n.body):
-        return BranchMatch.OTHER  # 업체명 + 다른 지점
-    if _branch_words(n.body):
-        return BranchMatch.UNCLEAR  # 업체명 없이 다른 지점 이름만 (예: "강남점 운영 종료")
-    return BranchMatch.MINE
+    if _branch_mentions(p.business.name, n.body) - {_norm(mine)}:
+        # 내 지점 말고 다른 지점 같은 낱말이 하나라도 있으면 확인 질문. 내 지점이 함께 적혀
+        # 있어도 마찬가지 — "강남점 종료, 연남점 정상 운영"을 글자로는 가려낼 수 없다 (12/17)
+        return BranchMatch.UNCLEAR
+    return BranchMatch.MINE  # 내 지점만 적혀 있거나 지점 언급 없음
 
 
 def _relevant(n: Notice, cls: NoticeClassification) -> bool:

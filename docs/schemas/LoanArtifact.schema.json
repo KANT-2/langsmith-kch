@@ -1,0 +1,261 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$defs": {
+    "ArtifactKind": {
+      "enum": [
+        "loan_doc",
+        "amendment",
+        "reminder",
+        "reply"
+      ],
+      "title": "ArtifactKind",
+      "type": "string"
+    },
+    "Citation": {
+      "additionalProperties": false,
+      "description": "근거 인용. 검증(verify/citations.py)이 원문에 실제로 있는지 확인한다.",
+      "properties": {
+        "citation_id": {
+          "title": "Citation Id",
+          "type": "string"
+        },
+        "source_id": {
+          "title": "Source Id",
+          "type": "string"
+        },
+        "article": {
+          "title": "Article",
+          "type": "string"
+        },
+        "quote": {
+          "title": "Quote",
+          "type": "string"
+        },
+        "source_version": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Source Version"
+        }
+      },
+      "required": [
+        "citation_id",
+        "source_id",
+        "article",
+        "quote"
+      ],
+      "title": "Citation",
+      "type": "object"
+    },
+    "ConfirmationState": {
+      "description": "문서 양측 확인 상태. 문구를 고치면 새 버전이 되고 옛 확인은 사라진다.",
+      "enum": [
+        "none",
+        "owner_confirmed",
+        "counterparty_confirmed",
+        "both_confirmed",
+        "change_requested",
+        "declined"
+      ],
+      "title": "ConfirmationState",
+      "type": "string"
+    },
+    "DraftStatus": {
+      "enum": [
+        "pending_approval",
+        "approved",
+        "mock_sent",
+        "rejected",
+        "invalidated",
+        "superseded"
+      ],
+      "title": "DraftStatus",
+      "type": "string"
+    },
+    "EvidenceItem": {
+      "additionalProperties": false,
+      "properties": {
+        "label": {
+          "title": "Label",
+          "type": "string"
+        },
+        "source_ref": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Source Ref"
+        }
+      },
+      "required": [
+        "label"
+      ],
+      "title": "EvidenceItem",
+      "type": "object"
+    },
+    "LoanSnapshot": {
+      "additionalProperties": false,
+      "description": "결과물을 만들 때 본 상태. 승인·확인 직전에 다시 비교해 다르면 stale.",
+      "properties": {
+        "terms_version": {
+          "minimum": 1,
+          "title": "Terms Version",
+          "type": "integer"
+        },
+        "repayment_version": {
+          "minimum": 0,
+          "title": "Repayment Version",
+          "type": "integer"
+        },
+        "profile_version": {
+          "anyOf": [
+            {
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Profile Version"
+        },
+        "latest_event_sequence": {
+          "minimum": 1,
+          "title": "Latest Event Sequence",
+          "type": "integer"
+        },
+        "artifact_hash": {
+          "title": "Artifact Hash",
+          "type": "string"
+        },
+        "recipient_ref": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Recipient Ref"
+        }
+      },
+      "required": [
+        "terms_version",
+        "repayment_version",
+        "latest_event_sequence",
+        "artifact_hash"
+      ],
+      "title": "LoanSnapshot",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "artifact_id": {
+      "title": "Artifact Id",
+      "type": "string"
+    },
+    "case_id": {
+      "title": "Case Id",
+      "type": "string"
+    },
+    "loan_id": {
+      "title": "Loan Id",
+      "type": "string"
+    },
+    "kind": {
+      "$ref": "#/$defs/ArtifactKind"
+    },
+    "title": {
+      "title": "Title",
+      "type": "string"
+    },
+    "body": {
+      "title": "Body",
+      "type": "string"
+    },
+    "version": {
+      "minimum": 1,
+      "title": "Version",
+      "type": "integer"
+    },
+    "citations": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/Citation"
+      },
+      "title": "Citations",
+      "type": "array"
+    },
+    "evidence": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/EvidenceItem"
+      },
+      "title": "Evidence",
+      "type": "array"
+    },
+    "snapshot": {
+      "$ref": "#/$defs/LoanSnapshot"
+    },
+    "status": {
+      "$ref": "#/$defs/DraftStatus",
+      "default": "pending_approval"
+    },
+    "confirmation": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/ConfirmationState"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "supersedes_artifact_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Supersedes Artifact Id"
+    },
+    "created_at": {
+      "format": "date-time",
+      "title": "Created At",
+      "type": "string"
+    }
+  },
+  "required": [
+    "artifact_id",
+    "case_id",
+    "loan_id",
+    "kind",
+    "title",
+    "body",
+    "version",
+    "snapshot",
+    "created_at"
+  ],
+  "title": "LoanArtifact",
+  "type": "object"
+}

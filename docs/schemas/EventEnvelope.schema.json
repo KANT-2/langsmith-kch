@@ -1,0 +1,132 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$defs": {
+    "AgreementKind": {
+      "enum": [
+        "pass",
+        "loan"
+      ],
+      "title": "AgreementKind",
+      "type": "string"
+    },
+    "AgreementRef": {
+      "additionalProperties": false,
+      "description": "약속 하나를 가리키는 연결 식별자. 기존 모델을 대체하지 않는다.\n\nowner_id는 서버가 세션에서 채운다 (요청 본문 값을 믿지 않음). owner + kind + ref_id가 한 약속.",
+      "properties": {
+        "kind": {
+          "$ref": "#/$defs/AgreementKind"
+        },
+        "ref_id": {
+          "title": "Ref Id",
+          "type": "string"
+        },
+        "owner_id": {
+          "title": "Owner Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "ref_id",
+        "owner_id"
+      ],
+      "title": "AgreementRef",
+      "type": "object"
+    },
+    "EventKind": {
+      "enum": [
+        "notice",
+        "loan_message",
+        "loan_response",
+        "deadline",
+        "repayment"
+      ],
+      "title": "EventKind",
+      "type": "string"
+    },
+    "SourceKind": {
+      "enum": [
+        "manual",
+        "replay",
+        "internal"
+      ],
+      "title": "SourceKind",
+      "type": "string"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "event_id": {
+      "title": "Event Id",
+      "type": "string"
+    },
+    "owner_id": {
+      "title": "Owner Id",
+      "type": "string"
+    },
+    "ref": {
+      "$ref": "#/$defs/AgreementRef"
+    },
+    "kind": {
+      "$ref": "#/$defs/EventKind"
+    },
+    "source_kind": {
+      "$ref": "#/$defs/SourceKind"
+    },
+    "source_ref": {
+      "title": "Source Ref",
+      "type": "string"
+    },
+    "payload_hash": {
+      "title": "Payload Hash",
+      "type": "string"
+    },
+    "occurred_at": {
+      "format": "date-time",
+      "title": "Occurred At",
+      "type": "string"
+    },
+    "received_at": {
+      "format": "date-time",
+      "title": "Received At",
+      "type": "string"
+    },
+    "as_of": {
+      "format": "date-time",
+      "title": "As Of",
+      "type": "string"
+    },
+    "sequence": {
+      "minimum": 1,
+      "title": "Sequence",
+      "type": "integer"
+    },
+    "replay_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Replay Id"
+    }
+  },
+  "required": [
+    "event_id",
+    "owner_id",
+    "ref",
+    "kind",
+    "source_kind",
+    "source_ref",
+    "payload_hash",
+    "occurred_at",
+    "received_at",
+    "as_of",
+    "sequence"
+  ],
+  "title": "EventEnvelope",
+  "type": "object"
+}

@@ -1,0 +1,39 @@
+# Render Blueprint — 백엔드 API (docs/deploy.md). 프론트는 Vercel에 따로.
+# 키(OPENAI_API_KEY, LANGSMITH_API_KEY)는 여기 적지 않는다: Render 대시보드에서 직접 입력 (sync: false)
+services:
+  - type: web
+    name: yaksokssi-api
+    runtime: docker
+    dockerfilePath: ./backend/Dockerfile
+    dockerContext: ./backend
+    plan: free
+    region: singapore
+    branch: main
+    autoDeploy: true
+    healthCheckPath: /health
+    envVars:
+      # 데모 이용권: data/fixtures가 아직 비어 있어 테스트용 가상 이용권(사용자 A)을 쓴다
+      - key: FIXTURES_DIR
+        value: /app/tests/fixtures
+      # https 배포. 프론트가 Vercel rewrites로 같은 사이트에서 /api를 부르면 lax 유지
+      - key: SESSION_COOKIE_SECURE
+        value: "true"
+      - key: SESSION_COOKIE_SAMESITE
+        value: lax
+      - key: CORS_ORIGINS
+        value: '["http://localhost:3000"]'
+      # 근거 인용 없는 승인 허용은 배포 금지 (승인은 인용 연결 전까지 409 incomplete)
+      - key: ALLOW_INCOMPLETE_APPROVAL
+        value: "false"
+      # 프록시 대역 확인 전 임시: Render 앞단 IP를 모두가 공유하므로 생성 제한을 넉넉히
+      # (확인 후 TRUSTED_PROXY_HOPS·TRUSTED_PROXY_CIDRS 설정하고 기본값 10으로 되돌림)
+      - key: SESSION_CREATE_LIMIT
+        value: "60"
+      - key: LANGSMITH_TRACING
+        value: "false"
+      - key: LANGSMITH_PROJECT
+        value: langsmith-kch
+      - key: OPENAI_API_KEY
+        sync: false
+      - key: LANGSMITH_API_KEY
+        sync: false
