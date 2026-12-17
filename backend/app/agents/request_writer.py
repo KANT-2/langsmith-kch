@@ -408,6 +408,14 @@ def check_output(inp: RequestWriterInput, out: RequestWriterOutput) -> list[str]
         laws = sorted({m.group(0).strip() for m in _LAW.finditer(norm)} - ok_laws)
         if laws:
             issues.append(f"{where} 고른 인용에 없는 법 이름을 썼어요: {', '.join(laws)}")
+        # A citation ID establishes provenance, not entailment. Restrict legal
+        # assertions to literal source sentences; requests remain requests.
+        for sentence in re.split(r"[\n.!?]+", norm):
+            if not re.search(r"(?:의무가 있|권리가 있|법적 책임|위법|불법|지급해야|환급해야)", sentence):
+                continue
+            claim = sentence.strip()
+            if not any(claim in _clean(c.quote) for c in chosen):
+                issues.append(f"{where} 인용 원문에서 확인되지 않은 법적 주장이 있어요")
         promises = sorted({m.group(0) for m in _PROMISE.finditer(norm)})
         if promises:
             issues.append(f"{where} 결과를 확정·보장하는 말은 쓰지 않아요: {', '.join(promises)}")
