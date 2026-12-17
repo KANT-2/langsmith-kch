@@ -84,16 +84,46 @@ def classify_message(text: str, model, *, usage: dict | None = None, budget=None
         return Candidate(category="uncertain", rationale="근거 확인 필요", evidence_excerpt="")
     # Literal evidence is not sufficient when the surrounding notice negates it.
     if candidate.category in {"closure", "temporary_closure", "succession"}:
-        ambiguous = re.search(
-            r"(?:폐업|휴업|운영\s*종료|승계|양도)[^.!?\n;]{0,80}?"
-            r"(?:하지\s*않|아니|없|취소|철회|미정|확정되지|정상\s*운영|사실이\s*아님)",
-            text,
-        )
-        if ambiguous:
+        if negates_event(text):
             return Candidate(
                 category="uncertain", rationale="정정 또는 부정 표현 확인 필요", evidence_excerpt=""
             )
     return candidate
+
+
+_EVENT = re.compile(r"폐업|휴업|운영\s*종료|영업\s*종료|승계|양도")
+# A correction, retraction or denial anywhere in the notice puts the event in doubt.
+_RETRACTION = re.compile(
+    r"정정|철회|번복|사실이\s*아|사실무근|루머|소문|오보|정상\s*운영|(?:운영|영업)을?\s*재개"
+)
+_NEGATION = re.compile(
+    r"하지\s*않|않습니다|않았|아니|아닙|확정되지|미정|취소|없(?:습니다|음|다|어요)|보류"
+)
+# Words that still describe the event itself ("폐업 계획이 취소", "휴업 일정이 취소").
+# "하"/"되" are the adnominal endings of 폐업하는/폐업되는, not separate subjects.
+_EVENT_NOUNS = frozenset("공지 안내 계획 예정 일정 사실 결정 여부 일 소식 방침 하 되".split())
+_SUBJECT = re.compile(r"([가-힣]+?)(?:이|가|은|는)\s")
+
+
+def negates_event(text: str) -> bool:
+    """True when the closure/suspension/succession itself is denied or retracted.
+
+    A negation that belongs to another noun ("폐업으로 예약이 취소되었습니다",
+    "폐업으로 남은 수업이 없습니다") does not negate the event.
+    """
+    if _RETRACTION.search(text):
+        return True
+    for sentence in re.split(r"[.!?\n;]", text):
+        for event in _EVENT.finditer(sentence):
+            rest = sentence[event.end() : event.end() + 40]
+            negation = _NEGATION.search(rest)
+            if negation is None:
+                continue
+            between = rest[: negation.start()] + " "
+            subjects = [m.group(1) for m in _SUBJECT.finditer(between)]
+            if all(subject in _EVENT_NOUNS for subject in subjects):
+                return True
+    return False
 
 
 UNCERTAIN = Candidate(category="uncertain", rationale="근거 확인 필요", evidence_excerpt="")

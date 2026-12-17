@@ -302,6 +302,12 @@ def test_history_rejects_stale_terms_version():
         "폐업은 취소되었습니다.",
         "폐업이 확정되지 않았습니다.",
         "폐업 안내를 철회합니다. 폐업은 취소되었습니다.",
+        "폐업 사실이 아닙니다.",
+        "휴업 일정이 취소되었습니다.",
+        "폐업 계획은 없습니다.",
+        "폐업하는 일은 없습니다.",
+        "폐업 공지를 정정합니다. 정상 운영합니다.",
+        "폐업 소식은 루머입니다.",
     ],
 )
 def test_negated_closure_candidate_holds(text):
@@ -309,6 +315,24 @@ def test_negated_closure_candidate_holds(text):
 
     result = classify_message(text, BoundedModel(), budget=ExecutionBudget())
     assert result.category == "uncertain"
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "12월 31일 폐업으로 예약이 취소되었습니다.",
+        "폐업으로 남은 수업이 없습니다.",
+        "폐업으로 환불이 불가능합니다.",
+        "폐업하게 되어 죄송합니다. 환불 일정은 미정입니다.",
+        "폐업 이후 남은 수업이 없습니다.",
+    ],
+)
+def test_closure_with_unrelated_negation_is_kept(text):
+    """Negation of another noun (reservation, class) must not hide the closure."""
+    from app.agents.personal_classifier import classify_message
+
+    result = classify_message(text, BoundedModel(), budget=ExecutionBudget())
+    assert result.category == "closure"
 
 
 @pytest.mark.parametrize("retries", [-1, 2, True, 1.5])
