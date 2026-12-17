@@ -236,6 +236,15 @@ NEGATED_MORE = [
     "종료되지 않습니다",
     "폐업설은 오보입니다",
     "폐업할 생각은 없어요",
+    "폐업은 결코 하지 않을 것입니다",  # 재리뷰 2 반례
+    "문 닫을 일 없습니다",  # 재리뷰 2 반례
+    "운영 종료는 검토한 적 없습니다",  # 재리뷰 2 반례
+    "폐업을 검토 중입니다",
+    "정말 폐업하나요?",
+    "폐업 소문이 돌고 있으나 정상 운영합니다",
+    "사실무근인 폐업설에 대해 알려드립니다",
+    # 보수적 HOLD: 같은 절에서 종료 뒤에 다른 부정이 붙으면 확정하지 않는다 (요청서보다 확인 질문)
+    "운영 종료 후 남은 회원권 승계는 없습니다",
 ]
 CLOSURE_MORE = [
     "더 이상 운영하지 않습니다",  # 재리뷰 반례 2
@@ -246,7 +255,10 @@ CLOSURE_MORE = [
     "운영을 종료하게 되었고, 환불 계획은 추후 안내합니다",
     "종료 예정이며 환불 계획은 없습니다",
     "더 이상 수업을 진행할 수 없게 되었습니다",
-    "운영 종료 후 남은 회원권 승계는 없습니다",  # 승계만 부정 → 여전히 종료
+    "폐업으로 인해 더 이상 수업이 없습니다",  # 절의 마지막 종료 표현 뒤만 봄
+    "어쩔 수 없이 폐업합니다",  # 표현 앞의 '없'은 보지 않음
+    "영업 종료 후 정상 운영 중인 인근 지점을 이용하세요",  # 재리뷰 2: 다른 지점 안내
+    "더 이상 이용하실 수 없습니다",
 ]
 
 
@@ -277,3 +289,13 @@ def test_r010b_model_quote_with_new_closure_wording_is_accepted(client, body):
 def test_r010b_transfer_negation_only_for_transfer(client):
     assert classify.negated("회원권 승계 예정 없습니다.", NoticeType.TRANSFER)
     assert not classify.negated("회원권 승계 예정 없습니다.", NoticeType.CLOSURE)
+
+
+@pytest.mark.parametrize(
+    "body",
+    ["더 이상 주차 이용이 불가합니다", "더 이상 현금 결제는 받지 않습니다", "정상 운영합니다"],
+)
+def test_r010c_other_restrictions_are_not_closure(client, body):
+    """재리뷰 2: 다른 대상의 이용 제한은 종료가 아니다."""
+    assert classify.classify_rules(body).notice_type == "other", body
+    assert notice(client, body=body)["case"]["decision"] == "SILENT", body

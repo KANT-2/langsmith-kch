@@ -37,11 +37,13 @@ SYSTEM = """너는 선결제 이용권(필라테스·헬스 등) 업체 공지�
 
 
 # 종료를 알리는 표현 (리뷰 010). 낱말('종료·폐업')뿐 아니라
-# '더 이상 운영하지 않습니다'·'영업을 마칩니다'
+# '더 이상 운영하지 않습니다'·'영업을 마칩니다'·'더 이상 이용하실 수 없습니다'
+# '더 이상 주차 이용이 불가합니다'처럼 다른 대상의 이용 제한은 넣지 않는다 (이용은 바로 붙을 때만)
 _CLOSURE = re.compile(
     r"종료|폐업|폐점|폐관|문을 ?닫|문 ?닫"
     r"|(?:운영|영업)(?:을|를)? ?(?:마치|마칩|마감|접)"
-    r"|더 ?이상 [^.!?\n]{0,10}?(?:운영|영업|수업|이용)[^.!?\n]{0,8}?(?:않|없|못|불가)"
+    r"|더 ?이상 [^.!?\n]{0,10}?(?:운영|영업|수업)[^.!?\n]{0,8}?(?:않|없|못|불가)"
+    r"|더 ?이상 이용[^.!?\n]{0,8}?(?:않|없|못|불가)"
 )
 
 
@@ -70,50 +72,45 @@ TYPE_PATTERNS: dict[NoticeType, re.Pattern[str]] = {
     NoticeType.SUSPENSION: re.compile(r"휴업|휴관|쉽니다|중단"),
 }
 
-# 부정: 분류된 종류의 낱말에 붙은 부정, 또는 그 계획·예정·사실을 부정 (같은 절 안에서만)
-# 종류별로 따로 본다: '운영 종료 후 승계는 없습니다'는 종료 공지로 남는다
-_SUBJECTS = {
-    NoticeType.CLOSURE: r"(?:종료|폐업|폐점|폐관|문을 ?닫|문 ?닫)",
-    NoticeType.TRANSFER: r"(?:승계|양도|인수)",
+# 종료·승계 확정 여부 (리뷰 010 재리뷰 2). 부정 표현을 하나씩 나열하지 않고 원칙으로 본다:
+# 종료(승계) 표현 '뒤'에 같은 절 안에서 부정·불확실 표지가 나오면 확정하지 않는다 → 그래프가 HOLD.
+# 잘못 HOLD하면 사용자에게 묻고 끝나지만, 잘못 확정하면 요청서가 나가므로 이 방향으로 보수적.
+# - 절: 문장부호(. ! ? , ; 줄바꿈)와 연결 어미('며 '·'고 '·'지만 '·'는데 '·'으나 ')로 나눔
+# - 표현 '앞'의 표지는 보지 않는다: '어쩔 수 없이 폐업합니다'는 종료
+# - 절에 표현이 여럿이면 마지막 것 뒤만 본다: '폐업으로 더 이상 수업이 없습니다'는 종료
+# - 물음표로 끝나는 절은 확정하지 않는다
+_SUBJECT = {
+    NoticeType.CLOSURE: _CLOSURE,
+    NoticeType.TRANSFER: re.compile(r"승계|양도|인수"),
 }
-_SAME = r"(?:(?![.!?\n])(?!며 )(?!고 )(?!지만)(?!,).)"  # 같은 절 안의 한 글자
-
-
-def _negations(subject: str) -> list[re.Pattern[str]]:
-    return [
-        # 폐업하지 않습니다 · 종료되지 않고 · 폐업을 하지 않을 · 문을 닫지 않습니다
-        re.compile(subject + r"(?:을|를|은|는)? ?(?:하|되|할|될|게)?(?:지|진) ?(?:않|못|말)"),
-        # 폐업 계획은 현재로서는 전혀 없습니다 · 종료할 예정은 없습니다
-        # · 폐업 소문은 사실이 아닙니다
-        re.compile(
-            subject
-            + r"[가-힣]{0,4} ?(?:계획|예정|일정|생각|의사|사실|소문|얘기|이야기)"
-            + _SAME
-            + r"{0,20}?(?:없|아니|아닙|않)"
-        ),
-        # 종료 없음 · 폐업 아님 · 폐업은 없습니다
-        re.compile(subject + r"(?:은|는|이|가)? ?(?:없|아님|아닙|아니)"),
-    ]
-
-
-_NEGATIONS = {t: _negations(subj) for t, subj in _SUBJECTS.items()}
-_NORMAL_OPERATION = (
-    "정상 운영",
-    "정상운영",
-    "계속 운영",
-    "운영을 계속",
-    "사실이 아닙",
-    "사실무근",
-    "오보",
+_CLAUSE = re.compile(r"[^.!?\n,;]+(\?)?")
+_CONNECTIVE = re.compile(r"(?<=며) |(?<=고) |(?<=지만) |(?<=는데) |(?<=으나) ")
+_DOUBT = re.compile(
+    r"않|없|아니|아닙|아님|못|말|결코|절대|검토|논의|미정|가능성|여부|소문|루머|오보|사실무근"
+    r"|(?:정상|계속) ?운영(?:합니다|됩니다|중입니다|하고 있|할 예정)|운영을 계속"
 )
+_ANYWHERE = ("사실무근", "오보")  # 문장 어디에 있어도 확정하지 않음
 
 
 def negated(body: str, notice_type: NoticeType = NoticeType.CLOSURE) -> bool:
-    """그 종류(종료·승계)가 부정되거나 정상 운영을 알리는 공지인가.
+    """그 종류(종료·승계)가 확정되지 않은 공지인가 (부정·불확실·질문).
 
-    단어 규칙의 한계를 막는 안전장치."""
-    pats = _NEGATIONS.get(notice_type, [])
-    return any(p.search(body) for p in pats) or any(w in body for w in _NORMAL_OPERATION)
+    단어 규칙과 AI 분류 모두에 거는 안전장치. True면 그래프가 HOLD로 확인을 묻는다.
+    """
+    subject = _SUBJECT.get(notice_type)
+    if subject is None:
+        return False
+    if any(w in body for w in _ANYWHERE):
+        return True
+    for m in _CLAUSE.finditer(body):
+        for part in _CONNECTIVE.split(m.group(0)):
+            hits = list(subject.finditer(part))
+            if not hits:
+                continue
+            tail = part[hits[-1].end() :]
+            if m.group(1) or tail.lstrip().startswith("설") or _DOUBT.search(tail):
+                return True
+    return False
 
 
 def quote_supports(cls: NoticeClassification) -> bool:

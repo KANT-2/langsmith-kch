@@ -376,28 +376,25 @@ async def draft(st: State, config: RunnableConfig) -> State:
     # 작성기(검사·재작성 포함)는 lock 밖에서. 실패하면 요청서 없이 HOLD → 승인·발송 불가 (S01-V06)
     res = await write(d.writer, inp)
     if not res.ok or res.output is None:
+        # 재확인과 저장을 한 lock 구간에서 (RLock이라 _finish가 다시 잡아도 됨). 그사이 정정이
+        # 처리돼 옛 사건이 HOLD로 남는 경합을 막는다 (리뷰 010 재리뷰 2)
         with store.lock:
-            # 작성 중 더 새 관련 공지가 처리됐으면 옛 공지의 보류는 남기지 않는다
-            # (리뷰 010 재리뷰 4)
-            newer = store.relevant_notice.get(pass_id) != notice_id
-        if newer:
-            return _finish(d, st, Decision.SILENT, [NEWER[0]], NEWER[1], **common)
-        with store.lock:
+            if store.relevant_notice.get(pass_id) != notice_id:
+                return _finish(d, st, Decision.SILENT, [NEWER[0]], NEWER[1], **common)
+            issues = "; ".join(res.issues[:3]) or "사유 없음"
             store.record(
-                RecordKind.DECIDED,
-                f"요청서 작성 실패 ({res.attempts}회): {'; '.join(res.issues[:3]) or '사유 없음'}",
-                case_id,
+                RecordKind.DECIDED, f"요청서 작성 실패 ({res.attempts}회): {issues}", case_id
             )
-        return _finish(
-            d,
-            st,
-            Decision.HOLD,
-            [ReasonCode.EXECUTION_FAILED],
-            "요청서를 자동으로 완성하지 못했어요",
-            checklist=["요청서 검사를 통과하지 못했어요. 내용을 확인한 뒤 다시 시도해 주세요"],
-            money=money,
-            **common,
-        )
+            return _finish(
+                d,
+                st,
+                Decision.HOLD,
+                [ReasonCode.EXECUTION_FAILED],
+                "요청서를 자동으로 완성하지 못했어요",
+                checklist=["요청서 검사를 통과하지 못했어요. 내용을 확인한 뒤 다시 시도해 주세요"],
+                money=money,
+                **common,
+            )
     with store.lock:
         # 저장 직전 재확인: 그사이 더 새 관련 공지가 처리됐으면 옛 공지로 요청서를 만들지 않는다
         if store.relevant_notice.get(pass_id) != notice_id:
