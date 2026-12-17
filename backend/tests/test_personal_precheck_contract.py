@@ -26,7 +26,9 @@ CASES = [
 ]
 
 
-@pytest.mark.parametrize("kind", ["notice", "deadline", "loan_message", "loan_response", "repayment"])
+@pytest.mark.parametrize(
+    "kind", ["notice", "deadline", "loan_message", "loan_response", "repayment"]
+)
 @pytest.mark.parametrize(("flags", "decision", "reason"), CASES)
 def test_precheck_return_paths(kind, flags, decision, reason):
     facts = dict(owner_id="a", authorized_owner_id="a", agreement_id="p", kind=kind)
