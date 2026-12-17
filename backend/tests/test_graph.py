@@ -55,11 +55,11 @@ def test_s01_ai_classification_drives_action(client):
 
 
 def test_ai_classification_is_used_not_rules(client):
-    """규칙이면 '종료'로 closure인 글을 모델이 휴업으로 읽으면 그 결과를 쓴다 (분류는 모델 몫)."""
-    clf, _ = fake_model(notice_type="suspension", is_official=True, evidence_quote="운영을 종료")
+    """규칙이면 '종료'로 closure인 글을 모델이 기타로 읽으면 그 결과를 쓴다 (분류는 모델 몫)."""
+    clf, _ = fake_model(notice_type="other", is_official=True, evidence_quote="연남점입니다")
     app.state.classifier = clf
     case = notice(client)["case"]
-    assert (case["decision"], case["reasons"]) == ("SILENT", ["short_suspension_no_impact"])
+    assert (case["decision"], case["reasons"]) == ("SILENT", ["not_relevant"])
 
 
 @pytest.mark.parametrize(
@@ -96,3 +96,59 @@ def test_quote_check_ignores_spacing_only():
     assert quote_in_body("운영을종료", "운영을 종료합니다")
     assert not quote_in_body("폐업합니다", "운영을 종료합니다")
     assert not quote_in_body("", "아무 공지")
+
+
+NEGATED = [
+    "공지: 정상 운영합니다. 폐업하지 않습니다.",  # 리뷰 010 반례 그대로
+    "폐업하지 않습니다. 정상 운영합니다.",
+    "A필라테스 연남점은 운영을 종료하지 않고 계속 운영합니다.",
+    "연남점 폐업 소문은 사실이 아닙니다.",
+    "회원권 승계 예정 없습니다.",
+]
+
+
+@pytest.mark.parametrize("body", NEGATED)
+def test_r010_negated_closure_is_hold_with_rules(client, body):
+    """리뷰 010: 단어 규칙이 '폐업'을 보고 종료로 읽어도 부정문이면 요청서 없이 확인 질문."""
+    case = notice(client, body=body)["case"]
+    assert (case["decision"], case["reasons"]) == ("HOLD", ["classification_uncertain"]), body
+    assert case["draft_ids"] == []
+
+
+@pytest.mark.parametrize("body", NEGATED)
+def test_r010_negated_closure_is_hold_even_if_model_says_closure(client, body):
+    """모델이 종료라고 하고 근거도 그럴듯해도, 본문이 부정문이면 HOLD."""
+    word = next(w for w in ("폐업", "종료", "승계") if w in body)
+    clf, _ = fake_model(notice_type="closure", is_official=True, evidence_quote=word)
+    app.state.classifier = clf
+    case = notice(client, body=body)["case"]
+    assert (case["decision"], case["reasons"]) == ("HOLD", ["classification_uncertain"]), body
+
+
+def test_r010_short_unrelated_quote_is_rejected(client):
+    """리뷰 010 반례: 원문에 있는 아무 낱말('공지')을 근거로 closure라고 하면 버리고 규칙으로."""
+    clf, _ = fake_model(notice_type="closure", is_official=True, evidence_quote="공지")
+    app.state.classifier = clf
+    o = notice(client, body="공지: 1월부터 1회 이용료가 7만 원으로 오릅니다.")
+    assert (o["case"]["decision"], o["case"]["reasons"]) == ("SILENT", ["not_relevant"])
+    assert "공지 분류: other (규칙 (AI 분류 실패))" in records(client, o["case_id"])
+
+
+def test_r010_negated_notice_keeps_pending_drafts(client):
+    first = notice(client)["case"]
+    pending = first["draft_ids"]
+    assert notice(client, body="폐업하지 않습니다. 정상 운영합니다.")["case"]["decision"] == "HOLD"
+    for draft_id in pending:
+        assert client.get(f"/api/drafts/{draft_id}").json()["status"] == "pending_approval"
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        CLOSURE,
+        "12월 15일부로 운영을 종료합니다. 남은 회차 환불은 따로 안내드립니다.",
+        "폐업합니다. 그동안 이용해 주셔서 감사합니다.",
+    ],
+)
+def test_r010_plain_closure_still_action(client, body):
+    assert notice(client, body=body)["case"]["decision"] == "ACTION", body

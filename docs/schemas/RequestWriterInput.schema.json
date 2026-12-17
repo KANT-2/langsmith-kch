@@ -646,6 +646,7 @@
         "missing_contract_info",
         "status_conflict",
         "citation_not_verified",
+        "classification_uncertain",
         "branch_unclear",
         "closure_with_remaining",
         "correction_received",

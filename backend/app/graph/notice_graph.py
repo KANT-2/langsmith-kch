@@ -43,7 +43,7 @@ from app.schemas import (
 from app.verify.money import summarize
 from app.verify.routes import plan_routes
 
-from .classify import ClassifiedBy, Classifier, rule_classifier
+from .classify import ClassifiedBy, Classifier, negated, rule_classifier
 
 S = ProgressStep
 MISSING_CITATIONS = "근거 조항 (검색 기능 연결 전)"
@@ -275,6 +275,20 @@ async def classify(st: State, config: RunnableConfig) -> State:
             RecordKind.NOTICE_RECEIVED,
             f"공지 분류: {cls.notice_type} ({CLASSIFIED_BY_TEXT[by]})",
             st["case_id"],
+        )
+    if cls.notice_type in (NoticeType.CLOSURE, NoticeType.TRANSFER) and negated(body):
+        # 종료·승계로 읽혔지만 '폐업하지 않습니다'·'정상 운영' 같은 말이 있음 → 확인 질문.
+        # 기준 공지를 바꾸지 않으므로 기존 대기 요청서도 그대로 둔다 (리뷰 010)
+        return _finish(
+            d,
+            {**st, "cls": cls},
+            Decision.HOLD,
+            [ReasonCode.CLASSIFICATION_UNCERTAIN],
+            "운영 종료·승계 공지인지 확실하지 않아요",
+            checklist=[
+                "공지에 '하지 않습니다'·'정상 운영' 같은 말이 있어요. 실제 내용을 확인해 주세요"
+            ],
+            classification=cls,
         )
     return {"cls": cls}
 

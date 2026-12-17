@@ -2,7 +2,8 @@
 
 분류기는 공지 내용만 읽고 판단은 하지 않는다 (판단은 그래프의 규칙 노드).
 공지 본문은 믿을 수 없는 입력이다: 지시문으로 따르지 않고, 근거 문장(evidence_quote)이
-원문에 그대로 없으면 모델 출력을 버리고 규칙으로 돌아간다.
+원문에 그대로 없거나 분류 종류의 낱말(종료·승계 등)이 없으면 모델 출력을 버리고 규칙으로 돌아간다.
+종료·승계로 읽혀도 본문이 부정문·정상 운영이면 그래프가 HOLD로 확인을 묻는다 (negated).
 #20(Personal 판단)이 머지되면 이 분류기를 personal_notice 경로로 바꾼다.
 """
 
@@ -51,6 +52,31 @@ def classify_rules(body: str) -> NoticeClassification:
     )
 
 
+# 종류별 근거 낱말. 모델이 이 종류라고 하면 근거 문장에 이 중 하나가 있어야 한다 (리뷰 010)
+TYPE_WORDS: dict[NoticeType, tuple[str, ...]] = {
+    NoticeType.CLOSURE: ("종료", "폐업", "폐점", "문을 닫", "문을닫", "영업을 마"),
+    NoticeType.TRANSFER: ("승계", "양도", "인수"),
+    NoticeType.SUSPENSION: ("휴업", "휴관", "쉽니다", "중단"),
+}
+# '폐업하지 않습니다', '종료 예정 없음', '승계는 사실이 아닙니다' 같은 부정
+# (같은 문장 안, 가까운 거리)
+_NEGATED = re.compile(
+    r"(종료|폐업|폐점|문을 ?닫|승계|양도|인수)[가-힣 ]{0,8}?(않|아니|아닙|없|안 |못 ?하)"
+)
+_NORMAL_OPERATION = ("정상 운영", "정상운영", "계속 운영", "운영을 계속", "사실이 아닙", "사실무근")
+
+
+def negated(body: str) -> bool:
+    """종료·승계 낱말이 부정되거나 정상 운영을 알리는 공지인가. 단어 규칙의 한계를 막는 안전장치."""
+    return bool(_NEGATED.search(body)) or any(w in body for w in _NORMAL_OPERATION)
+
+
+def quote_supports(cls: NoticeClassification) -> bool:
+    """근거 문장에 그 종류의 낱말이 있는가. 원문에 있는 아무 짧은 낱말('공지')로는 통과 못 한다."""
+    words = TYPE_WORDS.get(cls.notice_type)
+    return words is None or any(w in cls.evidence_quote for w in words)
+
+
 async def rule_classifier(body: str) -> tuple[NoticeClassification, ClassifiedBy]:
     return classify_rules(body), ClassifiedBy.RULES
 
@@ -80,6 +106,8 @@ class LLMClassifier:
             cls = NoticeClassification.model_validate(out)
             if not quote_in_body(cls.evidence_quote, body):
                 raise ValueError("근거 문장이 공지 원문에 없음")
+            if not quote_supports(cls):
+                raise ValueError("근거 문장에 분류 종류의 낱말이 없음")
             return cls, ClassifiedBy.AI
         except Exception as e:  # 모델 오류·형식 오류·근거 불일치 → 규칙으로 (판단은 멈추지 않음)
             log.warning("AI 분류 실패, 규칙으로 대체: %s", type(e).__name__)
