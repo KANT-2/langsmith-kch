@@ -584,3 +584,18 @@ def test_pm_valid_count_in_wrong_role_is_rejected(body):
     out = good_output()
     out.drafts[1].body = body
     assert any("이용 횟수" in issue for issue in _held_without_crash(out))
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        "할부거래법 제16조에 따라 센터는 위법 행위를 했습니다.",
+        "할부거래법 제16조에 따라 센터는 환급해야 합니다.",
+        "할부거래법 제16조에 따라 카드사는 법적 책임이 있습니다.",
+    ],
+)
+def test_pm_valid_citation_does_not_authorize_unsupported_claim(body):
+    out = good_output()
+    out.drafts[1].body = body
+    out.drafts[1].citation_ids = ["cit-1"]
+    assert any("법적 주장" in issue for issue in _held_without_crash(out))
