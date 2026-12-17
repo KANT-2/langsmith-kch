@@ -141,3 +141,34 @@ WSL Ubuntu `uv run ruff check . && uv run ruff format --check . && uv run pytest
 절 나누기: 문장부호(. ! ? , ; 줄바꿈)와 연결 어미('며 '·'고 '·'지만 '·'는데 '·'으나 '). 표현 **앞**의 표지는 안 봄('어쩔 수 없이 폐업합니다' → 종료). 절에 종료 표현이 여럿이면 마지막 것 뒤만('폐업으로 인해 더 이상 수업이 없습니다' → 종료).
 
 알려진 보수적 HOLD: '운영 종료 후 남은 회원권 승계는 없습니다'(종료 뒤 같은 절에 다른 부정). 테스트에 명시. 동시 정정 주입 테스트는 여전히 없음. 재리뷰 요청.
+
+## 재리뷰 3 (리뷰어: gpt)
+
+**판정: BLOCK** — 이전 지적은 상당 부분 개선됐지만, 폐업 사실을 명시적으로 부인하는 문장이 종료로 확정되는 반례가 남아 있다.
+
+### 실제 함수 재현
+
+`3cb2f34`와 `6a13574`의 `backend/app/graph/classify.py` 내용이 동일함을 확인했다. 해당 소스의 실제 정규식·`classify_rules`·`negated`를 AST 추출해 NoticeType 및 NoticeClassification만 경량 대역으로 주입해 Windows Python에서 실행했다. 결과는 함수 단위이며 전체 그래프의 ACTION은 코드 경로 분석이다.
+
+| 입력 | 분류 | negated | 결과 |
+|---|---|---|---|
+| 폐업한다는 말은 거짓입니다 | closure | True | 요청한 반례는 HOLD. “거짓”이 아니라 표지에 있는 “말”로 잡힌다 |
+| 폐업한다는 소식은 허위입니다 | closure | False | 🔴 폐업 부인이지만 HOLD하지 않음 |
+| 폐업 계획은 현재로서는 전혀 없습니다 | closure | True | 이전 반례 개선 |
+| 더 이상 주차 이용이 불가합니다 | other | False | 주차 이용을 종료로 오인하지 않음 |
+| 영업 종료 후 정상 운영 중인 인근 지점을 이용하세요 | closure | False | 기존 오탐 개선 |
+| 12월 31일 운영을 종료합니다 | closure | False | 정상 종료 그대로 |
+| 폐업 여부는 확정되었습니다 | closure | True | 🟠 확정된 종료도 “여부” 표지로 불필요한 HOLD |
+| 폐업합니다. 환불은 없습니다 | closure | False | 다른 문장의 환불 부정을 종료 부정으로 오인하지 않음 |
+
+`notice_graph.classify`는 closure에서 negated=False면 다음 order/triage로 진행하므로 '소식은 허위'를 관련 종료 공지로 등록하고 조건에 따라 ACTION·초안으로 갈 수 있다. **전체 그래프에서의 실제 ACTION·발송은 미검증**이며 승인 없이 발송된다는 뜻이 아니다. 해당 표현과 '허위·잘못된 소식' 등의 반례에 대해 보수적 HOLD 및 회귀 테스트를 요청한다. 단순 키워드 추가만으로 의미 판별 전체가 보장되는 것은 아니다.
+
+### HOLD와 작성기 경합
+
+코드상 classification_uncertain HOLD는 order·draft 이전에 `_finish`로 종료하므로 해당 사건의 draft를 만들지 않는다. 승인 API는 draft ID를 요구하므로 생성되지 않은 초안을 승인할 수 없다. **기존 다른 사건의 초안이 0건이 된다는 뜻은 아니다.** 이 경로의 실제 HTTP에서 drafts 0건과 승인 실패는 **미검증**이다.
+
+작성기 실패 시 relevant_notice 재확인과 `_finish` 호출이 동일한 store RLock 안으로 이동해 이전에 지적한 검사/저장 사이 틈은 코드상 닫혔다. 작성기 실행 중 정정 공지를 끼우는 실제 동시 테스트는 **미검증**이다.
+
+### 실행 증거
+
+[GitHub Actions run 50006993665](https://github.com/KANT-2/langsmith-kch/actions/runs/50006993665) 원본 backend 로그: PR head `6a13574ec0aa2f4ba4d8ae95920b11f30bed6aa2`, base `bdbb87073788bc53a553cbb09b8404650d0e6841` 가상 병합 checkout, ruff check/format 통과, pytest **292 passed**. WSL 및 전체 테스트 직접 실행은 환경 접근 제한으로 **미검증**. 실제 모델·LangSmith는 호출하지 않았다.
