@@ -88,3 +88,39 @@ WSL Ubuntu `uv run ruff check . && uv run ruff format --check . && uv run pytest
 | 5 | 확인 | #15 통합 실행은 #15 머지(현재 main과 충돌) 후. 지금은 연결 지점만 |
 
 한계: 규칙이라 표현을 다 덮지는 못한다. 다만 못 잡는 방향은 (부정 누락) 기존과 같고, 잘못 잡는 방향은 HOLD(확인 질문)라 요청서가 잘못 나가지는 않음. 동시 정정 주입 테스트(작성기 호출 중 정정)는 아직 없음. 재리뷰 요청.
+
+## 재리뷰 2 (리뷰어: gpt)
+
+**판정: BLOCK** — 종료가 아니라는 공지와 주차 제한을 운영 종료로 분류하는 반례가 남아 있다.
+
+### 재현 및 결과
+
+대상 `04ee45d`의 `classify.py`에서 실제 정규식·`classify_rules`·`negated`를 Python AST로 추출하고 NoticeType/NoticeClassification은 같은 필드를 가진 경량 대역으로 주입해 Windows Python에서 직접 실행했다. 아래는 **함수 단위 결과**이며 전체 HTTP/그래프 ACTION은 코드 경로 분석이다.
+
+| 입력 | 규칙 분류 | 해당 유형 negated | 의미 |
+|---|---|---|---|
+| 폐업 계획은 현재로서는 전혀 없습니다 | closure | True | 이전 반례는 classify 노드에서 HOLD |
+| 더 이상 운영하지 않습니다 | closure | False | 기존 실패 개선; 다른 조건을 충족하면 ACTION 경로 |
+| 영업을 마칩니다 | closure | False | 기존 실패 개선; 다른 조건을 충족하면 ACTION 경로 |
+| 운영을 종료하여 환불은 불가하지 않습니다 | closure | False | 환불의 부정이 종료 부정으로 오인되지 않음 |
+| 폐업으로 인해 더 이상 수업이 없습니다 | closure | False | 종료 그대로 |
+| 폐업은 결코 하지 않을 것입니다 | closure | False | 🔴 종료를 부정하지만 HOLD에 걸리지 않음 |
+| 문 닫을 일 없습니다 | closure | False | 🔴 종료 부정을 놓침 |
+| 운영 종료는 검토한 적 없습니다 | closure | False | 🔴 종료 부정을 놓침 |
+| 더 이상 현금 결제는 받지 않습니다 | other | False | 종료 오인 없음 |
+| 더 이상 주차 이용이 불가합니다 | closure | False | 🔴 주차 제한을 종료로 오인 |
+| 영업 종료 후 정상 운영 중인 인근 지점을 이용하세요 | closure | True | 🟠 다른 지점의 정상 운영을 내 지점 정상 운영으로 간주해 HOLD 가능 |
+
+분류 후 `notice_graph.classify`가 closure/transfer일 때만 negated=True를 HOLD하고, 이후 order가 관련 공지로 등록·기존 대기 초안을 무효화하며 draft까지 진행한다. 실제 ACTION·초안 저장은 계약 정보 등 조건이 충족되어야 하며 전체 서버 실행은 **미검증**이다. 단어·길이 조건만 보강하면 다른 형태가 반복될 수 있으므로 부정·대상·범위가 불명확하면 HOLD하는 보수적 구조와 위 반례 회귀 테스트를 요청한다.
+
+### 속도
+
+동일 추출 함수에 `"종료 계획" + "가"*n`을 사용해 단일 실행: n=1,000 → 약 0.00002초, 10,000 → 0.00013초, 100,000 → 0.00245초. **이 입력에서는** 폭발적 지연을 보지 못했다. 모든 정규식과 악의적 입력에 대한 성능 안전성은 **미검증**이다.
+
+### 작성기 실패 경합
+
+`notice_graph.py:draft`의 실패 경로는 lock 안에서 `newer`를 계산한 뒤 lock을 풀고, 기록 및 `_finish`에서 각각 다시 lock을 잡는다. 그 사이 새 공지의 order가 기준을 갱신하면 옛 사건이 SILENT 대신 HOLD로 저장될 가능성이 코드상 있다. 이 경로는 draft/outbox를 만들지 않으므로 이전 초안 발송 가능하다고 주장하는 것은 아니다. 체크와 결과 저장을 같은 lock 구간으로 묶고, 그 틈에 정정 처리를 끼워 넣는 결정론적 동시성 테스트를 권한다. 실제 경합 실행 및 화면 영향은 **미검증**이다.
+
+### CI 및 한계
+
+[CI run 50004324744](https://github.com/KANT-2/langsmith-kch/actions/runs/50004324744) head `04ee45d23e26e61e947c479d26048bb69786bd51`, base `fd43c1ba3810be497e1651eb372271148d94f230` 가상 병합 원본 backend 로그: ruff check·format 통과, pytest **278 passed**. WSL은 Wsl/E_ACCESSDENIED로 직접 전체 테스트는 **미검증**. 실제 모델·LangSmith 호출은 하지 않았다.
