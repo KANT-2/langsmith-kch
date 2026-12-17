@@ -155,3 +155,20 @@ def test_policy_result_must_match_authorized_plan(call_id):
     out = run_skill_agent(Stub(result), SILENT_FACTS, "판단")
     assert out["plan"]["decision"] == "HOLD"
     assert out["failure"] in {"policy_tool_mismatch", "policy_tool_missing"}
+
+
+def test_expired_host_budget_prevents_dispatch():
+    stub = Stub(DONE)
+    out = run_skill_agent(stub, SILENT_FACTS, "판단", budget=ExecutionBudget(max_seconds=0))
+    assert out["failure"] == "TimeoutError" and stub.calls == 0
+    assert out["plan"]["decision"] == "HOLD"
+
+
+def test_tool_call_arguments_are_counted():
+    from app.agents.personal_budget import token_upper_bound
+
+    message = AIMessage(
+        content="",
+        tool_calls=[{"name": "task", "args": {"text": "가" * 1000}, "id": "t"}],
+    )
+    assert token_upper_bound([message]) >= 3000

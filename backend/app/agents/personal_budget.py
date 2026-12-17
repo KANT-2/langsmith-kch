@@ -65,6 +65,12 @@ def token_upper_bound(messages) -> int:
         content = getattr(message, "content", message)
         text = content if isinstance(content, str) else json.dumps(content, ensure_ascii=False)
         total += len(text.encode("utf-8")) + 16
+        calls = getattr(message, "tool_calls", None)
+        if calls:
+            total += len(json.dumps(calls, ensure_ascii=False).encode("utf-8"))
+        extra = getattr(message, "additional_kwargs", None)
+        if extra:
+            total += len(json.dumps(extra, ensure_ascii=False, default=str).encode("utf-8"))
     return total
 
 
