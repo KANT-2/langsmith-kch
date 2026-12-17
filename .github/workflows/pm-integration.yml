@@ -27,9 +27,9 @@ jobs:
             git commit -m "Snapshot delta $2"
           }
           git fetch origin refs/pull/23/head
-          apply_delta acbabd9bec30fc610a3f8793ab65e54299d3be49 0a3d5b3bd0a26aa6c98b2ee21bc612af701ae6d5
+          apply_delta acf57e658644fa5c31cb3e58aa3bc4d0b3d9e1ee 0a3d5b3bd0a26aa6c98b2ee21bc612af701ae6d5
           git fetch origin refs/pull/20/head
-          git merge --no-edit 514904dcb309f47f7e44977bc4b87ef172e42309
+          git merge --no-edit e41f86888fab34be6557f5e7caa682b509200a9d
           git fetch origin refs/pull/21/head
           git merge --no-edit 037703e084131c5d9b1ad6bc6f4d520a2b5d780a
           git fetch origin refs/pull/22/head
@@ -42,7 +42,23 @@ jobs:
             git commit --no-edit
           fi
           git fetch origin refs/pull/25/head
-          git merge --no-edit 3400e534d398b788824a3ed2f5d3dad04f721085
+          # Both schema branches add independent reasons. Preserve both.
+          if ! git merge --no-edit 3400e534d398b788824a3ed2f5d3dad04f721085; then
+            test "$(git diff --name-only --diff-filter=U | sort)" = "$(printf '%s\n' backend/app/schemas/common.py docs/schemas/Case.schema.json docs/schemas/RequestWriterInput.schema.json)"
+            git checkout --ours -- backend/app/schemas/common.py docs/schemas/Case.schema.json docs/schemas/RequestWriterInput.schema.json
+            python - <<'PY'
+          from pathlib import Path
+          p = Path("backend/app/schemas/common.py")
+          source = p.read_text()
+          anchor = '    BRANCH_UNCLEAR = "branch_unclear"'
+          assert source.count(anchor) == 1
+          assert 'CLASSIFICATION_UNCERTAIN' not in source
+          p.write_text(source.replace(anchor, '    CLASSIFICATION_UNCERTAIN = "classification_uncertain"\n' + anchor))
+          PY
+            git add backend/app/schemas/common.py docs/schemas/Case.schema.json docs/schemas/RequestWriterInput.schema.json
+            git commit --no-edit
+          fi
+          test ! -e backend/app/graph/stub_pipeline.py
           python docs/pm/apply_notice_integration.py
           git log -1 --format=%H
           git status --short
