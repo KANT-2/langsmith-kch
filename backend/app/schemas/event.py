@@ -20,9 +20,20 @@ class EventKind(StrEnum):
     LOAN_RESPONSE = "loan_response"  # 가상 상대 B의 응답 (source_ref = response_id)
     DEADLINE = "deadline"  # 상환 기한 도래 (기한 재생 포함)
     REPAYMENT = "repayment"  # 상환 기록·증빙 (source_ref = repayment_id)
+    REFUND_REPLY = "refund_reply"  # 업체 환불 답변·정정 (source_ref = reply_id) — S17
+    REFUND_RECEIPT = "refund_receipt"  # 환불 수령 기록·증빙 (source_ref = receipt_id) — S17
 
 
-PASS_EVENT_KINDS = frozenset({EventKind.NOTICE})
+PASS_EVENT_KINDS = frozenset({EventKind.NOTICE})  # 그대로. S17은 이용권 이벤트를 늘리지 않는다
+EVENT_KINDS_BY_AGREEMENT = {
+    AgreementKind.PASS: PASS_EVENT_KINDS,
+    AgreementKind.LOAN: frozenset(
+        {EventKind.LOAN_MESSAGE, EventKind.LOAN_RESPONSE, EventKind.DEADLINE, EventKind.REPAYMENT}
+    ),
+    AgreementKind.REFUND: frozenset(
+        {EventKind.REFUND_REPLY, EventKind.DEADLINE, EventKind.REFUND_RECEIPT}
+    ),
+}
 
 
 class SourceKind(StrEnum):
@@ -49,7 +60,7 @@ class EventEnvelope(Schema):
     def _check(self) -> "EventEnvelope":
         if self.ref.owner_id != self.owner_id:
             raise ValueError("이벤트 owner와 약속 owner가 다름")
-        if (self.kind in PASS_EVENT_KINDS) != (self.ref.kind is AgreementKind.PASS):
+        if self.kind not in EVENT_KINDS_BY_AGREEMENT[self.ref.kind]:
             raise ValueError(f"{self.kind} 이벤트는 {self.ref.kind} 약속에 붙을 수 없음")
         if (self.source_kind is SourceKind.REPLAY) != (self.replay_id is not None):
             raise ValueError("replay_id는 재생 이벤트에만, 그리고 반드시 있어야 함")

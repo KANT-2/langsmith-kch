@@ -17,6 +17,7 @@ from .common import Schema
 class AgreementKind(StrEnum):
     PASS = "pass"  # 선결제 이용권 (Pass.pass_id)
     LOAN = "loan"  # 개인 간 차용 (LoanAgreement.loan_id)
+    REFUND = "refund"  # 업체가 답변으로 한 환불 약속 (RefundPromise.refund_id) — S17
 
 
 class AgreementRef(Schema):
@@ -43,6 +44,11 @@ class Goal(StrEnum):
 
 PASS_GOALS = frozenset({Goal.CONTINUE_USING, Goal.WANT_TO_END})
 LOAN_GOALS = frozenset({Goal.DEADLINE_MATTERS, Goal.FLEXIBLE})
+GOALS_BY_KIND = {
+    AgreementKind.PASS: PASS_GOALS,
+    AgreementKind.LOAN: LOAN_GOALS,
+    AgreementKind.REFUND: frozenset(),  # 환불 약속은 목표 없음. 알림 선호만 쓴다
+}
 
 
 class Tone(StrEnum):
@@ -69,7 +75,7 @@ class Preference(Schema):
 
     @model_validator(mode="after")
     def _check(self) -> "Preference":
-        allowed = PASS_GOALS if self.ref.kind is AgreementKind.PASS else LOAN_GOALS
+        allowed = GOALS_BY_KIND[self.ref.kind]
         if self.goal is not None and self.goal not in allowed:
             raise ValueError(f"{self.ref.kind} 약속에 쓸 수 없는 목표: {self.goal}")
         if self.reminder_enabled is True and self.reminder_days is None:

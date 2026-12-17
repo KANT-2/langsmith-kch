@@ -4,7 +4,8 @@
     "AgreementKind": {
       "enum": [
         "pass",
-        "loan"
+        "loan",
+        "refund"
       ],
       "title": "AgreementKind",
       "type": "string"
