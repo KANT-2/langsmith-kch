@@ -100,16 +100,16 @@ function seeds(): Refund[] {
     base({
       refund_id: "rf-partial", as_of: "2026-12-26", decision: "ACTION", reasons: ["partial_receipt"],
       amount: 1920000, replies: [REPLY_DUE, REPLY_AMOUNT], source_refs: [REPLY_DUE.reply_id, REPLY_AMOUNT.reply_id],
-      receipts: [{ receipt_id: "rc-1", amount: 1000000, on: "2026-12-24", evidence_ref: "카드 취소 내역.png", evidence_hash: "fixture-1", status: "confirmed" }],
-      receipt_version: 1, confirmed_received: 1000000, remaining: 920000,
+      receipts: [{ receipt_id: "rc-1", amount: 900000, on: "2026-12-24", evidence_ref: "카드 취소 내역.png", evidence_hash: "fixture-1", status: "confirmed" }],
+      receipt_version: 1, confirmed_received: 900000, remaining: 1020000,
       summary: "일부를 받았어요. 남은 금액을 계속 챙길게요.",
     }),
     base({
       refund_id: "rf-completed", as_of: "2026-12-26", status: "completed", decision: "ACTION", reasons: ["fully_received"],
       amount: 1920000, replies: [REPLY_DUE, REPLY_AMOUNT], source_refs: [REPLY_DUE.reply_id, REPLY_AMOUNT.reply_id],
       receipts: [
-        { receipt_id: "rc-1", amount: 1000000, on: "2026-12-24", evidence_ref: "카드 취소 내역.png", evidence_hash: "fixture-1", status: "confirmed" },
-        { receipt_id: "rc-2", amount: 920000, on: "2026-12-25", evidence_ref: "계좌 입금 내역.pdf", evidence_hash: "fixture-2", status: "confirmed" },
+        { receipt_id: "rc-1", amount: 900000, on: "2026-12-24", evidence_ref: "카드 취소 내역.png", evidence_hash: "fixture-1", status: "confirmed" },
+        { receipt_id: "rc-2", amount: 1020000, on: "2026-12-25", evidence_ref: "계좌 입금 내역.pdf", evidence_hash: "fixture-2", status: "confirmed" },
       ],
       receipt_version: 2, confirmed_received: 1920000, remaining: 0,
       summary: "증빙을 확인한 수령 금액이 업체가 안내한 금액에 닿았어요.",

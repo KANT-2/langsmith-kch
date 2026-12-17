@@ -1,5 +1,7 @@
 # S17 환불 후속 추적 화면 — 상태별 스크린샷
 
+> 다른 사람·GPT에게 넘길 때는 [HANDOFF-GPT.md](HANDOFF-GPT.md)부터 읽으세요.
+
 화면: `/refunds/[id]` (`frontend/components/refund-screen.tsx`) · 시트 `frontend/components/refund-sheet.tsx` (N6 → H9 → A13 단계 전환) · 홈 '오늘의 한 가지' 카드 (`frontend/app/page.tsx`) · H4d 모의 발송 완료 배너의 '환불 진행 확인하기' (`frontend/components/case-screen.tsx`).
 
 각 파일은 `-390.png`(모바일)와 `-1440.png`(데스크톱) 두 장입니다. 페이지는 전체 길이, 시트는 열린 화면 그대로 찍었습니다.
@@ -23,8 +25,8 @@
 | api-12-not-received-followup | "아직이에요" → `not_received_followup`, 서버가 만든 확인 문의 초안(발송 안 함) |
 | api-13-pending-terms · api-14-pending-terms-sheet | 업체 정정 → `pending_terms`(확인 전) · 반영 시트 |
 | api-15-corrected | 반영 후 ~~12월 25일~~ → 1월 8일, 조건 버전 2 |
-| api-16-partial | 증빙 있는 100만 원 → `partial_receipt`, 남은 92만 원 |
-| api-17-receipt-unverified · api-18-attach-evidence-sheet | 증빙 없는 92만 원(합산 안 함) → 같은 `receipt_id`로 증빙 붙이기 |
+| api-16-partial | 증빙 있는 90만 원 → `partial_receipt`, 남은 102만 원 |
+| api-17-receipt-unverified · api-18-attach-evidence-sheet | 증빙 없는 102만 원(합산 안 함) → 같은 `receipt_id`로 증빙 붙이기 |
 | api-19-completed | 증빙 확인 → `fully_received`, '약속 완료' 도장 |
 
 ### 연습용 자료
@@ -42,7 +44,7 @@
 | 11-due-changed-sheet | 기한 변경 입력 | rf-awaiting |
 | 12-not-yet-result | "아직이에요" 뒤 화면 | rf-awaiting |
 | 13-no-response | 미응답: 같은 기한으로 다시 알리지 않음 | rf-no-response |
-| 14-partial | 부분 수령 (100만 원 받음, 남은 92만 원) | rf-partial |
+| 14-partial | 부분 수령 (90만 원 받음, 남은 102만 원 — 팀 공용 S01 예시) | rf-partial |
 | 15-completed | 완료: 정적 '약속 완료' 도장 (서버 status=completed일 때만) | rf-completed |
 | 16-corrected | 정정: ~~12월 25일~~ → 12월 31일, 조건 버전 2 | rf-corrected |
 | 19-pending-terms · 20-pending-terms-sheet | 업체 정정 확인 전(`pending_terms`) · 반영 시트 | rf-pending-terms |

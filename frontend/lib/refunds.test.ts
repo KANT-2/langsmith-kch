@@ -90,7 +90,7 @@ test("A13 receipts: no evidence is not counted; same receipt_id with evidence up
   assert.equal(unknown.status, "active", "amount unknown never completes");
   assert.ok(unknown.reasons.includes("amount_unknown"));
 
-  const full = out(fixtureServer.receipts("rf-partial", { receipt_id: "r4", amount: 920000, on: "2026-12-26", evidence_ref: "y.pdf", evidence_hash: "h4" }));
+  const full = out(fixtureServer.receipts("rf-partial", { receipt_id: "r4", amount: 1020000, on: "2026-12-26", evidence_ref: "y.pdf", evidence_hash: "h4" }));
   assert.equal(full.status, "completed");
   assert.equal(full.remaining, 0);
 });
