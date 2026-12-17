@@ -1,0 +1,204 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$defs": {
+    "AgreementKind": {
+      "enum": [
+        "pass",
+        "loan"
+      ],
+      "title": "AgreementKind",
+      "type": "string"
+    },
+    "AgreementRef": {
+      "additionalProperties": false,
+      "description": "약속 하나를 가리키는 연결 식별자. 기존 모델을 대체하지 않는다.\n\nowner_id는 서버가 세션에서 채운다 (요청 본문 값을 믿지 않음). owner + kind + ref_id가 한 약속.",
+      "properties": {
+        "kind": {
+          "$ref": "#/$defs/AgreementKind"
+        },
+        "ref_id": {
+          "title": "Ref Id",
+          "type": "string"
+        },
+        "owner_id": {
+          "title": "Owner Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "ref_id",
+        "owner_id"
+      ],
+      "title": "AgreementRef",
+      "type": "object"
+    },
+    "Goal": {
+      "description": "약속별 목표. 이용권과 차용의 값이 다르다. 미정은 None.",
+      "enum": [
+        "continue_using",
+        "want_to_end",
+        "deadline_matters",
+        "flexible"
+      ],
+      "title": "Goal",
+      "type": "string"
+    },
+    "Preference": {
+      "additionalProperties": false,
+      "description": "약속 하나의 목표·알림·말투. 바뀌면 version이 오르고 대기 중 결과물을 다시 본다.",
+      "properties": {
+        "ref": {
+          "$ref": "#/$defs/AgreementRef"
+        },
+        "version": {
+          "minimum": 1,
+          "title": "Version",
+          "type": "integer"
+        },
+        "goal": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Goal"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "required_by": {
+          "anyOf": [
+            {
+              "format": "date",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Required By"
+        },
+        "reminder_enabled": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Reminder Enabled"
+        },
+        "reminder_days": {
+          "anyOf": [
+            {
+              "enum": [
+                0,
+                3
+              ],
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Reminder Days"
+        },
+        "tone": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Tone"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "confirmed_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Confirmed At"
+        },
+        "updated_at": {
+          "format": "date-time",
+          "title": "Updated At",
+          "type": "string"
+        }
+      },
+      "required": [
+        "ref",
+        "version",
+        "updated_at"
+      ],
+      "title": "Preference",
+      "type": "object"
+    },
+    "Tone": {
+      "description": "상대에게 보내는 문구의 말투. 추천 순서·표현만 바꾼다. 미정은 None.",
+      "enum": [
+        "warm",
+        "plain",
+        "coordinating"
+      ],
+      "title": "Tone",
+      "type": "string"
+    }
+  },
+  "additionalProperties": false,
+  "description": "사용자 한 명의 개인 조건. 성격·경제력·신뢰도 같은 추정값은 저장하지 않는다.",
+  "properties": {
+    "owner_id": {
+      "title": "Owner Id",
+      "type": "string"
+    },
+    "profile_version": {
+      "minimum": 1,
+      "title": "Profile Version",
+      "type": "integer"
+    },
+    "default_tone": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Tone"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "preferences": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/Preference"
+      },
+      "title": "Preferences",
+      "type": "array"
+    },
+    "updated_at": {
+      "format": "date-time",
+      "title": "Updated At",
+      "type": "string"
+    }
+  },
+  "required": [
+    "owner_id",
+    "profile_version",
+    "updated_at"
+  ],
+  "title": "PersonalProfile",
+  "type": "object"
+}

@@ -1,114 +1,54 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
 
-type Result = { decision: "ACTION" | "SILENT" | "HOLD"; reason: string };
+type Status = { session: "new" | "continued"; passes: number } | { error: string } | null;
 
-const badge: Record<Result["decision"], string> = {
-  ACTION: "bg-blue-100 text-blue-800",
-  SILENT: "bg-zinc-100 text-zinc-700",
-  HOLD: "bg-amber-100 text-amber-800",
-};
-
+// 임시 연결 확인 화면. 실제 홈(H1)이 생기면 교체한다.
+// 모든 /api 요청은 세션 쿠키가 필요하다: 처음에 POST /api/session, fetch는 credentials: "include".
 export default function Home() {
-  const [eventId, setEventId] = useState("notice-001");
-  const [version, setVersion] = useState(1);
-  const [content, setContent] = useState("신청 마감일이 12월 18일로 변경되었습니다.");
-  const [alreadyDone, setAlreadyDone] = useState(false);
-  const [results, setResults] = useState<(Result & { label: string })[]>([]);
-  const [error, setError] = useState("");
+  const [status, setStatus] = useState<Status>(null);
 
-  async function send() {
-    setError("");
-    try {
-      const res = await fetch(`${API_URL}/api/sample/events`, {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({
-          event_id: eventId,
-          version,
-          content,
-          already_done: alreadyDone,
-        }),
-      });
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const data: Result = await res.json();
-      setResults((r) => [{ ...data, label: `${eventId} v${version}` }, ...r]);
-    } catch (e) {
-      setError(`백엔드에 연결할 수 없습니다 (${API_URL}): ${(e as Error).message}`);
-    }
-  }
+  useEffect(() => {
+    (async () => {
+      try {
+        const s = await fetch(`${API_URL}/api/session`, {
+          method: "POST",
+          credentials: "include",
+        });
+        if (!s.ok) throw new Error(`HTTP ${s.status}`);
+        const { created } = await s.json();
+        const p = await fetch(`${API_URL}/api/passes`, { credentials: "include" });
+        if (!p.ok) throw new Error(`HTTP ${p.status}`);
+        const passes: unknown[] = await p.json();
+        setStatus({ session: created ? "new" : "continued", passes: passes.length });
+      } catch (e) {
+        setStatus({ error: `백엔드에 연결할 수 없습니다 (${API_URL}): ${(e as Error).message}` });
+      }
+    })();
+  }, []);
 
   return (
     <main className="mx-auto w-full max-w-2xl p-8 space-y-6">
       <header>
-        <h1 className="text-2xl font-bold">langsmith-kch</h1>
-        <p className="text-sm text-zinc-500">
-          세팅 확인용 샘플 화면입니다. 주제가 정해지면 교체합니다.{" "}
-          <span className="rounded bg-zinc-100 px-1">예제 재생</span>
-        </p>
+        <h1 className="text-2xl font-bold">약속씨</h1>
+        <p className="text-sm text-zinc-500">연결 확인용 임시 화면입니다. 홈 화면이 생기면 교체합니다.</p>
       </header>
-
-      <section className="space-y-3 rounded-lg border p-4">
-        <div className="flex gap-3">
-          <label className="flex-1 text-sm">
-            사건 ID
-            <input
-              className="mt-1 w-full rounded border px-2 py-1"
-              value={eventId}
-              onChange={(e) => setEventId(e.target.value)}
-            />
-          </label>
-          <label className="w-24 text-sm">
-            버전
-            <input
-              type="number"
-              min={1}
-              className="mt-1 w-full rounded border px-2 py-1"
-              value={version}
-              onChange={(e) => setVersion(Number(e.target.value))}
-            />
-          </label>
-        </div>
-        <label className="block text-sm">
-          원문 (비우면 근거 부족)
-          <textarea
-            className="mt-1 w-full rounded border px-2 py-1"
-            rows={3}
-            value={content}
-            onChange={(e) => setContent(e.target.value)}
-          />
-        </label>
-        <label className="flex items-center gap-2 text-sm">
-          <input
-            type="checkbox"
-            checked={alreadyDone}
-            onChange={(e) => setAlreadyDone(e.target.checked)}
-          />
-          이미 신청 완료한 사용자
-        </label>
-        <button
-          onClick={send}
-          className="rounded bg-black px-4 py-2 text-sm text-white hover:bg-zinc-800"
-        >
-          사건 보내기
-        </button>
-        {error && <p className="text-sm text-red-600">{error}</p>}
+      <section className="rounded-lg border p-4 text-sm">
+        {status === null && <p>연결 확인 중…</p>}
+        {status && "error" in status && <p className="text-red-600">{status.error}</p>}
+        {status && "passes" in status && (
+          <p>
+            세션 {status.session === "new" ? "새로 시작" : "이어서 사용"} · 예제 이용권{" "}
+            {status.passes}개
+          </p>
+        )}
       </section>
-
-      <ul className="space-y-2">
-        {results.map((r, i) => (
-          <li key={i} className="flex items-center gap-3 rounded border p-3 text-sm">
-            <span className={`rounded px-2 py-0.5 font-mono text-xs ${badge[r.decision]}`}>
-              {r.decision}
-            </span>
-            <span className="text-zinc-500">{r.label}</span>
-            <span>{r.reason}</span>
-          </li>
-        ))}
-      </ul>
+      <a className="text-sm underline" href="/design">
+        디자인 시스템 보기
+      </a>
     </main>
   );
 }
