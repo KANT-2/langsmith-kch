@@ -144,3 +144,38 @@ def test_decide_notice_holds_run_to_deadline(monkeypatch):
     result = decide_notice(inp, model=None, budget=budget)
     assert result.failure == "TimeoutError" and result.plan["decision"] == "HOLD"
     release.set()
+
+
+def test_runner_uses_the_agents_own_budget_and_rejects_another():
+    from test_personal_deep_agents import agent, ai
+
+    budget = ExecutionBudget()
+    a = agent([ai("조용히 확인했어요.")], budget)
+    assert a.personal_budget is budget
+    with pytest.raises(ValueError, match="share one budget"):
+        run_skill_agent(a, SILENT_FACTS, "판단", budget=ExecutionBudget())
+
+
+def test_each_explain_call_gets_a_fresh_budget(monkeypatch):
+    from pathlib import Path
+
+    from test_personal_checklist import _budget_model
+    from test_personal_deep_agents import ai
+
+    from app.agents import personal_skill
+
+    seen = []
+    original = personal_skill.run_skill_agent
+
+    def spy(agent, facts, question, **kw):
+        seen.append(kw["budget"])
+        return original(agent, facts, question, **kw)
+
+    monkeypatch.setattr(personal_skill, "run_skill_agent", spy)
+    root = Path(__file__).resolve().parents[2] / "skills"
+    for _ in range(2):
+        out = personal_skill.explain_policy(
+            _budget_model([ai("조용히 확인했어요.")]), SILENT_FACTS, root, "판단"
+        )
+        assert out["plan"]["decision"] in {"SILENT", "HOLD"}
+    assert seen[0] is not seen[1] and seen[1].tokens <= seen[1].max_tokens

@@ -81,6 +81,37 @@ def test_openai_transport_limits_are_applied_without_network():
     assert bounded.max_tokens == 512
 
 
+def test_anthropic_transport_limits_are_applied_without_network():
+    from langchain_anthropic import ChatAnthropic
+
+    from app.agents.personal_budget import bounded_model
+
+    model = ChatAnthropic(
+        model="claude-haiku-4-5", api_key="placeholder", timeout=120, max_retries=2
+    )
+    assert model._client.max_retries == 2  # cached SDK client, as after a first call
+    bounded = bounded_model(model, ExecutionBudget(max_seconds=10))
+    for client in (bounded._client, bounded._async_client):
+        assert client is not model._client
+        assert client.max_retries == 0
+        assert 0 < client.timeout <= 10
+    assert bounded.max_tokens == 512
+
+
+def test_unverified_provider_package_fails_closed():
+    from app.agents.personal_budget import bounded_model
+
+    class Other:
+        def model_copy(self, *, update):
+            copy = Other()
+            copy.__dict__.update(update)
+            return copy
+
+    Other.__module__ = "langchain_otherprovider.chat_models"
+    with pytest.raises(ValueError, match="execution limits"):
+        bounded_model(Other(), ExecutionBudget())
+
+
 def test_tool_schema_reservation_includes_description():
     from app.agents.personal_budget import tool_schema_upper_bound
 
@@ -176,3 +207,27 @@ def test_classifier_reserves_input_schema_and_output_ceiling():
     ]
     expected = token_upper_bound(messages) + tool_schema_upper_bound([Candidate]) + 512
     assert budget.ceiling == expected
+
+
+@pytest.mark.parametrize("status", [429, 500])
+def test_openai_bounded_model_sends_exactly_one_request_on_errors(status):
+    """Controlled HTTP transport: rate limits and server errors are never retried."""
+    import httpx
+    from langchain_openai import ChatOpenAI
+
+    from app.agents.personal_budget import bounded_model
+
+    seen = []
+
+    def handler(request):
+        seen.append(request.url.path)
+        return httpx.Response(status, json={"error": {"type": "x", "message": "x"}})
+
+    client = httpx.Client(transport=httpx.MockTransport(handler))
+    model = ChatOpenAI(
+        model="gpt-4.1-mini", api_key="placeholder", http_client=client, max_retries=3
+    )
+    bounded = bounded_model(model, ExecutionBudget(max_seconds=10))
+    with pytest.raises(Exception):  # noqa: B017 - SDK error class differs by status
+        bounded.invoke("x")
+    assert seen == ["/v1/chat/completions"]

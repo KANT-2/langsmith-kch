@@ -52,12 +52,16 @@ def build_personal_skill_agent(
             "anything. Delegation is not allowed from here."
         ),
         # The subagent may not delegate again; delegation depth is 1.
-        "middleware": [*bounded, delegation_limit_middleware(0)],
+        "middleware": [tool_allowlist_middleware(), *bounded, delegation_limit_middleware(0)],
     }
-    return create_deep_agent(
+    agent = create_deep_agent(
         model=model,
         subagents=[delegate],
-        middleware=[*bounded, delegation_limit_middleware(max_delegations)],
+        middleware=[
+            tool_allowlist_middleware(),
+            *bounded,
+            delegation_limit_middleware(max_delegations),
+        ],
         tools=[personal_policy_tool(authorized_facts)],
         skills=["/"],
         backend=FilesystemBackend(root_dir=root, virtual_mode=True),
@@ -68,6 +72,22 @@ def build_personal_skill_agent(
             "Your response is explanatory only; the host uses the verified plan."
         ),
     )
+    # The host runner must hold the run to the same budget the middleware charges.
+    agent.personal_budget = budget
+    return agent
+
+
+def explain_policy(
+    model, authorized_facts: dict, skill_root, question: str, *, max_delegations=1, retries=1
+):
+    """One host call = one fresh budget and agent, so no run inherits another's spending."""
+    from .personal_budget import ExecutionBudget
+
+    budget = ExecutionBudget()
+    agent = build_personal_skill_agent(
+        model, authorized_facts, skill_root, budget=budget, max_delegations=max_delegations
+    )
+    return run_skill_agent(agent, authorized_facts, question, retries=retries, budget=budget)
 
 
 def budget_middleware(budget):
@@ -106,6 +126,43 @@ def budget_middleware(budget):
         return response
 
     return [bounded_model, bounded_tool]
+
+
+# The explainer only reads the policy skill. Write, edit, delete and search tools are
+# denied by permissions anyway; offering their schemas cost ~6 KB of every model
+# call's reservation and invited calls that could only fail.
+READ_ONLY_TOOLS = frozenset({"ls", "read_file", "task", "check_personal_policy"})
+
+
+def tool_allowlist_middleware(allowed=READ_ONLY_TOOLS):
+    """Offer only allowlisted tools to the model and refuse any other tool call."""
+    from langchain.agents.middleware import AgentMiddleware
+    from langchain_core.messages import ToolMessage
+
+    allowed = frozenset(allowed)
+
+    def tool_name(tool):
+        if isinstance(tool, dict):
+            return tool.get("name") or (tool.get("function") or {}).get("name")
+        return getattr(tool, "name", None)
+
+    class PersonalToolAllowlist(AgentMiddleware):
+        def wrap_model_call(self, request, handler):
+            tools = [tool for tool in request.tools if tool_name(tool) in allowed]
+            return handler(request.override(tools=tools))
+
+        def wrap_tool_call(self, request, handler):
+            name = request.tool_call["name"]
+            if name not in allowed:
+                return ToolMessage(
+                    content="tool not available; answer from check_personal_policy",
+                    tool_call_id=request.tool_call["id"],
+                    name=name,
+                    status="error",
+                )
+            return handler(request)
+
+    return PersonalToolAllowlist()
 
 
 def delegation_limit_middleware(max_delegations: int):
@@ -160,7 +217,11 @@ def run_skill_agent(agent, authorized_facts: dict, question: str, *, retries: in
     if type(retries) is not int or not 0 <= retries <= 1:
         raise ValueError("invalid retry limit")
     plan = evaluate(deepcopy(authorized_facts)).as_dict()  # PermissionError propagates
-    budget = budget if budget is not None else ExecutionBudget()
+    bound = getattr(agent, "personal_budget", None)
+    if budget is None:
+        budget = bound if bound is not None else ExecutionBudget()
+    elif bound is not None and budget is not bound:
+        raise ValueError("runner and agent middleware must share one budget")
     attempts = 0
     while True:
         attempts += 1

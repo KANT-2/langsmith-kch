@@ -115,23 +115,62 @@ def token_upper_bound(messages) -> int:
     return total
 
 
+# Real provider classes whose SDK client is rebuilt and checked. Any other provider
+# package fails closed: copying a field there does not prove the transport obeys it.
+VERIFIED_PROVIDERS = ("langchain_openai", "langchain_anthropic")
+
+
+def _timeout_field(cls):
+    fields = getattr(cls, "model_fields", {})
+    for name in ("request_timeout", "default_request_timeout", "timeout"):
+        if name in fields:
+            return name
+    for name, info in fields.items():
+        if getattr(info, "alias", None) == "timeout":
+            return name
+    return "timeout"
+
+
+def _client_limits_hold(bounded, remaining) -> bool:
+    """The SDK clients that actually send requests must carry the limits."""
+    clients = [
+        getattr(bounded, name, None)
+        for name in ("root_client", "root_async_client", "_client", "_async_client")
+    ]
+    clients = [client for client in clients if client is not None]
+    if not clients:
+        return False
+    for client in clients:
+        timeout = getattr(client, "timeout", None)
+        timeout = getattr(timeout, "read", timeout)  # httpx.Timeout or float
+        if getattr(client, "max_retries", None) != 0:
+            return False
+        if not isinstance(timeout, (int, float)) or not 0 < timeout <= remaining:
+            return False
+    return True
+
+
 def bounded_model(model, budget):
     """Apply and verify provider limits before dispatch; never silently retry."""
     if not hasattr(model, "model_copy"):
         raise ValueError("model cannot enforce execution limits")
-    fields = getattr(type(model), "model_fields", {})
-    timeout_field = "request_timeout" if "request_timeout" in fields else "timeout"
+    module = type(model).__module__
+    timeout_field = _timeout_field(type(model))
     remaining = budget.remaining_seconds()
     limits = {"max_tokens": 512, "max_retries": 0, timeout_field: remaining}
-    # OpenAI SDK clients are created at model initialization; copying fields alone
-    # does not change their transport timeout or retry configuration.
-    if type(model).__module__.startswith("langchain_openai"):
-        limits["client"] = None
-        limits["async_client"] = None
-        limits["root_client"] = None
-        limits["root_async_client"] = None
-        bounded = type(model).model_validate({**model.__dict__, **limits})
-        limits = {k: v for k, v in limits.items() if not k.endswith("client")}
+    if module.startswith(VERIFIED_PROVIDERS):
+        # SDK clients are created once per model object (and cached); copying fields
+        # alone keeps the old transport timeout and retries. Rebuild without them.
+        fields = type(model).model_fields
+        data = {name: getattr(model, name) for name in fields if hasattr(model, name)}
+        for name in ("client", "async_client", "root_client", "root_async_client"):
+            if name in fields:
+                data[name] = None
+        bounded = type(model).model_validate({**data, **limits})
+        if not _client_limits_hold(bounded, remaining):
+            raise ValueError("provider execution limits unavailable")
+    elif module.startswith("langchain_") and not module.startswith("langchain_core"):
+        raise ValueError("provider execution limits unavailable")
     else:
         bounded = model.model_copy(update=limits)
     if any(getattr(bounded, key, None) != value for key, value in limits.items()):

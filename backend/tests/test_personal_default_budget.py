@@ -17,13 +17,20 @@ from test_personal_checklist import (
 from app.agents.personal_budget import ExecutionBudget
 from app.agents.personal_classifier import classify_message
 
-REALISTIC = {"input_tokens": 4000, "output_tokens": 200, "total_tokens": 4200}
+# Assumed per-call usage; below every call's byte bound, as real usage must be.
+REALISTIC = {"input_tokens": 2300, "output_tokens": 200, "total_tokens": 2500}
 
 
 class TrackingBudget(ExecutionBudget):
     """Records the highest committed total (settled + pending) ever reached."""
 
     peak: int = 0
+    worst_case: bool = False
+
+    def settle(self, reservation: int, actual: int):
+        if self.worst_case:  # provider spends every reserved token
+            actual = self._pending[reservation]
+        return super().settle(reservation, actual)
 
     def reserve(self, token_ceiling: int = 0):
         reservation = super().reserve(token_ceiling)
@@ -78,20 +85,71 @@ def test_policy_then_answer_fits_default_budget():
     assert budget.peak <= 20000
 
 
-def test_delegation_never_commits_past_20000():
-    """Whatever the run spends, committed tokens never pass the cap; overflow is HOLD."""
+def _delegation_responses():
+    return [
+        _policy_call(),
+        _task_call().model_copy(update={"usage_metadata": REALISTIC}),
+        AIMessage(content="하위 결과", usage_metadata=REALISTIC),
+        AIMessage(content="조용히 확인했어요.", usage_metadata=REALISTIC),
+    ]
+
+
+def test_one_delegation_fits_default_budget():
     from app.agents.personal_skill import run_skill_agent
 
-    usage = dict(REALISTIC)
-    responses = [
-        _policy_call(),
-        _task_call().model_copy(update={"usage_metadata": usage}),
-        AIMessage(content="하위 결과", usage_metadata=usage),
-        AIMessage(content="조용히 확인했어요.", usage_metadata=usage),
-    ]
     budget = TrackingBudget()
-    out = run_skill_agent(_skill_agent(responses, budget), SILENT_FACTS, "판단", budget=budget)
+    out = run_skill_agent(
+        _skill_agent(_delegation_responses(), budget), SILENT_FACTS, "판단", budget=budget
+    )
+    assert out["failure"] is None and out["delegations"] == 1
+    assert budget.peak <= 20000
+
+
+def test_worst_case_spending_holds_before_passing_20000():
+    """If every call spent its full reservation, the run stops at the cap as HOLD."""
+    from app.agents.personal_skill import run_skill_agent
+
+    budget = TrackingBudget()
+    budget.worst_case = True
+    out = run_skill_agent(
+        _skill_agent(_delegation_responses(), budget), SILENT_FACTS, "판단", budget=budget
+    )
     assert budget.peak <= 20000 and budget.tokens <= 20000
-    assert out["failure"] in (None, "TimeoutError")
-    if out["failure"]:
-        assert out["plan"]["decision"] == "HOLD" and out["explanation"] is None
+    assert out["failure"] == "TimeoutError"
+    assert out["plan"]["decision"] == "HOLD" and out["explanation"] is None
+
+
+def test_explainer_is_offered_read_only_tools():
+    from app.agents.personal_skill import READ_ONLY_TOOLS
+
+    seen = []
+    budget = ExecutionBudget()
+    original = budget.reserve
+
+    def spy(ceiling=0):
+        seen.append(ceiling)
+        return original(ceiling)
+
+    budget.reserve = spy
+    agent = _skill_agent(
+        [AIMessage(content="조용히 확인했어요.", usage_metadata=REALISTIC)], budget
+    )
+    agent.invoke({"messages": [{"role": "user", "content": "확인"}]})
+    assert READ_ONLY_TOOLS == {"ls", "read_file", "task", "check_personal_policy"}
+    assert seen and seen[0] < 8000  # write/edit/delete/glob/grep schemas not reserved
+
+
+def test_disallowed_tool_call_is_refused():
+    from langchain_core.messages import ToolMessage
+
+    write = AIMessage(
+        content="",
+        tool_calls=[{"name": "write_file", "args": {"file_path": "/x", "content": "y"}, "id": "w"}],
+        usage_metadata=REALISTIC,
+    )
+    agent = _skill_agent(
+        [write, AIMessage(content="끝", usage_metadata=REALISTIC)], ExecutionBudget()
+    )
+    out = agent.invoke({"messages": [{"role": "user", "content": "확인"}]})
+    refused = [m for m in out["messages"] if isinstance(m, ToolMessage)]
+    assert refused and refused[0].status == "error" and "not available" in refused[0].content
