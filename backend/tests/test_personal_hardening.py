@@ -234,3 +234,44 @@ def test_malformed_classifier_attempts_are_charged():
     }
     assert budget.calls == 2
     assert budget.tokens == 280
+
+
+def test_budget_exact_limits_and_failed_reservations():
+    budget = ExecutionBudget(max_calls=2, max_tokens=10)
+    first = budget.reserve(6)
+    with pytest.raises(TimeoutError):
+        budget.reserve(5)
+    assert (budget.calls, budget.tokens) == (1, 6)
+    budget.settle(first, 4)
+    second = budget.reserve(6)
+    budget.settle(second, 6)
+    assert (budget.calls, budget.tokens) == (2, 10)
+    with pytest.raises(TimeoutError):
+        budget.reserve(0)
+
+
+def test_budget_expired_reservation_and_settlement(monkeypatch):
+    from app.agents import personal_budget
+
+    budget = ExecutionBudget(started=0, max_seconds=90)
+    monkeypatch.setattr(personal_budget, "monotonic", lambda: 89.0)
+    reservation = budget.reserve(10)
+    monkeypatch.setattr(personal_budget, "monotonic", lambda: 90.0)
+    with pytest.raises(TimeoutError):
+        budget.settle(reservation, 5)
+    assert (budget.calls, budget.tokens) == (1, 5)
+    with pytest.raises(TimeoutError):
+        budget.reserve(0)
+    with pytest.raises(ValueError):
+        budget.settle(reservation, 0)
+
+
+@pytest.mark.parametrize("actual", [-1, 11, True, 1.5])
+def test_invalid_settlement_preserves_reservation(actual):
+    budget = ExecutionBudget(max_tokens=10)
+    reservation = budget.reserve(10)
+    with pytest.raises(ValueError):
+        budget.settle(reservation, actual)
+    assert budget.tokens == 10
+    budget.settle(reservation, 5)
+    assert budget.tokens == 5
