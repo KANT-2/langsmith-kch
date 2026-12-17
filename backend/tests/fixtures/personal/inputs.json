@@ -748,5 +748,43 @@
       "reminder_days": 3,
       "tone": "warm"
     }
+  },
+  "S11-policy": {
+    "owner_id": "owner",
+    "authorized_owner_id": "owner",
+    "agreement_id": "loan",
+    "kind": "loan_message",
+    "principal": 1000000,
+    "due_on": "2027-01-25",
+    "interest_kind": "none_explicit",
+    "interest_basis": "signed-terms",
+    "terms_version": 1,
+    "as_of": "2027-01-22T09:00:00+09:00",
+    "preference": {
+      "confirmed": true,
+      "reminder_enabled": true,
+      "reminder_days": 3,
+      "tone": "warm"
+    },
+    "reschedule_requested": true
+  },
+  "S14-D1-policy": {
+    "owner_id": "owner",
+    "authorized_owner_id": "owner",
+    "agreement_id": "loan",
+    "kind": "loan_response",
+    "principal": 1000000,
+    "due_on": "2027-01-25",
+    "interest_kind": "none_explicit",
+    "interest_basis": "signed-terms",
+    "terms_version": 1,
+    "as_of": "2027-01-22T09:00:00+09:00",
+    "preference": {
+      "confirmed": true,
+      "reminder_enabled": true,
+      "reminder_days": 3,
+      "tone": "warm"
+    },
+    "choice": "planned"
   }
 }

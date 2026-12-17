@@ -187,5 +187,13 @@
   "S14-overdue": {
     "decision": "SILENT",
     "reason": "deadline_passed"
+  },
+  "S11-policy": {
+    "decision": "ACTION",
+    "reason": "reschedule_requested"
+  },
+  "S14-D1-policy": {
+    "decision": "SILENT",
+    "reason": "already_responded"
   }
 }
