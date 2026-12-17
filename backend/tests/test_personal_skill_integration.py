@@ -8,8 +8,8 @@ from app.agents.personal_skill import build_personal_skill_agent, personal_polic
 
 class SkillIntegrationTests(unittest.TestCase):
     def test_tool_and_agent(self):
-        from test_personal_checklist import USAGE, _budget_model
         from langchain_core.messages import AIMessage, ToolMessage
+        from test_personal_checklist import USAGE, _budget_model
 
         facts = {
             "owner_id": "a",

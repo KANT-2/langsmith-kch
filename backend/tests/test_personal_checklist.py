@@ -549,8 +549,6 @@ def test_model_backed_selector_is_metered():
 def _agent(responses, facts, budget=None):
     from pathlib import Path
 
-    from langchain_core.language_models.fake_chat_models import FakeMessagesListChatModel
-
     from app.agents.personal_skill import build_personal_skill_agent
 
     root = Path(__file__).resolve().parents[2] / "skills"

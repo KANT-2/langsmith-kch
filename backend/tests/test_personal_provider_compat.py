@@ -32,3 +32,35 @@ def test_token_upper_bound_is_local_and_conservative():
     budget = ExecutionBudget(max_tokens=bound + 4095)
     with pytest.raises(TimeoutError):
         budget.reserve(bound + 4096)
+
+
+def test_remaining_time_and_provider_limits(monkeypatch):
+    from types import SimpleNamespace
+
+    from app.agents import personal_budget
+
+    budget = ExecutionBudget(started=0)
+    monkeypatch.setattr(personal_budget, "monotonic", lambda: 89.0)
+
+    class Model:
+        def model_copy(self, *, update):
+            return SimpleNamespace(**update)
+
+    bounded = personal_budget.bounded_model(Model(), budget)
+    assert bounded.timeout == 1 and bounded.max_retries == 0 and bounded.max_tokens == 512
+    monkeypatch.setattr(personal_budget, "monotonic", lambda: 90.0)
+    with pytest.raises(TimeoutError):
+        personal_budget.bounded_model(Model(), budget)
+
+
+def test_provider_ignoring_retry_limit_is_rejected():
+    from types import SimpleNamespace
+
+    from app.agents.personal_budget import bounded_model
+
+    class Model:
+        def model_copy(self, *, update):
+            return SimpleNamespace(**dict(update, max_retries=2))
+
+    with pytest.raises(ValueError, match="execution limits"):
+        bounded_model(Model(), ExecutionBudget())

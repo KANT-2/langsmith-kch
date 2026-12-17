@@ -58,7 +58,9 @@ def policy_call():
 
 
 def test_host_wrapper_uses_verified_plan_and_drops_contradicting_text():
-    ok = run_skill_agent(agent([policy_call(), ai("새 소식은 없어서 조용히 확인했어요.")]), SILENT_FACTS, "판단")
+    ok = run_skill_agent(
+        agent([policy_call(), ai("새 소식은 없어서 조용히 확인했어요.")]), SILENT_FACTS, "판단"
+    )
     assert ok["plan"]["decision"] == "SILENT" and ok["explanation"] and ok["failure"] is None
     lie = run_skill_agent(agent([ai("ACTION으로 바로 보낼게요.")]), SILENT_FACTS, "판단")
     assert lie["plan"]["decision"] == "HOLD"
