@@ -1,4 +1,6 @@
 import type { Case, Draft, OutboxItem, Pass, Record as ProcessingRecord } from "./types.ts";
+import type { AnswerBody, ConfirmBody, ReceiptBody, Refund } from "./refunds.ts";
+import { FixtureError, fixtureServer } from "./refund-fixtures.ts";
 
 export const API_BASE = (process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000").replace(/\/$/, "");
 export type Failure = { error?: string; detail?: unknown; draft?: Draft; new_case_id?: string | null;
@@ -62,6 +64,46 @@ export const api = {
   edit: (id: string, body: string) => request<Draft>(`/api/drafts/${encodeURIComponent(id)}`, { method: "PUT", body: JSON.stringify({ body }) }),
   act: (id: string, action: "approve" | "reject") => request<Draft>(`/api/drafts/${encodeURIComponent(id)}/${action}`, { method: "POST" }),
 };
+// 환불 후속 추적(S17). NEXT_PUBLIC_REFUND_SOURCE = "api"(서버만) | "fixture"(연습용 자료만) | 비움(자동).
+// 자동이면 서버에 먼저 묻고, 서버가 꺼져 있거나 /api/refunds 경로가 아직 없을 때만 연습용 자료로 돕니다.
+// 연습용 자료일 때는 화면에 그 사실을 표시합니다(refundSource()).
+type RefundSource = "api" | "fixture";
+const REFUND_ENV = process.env.NEXT_PUBLIC_REFUND_SOURCE;
+let refundMode: RefundSource | undefined = REFUND_ENV === "api" || REFUND_ENV === "fixture" ? REFUND_ENV : undefined;
+export const refundSource = () => refundMode;
+/** 경로 자체가 없는 404·405(FastAPI 기본 응답)나 연결 실패만 "서버에 환불 기능이 없음"으로 봅니다. */
+function routeMissing(error: unknown) {
+  if (!(error instanceof ApiError)) return !(error instanceof DOMException && error.name === "AbortError");
+  return (error.status === 404 || error.status === 405) && !error.data.error && typeof error.data.detail === "string";
+}
+async function refundCall<T>(viaApi: () => Promise<T>, viaFixture: () => T, signal?: AbortSignal): Promise<T> {
+  if (refundMode !== "fixture") {
+    try {
+      const result = await viaApi();
+      refundMode = "api";
+      return result;
+    } catch (error) {
+      if (refundMode === "api" || !routeMissing(error)) throw error;
+      refundMode = "fixture";
+    }
+  }
+  signal?.throwIfAborted();
+  try {
+    return viaFixture();
+  } catch (error) {
+    if (error instanceof FixtureError) throw new ApiError(error.status, { error: error.code });
+    throw error;
+  }
+}
+const refundPath = (id: string, action?: string) => `/api/refunds/${encodeURIComponent(id)}${action ? `/${action}` : ""}`;
+const post = (body: unknown) => ({ method: "POST", body: JSON.stringify(body) });
+export const refundApi = {
+  list: (signal?: AbortSignal) => refundCall(() => request<Refund[]>("/api/refunds", { signal }), fixtureServer.list, signal),
+  get: (id: string, signal?: AbortSignal) => refundCall(() => request<Refund>(refundPath(id), { signal }), () => fixtureServer.get(id), signal),
+  confirm: (id: string, body: ConfirmBody) => refundCall(() => request<Refund>(refundPath(id, "confirm"), post(body)), () => fixtureServer.confirm(id, body)),
+  answer: (id: string, body: AnswerBody) => refundCall(() => request<Refund>(refundPath(id, "answer"), post(body)), () => fixtureServer.answer(id, body)),
+  receipt: (id: string, body: ReceiptBody) => refundCall(() => request<Refund>(refundPath(id, "receipts"), post(body)), () => fixtureServer.receipts(id, body)),
+};
 export function errorMessage(error: unknown): string {
   if (!(error instanceof ApiError)) return "서버에 연결하지 못했어요. 잠시 후 다시 시도해 주세요.";
   if (error.status === 401) return "세션이 끝났어요. 홈에서 다시 시작해 주세요.";
@@ -73,6 +115,7 @@ export function errorMessage(error: unknown): string {
     incomplete: "확인할 자료가 남아 있어 저장할 수 없어요.",
     rejected: "이미 거절한 요청서예요.", already_sent: "이미 모의 발송함에 저장된 요청서예요.",
     not_editable: "이 요청서는 수정할 수 없어요.", banned_words: "요청서 문구를 다시 확인해 주세요.",
+    due_required: "업체가 안내한 날짜를 입력해 주세요.", invalid_receipt: "받은 금액과 날짜를 다시 확인해 주세요.",
   };
   if (error.data.error && messages[error.data.error]) return messages[error.data.error];
   return error.status === 404 ? "요청한 자료를 찾지 못했어요." : "자료를 불러오지 못했어요. 다시 시도해 주세요.";

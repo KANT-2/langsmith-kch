@@ -1,9 +1,10 @@
 "use client";
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { Banner, Button, DecisionChip, SectionHeader } from "@/components/ui";
+import { Banner, Button, Chip, DecisionChip, SectionHeader } from "@/components/ui";
 import { ProductShell } from "@/components/product-shell";
-import { api, getCase, errorMessage } from "@/lib/api";
+import { api, getCase, errorMessage, refundApi } from "@/lib/api";
+import { amountLabel, dueLabel, PHASE_CHIP, refundPhase, todayRefund, todayRefundCopy, type Refund } from "@/lib/refunds";
 import { activeCases } from "@/lib/inbox";
 import type { Case } from "@/lib/types";
 
@@ -11,6 +12,13 @@ export default function Home() {
   const [cases, setCases] = useState<Case[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [refund, setRefund] = useState<Refund | null>(null);
+  useEffect(() => {
+    // 환불 카드는 확인할 일 목록과 따로 불러와, 한쪽이 실패해도 다른 쪽은 보입니다.
+    const abort = new AbortController();
+    refundApi.list(abort.signal).then(list => { if (!abort.signal.aborted) setRefund(todayRefund(list)); }).catch(() => {});
+    return () => abort.abort();
+  }, []);
   useEffect(() => {
     const abort = new AbortController();
     const signal = abort.signal;
@@ -21,12 +29,14 @@ export default function Home() {
     return () => abort.abort();
   }, []);
 
+  // 손이 필요한 환불(수령 확인·후보·일부 수령)도 오늘 확인할 약속으로 셉니다. 예정만 있는 환불은 세지 않아요.
+  const refundTodo = refund && ["awaiting", "candidate", "partial"].includes(refundPhase(refund)) ? 1 : 0;
   return <ProductShell current="/">
     <section className="promise-hero">
       <div>
         <span className="promise-kicker">오늘의 약속</span>
         <h1 className="sj-display" aria-live="polite">{loading ? "약속을 살펴보고 있어요" : error ? "확인할 일을 불러오지 못했어요" :
-          cases.length ? `지금 확인할 약속이 ${cases.length}건 있어요` : "지금은 확인할 일이 없어요"}</h1>
+          cases.length + refundTodo ? `지금 확인할 약속이 ${cases.length + refundTodo}건 있어요` : "지금은 확인할 일이 없어요"}</h1>
         <p>센터에서 받은 소식을 알려 주세요. 남은 수업과 앞으로 낼 금액을 따로 확인해 드려요.</p>
         <Link className="sj-btn" href="/notices">받은 소식 확인하기 <span aria-hidden="true">→</span></Link>
       </div>
@@ -40,6 +50,7 @@ export default function Home() {
         <path d="m144 119 11 11 23-25" fill="none" stroke="var(--surface)" strokeWidth="7" strokeLinecap="round" strokeLinejoin="round"/>
       </svg>
     </section>
+    {refund && <TodayRefund refund={refund} />}
     <SectionHeader title="확인할 일" action={<Link href="/records" className="sj-btn sj-btn--text">처리 기록 보기</Link>} />
     {loading ? <p role="status">최근 기록을 불러오고 있어요.</p> : error ?
       <Banner title={error}><Button variant="text" onClick={() => window.location.reload()}>다시 불러오기</Button></Banner> :
@@ -47,4 +58,20 @@ export default function Home() {
         <DecisionChip decision={c.decision} /><strong>{c.summary}</strong><span aria-hidden="true">→</span>
       </Link>) : <p className="promise-empty">새 소식이 오면 먼저 알려 드릴게요. 확인이 끝난 약속은 처리 기록에 남아요.</p>}
   </ProductShell>;
+}
+
+/** H1 '오늘의 한 가지' — 지금 손이 필요한 환불 하나. 날짜는 업체가 안내한 날짜라고 밝힙니다. */
+function TodayRefund({ refund }: { refund: Refund }) {
+  const phase = refundPhase(refund);
+  const chip = PHASE_CHIP[phase];
+  const candidate = phase === "candidate";
+  return <section aria-labelledby="today-refund">
+    <Link className="sj-box refund-today" data-tone={chip.tone === "due" ? "due" : undefined} href={`/refunds/${encodeURIComponent(refund.refund_id)}`}>
+      <span className="sj-eyebrow" id="today-refund">오늘의 한 가지</span>
+      <span className="refund-today__head"><Chip tone={chip.tone}>{chip.label}</Chip><span className="sj-caption">{refund.business_name} 환불</span></span>
+      <strong className="sj-subtitle">{todayRefundCopy(refund)}</strong>
+      <span className="sj-caption">{candidate ? "예정일 후보" : "업체가 안내한 날짜"} {dueLabel(candidate ? refund.candidate?.due_on : refund.due_on)} · 금액 {amountLabel(candidate ? refund.candidate?.amount : refund.amount)}</span>
+      <span className="refund-today__go">환불 진행 보기 <span aria-hidden="true">→</span></span>
+    </Link>
+  </section>;
 }

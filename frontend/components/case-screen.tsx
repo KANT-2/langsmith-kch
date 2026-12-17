@@ -5,7 +5,8 @@ import { useEffect, useRef, useState } from "react";
 import { Banner, Button, TextArea, Callout, Checklist, Chip, ConsultTable, DecisionChip, ProgressSteps, SectionHeader, Sheet, Stat, Stats, Tabs, TabPanel } from "@/components/ui";
 import { ProductShell } from "./product-shell";
 import { NoticeForm } from "./notice-form";
-import { api, API_BASE, ApiError, errorMessage, getCase } from "@/lib/api";
+import { api, API_BASE, ApiError, errorMessage, getCase, refundApi } from "@/lib/api";
+import { refundForCase } from "@/lib/refunds";
 import { monitorCase, STEPS } from "@/lib/case-monitor";
 import { DRAFT_LABEL, isPending, missingLabel, moneyLabel, ROUTE_LABEL } from "@/lib/presentation";
 import { MOCK_SEND_NOTICE, formatDate } from "@/lib/copy";
@@ -29,6 +30,9 @@ export function CaseScreen({ id }: { id: string }) {
   const [pending, setPending] = useState(false);
   const [reload, setReload] = useState(0);
   const [latestCase, setLatestCase] = useState<string | null>(null);
+  // H4d: 모의 발송 뒤 이어서 볼 환불 진행. 모의 발송만으로 환불 약속을 만들지는 않습니다.
+  const [refundLink, setRefundLink] = useState<string | null>(null);
+  const [sent, setSent] = useState(false);
   const lock = useRef(false);
   useEffect(() => {
     const abort = new AbortController();
@@ -54,6 +58,11 @@ export function CaseScreen({ id }: { id: string }) {
       setDrafts((old) => old.map((d) => d.draft_id === draft.draft_id ? result : d));
       setSelected(null);
       setEditing(null);
+      setSent(action === "approve");
+      if (action === "approve") {
+        setRefundLink(null);
+        refundApi.list().then((list) => setRefundLink(refundForCase(list, draft.case_id, data?.pass_id)?.refund_id ?? null)).catch(() => setRefundLink(null));
+      }
       setNotice(action === "edit" ? "새 버전으로 저장했어요. 내용을 다시 확인해 주세요." : action === "approve" ? "모의 발송함에 저장했어요. 실제 제출은 직접 해 주세요." : "요청서를 거절했어요. 모의 발송함에는 저장하지 않았어요.");
     } catch (e) {
       setSelected(null); setError(errorMessage(e));
@@ -91,7 +100,10 @@ export function CaseScreen({ id }: { id: string }) {
       {missing.length > 0 && <Checklist items={missing.map((label) => ({ label: missingLabel(label), checked: false }))} />}
       {latestCase ? <Button onClick={() => router.push(`/cases/${encodeURIComponent(latestCase)}`)}>최신 사건 확인하기</Button> : <Button onClick={retry}>사건 다시 불러오기</Button>}
     </Banner></div>}
-    {notice && <div className="product-section" ref={el => { el?.scrollIntoView({ block: "nearest" }); }}><Banner tone="done" title={notice}><Link className="sj-btn sj-btn--text" href="/records">처리 기록 보기</Link></Banner></div>}
+    {notice && <div className="product-section" ref={el => { el?.scrollIntoView({ block: "nearest" }); }}><Banner tone="done" title={notice}>
+      {sent && <p>업체에 직접 요청한 뒤 답변을 받으면 환불 예정일과 수령 여부를 함께 챙길게요.</p>}
+      {sent && refundLink && <Link className="sj-btn sj-btn--text" href={`/refunds/${encodeURIComponent(refundLink)}`}>환불 진행 확인하기</Link>}
+      <Link className="sj-btn sj-btn--text" href="/records">처리 기록 보기</Link></Banner></div>}
     {!data ? !error && <section className="product-section" aria-label="확인 진행 상황">
       <p role="status">{fallback ? "연결 상태를 확인하며 2초마다 사건을 다시 불러오고 있어요." : "서버에서 전한 확인 단계를 보여 드려요."}</p>
       <ProgressSteps steps={events.filter((e) => STEPS.includes(e.step as typeof STEPS[number])).map((e) => ({ event: e.step, label: STEP_LABELS[STEPS.indexOf(e.step as typeof STEPS[number])], state: "done" }))} />
