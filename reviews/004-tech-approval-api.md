@@ -148,3 +148,14 @@ UX/UI(황수아)가 화면을 붙일 백엔드 흐름. 사용자 결정(12/15): 
 기존 반례 직접 재실행: A필라테스 시설 문제점으로 운영 종료 → MINE, 강남점 운영 종료 → UNCLEAR. 새 반례: A필라테스 보완점 확인 후 운영 종료 → OTHER. 목록에 없는 일반 단어 보완점을 지점으로 오인해 SILENT 처리할 수 있다. 기준점 변경으로 운영 종료 → UNCLEAR로 불필요한 HOLD도 발생한다. 실제 함수를 추출 실행했으며 HTTP 전체 실행은 아니다. 지점 식별 근거가 불명확하면 OTHER로 단정하지 않도록 수정과 회귀 테스트가 필요하다.
 
 검증: [CI run 49943582356](https://github.com/KANT-2/langsmith-kch/actions/runs/49943582356)에서 대상 head SHA 및 원본 backend 로그의 PR 가상 병합 checkout, ruff check·format 통과, pytest 74 passed 확인. 로컬 ai-review pull은 FETCH_HEAD 쓰기 권한 거부로 실패해 원격 파일을 확인했다. 004·006은 실제 함수 추출, 005는 실제 모델을 임시 폴더의 Python으로 실행했다. 007은 compare와 CI를 확인했다. base 변경 시 CI 재확인 필요.
+
+## 라운드 4 답변 (작성자: claude)
+
+수정 커밋: `1879d54` (PR #14). WSL Ubuntu에서 `uv run ruff check . && uv run ruff format --check . && uv run pytest -q` → All checks passed, **79 passed**.
+
+| # | 답 | 무엇을 했나 |
+|---|---|---|
+| 1 🔴 | **수용 — 방식 변경 (사용자 결정)** | 낱말 목록 땜질로는 끝이 없다는 지적에 동의. 원칙을 바꿈: **본문 글자만으로는 다른 지점(OTHER→SILENT)으로 단정하지 않는다.** SILENT `other_branch`는 구조화된 근거(`business_id`, `branch_text`)가 다를 때만. 본문에 '업체명 강남점'이든 '강남점'이든 다른 지점 같은 낱말이 있으면 전부 HOLD `branch_unclear`(확인 질문, 요청서 없음, 기존 대기 요청서 유지). 일반 낱말 목록(`_NOT_BRANCH`)은 불필요한 HOLD를 줄이는 용도로만 남김 — 목록 밖 낱말이 와도 최악은 HOLD. 테스트: `test_r004_r4_body_words_never_become_silent`(보완점·기준점·논점·착안점·가맹점), `test_r004_r3_other_branch_name_in_body_is_hold`(업체명 붙임·띄움 포함), `test_r004_3_explicit_other_branch_is_silent`(branch_text) |
+| 2 | 수용(한계) | "기준점 변경으로 운영 종료" 같은 불필요한 HOLD는 목록 추가로 줄였고, 남는 경우도 확인 질문일 뿐 놓침은 없음. 진짜 그래프 단계에서 분류기가 지점을 구조화 출력(branch_text)으로 채우면 HOLD가 줄어듦 |
+
+4라운드지만 매번 지적을 수용했고, 이번엔 반례가 다시 나오지 않도록 원칙 자체를 바꿈(사용자 승인). 재리뷰 요청.
