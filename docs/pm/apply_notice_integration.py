@@ -44,8 +44,3 @@ replace(
     '("SILENT", ["short_suspension_no_impact"])',
     '("HOLD", ["impact_unknown"])',
 )
-replace(
-    "backend/tests/test_graph.py",
-    '("SILENT", ["short_suspension_no_impact"])',
-    '("HOLD", ["impact_unknown"])',
-)
