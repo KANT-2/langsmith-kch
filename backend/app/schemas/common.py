@@ -65,6 +65,21 @@ class ReasonCode(StrEnum):
     CORRECTION_RECEIVED = "correction_received"  # 승인 대기 중 정정 공지 (S03)
     STATUS_CLOSED_NO_NOTICE = "status_closed_no_notice"  # 공지 없이 조회상 폐업 (잠수 폐업)
 
+    # Personal 판단(PR #20)이 내는 이유 — PM 합의 12/17. 공지·공통 사용분
+    # SILENT
+    ALL_ROUTES_RESOLVED = "all_routes_resolved"  # 모든 요청 경로가 이미 처리됨
+    NO_IMPACT = "no_impact"  # 공지가 내 이용권에 영향 없음 (다 쓴 이용권 포함)
+    NO_NEW_FACTS = "no_new_facts"  # 이미 처리한 사건에 새 사실 없음
+    UNRELATED_EVENT = "unrelated_event"  # 내 약속과 무관한 소식
+    # HOLD
+    AGREEMENT_UNCONFIRMED = "agreement_unconfirmed"  # 어떤 약속(이용권)인지 확인 필요
+    EVENT_ORDER_UNCERTAIN = "event_order_uncertain"  # 소식 발생 순서가 불분명
+    EXECUTION_FAILED = "execution_failed"  # 판단 실행 실패 (모델 오류·예산 초과) → 사람 확인
+    IMPACT_UNKNOWN = "impact_unknown"  # 실제 영향 여부 확인 필요
+    # ACTION
+    SUSPENSION_AFFECTS_AGREEMENT = "suspension_affects_agreement"  # 휴업이 이용에 영향 (근거 필요)
+    SUCCESSION_NOTICE = "succession_notice"  # 양도·승계 공지 (근거 필요)
+
 
 class Route(StrEnum):
     """요청 경로 = 요청서 종류."""

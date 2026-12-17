@@ -32,7 +32,16 @@
         "deadline_reminder_due",
         "partial_repayment",
         "fully_repaid",
-        "correction_received"
+        "correction_received",
+        "deadline_passed",
+        "inactive_agreement",
+        "no_new_facts",
+        "unrelated_event",
+        "agreement_unconfirmed",
+        "event_order_uncertain",
+        "execution_failed",
+        "impact_unknown",
+        "payment_check_required"
       ],
       "title": "LoanReasonCode",
       "type": "string"

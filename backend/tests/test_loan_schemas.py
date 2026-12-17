@@ -64,6 +64,27 @@ def test_existing_models_are_still_exported_unchanged_names():
     assert "loan" not in Pass.model_fields  # Pass에 차용을 섞지 않음
 
 
+# PR #20(Personal 판단)이 내는 이유 중 공용 enum에 새로 넣기로 한 13개 (PM 합의 12/17)
+PERSONAL_NOTICE = {
+    "all_routes_resolved", "no_impact", "no_new_facts", "unrelated_event",
+    "agreement_unconfirmed", "event_order_uncertain", "execution_failed", "impact_unknown",
+    "suspension_affects_agreement", "succession_notice",
+}  # fmt: skip
+PERSONAL_LOAN = {
+    "deadline_passed", "inactive_agreement", "no_new_facts", "unrelated_event",
+    "agreement_unconfirmed", "event_order_uncertain", "execution_failed", "impact_unknown",
+    "payment_check_required",
+}  # fmt: skip
+
+
+def test_personal_reasons_are_in_shared_enums():
+    assert PERSONAL_NOTICE <= {c.value for c in ReasonCode}
+    assert PERSONAL_LOAN <= {c.value for c in LoanReasonCode}
+    assert len(PERSONAL_NOTICE | PERSONAL_LOAN) == 13
+    # 공지 판정 경로 통합으로 빼기로 한 이유는 넣지 않는다
+    assert "notice_action_required" not in {c.value for c in ReasonCode}
+
+
 def test_loan_reasons_are_separate_from_pass_reasons():
     assert not {c.value for c in LoanReasonCode} & {"backlog_at_start", "other_branch"}
     with pytest.raises(ValidationError):

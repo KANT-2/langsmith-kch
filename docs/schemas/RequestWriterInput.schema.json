@@ -648,7 +648,17 @@
         "citation_not_verified",
         "closure_with_remaining",
         "correction_received",
-        "status_closed_no_notice"
+        "status_closed_no_notice",
+        "all_routes_resolved",
+        "no_impact",
+        "no_new_facts",
+        "unrelated_event",
+        "agreement_unconfirmed",
+        "event_order_uncertain",
+        "execution_failed",
+        "impact_unknown",
+        "suspension_affects_agreement",
+        "succession_notice"
       ],
       "title": "ReasonCode",
       "type": "string"
