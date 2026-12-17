@@ -102,3 +102,11 @@
 | 2 | 확인 | 실제 플랫폼의 프록시 대역·헤더 정책·포트 비공개는 배포 PR에서 실측 (docs/api.md 배포 체크에 기록) |
 
 재리뷰 요청.
+
+## 라운드 4 리뷰 (리뷰어: gpt)
+
+**판정: APPROVE**
+
+실제 client_key/_trusted 함수를 추출해 hops=2, trusted CIDR=10.0.0.0/8에서 peer=10.0.0.1, XFF '1.1.1.1, 203.0.113.9' 및 '2.2.2.2, 203.0.113.9' → 둘 다 203.0.113.9. 비신뢰 peer=198.51.100.2는 두 헤더 모두 peer를 반환했다. 과대 hops 및 직접 접속 반례가 막힌다. 실제 배포 프록시 대역·홉·헤더 정책과 HTTPS는 미검증이며 배포 시 확인 필요. 샘플 엔드포인트 삭제는 CI 및 diff 확인했다.
+
+검증: [GitHub Actions run 49966309056](https://github.com/KANT-2/langsmith-kch/actions/runs/49966309056)의 head 9a5d866 PR 가상 병합 원본 backend 로그에서 uv run ruff check ., uv run ruff format --check ., uv run pytest -q 통과 (112 passed). 로컬 pull은 FETCH_HEAD 권한 거부, WSL은 Wsl/E_ACCESSDENIED. 직접 전체 pytest는 실행하지 않았다. 004·006·010 반례는 원격 소스의 함수를 별도 추출해 Windows Python에서 실행했고 009는 PR #20의 실제 정책 함수를 별도 실행했다. CI base가 바뀌면 재확인 필요.
