@@ -54,7 +54,7 @@ def build_personal_skill_agent(
         # The subagent may not delegate again; delegation depth is 1.
         "middleware": [*bounded, delegation_limit_middleware(0)],
     }
-    agent = create_deep_agent(
+    return create_deep_agent(
         model=model,
         subagents=[delegate],
         middleware=[*bounded, delegation_limit_middleware(max_delegations)],
@@ -68,7 +68,6 @@ def build_personal_skill_agent(
             "Your response is explanatory only; the host uses the verified plan."
         ),
     )
-    return agent
 
 
 def budget_middleware(budget):
@@ -141,9 +140,7 @@ DECISIONS = ("ACTION", "SILENT", "HOLD")
 RETRYABLE = (ConnectionError,)
 
 
-def run_skill_agent(
-    agent, authorized_facts: dict, question: str, *, retries: int = 1, budget=None
-):
+def run_skill_agent(agent, authorized_facts: dict, question: str, *, retries: int = 1, budget=None):
     """Host entry for the Deep Agents explainer.
 
     The decision always comes from the deterministic policy on verified facts. The

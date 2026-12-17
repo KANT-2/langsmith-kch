@@ -82,7 +82,17 @@ def bounded_model(model, budget):
     timeout_field = "request_timeout" if "request_timeout" in fields else "timeout"
     remaining = budget.remaining_seconds()
     limits = {"max_tokens": 512, "max_retries": 0, timeout_field: remaining}
-    bounded = model.model_copy(update=limits)
+    # OpenAI SDK clients are created at model initialization; copying fields alone
+    # does not change their transport timeout or retry configuration.
+    if type(model).__module__.startswith("langchain_openai"):
+        limits["client"] = None
+        limits["async_client"] = None
+        limits["root_client"] = None
+        limits["root_async_client"] = None
+        bounded = type(model).model_validate({**model.__dict__, **limits})
+        limits = {k: v for k, v in limits.items() if not k.endswith("client")}
+    else:
+        bounded = model.model_copy(update=limits)
     if any(getattr(bounded, key, None) != value for key, value in limits.items()):
         raise ValueError("provider execution limits unavailable")
     return bounded
