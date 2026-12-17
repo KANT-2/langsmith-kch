@@ -111,24 +111,40 @@ class LoanAgreement(Schema):
         return self
 
     def confirmed_principal_paid(self) -> int:
-        """증빙 확인된 상환 중 원금으로 들어간 합. 배분 전이면 상환액 전체를 원금으로 본다."""
-        return sum(
-            r.amount if r.principal_applied is None else r.principal_applied
-            for r in self.repayments
-            if r.status is RepaymentStatus.CONFIRMED
-        )
+        """증빙 확인된 상환 중 원금으로 들어간 합.
+
+        원금·이자 배분이 없는 입금은 무이자가 명시된(none_explicit) 차용에서만 전액 원금으로 본다.
+        이자가 약정됐거나 모르면(unknown) 배분 확인 전까지 원금 상환으로 세지 않는다
+        (리뷰 005 라운드 2).
+        """
+        free = self.interest.kind is InterestKind.NONE_EXPLICIT
+        total = 0
+        for r in self.repayments:
+            if r.status is not RepaymentStatus.CONFIRMED:
+                continue
+            if r.principal_applied is not None:
+                total += r.principal_applied
+            elif free:
+                total += r.amount
+        return total
 
     def _check_completed(self) -> None:
         """completed의 최소 조건 (리뷰 005). 이 모델이 볼 수 있는 것만 검사한다.
 
-        - 증빙 확인된 원금 상환 합 ≥ 원금 (이자 정산은 약정 이자가 있을 때 서버가 따로 확인)
         - 증빙 확인 전(pending) 상환이 남아 있으면 안 됨
+        - 무이자 명시가 아니면 확인된 상환마다 원금·이자 배분이 있어야 함
+        - 증빙 확인된 원금 상환 합 ≥ 원금
         양측 확인(LoanConfirmation)이 같은 terms_version·repayment_version인지는 이 모델 밖이라,
         완료 전이 함수(서버)가 확인과 저장을 한 번에(원자적으로) 처리한다.
         그 함수만 completed를 만든다.
         """
         if any(r.status is RepaymentStatus.PENDING for r in self.repayments):
             raise ValueError("증빙 확인 전 상환이 있으면 완료(completed) 불가")
+        if self.interest.kind is not InterestKind.NONE_EXPLICIT and any(
+            r.status is RepaymentStatus.CONFIRMED and r.principal_applied is None
+            for r in self.repayments
+        ):
+            raise ValueError("무이자 명시가 없으면 원금·이자 배분 확인 전 완료(completed) 불가")
         if self.principal is None or self.confirmed_principal_paid() < self.principal:
             raise ValueError("증빙 확인된 원금 상환이 원금보다 적으면 완료(completed) 불가")
 
