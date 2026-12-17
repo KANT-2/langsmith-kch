@@ -14,9 +14,10 @@ run()만 바꾼다. 공지 분류는 단어 몇 개로 흉내 낸다 → PM의 �
 import asyncio
 import logging
 import re
+from enum import StrEnum
 
 from app.approval import snapshot
-from app.approval.store import InMemoryStore, new_id, now
+from app.approval.store import InMemoryStore, SessionClosed, new_id, now
 from app.schemas import (
     Case,
     Decision,
@@ -82,24 +83,65 @@ def _won(v: int | None) -> str:
     return "확인 필요" if v is None else f"{v:,}원"
 
 
-_BRANCH = re.compile(r"(\S+점)")
+def _norm(text: str) -> str:
+    return re.sub(r"\s+", "", text)
 
 
-def _norm(branch: str) -> str:
-    return branch.replace(" ", "")
+# '점'으로 끝나지만 지점이 아닌 흔한 낱말. 불필요한 HOLD(확인 질문)를 줄이는 용도일 뿐,
+# 목록에 없는 낱말이 와도 SILENT로 가지는 않는다 (본문 추정은 OTHER로 단정하지 않음).
+_NOT_BRANCH = frozenset(
+    "문제점 장점 단점 시점 관점 요점 중점 쟁점 허점 약점 강점 초점 정점 결점 기점 거점 원점 "
+    "만점 종점 개선점 공통점 차이점 유의점 주의점 출발점 접점 지점 상점 매점 점 보완점 기준점 "
+    "미비점 한계점 취약점 불편점 맹점 교차점 분기점 반환점 전환점 변곡점".split()
+)
+_PARTICLE = r"(?:은|는|이|가|의|에|에서|도|과|와|으로|로|을|를|입니다|이에요|만)?"
+_BRANCH_WORD = re.compile(r"^([가-힣A-Za-z0-9]{1,8}?점)" + _PARTICLE + "$")
+_PUNCT = ".,!?·()[]\"'“”‘’:;~"
 
 
-def _other_branch(p: Pass, n: Notice) -> bool:
-    """다른 업체이거나, 공지가 가리키는 지점이 내 지점이 아니면 True."""
+class BranchMatch(StrEnum):
+    MINE = "mine"  # 내 지점 공지 (또는 지점 언급 없음)
+    OTHER = "other"  # 분명히 다른 지점: 명시 branch_text·business_id가 다를 때만 → SILENT
+    UNCLEAR = "unclear"  # 본문에 다른 지점 같은 낱말이 있음 → HOLD (확인 질문)
+
+
+def _branch_mentions(business_name: str, body: str) -> set[str]:
+    """본문에서 'OO점'(+조사) 모양의 낱말을 띄어쓰기 단위로 뽑는다. 흔한 일반 낱말은 뺀다.
+
+    업체명이 앞에 붙은 낱말(A필라테스강남점)은 업체명을 떼고 본다. 지점 이름은 낱말 전체가
+    같아야 같은 지점이다 — '신연남점'은 '연남점'이 아니다 (12/17 팀 리뷰 반례).
+    """
+    name, found = _norm(business_name), set()
+    for tok in body.split():
+        tok = tok.strip(_PUNCT)
+        if name and tok.startswith(name):
+            tok = tok[len(name) :]
+        m = _BRANCH_WORD.match(tok)
+        if m and m.group(1) not in _NOT_BRANCH:
+            found.add(m.group(1))
+    return found
+
+
+def _branch_match(p: Pass, n: Notice) -> BranchMatch:
+    """공지가 내 지점 것인지.
+
+    SILENT(OTHER)는 구조화된 근거(business_id, branch_text)가 다를 때만. 본문 글자만 보고
+    다른 지점으로 단정하지 않는다 — 낱말 목록은 끝이 없어서 (리뷰 004 라운드 4, 사용자 결정).
+    본문에 다른 지점 같은 낱말이 있으면 UNCLEAR → HOLD로 사용자에게 묻는다.
+    """
     if n.business_id not in (None, p.business.business_id):
-        return True
+        return BranchMatch.OTHER
     mine = p.business.branch
     if not mine:
-        return False
+        return BranchMatch.MINE
     if n.branch_text:
-        return _norm(n.branch_text) != _norm(mine)
-    named = {_norm(b) for b in _BRANCH.findall(n.body)}
-    return bool(named) and _norm(mine) not in named
+        same = _norm(n.branch_text) == _norm(mine)
+        return BranchMatch.MINE if same else BranchMatch.OTHER
+    if _branch_mentions(p.business.name, n.body) - {_norm(mine)}:
+        # 내 지점 말고 다른 지점 같은 낱말이 하나라도 있으면 확인 질문. 내 지점이 함께 적혀
+        # 있어도 마찬가지 — "강남점 종료, 연남점 정상 운영"을 글자로는 가려낼 수 없다 (12/17)
+        return BranchMatch.UNCLEAR
+    return BranchMatch.MINE  # 내 지점만 적혀 있거나 지점 언급 없음
 
 
 def _relevant(n: Notice, cls: NoticeClassification) -> bool:
@@ -127,6 +169,8 @@ async def run(
 ) -> None:
     async def step(s: ProgressStep, detail: str = "") -> None:
         with store.lock:
+            if store.closed:
+                raise SessionClosed
             store.emit(case_id, s, detail)
         if delay:
             await asyncio.sleep(delay)
@@ -158,7 +202,8 @@ async def run(
             h = snapshot.notice_hash(n)
             store.record(RecordKind.NOTICE_RECEIVED, f"공지 {notice_id} 받음", case_id)
             # 사전 차단 (AI 호출 없이)
-            if _other_branch(p, n):
+            branch = _branch_match(p, n)
+            if branch is BranchMatch.OTHER:
                 pre = (ReasonCode.OTHER_BRANCH, "내 지점 공지가 아니에요")
             elif (pass_id, h) in store.seen_hashes:
                 pre = (ReasonCode.DUPLICATE_NOTICE, "같은 공지를 다시 받았어요")
@@ -174,6 +219,16 @@ async def run(
         if pre:
             await step(S.PRECHECK_DONE, "사전 확인에서 멈춤")
             finish(Decision.SILENT, [pre[0]], pre[1])
+            return
+        if branch is BranchMatch.UNCLEAR:
+            # 요청서를 만들지 않고, 기존 대기 요청서도 무효화하지 않는다 (리뷰 004 라운드 3)
+            await step(S.PRECHECK_DONE, "어느 지점 공지인지 확인 필요")
+            finish(
+                Decision.HOLD,
+                [ReasonCode.BRANCH_UNCLEAR],
+                "어느 지점 공지인지 확실하지 않아요",
+                checklist=[f"이 공지가 {p.business.branch} 공지인지 확인해 주세요"],
+            )
             return
         await step(S.PRECHECK_DONE)
 
@@ -282,6 +337,8 @@ async def run(
         with store.lock:
             store.runs[case_id] = ("done", "")
             store.emit(case_id, S.CASE_DONE, Decision.ACTION.value)
+    except SessionClosed:  # 세션이 지워짐. 볼 사람이 없으니 그냥 멈춘다
+        log.info("세션 종료로 처리 중단: %s", case_id)
     except Exception:  # 화면이 멈추지 않게 오류도 이벤트로 알린다
         with store.lock:
             store.runs[case_id] = ("error", "처리 중 문제가 생겼어요")

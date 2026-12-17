@@ -636,7 +636,7 @@ def test_pm_timeout_exhausts_rewrites_without_draft():
         (0, "A필라테스 연남점 이용권을 일시불로 결제했습니다.", "결제 방법"),
         (0, "2026-08-01에 계약했습니다.", "날짜"),
         (0, "2026년 8월 1일에 계약했습니다.", "날짜"),
-        (1, "받지 못한 수업 구십구회분 {{unused_value}}의 환급을 요청드립니다.", "한글 수사"),
+        (1, "받지 못한 수업 구십구회분 {{unused_value}}의 환급을 요청드립니다.", "횟수"),
         (1, "받지 못한 수업 99번분 {{unused_value}}의 환급을 요청드립니다.", "이용 횟수"),
     ],
 )
@@ -644,6 +644,28 @@ def test_pm_contract_fact_bypasses_are_rejected(index, body, issue):
     out = good_output()
     out.drafts[index].body = body
     assert any(issue in found for found in _held_without_crash(out))
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        "남은 수업은 8회입니다.",
+        "이용한 수업은 32회입니다.",
+        "구십구회분입니다.",
+        "99번 남았습니다.",
+        "99차례",
+        "할부 99개월로 결제했습니다.",
+        "99개월 무이자 할부",
+        "강남점과 계약",
+        "강남점을 이용",
+        "계약 지점은 강남점.",
+        "Ａ필라테스 강남점입니다.",
+    ],
+)
+def test_writer_rejects_rephrased_contract_errors(body):
+    out = good_output()
+    out.drafts[0].body = body
+    assert check_output(make_input(), out)
 
 
 @pytest.mark.parametrize(
@@ -660,3 +682,87 @@ def test_pm_true_contract_facts_still_pass(body):
     out = good_output()
     out.drafts[0].body = body
     assert check_output(make_input(), out) == []
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        "이 시점에서 소비자 관점에서 확인을 요청합니다.",
+        "다른 지점에서 이용할 수 없습니다.",
+        "할부금은 2회째 납부했습니다.",
+        "할부금을 2회 냈습니다.",
+        "12월 25일 3회차 청구 예정",
+        "1회당 금액은 계약서로 확인 필요합니다.",
+        "남은 수업은 32회입니다.",
+        "할부 6개월로 결제했습니다.",
+        "A필라테스 연남점에서 이용했습니다.",
+    ],
+)
+def test_writer_allows_consistent_contract_phrasing(body):
+    out = good_output()
+    out.drafts[0].body = body
+    assert check_output(make_input(), out) == []
+
+
+def test_writer_rechecks_corrected_facts():
+    bad = good_output()
+    bad.drafts[0].body = "강남점에서 99개월 할부로 결제했습니다."
+    result = write_requests(make_input(), Scripted(bad, good_output()))
+    assert result.ok and result.attempts == 2
+    assert "연남점" in result.output.drafts[0].body
+
+
+@pytest.mark.parametrize("fault", ["sessions", "months", "branch", "timeout", "valid"])
+def test_s01_writer_graph_integration(fault, request, monkeypatch):
+    """#25의 실제 공지 그래프와 작성기 연결. 외부 모델만 고정 출력으로 교체."""
+    from importlib.util import find_spec
+
+    if find_spec("app.graph.notice_graph") is None:
+        pytest.skip("S01 graph is provided by PR #25")
+    from app.main import app
+    from tests.test_flow import drafts, notice
+
+    client = request.getfixturevalue("client")
+    # Starlette State stores values outside __dict__. Restore the public flag explicitly.
+    previous = app.state.allow_incomplete
+    request.addfinalizer(lambda: setattr(app.state, "allow_incomplete", previous))
+    app.state.allow_incomplete = False
+    calls = []
+
+    def generate(messages):
+        calls.append(len(messages))
+        if fault == "timeout":
+            raise TimeoutError("offline timeout")
+        out = good_output()
+        out.drafts[0].citation_ids = []  # rules_search has no citations in #25
+        mutations = {
+            "sessions": (1, "32회", "99회"),
+            "months": (0, "6개월", "99개월"),
+            "branch": (0, "연남점", "강남점"),
+        }
+        if fault in mutations:
+            index, old, new = mutations[fault]
+            draft = out.drafts[index]
+            draft.body = draft.body.replace(old, new)
+        return out
+
+    def writer(inp):
+        return write_requests(inp, generate)
+
+    monkeypatch.setattr(app.state, "writer", writer, raising=False)
+    case = notice(client)["case"]
+    saved = drafts(client, case["case_id"])
+    if fault == "valid":
+        assert len(calls) == 1
+        assert case["decision"] == "ACTION"
+        assert set(saved) == {"card_company", "business"}
+        for draft in saved.values():
+            response = client.post(f"/api/drafts/{draft['draft_id']}/approve")
+            assert response.status_code == 409 and response.json()["error"] == "incomplete"
+    else:
+        assert len(calls) == 3
+        assert (case["decision"], case["reasons"]) == ("HOLD", ["execution_failed"])
+        assert case["draft_ids"] == [] and saved == {} and case["checklist"]
+        assert not app.state.store.drafts
+        assert client.post("/api/drafts/no-draft/approve").status_code == 404
+    assert client.get("/api/outbox").json() == []

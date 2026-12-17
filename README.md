@@ -260,7 +260,7 @@ git push -u origin feat/tech-schemas   # 그다음 GitHub에서 PR 만들기
 
 ```
 backend/app/
-  main.py          FastAPI 진입점 (지금은 샘플 API 포함)
+  main.py          FastAPI 진입점 (라우터 등록 · 게스트 세션)
   config.py        환경 변수 (.env)
   schemas/         공용 데이터 모양: 이용권, 공지, 사건, 요청서, 처리 기록       테크 리드
   api/             HTTP 라우터 + SSE 진행 단계                                  테크 리드

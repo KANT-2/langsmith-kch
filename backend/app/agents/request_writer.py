@@ -36,7 +36,7 @@ from app.verify.wording import BANNED_WORDS, find_banned_words
 
 MAX_REWRITES = 2
 REWRITE_LIMIT = 2  # max_rewrites로 받아 줄 수 있는 가장 큰 값
-MODEL_TIMEOUT_S = 60
+MODEL_TIMEOUT_S = 25
 
 Generator = Callable[[list[BaseMessage]], RequestWriterOutput]
 
@@ -323,13 +323,9 @@ _COMMON_JEOM = frozenset(
     "가맹점 직영점 판매점 음식점 할인점 전문점 미흡점 취약점 유의점 주의점 의문점 모순점 "
     "연결점 합의점 착안점 기준점 결정점 보완점 접촉점".split()
 )
-_JOSA = r"(?=$|[^가-힣]|을|를|이|가|은|는|의|에|에서|으로|로|과|와|도|만|이용|회원|센터)"
-_BRANCH_TOKEN = re.compile(rf"(?<![가-힣A-Za-z0-9])([가-힣A-Za-z0-9]{{2,}}점){_JOSA}")
 _BUSINESS_TOKEN = re.compile(
     r"(?<![가-힣A-Za-z0-9])([A-Za-z0-9가-힣]+(?:필라테스|요가|피트니스|헬스장?|스튜디오|아카데미|학원))"
 )
-_KOREAN_COUNT = re.compile(r"[일이삼사오육칠팔구]?[십백][일이삼사오육칠팔구십백]*\s*(?:회|개월)")
-_SESSION_WORDS = re.compile(r"수업|수강|레슨|회차|이용 횟수")
 _PAY_VERB = re.compile(r"결제|구매|지불|냈|납부|계산")
 _METHOD_WORDS = {
     "cash": ("현금",),
@@ -351,7 +347,7 @@ def _known_dates(inp: RequestWriterInput) -> set[tuple[int, int, int]]:
 
 def _contract_fact_issues(inp: RequestWriterInput, text: str) -> list[str]:
     """Conservative checks against server-owned contract facts (counts, months,
-    branch, business, payment method, dates). Unreadable forms fail closed."""
+    branch, business, payment method, dates)."""
     p = inp.pass_record
     norm = _clean(text)
     issues = []
@@ -361,49 +357,69 @@ def _contract_fact_issues(inp: RequestWriterInput, text: str) -> list[str]:
     if type(total) is int and type(used) is int and total >= used:
         allowed_sessions.add(total - used)
     installment = p.payment.installment
-
-    def session_count(match, number):
-        prefix = norm[max(0, match.start() - 30) : match.start()]
+    # 한글 수사와 전각 표기도 같은 기준으로 검사한다.
+    number = rf"(?<![\d.])(\d+|(?<![가-힣])[{_KDIG}{_KUNIT}]+)"
+    for match in re.finditer(number + r"\s*(?:회(?:차|분)?|번(?!호)|차례)", norm):
+        count = _parse_korean_amount(match[1])
+        before = norm[max(0, match.start() - 36) : match.start()]
+        after = norm[match.end() :]
+        prefix = re.sub(r"(?:은|는|이|가|을|를)?\s*[:：]?\s*$", "", before)
+        # 연락 횟수나 일반 서수는 이용/할부 횟수가 아니다.
+        if count == 1 and match[0].endswith("회") and re.match(r"\s*당", after):
+            continue  # 1회당 단가는 이용 횟수에 대한 주장이 아니다
+        if match[0] == "이번" or re.match(r"\s*(?:문의|연락|전화)", after):
+            continue
+        if match[0].endswith("번") and not (
+            re.search(r"수업|할부|잔여|이용|수강|남은|납부", before)
+            or re.match(r"\s*(?:남|수업|이용|수강|납부)", after)
+        ):
+            continue
         expected = allowed_sessions
-        if re.search(r"(?:받지 못한|남은|미수강|미이용)\s*(?:수업|이용권)?\s*$", prefix):
-            expected = {total - used} if type(total) is int and type(used) is int else set()
-        elif re.search(r"(?:이용한|사용한|수강한)\s*(?:수업)?\s*$", prefix):
-            expected = {used} if type(used) is int else set()
-        elif re.search(r"(?:총|전체)\s*(?:수업)?\s*$", prefix):
-            expected = {total} if type(total) is int else set()
-        if number not in expected:
-            issues.append("계약과 다른 이용 횟수를 썼어요")
-
-    for match in re.finditer(r"(?<![\d.])(\d+)\s*회(?:차|분)?", norm):
-        if re.match(r"\s*(?:납부|결제|지불)", norm[match.end() :]):
-            if installment is None or int(match.group(1)) != installment.paid_count:
-                issues.append("계약과 다른 납부 횟수를 썼어요")
-            continue
-        session_count(match, int(match.group(1)))
-    # "N번·N차례"는 문의 횟수일 수 있어, 수업 이야기를 하는 구절에서만 이용 횟수로 본다
-    for clause in re.split(r"[.!?\n,;]", norm):
-        if not _SESSION_WORDS.search(clause):
-            continue
-        for match in re.finditer(r"(?<![\d.])(\d+)\s*(?:번|차례)", clause):
-            if int(match.group(1)) not in allowed_sessions:
-                issues.append("계약과 다른 이용 횟수를 썼어요")
-    if _KOREAN_COUNT.search(norm):
-        issues.append("횟수·기간은 숫자로 써 주세요 (한글 수사는 확인할 수 없어요)")
-
+        if re.search(r"(?:받지 못한|남은|잔여|미수강|미이용)\s*(?:수업|이용권|횟수)?$", prefix):
+            expected = (
+                {total - used}
+                if total is not None and used is not None and total >= used
+                else set()
+            )
+        elif re.search(r"(?:이용한|사용한|수강한)\s*(?:수업)?$", prefix):
+            expected = {used}
+        elif re.search(r"(?:총|전체)\s*(?:수업)?$", prefix):
+            expected = {total}
+        elif re.match(r"\s*청구 예정", after) and installment:
+            expected = (
+                {installment.paid_count + 1}
+                if installment.paid_count < installment.months
+                else set()
+            )
+        elif re.match(r"(?:째|를|을)?\s*(?:납부|결제|지불|냈)", after):
+            expected = {installment.paid_count} if installment else set()
+        if count is None or count not in expected:
+            issues.append("계약과 다른 이용 횟수 또는 납부 횟수를 썼어요")
     allowed_months = {installment.months} if installment is not None else set()
     if p.contract.expires_on is not None:
         start, end = p.contract.signed_on, p.contract.expires_on
         allowed_months.add((end.year - start.year) * 12 + end.month - start.month)
-    for match in re.finditer(r"(?<![\d.])(\d+)\s*개월", norm):
-        if int(match.group(1)) not in allowed_months:
+    for match in re.finditer(number + r"\s*개월", norm):
+        before = norm[max(0, match.start() - 18) : match.start()]
+        if re.search(r"할부(?:\s*기간)?(?:은|는|이|가|로)?\s*:?\s*$", before) or re.match(
+            r"\s*(?:무이자\s*)?할부", norm[match.end() :]
+        ):
+            if not installment or _parse_korean_amount(match[1]) != installment.months:
+                issues.append("계약과 다른 할부 기간을 썼어요")
+        elif _parse_korean_amount(match[1]) not in allowed_months:
             issues.append("계약과 다른 할부·계약 기간을 썼어요")
-
     branch = p.business.branch
-    for match in _BRANCH_TOKEN.finditer(norm):
-        token = match.group(1)
-        if token in _COMMON_JEOM or (branch and token == branch):
+    # ‘시점에서’ 등 일반 명사와 지점명을 구분하고, 조사·문장 끝도 검사한다.
+    location_text = norm.replace(_clean(p.business.name), " ") if p.business.name else norm
+    for match in re.finditer(
+        r"([가-힣A-Za-z0-9]+점)(?=[\s.,!?·)]|$|에서|을|를|과|와|의|에|은|는|이|가|입|도|만|으로|로|회원|센터|이용)",
+        location_text,
+    ):
+        name = match[1]
+        if name in _COMMON_JEOM or name in {"시점", "관점", "지점", "장점", "단점", "쟁점"}:
             continue
-        issues.append("계약과 다른 지점을 썼어요")
+        if not branch or name != _clean(branch):
+            issues.append("계약과 다른 지점을 썼어요")
     name = re.sub(r"\s+", "", p.business.name)
     for match in _BUSINESS_TOKEN.finditer(norm):
         if match.group(1) != name:
@@ -464,9 +480,11 @@ def check_output(inp: RequestWriterInput, out: RequestWriterOutput) -> list[str]
         for e in d.evidence:
             issues += _placeholder_issues(f"{where} 증빙", e.label, available)
             issues += _text_issues(f"{where} 증빙", e.label)
+            issues += _contract_fact_issues(inp, e.label)
         for info in d.missing_info:
             issues += _placeholder_issues(f"{where} 빠진 정보", info, available, allowed=False)
             issues += _text_issues(f"{where} 빠진 정보", info)
+            issues += _contract_fact_issues(inp, info)
 
         chosen = [by_id[c] for c in d.citation_ids if c in by_id]
         ok_articles = {
@@ -714,7 +732,7 @@ def default_generator() -> Generator:
         api_key=s.openai_api_key,
         temperature=0,
         timeout=MODEL_TIMEOUT_S,  # 멈춘 호출도 시간 초과 → 모델 호출 실패로 기록
-        max_retries=1,
+        max_retries=0,  # 재시도는 그래프에서만, 3회 호출 예산을 넘기지 않는다
     ).with_structured_output(RequestWriterOutput)
 
     def generate(msgs: list[BaseMessage]) -> RequestWriterOutput:
