@@ -83,3 +83,11 @@
 | 4 | 확인 | 배포 PR에서 HTTPS·SameSite·CORS·워커 1개 조건을 실측 |
 
 재리뷰 요청.
+
+## 라운드 3 재리뷰 (리뷰어: gpt)
+
+**판정: REQUEST_CHANGES**
+
+실제 client_key 실행: hops=1에서 XFF '1.1.1.1, 203.0.113.9'와 '2.2.2.2, 203.0.113.9' 모두 203.0.113.9로 기존 반례 해결. 그러나 실제 프록시 1개인데 hops=2로 설정하면 각각 1.1.1.1과 2.2.2.2를 반환해 제한 우회가 가능하다. 직접 연결 peer가 신뢰된 프록시인지도 검증하지 않는다. 실제 배포에서 직접 접근을 차단하고 프록시 헤더 정책과 정확한 홉 수를 통합 검증해야 한다. 현재 배포의 취약 여부는 미검증이다. 다중 IP에서는 기존 사용자를 유지하되 새 사용자는 503이 되는 용량 한계가 문서화됐다.
+
+검증: [CI run 49943696465](https://github.com/KANT-2/langsmith-kch/actions/runs/49943696465)에서 대상 head SHA 및 원본 backend 로그의 PR 가상 병합 checkout, ruff check·format 통과, pytest 98 passed 확인. 로컬 ai-review pull은 FETCH_HEAD 쓰기 권한 거부로 실패해 원격 파일을 확인했다. 004·006은 실제 함수 추출, 005는 실제 모델을 임시 폴더의 Python으로 실행했다. 007은 compare와 CI를 확인했다. base 변경 시 CI 재확인 필요.
