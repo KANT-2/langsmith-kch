@@ -175,6 +175,19 @@ class LoanReasonCode(StrEnum):
     FULLY_REPAID = "fully_repaid"  # 완료 조건 충족 (S13)
     CORRECTION_RECEIVED = "correction_received"  # 정정·증빙 취소로 재판단 (S15)
 
+    # Personal 판단(PR #20)이 내는 이유 — PM 합의 12/17. 차용·공통 사용분
+    # SILENT
+    DEADLINE_PASSED = "deadline_passed"  # 알림 시점이 이미 지남 (S14)
+    INACTIVE_AGREEMENT = "inactive_agreement"  # 끝났거나 멈춘 약속
+    NO_NEW_FACTS = "no_new_facts"  # 이미 처리한 사건에 새 사실 없음
+    UNRELATED_EVENT = "unrelated_event"  # 내 약속과 무관한 소식
+    # HOLD
+    AGREEMENT_UNCONFIRMED = "agreement_unconfirmed"  # 어떤 약속인지 확인 필요
+    EVENT_ORDER_UNCERTAIN = "event_order_uncertain"  # 소식 발생 순서·현재 시점이 불분명
+    EXECUTION_FAILED = "execution_failed"  # 판단 실행 실패 (모델 오류·예산 초과) → 사람 확인
+    IMPACT_UNKNOWN = "impact_unknown"  # 실제 영향 여부 확인 필요
+    PAYMENT_CHECK_REQUIRED = "payment_check_required"  # 알림 전에 입금 확인 필요 (S14)
+
 
 class LoanCase(Schema):
     """이벤트 하나 × 차용 하나에 대한 판단 결과."""
