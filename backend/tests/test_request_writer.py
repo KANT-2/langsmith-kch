@@ -599,3 +599,27 @@ def test_pm_valid_citation_does_not_authorize_unsupported_claim(body):
     out.drafts[1].body = body
     out.drafts[1].citation_ids = ["cit-1"]
     assert any("법적 주장" in issue for issue in _held_without_crash(out))
+
+
+def test_pm_graph_failure_does_not_release_drafts(monkeypatch):
+    from app.agents import request_writer
+
+    def broken_graph(*args, **kwargs):
+        raise RuntimeError("private diagnostic")
+
+    monkeypatch.setattr(request_writer, "build_writer_graph", broken_graph)
+    result = request_writer.write_requests(make_input(), Scripted(good_output()))
+    assert not result.ok
+    assert result.output is None
+    assert "private diagnostic" not in str(result.issues)
+
+
+def test_pm_timeout_exhausts_rewrites_without_draft():
+    def timeout(messages):
+        raise TimeoutError("private diagnostic")
+
+    result = write_requests(make_input(), timeout)
+    assert not result.ok
+    assert result.output is None
+    assert result.attempts == 3
+    assert "private diagnostic" not in str(result.issues)

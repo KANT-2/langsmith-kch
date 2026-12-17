@@ -602,9 +602,14 @@ def write_requests(
     try:
         gen = generate or default_generator()
     except Exception as e:
-        return WriterResult(ok=False, output=None, issues=[f"모델 준비 실패: {e}"], attempts=0)
-    graph = build_writer_graph(gen, max_rewrites)
-    final = graph.invoke({"inp": inp, "attempts": 0, "issues": []})
+        issue = f"모델 준비 실패: {type(e).__name__}"
+        return WriterResult(ok=False, output=None, issues=[issue], attempts=0)
+    try:
+        graph = build_writer_graph(gen, max_rewrites)
+        final = graph.invoke({"inp": inp, "attempts": 0, "issues": []})
+    except Exception as e:
+        issue = f"요청서 검증 실행 실패: {type(e).__name__}"
+        return WriterResult(ok=False, output=None, issues=[issue], attempts=0)
     issues = final.get("issues") or []
     out = final.get("output")
     attempts = final.get("attempts", 0)
