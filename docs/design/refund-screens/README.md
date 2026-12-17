@@ -3,7 +3,7 @@
 화면: `/refunds/[id]` (`frontend/components/refund-screen.tsx`) · 시트 `frontend/components/refund-sheet.tsx` (N6 → H9 → A13 단계 전환) · 홈 '오늘의 한 가지' 카드 (`frontend/app/page.tsx`) · H4d 모의 발송 완료 배너의 '환불 진행 확인하기' (`frontend/components/case-screen.tsx`).
 
 각 파일은 `-390.png`(모바일)와 `-1440.png`(데스크톱) 두 장입니다. 페이지는 전체 길이, 시트는 열린 화면 그대로 찍었습니다.
-`next build && next start`, 백엔드에 `/api/refunds`가 아직 없어서 연습용 자료(`frontend/lib/refund-fixtures.ts`)로 돌린 상태입니다. 화면에 "연습용 자료로 보여 드려요" 표시가 보이는 이유입니다.
+18번은 백엔드(`FIXTURES_DIR=backend/tests/fixtures`, 로컬 확인용 `ALLOW_INCOMPLETE_APPROVAL=true`)를 띄우고 실제 흐름으로 찍었습니다. 나머지는 `next build && next start`, 백엔드에 `/api/refunds`가 아직 없어서 연습용 자료(`frontend/lib/refund-fixtures.ts`)로 돌린 상태입니다. 화면에 "연습용 자료로 보여 드려요" 표시가 보이는 이유입니다.
 
 | 파일 | 상태 | fixture id |
 |---|---|---|
@@ -21,6 +21,7 @@
 | 14-partial | 부분 수령 (100만 원 받음, 남은 92만 원) | rf-partial |
 | 15-completed | 완료: 정적 '약속 완료' 도장 (서버 status=completed일 때만) | rf-completed |
 | 16-corrected | 정정: ~~12월 25일~~ → 12월 31일, 조건 버전 2 | rf-corrected |
+| 18-h4d-mock-sent-link | H4d: 실제 백엔드에서 공지 → 사건 → 요청서 승인(모의 발송) 뒤 배너의 '환불 진행 확인하기' (→ `/refunds/rf-candidate`, 같은 이용권 pass-a로 연결) | — |
 
 ## 프론트가 기대하는 API 계약 (백엔드와 맞출 것)
 
