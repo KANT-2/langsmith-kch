@@ -28,9 +28,9 @@ jobs:
           }
           # #23 now sits on the writer base synced with main 6676459.
           git fetch origin refs/pull/23/head
-          apply_delta 6676459e104d059534a8968cb1f5de38e850a30e 42ad2fa4159b2f8bffd115644744d119dd7fb794
+          apply_delta 6676459e104d059534a8968cb1f5de38e850a30e b855bb8db5e0152169c1a642be66bf1a9ea8adef
           git fetch origin refs/pull/20/head
-          git merge --no-edit 6de2672188f0b21f63be8d153728d6d8242d1651
+          git merge --no-edit b20ebb1d99d3cbe0b3c11fe23e887e4578de3e5e
           git fetch origin refs/pull/21/head
           git merge --no-edit 037703e084131c5d9b1ad6bc6f4d520a2b5d780a
           git fetch origin refs/pull/22/head
@@ -38,7 +38,7 @@ jobs:
           # #24 is now merged into main; do not replay its old branch.
           git fetch origin refs/pull/25/head
           # Both schema branches add independent reasons. Preserve both.
-          if ! git merge --no-edit 6a13574ec0aa2f4ba4d8ae95920b11f30bed6aa2; then
+          if ! git merge --no-edit a891c16f3f2cb48f52fa3aa7984d0395b3868459; then
             test "$(git diff --name-only --diff-filter=U | sort)" = "$(printf '%s\n' backend/app/schemas/common.py docs/schemas/Case.schema.json docs/schemas/RequestWriterInput.schema.json)"
             git checkout --ours -- backend/app/schemas/common.py docs/schemas/Case.schema.json docs/schemas/RequestWriterInput.schema.json
             python - <<'PY'
@@ -83,11 +83,24 @@ jobs:
           elif [ "$status" != 0 ]; then
             exit "$status"
           fi
+      - name: 93-case stub pack vs v1.4 baseline (stub, not integration)
+        if: success()
+        working-directory: backend
+        run: |
+          set +e
+          PYTHONPATH=. uv run python ../docs/pm/stub_pack_runner.py --backend . > ../pm-pack.json
+          set -e
+          python ../docs/pm/integration_handover.py compare ../pm-pack.json | tee ../pm-pack-compare.json
+          python ../docs/pm/integration_handover.py requirements ../pm-pack.json > ../pm-blocked-requirements.json
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: pm-http-evidence
-          path: pm-http-evidence.json
+          path: |
+            pm-http-evidence.json
+            pm-pack.json
+            pm-pack-compare.json
+            pm-blocked-requirements.json
           if-no-files-found: warn
       - uses: actions/setup-node@v4
         if: success()
