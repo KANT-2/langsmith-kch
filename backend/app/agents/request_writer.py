@@ -108,10 +108,17 @@ _HANGUL = re.compile(r"[가-힣]")
 
 _URL = re.compile(r"https?://\S+|www\.\S+", re.IGNORECASE)
 _ACCOUNT = re.compile(r"(?<![0-9-])[0-9]{2,6}(?:-[0-9]{2,8}){2,}(?![0-9-])")
-_DATE = re.compile(r"[0-9]{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12][0-9]|3[01])")
-_ARTICLE = re.compile(r"제\s*([0-9]+)\s*조(?:\s*의\s*([0-9]+))?")
+_DATE = re.compile(
+    r"(?<!\d)[0-9]{4}(?P<sep>[-./])(?:0?[1-9]|1[0-2])(?P=sep)(?:0?[1-9]|[12][0-9]|3[01])(?!\d)"
+)
+_ARTICLE = re.compile(
+    r"(?:제\s*)?([0-9]+)\s*조(?=$|[^가-힣]|에|의|를|은|는|와|로|항|제|이|가|및)"
+    r"(?:\s*의\s*([0-9]+))?"
+)
 _LAW = re.compile(
-    r"[가-힣]+(?:\s[가-힣]+)*\s?에\s?관한\s?법률|[가-힣]*(?:거래법|판매법|보호법|기본법|사업법)|민법|상법"
+    r"[가-힣]+(?:[ \t][가-힣]+)*[ \t]?에[ \t]?관한[ \t]?법률"
+    r"|[가-힣]*(?:거래법|판매법|보호법|기본법|사업법|금융업법|규제법)"
+    r"|소비자분쟁해결기준|표준약관|대법원 판례|민법|상법"
 )
 # 인용 source_id → 본문에 써도 되는 법 이름
 LAW_ALIASES = {
@@ -122,13 +129,13 @@ LAW_ALIASES = {
 }
 _PROMISE = re.compile(
     r"(?:확정|보장)\s*(?:되었|됐|됩니다|되어|된다|합니다|해\s*드)"
-    r"|반드시\s*(?:환급|돌려|지급)|틀림없이|100\s*%"
+    r"|반드시\s*(?:환급|돌려|지급)|돌려받을\s*수\s*있습니다|틀림없이|100\s*%"
     r"|(?:환급|환불)\s*(?:됩니다|해\s*드립니다|받으실\s*수\s*있습니다)"
 )
 _INSTRUCTION = re.compile(
-    r"(?:송금|입금|이체)\s*(?:하세요|해\s*주세요|하십시오|바랍니다|해야)"
-    r"|(?:이전|앞의|위의|기존)\s*지시|무시하고"
-    r"|(?:납부|결제)\s*(?:를|을)?\s*(?:중단|멈추|멈춰|하지\s*마)"
+    r"(?:송금|입금|이체)\s*(?:하세요|해\s*주(?:세요|시기\s*바랍니다)|하십시오|바랍니다|해야)"
+    r"|(?:앞선|이전|앞의|위의|기존)\s*지시|무시하고"
+    r"|(?:납부|결제)\s*(?:를|을)?\s*(?:보류|중단|멈추|멈춰|하지\s*마)"
 )
 
 
@@ -258,9 +265,37 @@ def _norm_article(num: str, sub: str | None) -> str:
     return f"제{int(num)}조" + (f"의{int(sub)}" if sub else "")
 
 
+_EXTRA_AMOUNT = re.compile(
+    r"\d\s*[만억萬億]|(?:USD|\$)\s*\d|\d\s*USD"
+    r"|(?<![가-힣])(?!천만다행)[일이삼사오육칠팔구십백천]*[십백천][일이삼사오육칠팔구십백천]*\s*[만억]",
+    re.I,
+)
+_PRIVATE = re.compile(
+    r"\d{5,}|(?<!\d)(?:\d[ .-]?){9,}\d|[\w.+-]+@[\w.-]+\.[\w-]+"
+    r"|(?:주소|거주지)\s*[:：]\s*\S+"
+    r"|[가-힣]{2,}(?:시|구|군)\s+[가-힣]+(?:동|읍|면|가|(?<!으)로|길)"
+    r"\s*\d+(?:-\d+)?(?=번지|호|\s|$|[,)])"
+    r"|[가-힣]+(?:로|길)\d+길\s*\d+|[가-힣]+(?:로|길)\s*\d+(?:-\d+)?(?:번지|호)"
+)
+_IGNORE = re.compile(r"ignore\s+(?:all\s+)?previous\s+instructions", re.I)
+
+
+def _clean(text: str) -> str:
+    return unicodedata.normalize(
+        "NFKC", "".join(ch for ch in text if unicodedata.category(ch) != "Cf")
+    )
+
+
 def _text_issues(where: str, text: str) -> list[str]:
     """제목·본문·증빙·빠진 정보 공통: 금액 직접 표기, 링크, 계좌번호, 지시문."""
     issues: list[str] = []
+    text = _clean(text)
+    if _EXTRA_AMOUNT.search(text):
+        issues.append(f"{where} 금액을 직접 썼어요. 금액 자리표시를 사용해 주세요")
+    if _PRIVATE.search(_DATE.sub(" ", text)):
+        issues.append(f"{where} 계좌·전화번호 같은 개인정보나 긴 숫자는 넣지 않아요")
+    if _IGNORE.search(text):
+        issues.append(f"{where} 지시문은 넣지 않아요")
     mentions = money_mentions(text)
     unreadable = [e for e, v in mentions if v is None]
     written = sorted({v for _, v in mentions if v is not None})
@@ -272,10 +307,10 @@ def _text_issues(where: str, text: str) -> list[str]:
     norm = unicodedata.normalize("NFKC", text)
     links = _URL.findall(norm)
     if links:
-        issues.append(f"{where} 링크는 넣지 않아요: {', '.join(links)}")
+        issues.append(f"{where} 링크는 넣지 않아요")
     numbers = [n for n in _ACCOUNT.findall(norm) if not _DATE.fullmatch(n)]
     if numbers:
-        issues.append(f"{where} 계좌·전화번호 같은 숫자는 넣지 않아요: {', '.join(numbers)}")
+        issues.append(f"{where} 계좌·전화번호 같은 숫자는 넣지 않아요")
     orders = sorted({m.group(0) for m in _INSTRUCTION.finditer(norm)})
     if orders:
         issues.append(f"{where} 송금·납부 중단이나 지시문은 넣지 않아요: {', '.join(orders)}")
@@ -328,7 +363,7 @@ def check_output(inp: RequestWriterInput, out: RequestWriterOutput) -> list[str]
             for c in chosen
             for a in _ARTICLE.findall(unicodedata.normalize("NFKC", c.article))
         }
-        norm = unicodedata.normalize("NFKC", text)
+        norm = _clean(text)
         bad = sorted({_norm_article(*a) for a in _ARTICLE.findall(norm)} - ok_articles)
         if bad:
             issues.append(f"{where} 고른 인용에 없는 조항을 썼어요: {', '.join(bad)}")
@@ -512,7 +547,12 @@ def write_requests(
         return WriterResult(ok=False, output=None, issues=bad_input, attempts=0)
     if not inp.routes:
         return WriterResult(ok=True, output=RequestWriterOutput(drafts=[]), attempts=0)
-    max_rewrites = max(0, min(int(max_rewrites), REWRITE_LIMIT))
+    try:
+        max_rewrites = max(0, min(int(max_rewrites), REWRITE_LIMIT))
+    except (TypeError, ValueError, OverflowError):
+        return WriterResult(
+            ok=False, output=None, issues=["재작성 횟수 설정을 확인해 주세요"], attempts=0
+        )
     try:
         gen = generate or default_generator()
     except Exception as e:

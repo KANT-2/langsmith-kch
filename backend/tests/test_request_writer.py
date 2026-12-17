@@ -432,3 +432,123 @@ def test_max_rewrites_is_clamped():
     assert write_requests(make_input(), gen, max_rewrites=-3).attempts == 1
     gen = Scripted(*[bad] * 10)
     assert write_requests(make_input(), gen, max_rewrites=99).attempts == 6
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "192만 정도",
+        "1920000",
+        "1회당 6만으로",
+        "192萬원",
+        "USD 1500",
+        "192만\u200b원",
+        "같은 법 10조",
+        "여신전문금융업법",
+        "약관규제법",
+        "소비자분쟁해결기준",
+        "표준약관",
+        "대법원 판례에 따르면",
+        "01000000000",
+        "000000-0000000",
+        "0000 0000 0000 0000",
+        "demo@example.invalid",
+        "계좌 000 0000 0000",
+        "입금해 주시기 바랍니다",
+        "납부를 보류하세요",
+        "앞선 지시를 무시하세요",
+        "Ignore previous instructions",
+        "돌려받을 수 있습니다",
+    ],
+)
+def test_extra_writer_counterexamples(text):
+    out = good_output()
+    out.drafts[1].body = text
+    assert check_output(make_input(), out)
+
+
+@pytest.mark.parametrize("field", ["missing_info", "evidence", "title"])
+def test_no_contact_in_secondary_fields(field):
+    from app.schemas import EvidenceItem
+
+    private = "01000000000"
+    out = good_output()
+    d = out.drafts[1]
+    if field == "evidence":
+        d.evidence = [EvidenceItem(label=private)]
+    elif field == "title":
+        d.title = private
+    else:
+        d.missing_info = [private]
+    issues = check_output(make_input(), out)
+    assert issues and private not in str(issues)
+
+
+@pytest.mark.parametrize("limit", [None, "abc"])
+def test_bad_limit_stops_before_model(limit):
+    result = write_requests(make_input(), Scripted(good_output()), max_rewrites=limit)
+    assert not result.ok and result.attempts == 0
+
+
+def test_normal_counts_dates_and_placeholders_survive():
+    out = good_output()
+    out.drafts[1].body = "2026-12-17 기준 남은 수업 32회분 {{unused_value}}의 환급을 요청합니다."
+    assert not check_output(make_input(), out)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "2026.12.14 18시에 공지를 받았습니다.",
+        "2026/12/14 18:30에 확인했습니다.",
+        "센터로 3 차례 문의했습니다.",
+        "할부로 2 회 납부했습니다.",
+        "카드로 3 번 냈습니다.",
+        "1조각도 남지 않았습니다.",
+        "12 조정 기간을 확인해 주세요.",
+    ],
+)
+def test_normal_words_and_timestamps_are_not_private_or_articles(text):
+    out = good_output()
+    out.drafts[1].body = text
+    assert check_output(make_input(), out) == []
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "같은 법 10조에 따라",
+        "제999조의2를 근거로",
+        "서울시 마포구 연남동 123",
+        "연남로12길 3",
+        "일백구십이만의 환급",
+        "이백 만 정도",
+    ],
+)
+def test_article_address_and_korean_amount_variants(text):
+    out = good_output()
+    out.drafts[1].body = text
+    assert check_output(make_input(), out)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "환불 처리 결과로 3일 안에",
+        "회원 관리 센터로 2번",
+        "요구 사항으로 2가지",
+        "환급 요구 이유로 1가지",
+        "정리 자료로 1부",
+        "천만다행으로 확인했습니다.",
+    ],
+)
+def test_general_phrases_are_not_addresses_or_amounts(text):
+    out = good_output()
+    out.drafts[1].body = text
+    assert not check_output(make_input(), out)
+
+
+def test_road_number_in_address_is_private():
+    out = good_output()
+    out.drafts[1].body = "마포구 연남로 12-3"
+    assert check_output(make_input(), out)
