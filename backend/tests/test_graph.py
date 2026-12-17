@@ -152,3 +152,75 @@ def test_r010_negated_notice_keeps_pending_drafts(client):
 )
 def test_r010_plain_closure_still_action(client, body):
     assert notice(client, body=body)["case"]["decision"] == "ACTION", body
+
+
+# ── S01-V06: 작성기가 재작성 한도까지 실패하면 HOLD, 승인·발송 차단 ─────────
+
+
+def failing_writer(inp):
+    from app.graph.writer import WriterOutcome
+
+    return WriterOutcome(ok=False, output=None, issues=["금액 불일치", "인용 없음"], attempts=3)
+
+
+@pytest.mark.parametrize(
+    "writer",
+    [
+        failing_writer,
+        lambda inp: (_ for _ in ()).throw(TimeoutError()),  # 작성기 예외
+        lambda inp: None,  # 엉뚱한 반환
+    ],
+)
+def test_v06_writer_failure_is_hold_without_drafts(client, writer):
+    app.state.writer = writer
+    try:
+        o = notice(client)
+    finally:
+        del app.state.writer
+    case = o["case"]
+    assert (case["decision"], case["reasons"]) == ("HOLD", ["execution_failed"])
+    assert case["draft_ids"] == [] and case["checklist"]
+    assert client.get("/api/outbox").json() == []
+
+
+def test_v06_records_attempts_and_issues(client):
+    app.state.writer = failing_writer
+    try:
+        o = notice(client)
+    finally:
+        del app.state.writer
+    assert "요청서 작성 실패 (3회): 금액 불일치; 인용 없음" in records(client, o["case_id"])
+
+
+def test_v06_writer_output_with_wrong_routes_is_rejected(client):
+    from app.graph.writer import WriterOutcome, template_writer
+
+    def drops_a_route(inp):
+        out = template_writer(inp).output
+        return WriterOutcome(ok=True, output=out.model_copy(update={"drafts": out.drafts[:1]}))
+
+    app.state.writer = drops_a_route
+    try:
+        case = notice(client)["case"]
+    finally:
+        del app.state.writer
+    assert (case["decision"], case["reasons"]) == ("HOLD", ["execution_failed"])
+
+
+def test_v06_async_writer_success_is_used(client):
+    from app.graph.writer import template_writer
+
+    async def custom(inp):
+        res = template_writer(inp)
+        d0 = res.output.drafts[0].model_copy(update={"title": "작성기 제목"})
+        res.output = res.output.model_copy(update={"drafts": [d0, *res.output.drafts[1:]]})
+        return res
+
+    app.state.writer = custom
+    try:
+        case = notice(client)["case"]
+    finally:
+        del app.state.writer
+    assert case["decision"] == "ACTION"
+    titles = [client.get(f"/api/drafts/{i}").json()["title"] for i in case["draft_ids"]]
+    assert "작성기 제목" in titles

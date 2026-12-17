@@ -30,7 +30,6 @@ from app.schemas import (
     Decision,
     Draft,
     DraftStatus,
-    EvidenceItem,
     Notice,
     NoticeClassification,
     NoticeType,
@@ -38,47 +37,22 @@ from app.schemas import (
     ProgressStep,
     ReasonCode,
     RecordKind,
+    RequestWriterInput,
     Route,
 )
 from app.verify.money import summarize
 from app.verify.routes import plan_routes
 
 from .classify import ClassifiedBy, Classifier, negated, rule_classifier
+from .writer import DraftWriter, template_writer, write
 
 S = ProgressStep
-MISSING_CITATIONS = "근거 조항 (검색 기능 연결 전)"
 CLASSIFIED_BY_TEXT = {
     ClassifiedBy.AI: "AI",
     ClassifiedBy.RULES: "규칙 (AI 키 없음)",
     ClassifiedBy.RULES_FALLBACK: "규칙 (AI 분류 실패)",
 }
 log = logging.getLogger(__name__)
-
-DRAFT_TEXT = {
-    Route.CARD_COMPANY: (
-        "남은 할부금 지급 거절 요청",
-        "{biz} 이용권을 신용카드 할부로 결제했으나 센터가 운영을 종료해 남은 수업을 받을 수 "
-        "없게 되었습니다. 남은 할부금({principal})의 지급을 거절하고자 요청드립니다.",
-    ),
-    Route.BUSINESS: (
-        "계약 해지와 남은 금액 환급 요청",
-        "{biz} 이용권 계약의 해지와, 아직 받지 못한 수업 {remaining}회에 해당하는 금액"
-        "({unused})의 환급을 요청드립니다.",
-    ),
-    Route.GUARANTOR: (
-        "선수금 보증 청구",
-        "{biz}의 운영 종료로 남은 수업을 받을 수 없게 되어 선수금 보증에 따른 청구를 요청드립니다.",
-    ),
-    Route.SUCCESSOR: (
-        "회원권 승계 이용 확인 요청",
-        "{biz} 회원권 승계 안내를 받았습니다. 남은 {remaining}회를 같은 조건으로 이용할 수 있는지 "
-        "확인을 요청드립니다.",
-    ),
-}
-
-
-def _won(v: int | None) -> str:
-    return "확인 필요" if v is None else f"{v:,}원"
 
 
 def _norm(text: str) -> str:
@@ -167,6 +141,7 @@ class Deps:
     store: InMemoryStore
     delay: float
     classifier: Classifier
+    writer: DraftWriter = template_writer
 
 
 class State(TypedDict, total=False):
@@ -373,50 +348,72 @@ async def draft(st: State, config: RunnableConfig) -> State:
     await _step(d, case_id, S.VERIFY_DONE)
 
     biz = f"{p.business.name} {p.business.branch or ''}".strip()
-    fill = {
-        "biz": biz,
-        "remaining": money.remaining_sessions,
-        "unused": _won(money.unused_value),
-        "principal": _won(money.remaining_installment_principal),
-    }
+    reasons = [ReasonCode.CLOSURE_WITH_REMAINING, *st["correction"]]
+    summary = f"{biz} 운영 종료, 요청서 {len(routes)}건 준비"
+    planned = Case(
+        case_id=case_id,
+        pass_id=pass_id,
+        notice_id=notice_id,
+        decision=Decision.ACTION,
+        reasons=reasons,
+        summary=summary,
+        created_at=now(),
+        money=money,
+        routes=routes,
+        excluded_routes=plan.excluded,
+        checklist=plan.checklist,
+        **common,
+    )
+    inp = RequestWriterInput(
+        case=planned,
+        pass_record=p,
+        routes=routes,
+        excluded_routes=plan.excluded,
+        checklist=plan.checklist,
+    )
+    # 작성기(검사·재작성 포함)는 lock 밖에서. 실패하면 요청서 없이 HOLD → 승인·발송 불가 (S01-V06)
+    res = await write(d.writer, inp)
+    if not res.ok or res.output is None:
+        with store.lock:
+            store.record(
+                RecordKind.DECIDED,
+                f"요청서 작성 실패 ({res.attempts}회): {'; '.join(res.issues[:3]) or '사유 없음'}",
+                case_id,
+            )
+        return _finish(
+            d,
+            st,
+            Decision.HOLD,
+            [ReasonCode.EXECUTION_FAILED],
+            "요청서를 자동으로 완성하지 못했어요",
+            checklist=["요청서 검사를 통과하지 못했어요. 내용을 확인한 뒤 다시 시도해 주세요"],
+            money=money,
+            **common,
+        )
     with store.lock:
         # 저장 직전 재확인: 그사이 더 새 관련 공지가 처리됐으면 옛 공지로 요청서를 만들지 않는다
         if store.relevant_notice.get(pass_id) != notice_id:
             return _finish(d, st, Decision.SILENT, [NEWER[0]], NEWER[1], **common)
         snap = snapshot.take(store, pass_id, notice_id)
         draft_ids = []
-        for r in routes:
-            title, text = DRAFT_TEXT[r]
+        for w in res.output.drafts:
             dr = Draft(
                 draft_id=new_id("draft"),
                 case_id=case_id,
-                route=r,
-                title=title,
-                body=text.format(**fill),
-                evidence=[EvidenceItem(label="운영 종료 공지", source_ref=notice_id)],
-                missing_info=[MISSING_CITATIONS],
+                route=w.route,
+                title=w.title,
+                body=w.body,
+                citations=[c for c in inp.citations if c.citation_id in w.citation_ids],
+                evidence=w.evidence,
+                missing_info=w.missing_info,
                 snapshot=snap,
                 created_at=now(),
             )
             store.drafts[dr.draft_id] = dr
             draft_ids.append(dr.draft_id)
-            store.record(RecordKind.DRAFT_READY, f"{dr.draft_id} ({r}) 준비", case_id)
+            store.record(RecordKind.DRAFT_READY, f"{dr.draft_id} ({w.route}) 준비", case_id)
         # 사건을 drafts와 같은 lock 구간에서 저장 (승인이 사건 없는 요청서를 보지 않게)
-        case = Case(
-            case_id=case_id,
-            pass_id=pass_id,
-            notice_id=notice_id,
-            decision=Decision.ACTION,
-            reasons=[ReasonCode.CLOSURE_WITH_REMAINING, *st["correction"]],
-            summary=f"{biz} 운영 종료, 요청서 {len(draft_ids)}건 준비",
-            created_at=now(),
-            money=money,
-            routes=routes,
-            excluded_routes=plan.excluded,
-            checklist=plan.checklist,
-            draft_ids=draft_ids,
-            **common,
-        )
+        case = planned.model_copy(update={"draft_ids": draft_ids, "created_at": now()})
         store.cases[case_id] = case
         store.record(RecordKind.DECIDED, f"ACTION: {case.summary}", case_id)
     await _step(d, case_id, S.DRAFT_READY, f"요청서 {len(draft_ids)}건")
@@ -460,8 +457,9 @@ async def run(
     pass_id: str,
     delay: float,
     classifier: Classifier | None = None,
+    writer: DraftWriter | None = None,
 ) -> None:
-    deps = Deps(store, delay, classifier or rule_classifier)
+    deps = Deps(store, delay, classifier or rule_classifier, writer or template_writer)
     try:
         await GRAPH.ainvoke(
             {"case_id": case_id, "notice_id": notice_id, "pass_id": pass_id},

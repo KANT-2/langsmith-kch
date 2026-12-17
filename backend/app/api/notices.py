@@ -60,6 +60,7 @@ def post_notice(
         data.pass_id,
         request.app.state.step_delay,
         getattr(request.app.state, "classifier", None),
+        getattr(request.app.state, "writer", None),  # #15 작성기 머지 후 main.py에서 설정
     )
     return NoticeAccepted(
         notice_id=notice.notice_id,

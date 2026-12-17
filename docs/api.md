@@ -72,6 +72,7 @@ GET  /api/outbox · /api/records?case_id= · /api/passes
 `event.received → precheck.done → contract.read → rules.search → verify.done → draft.ready → case.done`
 
 - 사전 확인에서 멈추면 `precheck.done` 다음 바로 `case.done`, 분류에서 멈추면 중간 단계가 빠집니다
+- 요청서 작성기가 검사·재작성 한도까지 통과하지 못하면 요청서 없이 `HOLD` `execution_failed` (승인·발송 불가, S01-V06)
 - `case.done`의 `detail` = 판정(`ACTION`/`SILENT`/`HOLD`). 받으면 `GET /api/cases/{id}`로 사건을 불러옵니다
 - `case.error`: 실패. `detail`에 안내 문구. 다시 시도 버튼
 - 늦게 연결해도 지나간 단계부터 다시 보냅니다. **끊기면** `GET /api/cases/{id}`를 2초마다 → 200이면 멈춤 (202 처리 중, 500 실패)
