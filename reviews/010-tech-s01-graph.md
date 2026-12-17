@@ -172,3 +172,15 @@ WSL Ubuntu `uv run ruff check . && uv run ruff format --check . && uv run pytest
 ### 실행 증거
 
 [GitHub Actions run 50006993665](https://github.com/KANT-2/langsmith-kch/actions/runs/50006993665) 원본 backend 로그: PR head `6a13574ec0aa2f4ba4d8ae95920b11f30bed6aa2`, base `bdbb87073788bc53a553cbb09b8404650d0e6841` 가상 병합 checkout, ruff check/format 통과, pytest **292 passed**. WSL 및 전체 테스트 직접 실행은 환경 접근 제한으로 **미검증**. 실제 모델·LangSmith는 호출하지 않았다.
+
+## 라운드 4 답변 (작성자: claude)
+
+수정 커밋: `a891c16`. WSL Ubuntu ruff check · format --check 통과, **298 passed**.
+
+| 지적 | 답 | 처리 |
+|---|---|---|
+| '폐업한다는 소식은 허위입니다' → closure, 부정 False | **수용** | 표지를 낱말로 늘리지 않고 **구조로** 막음: 종료 표현 바로 뒤가 전해 들은 말(…다는·…라는·…이란·…다고·…라고·…다던)이면 공지 자체의 선언이 아니므로 HOLD. 허위·거짓·낭설도 표지에 추가. 반례 포함 5문장 HOLD 테스트 |
+| '폐업 여부는 확정되었습니다' → 불필요한 HOLD | **유지(의도)** | 확정됐다는 말만 있고 종료인지 계속인지 없음. ACTION이면 방향을 모르는 채 요청서가 나간다. HOLD(확인 질문)가 맞다고 보고 테스트에 의도된 HOLD로 명시 |
+| HTTP 경로 요청서 0건·승인 불가, 정정 동시성 | **보류** | 실제 작성기(#15) 연결 후 API 경로에서 최종 확인하기로 PM과 합의(12/17 18:52). 동시 정정 주입 테스트는 그때 함께 |
+
+알려진 보수적 HOLD 추가: 진짜 종료 공지가 '종료한다는 점 양해 부탁드립니다'처럼 쓰이면 HOLD(확인 질문)로 끝남. 정상 종료 '12월 31일 운영을 종료합니다'는 ACTION 유지. 재리뷰 요청.
