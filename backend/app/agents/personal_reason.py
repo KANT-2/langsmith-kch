@@ -15,3 +15,17 @@ def resolve_shared_reason(reason, enum_type, *, approved_aliases=None):
         return enum_type(candidate)
     except (ValueError, TypeError) as exc:
         raise ReasonContractPending("reason not in approved shared contract") from exc
+
+
+NOTICE_REASON_ALIASES = {
+    "duplicate_event": "duplicate_notice",
+    "newer_event_exists": "newer_notice_exists",
+}
+
+
+def resolve_case_reason(reason, enum_type, *, kind):
+    """Apply the agreed aliases only at the notice Case boundary."""
+    if kind not in {"notice", "loan"}:
+        raise ValueError("unknown case kind")
+    aliases = NOTICE_REASON_ALIASES if kind == "notice" else {}
+    return resolve_shared_reason(reason, enum_type, approved_aliases=aliases)
