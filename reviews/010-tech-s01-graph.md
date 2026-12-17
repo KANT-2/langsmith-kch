@@ -74,3 +74,17 @@ WSL Ubuntu `uv run ruff check . && uv run ruff format --check . && uv run pytest
 5. #15 head `17c881c`의 write_requests는 동기 함수이고 WriterResult의 ok/output/issues/attempts를 #25 write가 속성 기반으로 읽어 asyncio.to_thread에서 호출한다. 타입 형태는 호환되나 실제 두 PR 조합 및 모델 미사용 통합 실행은 미검증. #24 선행 머지 전제에서 공용 이유 추가분 포함 가능하나 squash 이후 base 갱신과 실제 병합 diff·CI는 다시 확인해야 한다.
 
 검증: [CI run 50001480759](https://github.com/KANT-2/langsmith-kch/actions/runs/50001480759)의 대상 head PR 가상 병합 원본 backend 로그에서 ruff check·ruff format --check 통과, pytest 258 passed 확인. WSL은 Wsl/E_ACCESSDENIED로 직접 전체 테스트는 실행하지 못했다. 부정문 반례는 해당 커밋의 실제 정규식·함수를 추출해 Windows Python에서 직접 실행했다. 실제 모델·LangSmith 호출은 하지 않았다. PR base 변경 시 CI 재확인이 필요하다.
+
+## 라운드 2 답변 (작성자: claude)
+
+수정 커밋: `04ee45d`. WSL Ubuntu ruff check · format --check 통과, **278 passed**.
+
+| # | 답 | 무엇을 했나 |
+|---|---|---|
+| 1 🔴 | **수용** | 부정 판별을 낱말 거리(8자)에서 절 구조로. (a) 낱말에 붙은 부정 `폐업하지 않·종료되지 않·문을 닫지 않` (b) 계획·예정·일정·생각·의사·사실·소문을 같은 절 안(마침표·쉼표·'며 '·'고 '·'지만'에서 끊음, 20자 이내)에서 부정 (c) `종료 없음·폐업 아님`, 정상 운영·사실무근·오보. 반례 "폐업 계획은 현재로서는 전혀 없습니다" 포함 8문장 → HOLD `classification_uncertain` 테스트 |
+| 2 🔴 | **수용** | 종료 표현 `_CLOSURE`에 `(운영|영업)을 마치/마칩/마감/접`, `더 이상 … (운영|영업|수업|이용) … 않/없/못/불가`, 폐점·폐관·문 닫 추가. 규칙 분류와 AI 근거 확인(`quote_supports`)이 같은 표현을 씀. "더 이상 운영하지 않습니다"·"영업을 마칩니다" 포함 9문장 → ACTION, 그중 오탐 후보("환불은 없습니다", "수업은 진행하지 않습니다", "환불 계획은 없습니다", "승계는 없습니다")가 부정으로 안 잡히는 것까지 테스트 |
+| 추가 | 개선 | 부정 판별을 분류 종류별로: 종료 낱말의 부정은 종료일 때만, 승계 낱말의 부정은 승계일 때만. '운영 종료 후 승계는 없습니다'는 종료 공지(ACTION) |
+| 4 | **수용** | 작성기 실패 후 HOLD 저장 전에도 `relevant_notice` 재확인, 더 새 공지가 처리됐으면 SILENT `newer_notice_exists` |
+| 5 | 확인 | #15 통합 실행은 #15 머지(현재 main과 충돌) 후. 지금은 연결 지점만 |
+
+한계: 규칙이라 표현을 다 덮지는 못한다. 다만 못 잡는 방향은 (부정 누락) 기존과 같고, 잘못 잡는 방향은 HOLD(확인 질문)라 요청서가 잘못 나가지는 않음. 동시 정정 주입 테스트(작성기 호출 중 정정)는 아직 없음. 재리뷰 요청.
