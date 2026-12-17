@@ -1,0 +1,38 @@
+.product-main { max-width:1120px; width:100%; margin:0 auto; padding:32px 24px 120px; }
+.product-section { margin:24px 0; }
+.product-document { margin:24px 0; padding:20px 0; border-top:1.5px solid var(--ink); overflow-wrap:anywhere; }
+.product-document p { margin-top:10px; }
+.product-draft-body { white-space:pre-wrap; line-height:1.9; padding:20px; border:1px solid var(--line); background:var(--surface-2); }
+.product-actions { display:flex; flex-wrap:wrap; gap:12px; margin-top:20px; }
+.product-footer { margin-top:48px; padding-top:24px; border-top:1px solid var(--line); }
+.product-shell details summary { cursor:pointer; padding:12px 0; font-weight:600; }
+@media(max-width:599px) { .product-main { padding:24px 16px 112px; } .product-actions .sj-btn { width:100%; } }
+.promise-hero { display:flex; justify-content:space-between; gap:24px; align-items:center; padding:40px; background:var(--brand-tint); border-radius:20px; margin-bottom:36px; }
+.promise-hero svg { width:22%; color:var(--brand); flex-shrink:0; }
+.promise-kicker { display:block; color:var(--brand-strong); font-weight:700; font-size:14px; margin-bottom:12px; }
+.promise-hero p { margin:12px 0 24px; color:var(--ink-sub); max-width:36em; }
+.promise-hero a { gap:24px; }
+.promise-row { display:flex; align-items:center; gap:14px; padding:20px 0; border-bottom:1px solid var(--line); text-decoration:none; color:var(--ink); }
+.promise-row:hover { color:var(--brand); }
+.promise-row span:last-child { margin-left:auto; color:var(--brand); }
+.promise-empty { padding:24px 0; border-top:1px solid var(--line); color:var(--ink-sub); }
+.notice-layout { display:grid; grid-template-columns:1.35fr 1fr; gap:40px; align-items:start; margin-top:32px; }
+.notice-card { padding:0 24px; border:1px solid var(--line); border-radius:16px; }
+.notice-card textarea { min-height:164px; }
+.notice-card button:last-child { width:100%; }
+.product-reset { list-style:disc; margin:16px 0 16px 24px; }
+.product-feedback { position:sticky; bottom:calc(var(--tabbar-h) + 12px); z-index:3; background:var(--surface); box-shadow:var(--shadow-pop); }
+.product-document h3 { margin:20px 0 8px; }
+.product-shell { word-break:keep-all; overflow-wrap:anywhere; }
+@media(max-width:800px){
+ .notice-layout { grid-template-columns:1fr; gap:28px; }
+ .promise-hero { padding:24px 20px; position:relative; }
+ .promise-hero svg { position:absolute; top:10px; right:16px; width:58px; }
+ .promise-hero a { width:100%; }
+ .promise-kicker { margin-bottom:22px; }
+ .notice-card { padding:0 16px; }
+ .product-main { padding-inline:20px; }
+}
+.notice-quote { margin:20px 0; padding:16px 20px; border-left:3px solid var(--brand); background:var(--surface-2); }
+.notice-quote strong { font-size:14px; color:var(--brand-strong); }
+.notice-quote p { margin-top:6px; white-space:pre-wrap; }

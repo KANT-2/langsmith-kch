@@ -15,7 +15,7 @@ const pretendard = localFont({
 });
 
 export const metadata: Metadata = {
-  title: "선결제 지킴이",
+  title: "약속씨",
   description: "미리 낸 이용권, 남은 권리까지 챙겨요.",
 };
 
