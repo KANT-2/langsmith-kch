@@ -336,6 +336,8 @@ def _contract_fact_issues(inp: RequestWriterInput, text: str) -> list[str]:
         after = norm[match.end() :]
         prefix = re.sub(r"(?:은|는|이|가|을|를)?\s*[:：]?\s*$", "", before)
         # 연락 횟수나 일반 서수는 이용/할부 횟수가 아니다.
+        if count == 1 and match[0].endswith("회") and re.match(r"\s*당", after):
+            continue  # 1회당 단가는 이용 횟수에 대한 주장이 아니다
         if match[0] == "이번" or re.match(r"\s*(?:문의|연락|전화)", after):
             continue
         if match[0].endswith("번") and not (
