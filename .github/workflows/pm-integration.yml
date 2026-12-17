@@ -20,33 +20,20 @@ jobs:
           git config user.name "PM integration"
           git config user.email "pm-integration@example.invalid"
           git merge --no-edit ${{ github.event.pull_request.base.sha }}
-          git fetch origin refs/pull/14/head
-          git cat-file -e acbabd9bec30fc610a3f8793ab65e54299d3be49^{commit}
-          git merge --no-edit acbabd9bec30fc610a3f8793ab65e54299d3be49
-          git fetch origin refs/pull/17/head
-          git cat-file -e 9a5d8661b6bf778e66328df33dfb05710b21e72d^{commit}
-          git merge --no-edit 9a5d8661b6bf778e66328df33dfb05710b21e72d
-          git fetch origin refs/pull/15/head
-          git cat-file -e 17c881c7ef3c8d33ebbf9f5609afd78a8805f9ff^{commit}
-          git merge --no-edit 17c881c7ef3c8d33ebbf9f5609afd78a8805f9ff
+          # #14 and #17 are already squash-merged into main. Apply only
+          # each stacked branch's own delta, not its obsolete parent history.
+          apply_delta() {
+            git diff --binary "$1" "$2" | git apply --3way --index
+            git commit -m "Snapshot delta $2"
+          }
           git fetch origin refs/pull/23/head
-          git cat-file -e fb5a50c992c01e653c2b4c3bf6e8cc8283a27e36^{commit}
-          git merge --no-edit fb5a50c992c01e653c2b4c3bf6e8cc8283a27e36
-          git fetch origin refs/pull/16/head
-          git cat-file -e c783c4a017bbf92b35292243b3f0bb065e73ab3c^{commit}
-          git merge --no-edit c783c4a017bbf92b35292243b3f0bb065e73ab3c
-          git fetch origin refs/pull/19/head
-          git cat-file -e 8baf00b0a0f312fa4537afd7ca14491519faae74^{commit}
-          git merge --no-edit 8baf00b0a0f312fa4537afd7ca14491519faae74
+          apply_delta acbabd9bec30fc610a3f8793ab65e54299d3be49 0a3d5b3bd0a26aa6c98b2ee21bc612af701ae6d5
           git fetch origin refs/pull/20/head
-          git cat-file -e aa32247ae5be23b87d5f1a2ff1fb25ae8bd9ba64^{commit}
-          git merge --no-edit aa32247ae5be23b87d5f1a2ff1fb25ae8bd9ba64
+          git merge --no-edit 514904dcb309f47f7e44977bc4b87ef172e42309
           git fetch origin refs/pull/21/head
-          git cat-file -e 037703e084131c5d9b1ad6bc6f4d520a2b5d780a^{commit}
           git merge --no-edit 037703e084131c5d9b1ad6bc6f4d520a2b5d780a
           git fetch origin refs/pull/22/head
-          git cat-file -e 321feda92704eb5a93ea514c6990b06bd930a27c^{commit}
-          git merge --no-edit 321feda92704eb5a93ea514c6990b06bd930a27c
+          apply_delta 9a5d8661b6bf778e66328df33dfb05710b21e72d 321feda92704eb5a93ea514c6990b06bd930a27c
           git fetch origin refs/pull/24/head
           if ! git merge --no-edit ce2a41d6d7c4cc9ecd67aee171d71e743e2fa63d; then
             test "$(git diff --name-only --diff-filter=U | sort)" = "$(printf '%s\n' docs/schemas/Case.schema.json docs/schemas/RequestWriterInput.schema.json)"
@@ -55,7 +42,7 @@ jobs:
             git commit --no-edit
           fi
           git fetch origin refs/pull/25/head
-          git merge --no-edit 34f2dee7210e9d0c82b67ea912554b06e4892188
+          apply_delta 9a5d8661b6bf778e66328df33dfb05710b21e72d 34f2dee7210e9d0c82b67ea912554b06e4892188
           python docs/pm/apply_notice_integration.py
           git log -1 --format=%H
           git status --short
