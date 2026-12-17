@@ -17,9 +17,14 @@ class ExecutionBudget:
 
     _lock: Lock = field(default_factory=Lock, init=False, repr=False, compare=False)
 
-    def check_time(self):
-        if monotonic() - self.started >= self.max_seconds:
+    def remaining_seconds(self):
+        remaining = self.max_seconds - (monotonic() - self.started)
+        if remaining <= 0:
             raise TimeoutError("execution deadline exceeded")
+        return remaining
+
+    def check_time(self):
+        self.remaining_seconds()
 
     def reserve(self, token_ceiling: int = 0):
         with self._lock:
@@ -61,3 +66,17 @@ def token_upper_bound(messages) -> int:
         text = content if isinstance(content, str) else json.dumps(content, ensure_ascii=False)
         total += len(text.encode("utf-8")) + 16
     return total
+
+
+def bounded_model(model, budget):
+    """Apply and verify provider limits before dispatch; never silently retry."""
+    if not hasattr(model, "model_copy"):
+        raise ValueError("model cannot enforce execution limits")
+    fields = getattr(type(model), "model_fields", {})
+    timeout_field = "request_timeout" if "request_timeout" in fields else "timeout"
+    remaining = budget.remaining_seconds()
+    limits = {"max_tokens": 512, "max_retries": 0, timeout_field: remaining}
+    bounded = model.model_copy(update=limits)
+    if any(getattr(bounded, key, None) != value for key, value in limits.items()):
+        raise ValueError("provider execution limits unavailable")
+    return bounded

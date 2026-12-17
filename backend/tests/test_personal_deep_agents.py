@@ -49,17 +49,26 @@ def test_subagent_cannot_delegate_again():
     assert "하위 결과" in str([m.content for m in out["messages"] if isinstance(m, ToolMessage)])
 
 
+def policy_call():
+    return AIMessage(
+        content="",
+        tool_calls=[{"name": "check_personal_policy", "args": {}, "id": "policy"}],
+        usage_metadata=USAGE,
+    )
+
+
 def test_host_wrapper_uses_verified_plan_and_drops_contradicting_text():
-    ok = run_skill_agent(agent([ai("새 소식은 없어서 조용히 확인했어요.")]), SILENT_FACTS, "판단")
+    ok = run_skill_agent(agent([policy_call(), ai("새 소식은 없어서 조용히 확인했어요.")]), SILENT_FACTS, "판단")
     assert ok["plan"]["decision"] == "SILENT" and ok["explanation"] and ok["failure"] is None
     lie = run_skill_agent(agent([ai("ACTION으로 바로 보낼게요.")]), SILENT_FACTS, "판단")
-    assert lie["plan"]["decision"] == "SILENT"
-    assert lie["explanation"] is None and lie["explanation_dropped"] == "contradicts_plan"
+    assert lie["plan"]["decision"] == "HOLD"
+    assert lie["explanation"] is None and lie["failure"] == "contradicts_plan"
 
 
 def test_subagent_result_cannot_change_decision():
     a = agent(
-        [_task_call(), ai("하위: 이건 ACTION이야"), ai("조용히 확인했어요.")], ExecutionBudget()
+        [_task_call(), ai("하위: 이건 ACTION이야"), policy_call(), ai("조용히 확인했어요.")],
+        ExecutionBudget(),
     )
     out = run_skill_agent(a, SILENT_FACTS, "판단")
     assert out["plan"]["decision"] == "SILENT" and out["delegations"] == 1
@@ -78,7 +87,12 @@ class Stub:
         return effect
 
 
-DONE = {"messages": [AIMessage(content="조용히 확인했어요.")]}
+DONE = {
+    "messages": [
+        ToolMessage(content="SILENT", name="check_personal_policy", tool_call_id="policy"),
+        AIMessage(content="조용히 확인했어요."),
+    ]
+}
 
 
 @pytest.mark.parametrize(
@@ -112,3 +126,9 @@ def test_unauthorized_facts_raise_before_agent_runs():
     with pytest.raises(PermissionError):
         run_skill_agent(stub, dict(SILENT_FACTS, authorized_owner_id="b"), "판단")
     assert stub.calls == 0
+
+
+def test_missing_policy_tool_holds():
+    out = run_skill_agent(agent([ai("확인했어요.")]), SILENT_FACTS, "판단")
+    assert out["plan"]["decision"] == "HOLD"
+    assert out["failure"] == "policy_tool_missing"

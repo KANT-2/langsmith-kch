@@ -115,7 +115,8 @@ class BoundedModel:
         return self
 
     def model_copy(self, *, update):
-        self.max_tokens = update["max_tokens"]
+        for key, value in update.items():
+            setattr(self, key, value)
         return self
 
     def invoke(self, messages, **kwargs):

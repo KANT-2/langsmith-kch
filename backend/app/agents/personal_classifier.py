@@ -45,13 +45,11 @@ def classify_message(text: str, model, *, usage: dict | None = None, budget=None
         HumanMessage(content=text),
     ]
     if budget is not None:
-        from .personal_budget import token_upper_bound
+        from .personal_budget import bounded_model, token_upper_bound
 
         ceiling = token_upper_bound(messages) + 4096
         reservation = budget.reserve(ceiling)
-        model = model.model_copy(update={"max_tokens": 512, "max_retries": 0})
-        if getattr(model, "max_tokens", None) != 512:
-            raise ValueError("provider output ceiling unavailable")
+        model = bounded_model(model, budget)
     structured = (
         model.with_structured_output(Candidate, include_raw=True)
         if usage is not None or budget is not None

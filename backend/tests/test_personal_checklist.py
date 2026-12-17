@@ -41,7 +41,8 @@ class ScriptedModel:
         return 100
 
     def model_copy(self, *, update):
-        self.max_tokens = update["max_tokens"]
+        for key, value in update.items():
+            setattr(self, key, value)
         return self
 
     def with_structured_output(self, schema, **kwargs):
@@ -552,12 +553,13 @@ def _agent(responses, facts, budget=None):
 
     from app.agents.personal_skill import build_personal_skill_agent
 
-    class ToolModel(FakeMessagesListChatModel):
-        def bind_tools(self, tools, **kwargs):
-            return self
-
     root = Path(__file__).resolve().parents[2] / "skills"
-    return build_personal_skill_agent(ToolModel(responses=responses), facts, root, budget=budget)
+    return build_personal_skill_agent(
+        _budget_model([m.model_copy(update={"usage_metadata": USAGE}) for m in responses]),
+        facts,
+        root,
+        budget=budget,
+    )
 
 
 SILENT_FACTS = dict(

@@ -40,7 +40,10 @@ def build_personal_skill_agent(
     # The default general-purpose subagent would run outside the run budget, so it is
     # declared explicitly with the same budget middleware. It inherits the parent's
     # tools and write-deny permissions; its output is explanatory only.
-    bounded = budget_middleware(budget) if budget is not None else []
+    from .personal_budget import ExecutionBudget
+
+    budget = budget if budget is not None else ExecutionBudget()
+    bounded = budget_middleware(budget)
     delegate = {
         **GENERAL_PURPOSE_SUBAGENT,
         "system_prompt": (
@@ -79,12 +82,11 @@ def budget_middleware(budget):
         messages = list(request.messages)
         if request.system_message is not None:
             messages.insert(0, request.system_message)
+        from .personal_budget import bounded_model as limit_model
         from .personal_budget import token_upper_bound
 
         reservation = budget.reserve(token_upper_bound(messages) + 4096)
-        bounded = model.model_copy(update={"max_tokens": 512, "max_retries": 0})
-        if getattr(bounded, "max_tokens", None) != 512:
-            raise ValueError("provider output ceiling unavailable")
+        bounded = limit_model(model, budget)
         response = handler(request.override(model=bounded))
         total = 0
         for message in response.result:
@@ -175,6 +177,15 @@ def run_skill_agent(agent, authorized_facts: dict, question: str, *, retries: in
     if not text.strip():
         return _failed(Plan, "invalid_agent_response", attempts)
     others = [d for d in DECISIONS if d != plan["decision"] and d in text]
+    if others:
+        return _failed(Plan, "contradicts_plan", attempts)
+    if not any(
+        isinstance(m, ToolMessage)
+        and m.name == "check_personal_policy"
+        and m.status == "success"
+        for m in messages
+    ):
+        return _failed(Plan, "policy_tool_missing", attempts)
     delegations = sum(
         1
         for m in messages
@@ -182,8 +193,8 @@ def run_skill_agent(agent, authorized_facts: dict, question: str, *, retries: in
     )
     return {
         "plan": plan,
-        "explanation": None if others else text,
-        "explanation_dropped": "contradicts_plan" if others else None,
+        "explanation": text,
+        "explanation_dropped": None,
         "failure": None,
         "attempts": attempts,
         "delegations": delegations,
