@@ -270,15 +270,9 @@ def test_r004_2_unrelated_notice_keeps_pending_drafts(client):
     assert client.post(f"/api/drafts/{d['draft_id']}/approve").status_code == 200
 
 
-@pytest.mark.parametrize(
-    "kw",
-    [
-        {"branch_text": "강남점"},
-        {"body": "A필라테스 강남점은 12월 15일부로 운영을 종료합니다."},
-    ],
-)
-def test_r004_3_other_branch_is_silent(client, kw):
-    case = notice(client, **{"body": CLOSURE, **kw})["case"]
+def test_r004_3_explicit_other_branch_is_silent(client):
+    """SILENT(다른 지점)은 공지의 지점 칸(branch_text)처럼 구조화된 근거가 있을 때만."""
+    case = notice(client, branch_text="강남점")["case"]
     assert (case["decision"], case["reasons"]) == ("SILENT", ["other_branch"])
 
 
@@ -296,11 +290,6 @@ def test_r004_3_other_branch_is_silent(client, kw):
 def test_r004_r2_words_ending_in_jeom_are_not_other_branch(client, body):
     case = notice(client, body=body)["case"]
     assert case["decision"] == "ACTION", (body, case["reasons"])
-
-
-def test_r004_r2_business_name_attached_other_branch_is_silent(client):
-    case = notice(client, body="A필라테스강남점은 12월 15일부로 운영을 종료합니다.")["case"]
-    assert (case["decision"], case["reasons"]) == ("SILENT", ["other_branch"])
 
 
 def test_r004_3_same_branch_named_or_unnamed_is_action(client):
@@ -349,10 +338,12 @@ def test_s06_concurrent_approve_threads_save_one(client):
     [
         "강남점 12월 15일부로 운영을 종료합니다.",
         "본점은 12월 15일부로 운영을 종료합니다.",
+        "A필라테스 강남점은 12월 15일부로 운영을 종료합니다.",  # 라운드 4: 본문만으로 단정 안 함
+        "A필라테스강남점은 12월 15일부로 운영을 종료합니다.",
     ],
 )
-def test_r004_r3_other_branch_name_without_business_is_hold(client, body):
-    """라운드 3: 업체명 없이 다른 지점 이름만 → 확인 요청(HOLD), 요청서 없음."""
+def test_r004_r3_other_branch_name_in_body_is_hold(client, body):
+    """본문에서 다른 지점 같은 낱말 → 확인 요청(HOLD), 요청서 없음. SILENT 아님."""
     case = notice(client, body=body)["case"]
     assert (case["decision"], case["reasons"]) == ("HOLD", ["branch_unclear"])
     assert case["checklist"] and case["draft_ids"] == []
@@ -365,3 +356,11 @@ def test_r004_r3_unclear_branch_does_not_invalidate_pending_draft(client):
         notice(client, body="강남점 12월 20일부로 운영을 종료합니다.")["case"]["decision"] == "HOLD"
     )
     assert client.get(f"/api/drafts/{d['draft_id']}").json()["status"] == "pending_approval"
+
+
+@pytest.mark.parametrize("word", ["보완점", "기준점", "논점", "착안점", "가맹점"])
+def test_r004_r4_body_words_never_become_silent(client, word):
+    """라운드 4 반례: 목록에 없는 '…점' 낱말이 와도 SILENT(내 공지 놓침)로 가지 않는다."""
+    body = f"A필라테스 {word} 확인 후 12월 15일부로 운영을 종료합니다."
+    case = notice(client, body=body)["case"]
+    assert case["decision"] in ("ACTION", "HOLD") and "other_branch" not in case["reasons"]
