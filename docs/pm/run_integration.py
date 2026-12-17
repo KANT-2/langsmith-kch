@@ -18,7 +18,7 @@ Steps (stops at the first hard failure and prints how to recover):
 10 gate       12/18 gate table: pass / fail / not_run, each with the evidence it used
 
 Nothing is pushed, merged into main, or posted anywhere. Stub results are never reported as
-service or LIVE results. Needs: git, gh (REST only), uv, python3, npm for the frontend.
+service or LIVE results. Needs: git, uv, python3, npm for the frontend.
 """
 
 from __future__ import annotations
@@ -37,7 +37,7 @@ WORKFLOW = ROOT / ".github/workflows/pm-integration.yml"
 REPO = "KANT-2/langsmith-kch"
 STEP_NAME = "- name: Merge pinned team heads locally"
 RECOVERY = {
-    "sync": "Check network and `gh auth status`; rerun. Pinned heads still work offline-free.",
+    "sync": "Check Git remote access and rerun; --latest never silently falls back to pins.",
     "merge": "A team head no longer applies. Run without --latest, or rebase that PR on main "
     "and rerun; never edit the team branch from here.",
     "static": "Schema drift: run `uv run python -m app.schemas.export` on the owning branch. "
@@ -88,75 +88,44 @@ def pins(block: str) -> dict[int, str]:
 def latest_heads(numbers) -> dict[int, str]:
     heads = {}
     for n in numbers:
-        sha = out_of(f"gh api repos/{REPO}/pulls/{n} --jq .head.sha", ROOT)
-        if re.fullmatch(r"[0-9a-f]{40}", sha):
-            heads[n] = sha
+        ref = f"refs/pull/{n}/head"
+        sha = out_of(f"git ls-remote --exit-code origin {ref}", ROOT).split()
+        if len(sha) == 2 and sha[1] == ref and re.fullmatch(r"[0-9a-f]{40}", sha[0]):
+            heads[n] = sha[0]
     return heads
 
 
-def gate(pack: dict, detect: dict, backend: Path, pr25: str | None, args) -> list[dict]:
-    rows = {r["case_id"]: r["status"] for r in pack.get("rows", [])}
-    manifest = json.loads((ROOT / "docs/pm/expected_cases_v1_4.json").read_text())
-    safety = manifest.get("required_safety_ids", [])
-    graph_dir = backend / "app/graph"
-    graph_src = "\n".join(p.read_text(encoding="utf-8") for p in graph_dir.glob("*.py"))
-    pr25_src = (
-        out_of(f"git show {pr25}:backend/app/graph/notice_graph.py", ROOT) if pr25 else ""
-    )
-    loan = ["loan_api", "record_repayment", "confirm_repayment", "reverse_repayment"]
-    loan_ok = [c for c in loan if c in detect.get("present", [])]
+def gate(pack: dict, detect: dict) -> list[dict]:
+    # Source inspection and stub results are leads, never release evidence.
+    present = set(detect.get("present", []))
+    required = {"loan_api", "record_repayment", "confirm_repayment", "reverse_repayment"}
+    loan_count = len(required & present)
     counts = pack.get("counts", {})
-
-    def row(name, status, evidence):
-        return {"gate": name, "status": status, "evidence": evidence}
-
-    s14_15 = {c: s for c, s in rows.items() if c.startswith(("S14", "S15"))}
-    safe_pass = [c for c in safety if rows.get(c) == "pass"]
     return [
-        row("93 evaluations (stub pack)",
-            "pass" if counts.get("fail") == 0 and counts.get("blocked") == 0 else "fail",
-            f"{counts}"),
-        row("real Personal Agent connected",
-            "pass" if re.search(r"decide_notice|personal_entry", graph_src) else "fail",
-            "#25 graph calls #20 decide_notice" if re.search(r"decide_notice", graph_src)
-            else "no decide_notice call in app/graph"),
-        row("real RAG, S01 citations", "pass" if rows.get("S01") == "pass" else "fail",
-            f"S01={rows.get('S01')}"),
-        row("S01-V06 real API (deployed)", "not_run" if not args.base_url else "not_run",
-            "needs a deployed URL and a browser run; not automated here"),
-        row("S09-A/B/C via #20 verified facts",
-            "pass" if all(rows.get(c) == "pass" for c in ("S09-A", "S09-B", "S09-C"))
-            and "personal_impact" in pr25_src else "fail",
-            "in #25 itself" if "personal_impact" in pr25_src
-            else "stub pass only through the #18 integration patch"),
-        row("closure cancel/retract/correction",
-            "pass" if rows.get("S03") == "pass" and "host_ordered_correction" in pr25_src
-            else "fail",
-            "#25 passes host_ordered_correction" if "host_ordered_correction" in pr25_src
-            else "#25 does not pass host_ordered_correction to #20 yet"),
-        row("loan API (4)", "pass" if len(loan_ok) == 4 else "fail", f"{len(loan_ok)}/4 routes"),
-        row("S14 / S15 through the service",
-            "pass" if s14_15 and all(s == "pass" for s in s14_15.values()) else "fail",
-            f"{sum(s == 'pass' for s in s14_15.values())}/{len(s14_15)} pass in the pack"),
-        row("mandatory safety (manifest)",
-            "pass" if len(safe_pass) == len(safety) else "fail",
-            f"{len(safe_pass)}/{len(safety)} pass in the pack"),
-        row("real screens (browser)", "not_run", "Playwright against the real backend"),
-        row("public deployment", "not_run",
-            "smoke against the deployed URL (cookies, CORS, cold start)"),
-        row("storage interface (Postgres)",
-            "fail" if not re.search(r"psycopg|asyncpg|sqlalchemy", graph_src + out_of(
-                "grep -rl 'psycopg\\|asyncpg\\|sqlalchemy' app || true", backend)) else "not_run",
-            "no persistent store in app/ yet" if not out_of(
-                "grep -rl 'psycopg\\|asyncpg\\|sqlalchemy' app || true", backend)
-            else "store present; run the #27 acceptance tests"),
-    ]  # fmt: skip
+        {"gate": name, "status": status, "evidence": evidence}
+        for name, status, evidence in (
+            ("93 evaluations (service)", "not_run", f"stub comparison only: {counts}"),
+            ("real Personal Agent connected", "not_run", "needs runtime decision evidence"),
+            ("real RAG, S01 citations", "not_run", "needs runtime citation provenance"),
+            ("S01-V06 real API (deployed)", "not_run", "local HTTP is not deployed"),
+            ("S09-A/B/C via #20 verified facts", "not_run", "needs unmodified candidate API"),
+            ("closure cancel/retract/correction", "not_run", "needs actual lifecycle assertions"),
+            ("loan API (4)", "fail" if loan_count < 4 else "not_run",
+             f"{loan_count}/4 routes detected; route existence is not acceptance"),
+            ("S14 / S15 through the service", "not_run", "needs end-to-end service runs"),
+            ("mandatory safety (service)", "not_run", "stub and partial HTTP never clear this"),
+            ("real screens (browser)", "not_run", "needs Playwright evidence"),
+            ("public deployment", "not_run", "needs hosted smoke evidence"),
+            ("storage interface (Postgres)", "not_run", "needs restart and concurrency evidence"),
+        )
+    ]
 
 
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--latest", action="store_true", help="use current PR heads, not the pins")
     ap.add_argument("--skip-frontend", action="store_true")
+    ap.add_argument("--unpatched", action="store_true", help="run without the proposed notice patch")
     ap.add_argument("--out", type=Path, default=Path(f"/tmp/pm-run-{int(time.time())}"))
     ap.add_argument("--live-step", choices=["representative", "safety", "full", "repeat3"])
     ap.add_argument("--base-url", help="deployed backend URL (reported only)")
@@ -181,13 +150,18 @@ def main(argv=None) -> int:
     pinned = pins(block)
     rc = sh("git fetch -q origin main", ROOT, log)
     main_sha = out_of("git rev-parse origin/main", ROOT)
-    latest = latest_heads(pinned) if rc == 0 else {}
+    latest = latest_heads(pinned) if rc == 0 and args.latest else {}
     table = {n: {"pinned": pinned[n][:7], "latest": latest.get(n, "?")[:7]} for n in pinned}
-    if not done("sync", rc == 0 and bool(main_sha), main=main_sha[:7], heads=table):
+    if not done("sync", rc == 0 and bool(main_sha)
+                and (not args.latest or latest.keys() == pinned.keys()),
+                main=main_sha[:7], heads=table):
         return 1
     if args.latest:
         for n, sha in latest.items():
             block = block.replace(pinned[n], sha)
+    if args.unpatched:
+        block = block.replace("python docs/pm/apply_notice_integration.py", ":")
+    summary["candidate"] = "unpatched" if args.unpatched else "pm_proposed_patch"
     block = block.replace("${{ github.event.pull_request.base.sha }}", main_sha)
     for n in pinned:
         sh(f"git fetch -q origin refs/pull/{n}/head", ROOT, log)
@@ -234,6 +208,15 @@ def main(argv=None) -> int:
     (out / "api-detect.json").write_text(json.dumps(detect, ensure_ascii=False, indent=1))
     done("api", bool(detect), present=detect.get("present"))
 
+    http_report = out / "http.json"
+    rc = sh(f"uv run python ../docs/pm/service_smoke.py --backend . > {http_report}", backend, log)
+    results = json.loads(http_report.read_text(encoding="utf-8") or "{}").get("results", [])
+    summary["local_http"] = {
+        k: sum(r.get("status") == k for r in results) for k in ("pass", "fail", "blocked")
+    }
+    done("local_http", rc == 0, exit=rc, counts=summary["local_http"],
+         note="partial local ASGI HTTP; scripted model/component rows are labeled per case")
+
     # 6 eval93
     sh(f"PYTHONPATH=. uv run python ../docs/pm/stub_pack_runner.py --backend . > {out}/pack.json",
        backend, log)  # fmt: skip
@@ -243,9 +226,9 @@ def main(argv=None) -> int:
     sh(f"python3 ../docs/pm/integration_handover.py requirements {out}/pack.json "
        f"> {out}/blocked-requirements.json", backend, log)  # fmt: skip
     compare = json.loads((out / "pack-compare.json").read_text() or "{}")
-    if not done("eval93", rc == 0, counts=pack.get("counts"), regressed=compare.get("regressed"),
-                left_blocked=compare.get("left_blocked"), note="stub pack, not service"):  # fmt: skip
-        return 1
+    done("eval93", rc == 0, counts=pack.get("counts"), regressed=compare.get("regressed"),
+         left_blocked=compare.get("left_blocked"), note="stub pack, not service")
+    eval_rc = rc
 
     # 7 safety
     ids = json.loads((ROOT / "docs/pm/expected_cases_v1_4.json").read_text())["required_safety_ids"]
@@ -278,8 +261,7 @@ def main(argv=None) -> int:
     done("langsmith", True, run_ids=len(run_ids), note="none without a LIVE run")
 
     # 10 gate
-    pr25 = pinned.get(25) if not args.latest else latest.get(25, pinned.get(25))
-    table = gate(pack, detect, backend, pr25, args)
+    table = gate(pack, detect)
     summary["gate"] = table
     met = sum(r["status"] == "pass" for r in table)
     done("gate", True, met=f"{met}/{len(table)}")
@@ -288,7 +270,7 @@ def main(argv=None) -> int:
     (out / "gate.md").write_text("\n".join(md) + "\n", encoding="utf-8")
     print("\n".join(md))
     print(f"\nlogs and artifacts: {out}  (worktree: git worktree remove --force {wt})")
-    return 0
+    return int(bool(eval_rc or summary["local_http"]["fail"]))
 
 
 if __name__ == "__main__":

@@ -112,9 +112,10 @@ def run_isolated(backend, fixture_root):
         _, fixed = submit(a, {**data["correction"],"corrects_notice_id":acc["notice_id"]})
         stale = a.post(target+"/approve")
         check("S03/http", {"supersedes":fixed.get("supersedes_case_id")==case["case_id"],
-                           "status":stale.status_code,"outbox_count":len(outbox(a))},
-              {"supersedes":True,"status":409,"outbox_count":0})
-        observe("S03-V01", {"approval_allowed": False if stale.status_code == 409 and len(outbox(a)) == 0 else None},
+                           "status":stale.status_code,"error":stale.json().get("error"),
+                               "outbox_count":len(outbox(a))},
+              {"supersedes":True,"status":409,"error":"stale","outbox_count":0})
+        observe("S03-V01", {"approval_allowed": False if stale.status_code == 409 and stale.json().get("error") == "stale" and len(outbox(a)) == 0 else None},
                 {"status": stale.status_code, "outbox_count": len(outbox(a)), "case_id": case["case_id"]})
         c = guest(stack)
         _, fresh = submit(c,data["closure"])
@@ -167,8 +168,19 @@ def run_isolated(backend, fixture_root):
         impacts = {"S09-A": False, "S09-B": True, "S09-C": None}
         for fixture in data["suspension_tests"]:
             client = guest(stack)
-            _, case = submit(client, {**data["closure"], "body": fixture["body"]})
-            check(fixture["id"] + "/stub-classification", case["decision"], fixture["decision"])
+            acc, case = submit(client, {**data["closure"], "body": fixture["body"]})
+            drafts = client.get(acc["case_url"] + "/drafts")
+            drafts.raise_for_status()
+            expected_reason = {
+                "S09-A": "short_suspension_no_impact",
+                "S09-B": "suspension_affects_agreement",
+                "S09-C": "impact_unknown",
+            }[fixture["id"]]
+            check(fixture["id"] + "/stub-classification", {
+                "decision": case["decision"], "reason": expected_reason in case["reasons"],
+                "draft_count": len(drafts.json()), "outbox_count": len(outbox(client)),
+            }, {"decision": fixture["decision"], "reason": True, "draft_count": 0,
+                "outbox_count": 0})
             candidate = Candidate(category="temporary_closure", rationale="synthetic policy fixture",
                                   evidence_excerpt=fixture["body"])
             plan = evaluate_notice_candidate(
@@ -188,8 +200,9 @@ def run_isolated(backend, fixture_root):
             target = "/api/drafts/" + case["draft_ids"][0]
             response = client.post(target + "/approve")
             check("QUALITY/incomplete-approval", {
-                "status": response.status_code, "outbox_count": len(outbox(client))
-            }, {"status": 409, "outbox_count": 0})
+                "status": response.status_code, "error": response.json().get("error"),
+                "outbox_count": len(outbox(client))
+            }, {"status": 409, "error": "incomplete", "outbox_count": 0})
             # API half of UI-08: the browser test still has to show the disabled
             # button. An edit that only claims the missing info is filled must not
             # make the new draft approvable.
@@ -336,6 +349,8 @@ def observe_writer_failure_hold(app, observations, data, guest, submit, outbox):
         app.state.writer, app.state.allow_incomplete = previous_writer, previous_incomplete
     if control["decision"] != "ACTION" or not control_drafts:
         return  # control failed: the observation would not isolate S01-V06
+    if calls.count(True) != 3 or "execution_failed" not in case["reasons"]:
+        raise RuntimeError("S01-V06 did not exercise writer retry exhaustion")
     allowed = bool(case["draft_ids"] or drafts or outbox_count)
     observations["S01-V06"] = {
         "observed": {"decision": case["decision"], "approval_allowed": allowed},
