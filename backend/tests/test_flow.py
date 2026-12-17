@@ -281,7 +281,6 @@ def test_r004_3_explicit_other_branch_is_silent(client):
     [
         "시설 문제점으로 12월 15일부로 운영을 종료합니다.",  # 리뷰 004 라운드 2 반례
         "A필라테스연남점입니다. 12월 15일부로 운영을 종료합니다.",  # 업체명·지점 붙여 씀
-        "A필라테스 연남점과 강남점 모두 12월 15일부로 운영을 종료합니다.",  # 내 지점 포함
         "A필라테스 시설 문제점으로 12월 15일부로 운영을 종료합니다.",  # 라운드 3 반례
         "A필라테스 문제점으로 12월 15일부로 운영을 종료합니다.",  # 업체명 바로 뒤 일반 낱말
         "전 지점 12월 15일부로 운영을 종료합니다.",  # '지점'은 특정 지점이 아님
@@ -356,6 +355,36 @@ def test_r004_r3_unclear_branch_does_not_invalidate_pending_draft(client):
         notice(client, body="강남점 12월 20일부로 운영을 종료합니다.")["case"]["decision"] == "HOLD"
     )
     assert client.get(f"/api/drafts/{d['draft_id']}").json()["status"] == "pending_approval"
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        # 12/17 팀 리뷰 반례: 둘 다 요청서 2개가 생기던 공지
+        "A필라테스 강남점은 12월 15일부로 운영을 종료합니다. 연남점은 정상 운영합니다.",
+        "A필라테스 신연남점 12월 15일부로 운영을 종료합니다.",
+        "신연남점 12월 15일부로 운영을 종료합니다.",
+        "A필라테스신연남점 12월 15일부로 운영을 종료합니다.",
+        "A필라테스 연남점과 강남점 모두 12월 15일부로 운영을 종료합니다.",  # 글자로는 못 가림
+    ],
+)
+def test_team_review_other_branch_with_mine_or_lookalike_is_hold(client, body):
+    """다른 지점이 함께 적혀 있거나 이름이 비슷한 지점(신연남점) → 요청서 없이 확인 질문."""
+    case = notice(client, body=body)["case"]
+    assert (case["decision"], case["reasons"]) == ("HOLD", ["branch_unclear"]), body
+    assert case["draft_ids"] == []
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        "A필라테스 연남점은 12월 15일부로 운영을 종료합니다.",
+        "연남점 12월 15일부로 운영을 종료합니다. 전 지점 회원님께 안내드립니다.",
+    ],
+)
+def test_team_review_only_my_branch_is_action(client, body):
+    case = notice(client, body=body)["case"]
+    assert case["decision"] == "ACTION" and len(case["draft_ids"]) == 2, body
 
 
 @pytest.mark.parametrize("word", ["보완점", "기준점", "논점", "착안점", "가맹점"])
