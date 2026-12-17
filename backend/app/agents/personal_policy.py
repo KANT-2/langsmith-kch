@@ -122,7 +122,7 @@ def precheck(facts: dict) -> Plan | None:
         return _action("correction_received", invalidate_previous=True)
     if facts.get("related") is False:
         return _silent("unrelated_event")
-    if facts.get("all_routes_resolved"):
+    if kind == "notice" and facts.get("all_routes_resolved"):
         return _silent("all_routes_resolved")
     if facts.get("no_new_facts") and facts.get("previously_handled"):
         return _silent("no_new_facts")

@@ -127,6 +127,5 @@ class PolicyTests(unittest.TestCase):
             {"semantic_duplicate": True},
             {"completed": True},
             {"related": False},
-            {"all_routes_resolved": True},
         ]:
             self.assertEqual(evaluate(dict(BASE, **change)).decision, "SILENT")

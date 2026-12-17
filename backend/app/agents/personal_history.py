@@ -124,6 +124,8 @@ def evaluate_history_graph(facts, event, history, *, authorized_owner_id, route_
     ):
         derived.pop(field, None)
     derived.update(flags, authorized_owner_id=authorized_owner_id)
+    if route_context is not None and event.kind != "notice":
+        raise ValueError("route context is notice-only")
     route = unresolved_routes(**route_context) if route_context is not None else {}
     derived.update(route)
     plan = build_personal_graph().invoke({"facts": derived})["plan"]

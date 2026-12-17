@@ -33,7 +33,10 @@ CASES = [
 def test_precheck_return_paths(kind, flags, decision, reason):
     facts = dict(owner_id="a", authorized_owner_id="a", agreement_id="p", kind=kind)
     plan = precheck({**facts, **flags})
-    assert (plan.decision, plan.reason) == (decision, reason)
+    if reason == "all_routes_resolved" and kind != "notice":
+        assert plan is None
+    else:
+        assert (plan.decision, plan.reason) == (decision, reason)
 
 
 class NoticeReason(StrEnum):
@@ -68,3 +71,10 @@ def test_case_reason_mapping(reason, notice):
 def test_unknown_reason_fails_closed(kind, enum):
     with pytest.raises(ReasonContractPending):
         resolve_case_reason("unregistered_reason", enum, kind=kind)
+
+
+@pytest.mark.parametrize("kind", ["deadline", "loan_message", "loan_response", "repayment"])
+def test_notice_route_flag_cannot_hide_missing_loan_evidence(kind):
+    facts = dict(owner_id="a", authorized_owner_id="a", agreement_id="p", kind=kind)
+    plan = precheck(dict(facts, all_routes_resolved=True, missing_evidence=True))
+    assert (plan.decision, plan.reason) == ("HOLD", "evidence_conflict")
