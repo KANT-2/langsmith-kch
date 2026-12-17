@@ -74,11 +74,13 @@ class ReasonCode(StrEnum):
     NO_IMPACT = "no_impact"  # 공지가 내 이용권에 영향 없음 (다 쓴 이용권 포함)
     NO_NEW_FACTS = "no_new_facts"  # 이미 처리한 사건에 새 사실 없음
     UNRELATED_EVENT = "unrelated_event"  # 내 약속과 무관한 소식
+    SEMANTIC_DUPLICATE = "semantic_duplicate"  # 말만 다른 같은 공지 (공통 precheck)
     # HOLD
     AGREEMENT_UNCONFIRMED = "agreement_unconfirmed"  # 어떤 약속(이용권)인지 확인 필요
     EVENT_ORDER_UNCERTAIN = "event_order_uncertain"  # 소식 발생 순서가 불분명
     EXECUTION_FAILED = "execution_failed"  # 판단 실행 실패 (모델 오류·예산 초과) → 사람 확인
     IMPACT_UNKNOWN = "impact_unknown"  # 실제 영향 여부 확인 필요
+    EVIDENCE_CONFLICT = "evidence_conflict"  # 정정·증빙이 서로 맞지 않거나 취소됨 (공통 precheck)
     # ACTION
     SUSPENSION_AFFECTS_AGREEMENT = "suspension_affects_agreement"  # 휴업이 이용에 영향 (근거 필요)
     SUCCESSION_NOTICE = "succession_notice"  # 양도·승계 공지 (근거 필요)
