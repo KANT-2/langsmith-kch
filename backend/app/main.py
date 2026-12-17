@@ -4,6 +4,7 @@ from pydantic import BaseModel
 
 from app.config import get_settings
 from app.graph.sample import build_graph
+from app.refund.api import router as refund_router
 
 settings = get_settings()
 app = FastAPI(title="langsmith-kch")
@@ -14,6 +15,7 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+app.include_router(refund_router)
 sample_graph = build_graph()
 
 

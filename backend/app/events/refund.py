@@ -106,11 +106,15 @@ def evaluate_refund(f: dict) -> tuple[str, R]:
         if f.get("corrects_previous"):  # 정정은 중복보다 우선, 옛 tick·초안 무효
             if f.get("due_basis") == DueBasis.UNRESOLVED:
                 return "HOLD", R.DUE_UNRESOLVED
+            if f.get("amount_mismatch"):
+                return "HOLD", R.AMOUNT_CONFLICT
             return "ACTION", R.CORRECTION_RECEIVED
         if not f.get("request_confirmed"):
             return "HOLD", R.REQUEST_UNCONFIRMED
         if f.get("due_basis") == DueBasis.UNRESOLVED:
             return "HOLD", R.DUE_UNRESOLVED
+        if f.get("amount_mismatch"):  # 모델 금액 ≠ 서버가 원문 인용에서 읽은 금액
+            return "HOLD", R.AMOUNT_CONFLICT
         cap = f.get("unused_value")  # S01 Case.money.unused_value
         if f.get("amount") and cap is not None and f["amount"] > cap:
             return "HOLD", R.AMOUNT_CONFLICT
