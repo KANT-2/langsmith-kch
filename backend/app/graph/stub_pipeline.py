@@ -105,29 +105,18 @@ class BranchMatch(StrEnum):
     UNCLEAR = "unclear"  # 본문에 다른 지점 같은 낱말이 있음 → HOLD (확인 질문)
 
 
-def _branch_words(body: str) -> list[str]:
-    """띄어쓰기 단위로 'OO점'(+조사) 모양의 낱말만 뽑는다. 흔한 일반 낱말은 뺀다."""
-    out = []
-    for tok in body.split():
-        m = _BRANCH_WORD.match(tok.strip(_PUNCT))
-        if m and m.group(1) not in _NOT_BRANCH:
-            out.append(m.group(1))
-    return out
+def _branch_mentions(business_name: str, body: str) -> set[str]:
+    """본문에서 'OO점'(+조사) 모양의 낱말을 띄어쓰기 단위로 뽑는다. 흔한 일반 낱말은 뺀다.
 
-
-def _named_branches(business_name: str, body: str) -> set[str]:
-    """업체명에 바로 붙거나(A필라테스강남점) 업체명 다음 낱말인(A필라테스 강남점) 지점만.
-
-    띄어쓰기를 지우지 않고 낱말 단위로 본다. "A필라테스 시설 문제점으로"는 업체명 다음 낱말이
-    '시설'이라 지점이 아니다 (리뷰 004 라운드 3).
+    업체명이 앞에 붙은 낱말(A필라테스강남점)은 업체명을 떼고 본다. 지점 이름은 낱말 전체가
+    같아야 같은 지점이다 — '신연남점'은 '연남점'이 아니다 (12/17 팀 리뷰 반례).
     """
     name, found = _norm(business_name), set()
-    toks = [t.strip(_PUNCT) for t in body.split()]
-    for i, tok in enumerate(toks):
-        if not tok.startswith(name):
-            continue
-        rest = tok[len(name) :] or (toks[i + 1] if i + 1 < len(toks) else "")
-        m = _BRANCH_WORD.match(rest)
+    for tok in body.split():
+        tok = tok.strip(_PUNCT)
+        if name and tok.startswith(name):
+            tok = tok[len(name) :]
+        m = _BRANCH_WORD.match(tok)
         if m and m.group(1) not in _NOT_BRANCH:
             found.add(m.group(1))
     return found
@@ -148,11 +137,11 @@ def _branch_match(p: Pass, n: Notice) -> BranchMatch:
     if n.branch_text:
         same = _norm(n.branch_text) == _norm(mine)
         return BranchMatch.MINE if same else BranchMatch.OTHER
-    if _norm(mine) in _norm(n.body):
-        return BranchMatch.MINE  # 내 지점 이름이 있으면 다른 지점과 함께 적혀 있어도 내 공지
-    if _named_branches(p.business.name, n.body) or _branch_words(n.body):
-        return BranchMatch.UNCLEAR  # "A필라테스 강남점 …", "강남점 …" 모두 확인 질문
-    return BranchMatch.MINE
+    if _branch_mentions(p.business.name, n.body) - {_norm(mine)}:
+        # 내 지점 말고 다른 지점 같은 낱말이 하나라도 있으면 확인 질문. 내 지점이 함께 적혀
+        # 있어도 마찬가지 — "강남점 종료, 연남점 정상 운영"을 글자로는 가려낼 수 없다 (12/17)
+        return BranchMatch.UNCLEAR
+    return BranchMatch.MINE  # 내 지점만 적혀 있거나 지점 언급 없음
 
 
 def _relevant(n: Notice, cls: NoticeClassification) -> bool:
