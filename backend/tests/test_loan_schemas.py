@@ -13,7 +13,9 @@ from pydantic import ValidationError
 
 from app.schemas import (
     EXPORTED_MODELS,
+    AgreementKind,
     ArtifactKind,
+    Case,
     ConfirmationState,
     CounterpartyResponse,
     Decision,
@@ -31,6 +33,7 @@ from app.schemas import (
     RepaymentStatus,
 )
 from app.schemas.export import build
+from app.schemas.reasons import case_reason
 
 FIX = Path(__file__).parent / "fixtures"
 AT = "2026-12-16T09:00:00+09:00"
@@ -62,6 +65,28 @@ def test_existing_models_are_still_exported_unchanged_names():
         "RequestWriterOutput",
     ]
     assert "loan" not in Pass.model_fields  # Pass에 차용을 섞지 않음
+
+
+# PR #20(Personal 판단)이 내는 이유 중 공용 enum에 새로 넣기로 한 13개 (PM 합의 12/17)
+PERSONAL_NOTICE = {
+    "all_routes_resolved", "no_impact", "no_new_facts", "unrelated_event",
+    "agreement_unconfirmed", "event_order_uncertain", "execution_failed", "impact_unknown",
+    "suspension_affects_agreement", "succession_notice",
+    "semantic_duplicate", "evidence_conflict",  # 리뷰 009: 공통 precheck가 공지에도 냄
+}  # fmt: skip
+PERSONAL_LOAN = {
+    "deadline_passed", "inactive_agreement", "no_new_facts", "unrelated_event",
+    "agreement_unconfirmed", "event_order_uncertain", "execution_failed", "impact_unknown",
+    "payment_check_required",
+}  # fmt: skip
+
+
+def test_personal_reasons_are_in_shared_enums():
+    assert PERSONAL_NOTICE <= {c.value for c in ReasonCode}
+    assert PERSONAL_LOAN <= {c.value for c in LoanReasonCode}
+    assert len(PERSONAL_NOTICE | PERSONAL_LOAN) == 15
+    # 공지 판정 경로 통합으로 빼기로 한 이유는 넣지 않는다
+    assert "notice_action_required" not in {c.value for c in ReasonCode}
 
 
 def test_loan_reasons_are_separate_from_pass_reasons():
@@ -447,3 +472,88 @@ def test_r005_r2_explicit_no_interest_counts_unallocated_as_principal():
         }
     )
     assert loan.interest.kind == "none_explicit" and loan.confirmed_principal_paid() == 1_000_000
+
+
+# ── Personal 결과 → Case 이유 (리뷰 009, PM 합의 12/17) ─────────────────
+# PR #20 head 032d69b personal_policy.precheck가 낼 수 있는 (판정, 이유) 전부
+PRECHECK = [
+    ("HOLD", "agreement_unconfirmed"),
+    ("SILENT", "duplicate_event"),
+    ("SILENT", "semantic_duplicate"),
+    ("HOLD", "event_order_uncertain"),
+    ("SILENT", "newer_event_exists"),
+    ("HOLD", "evidence_conflict"),
+    ("ACTION", "correction_received"),
+    ("SILENT", "unrelated_event"),
+    ("SILENT", "all_routes_resolved"),
+    ("SILENT", "no_new_facts"),
+    ("HOLD", "impact_unknown"),
+]
+# personal_notice.precheck_notice · evaluate_notice_candidate가 더 낼 수 있는 것
+NOTICE_ONLY = [
+    ("HOLD", "missing_notice_source"),
+    ("HOLD", "missing_contract_info"),
+    ("SILENT", "no_remaining_sessions"),
+    ("ACTION", "suspension_affects_agreement"),
+    ("SILENT", "short_suspension_no_impact"),
+    ("ACTION", "closure_with_remaining"),
+    ("ACTION", "succession_notice"),
+    ("SILENT", "not_relevant"),
+]
+
+
+@pytest.mark.parametrize(("decision", "reason"), PRECHECK + NOTICE_ONLY)
+def test_every_personal_notice_reason_becomes_a_valid_case(decision, reason):
+    """공지 경로의 모든 반환이 Decision·ReasonCode 검증과 API 직렬화를 통과한다."""
+    code = case_reason(AgreementKind.PASS, reason)
+    case = Case(
+        case_id="c",
+        pass_id="p",
+        notice_id="n",
+        decision=Decision(decision),
+        reasons=[code],
+        summary="x",
+        checklist=["확인"] if decision == "HOLD" else [],
+        created_at=AT,
+    )
+    assert Case.model_validate_json(case.model_dump_json()) == case
+    assert code.value == {"duplicate_event": "duplicate_notice"}.get(
+        reason, {"newer_event_exists": "newer_notice_exists"}.get(reason, reason)
+    )
+
+
+# all_routes_resolved는 공지 전용으로 합의됨 (LoanReasonCode에 없음).
+# 차용 facts에서 나오면 거부 → PM 확인 중
+LOAN_PRECHECK = [x for x in PRECHECK if x[1] != "all_routes_resolved"]
+
+
+@pytest.mark.parametrize(("decision", "reason"), LOAN_PRECHECK)
+def test_every_personal_loan_precheck_reason_becomes_a_valid_loan_case(decision, reason):
+    code = case_reason(AgreementKind.LOAN, reason)
+    assert code.value == reason  # 차용은 이름을 바꾸지 않음
+    case = LoanCase(
+        case_id="lc",
+        event_id="ev",
+        loan_id="loan-a-b",
+        decision=Decision(decision),
+        reasons=[code],
+        summary="x",
+        checklist=["확인"] if decision == "HOLD" else [],
+        created_at=AT,
+    )
+    assert LoanCase.model_validate_json(case.model_dump_json()) == case
+
+
+@pytest.mark.parametrize(
+    ("kind", "reason"),
+    [
+        (AgreementKind.PASS, "notice_action_required"),  # 빼기로 한 이유
+        (AgreementKind.PASS, "deadline_passed"),  # 차용 전용
+        (AgreementKind.LOAN, "duplicate_notice"),  # 공지 전용
+        (AgreementKind.LOAN, "all_routes_resolved"),  # 공지 전용 (차용 precheck에서 나오면 PM 확인)
+        (AgreementKind.LOAN, "made_up"),
+    ],
+)
+def test_unregistered_reason_is_not_converted(kind, reason):
+    with pytest.raises(ValueError, match="등록되지 않은 이유"):
+        case_reason(kind, reason)
