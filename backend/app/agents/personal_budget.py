@@ -98,13 +98,57 @@ def bounded_model(model, budget):
     return bounded
 
 
+# Providers add hidden system tokens whenever tools or structured output are present
+# (Anthropic documents a few hundred). The serialized schema alone does not cover them.
+TOOL_USE_OVERHEAD = 512
+
+
 def tool_schema_upper_bound(tools) -> int:
-    """Reserve serialized tool definitions, including descriptions and argument schemas."""
+    """Reserve serialized tool definitions, including descriptions and argument schemas.
+
+    The same definition is serialized differently per provider: OpenAI strict
+    structured output sends the full JSON schema (titles, additionalProperties),
+    which is larger than the trimmed tool form. Reserve the larger of the two, plus
+    per-tool framing and the hidden per-request tool-use overhead.
+    """
     import json
 
     from langchain_core.utils.function_calling import convert_to_openai_tool
+    from pydantic import BaseModel
 
-    return sum(
-        len(json.dumps(convert_to_openai_tool(tool), ensure_ascii=False).encode("utf-8")) + 16
-        for tool in tools
-    )
+    def size(value) -> int:
+        return len(json.dumps(value, ensure_ascii=False).encode("utf-8"))
+
+    def strict_objects(node):
+        # Strict mode closes every object schema, nested definitions included.
+        if isinstance(node, dict):
+            node = {key: strict_objects(value) for key, value in node.items()}
+            if node.get("type") == "object":
+                node["additionalProperties"] = False
+            return node
+        if isinstance(node, list):
+            return [strict_objects(value) for value in node]
+        return node
+
+    tools = list(tools or [])
+    total = 0
+    for tool in tools:
+        sizes = [size(convert_to_openai_tool(tool))]
+        if isinstance(tool, type) and issubclass(tool, BaseModel):
+            schema = strict_objects(tool.model_json_schema())
+            sizes.append(
+                size(
+                    {
+                        "response_format": {
+                            "type": "json_schema",
+                            "json_schema": {
+                                "name": tool.__name__,
+                                "schema": schema,
+                                "strict": True,
+                            },
+                        }
+                    }
+                )
+            )
+        total += max(sizes) + 128
+    return total + TOOL_USE_OVERHEAD if tools else 0

@@ -95,7 +95,84 @@ def test_tool_schema_reservation_includes_description():
     assert tool_schema_upper_bound([schema]) >= 3000
 
 
-def test_classifier_schema_counts_toward_budget():
-    from app.agents.personal_budget import tool_schema_upper_bound
+def _find_model_binding(runnable):
+    """Locate the chat-model binding that with_structured_output wraps."""
+    from langchain_core.language_models import BaseChatModel
+    from langchain_core.runnables import RunnableBinding
 
-    assert tool_schema_upper_bound([Candidate]) > 512
+    if isinstance(runnable, RunnableBinding) and isinstance(runnable.bound, BaseChatModel):
+        return runnable
+    children = []
+    for attr in ("first", "middle", "last", "bound", "steps__"):
+        value = getattr(runnable, attr, None)
+        if isinstance(value, dict):
+            children.extend(value.values())
+        elif isinstance(value, list):
+            children.extend(value)
+        elif value is not None:
+            children.append(value)
+    for child in children:
+        found = _find_model_binding(child)
+        if found is not None:
+            return found
+    return None
+
+
+def _structured_output_wire_bytes(name) -> int:
+    """Bytes of the structured-output fields each provider actually sends (offline)."""
+    import json
+
+    from langchain.chat_models import init_chat_model
+    from langchain_core.messages import HumanMessage
+
+    model = init_chat_model(name, api_key="placeholder-not-a-key")
+    structured = model.with_structured_output(Candidate, include_raw=True)
+    bound = _find_model_binding(structured)
+    payload = bound.bound._get_request_payload([HumanMessage(content="x")], **bound.kwargs)
+    if name.startswith("openai"):
+        from openai.lib._parsing._completions import type_to_response_format_param
+
+        fmt = payload["response_format"]
+        sent = {
+            "response_format": fmt if isinstance(fmt, dict) else type_to_response_format_param(fmt)
+        }
+    else:
+        sent = {key: payload[key] for key in ("tools", "tool_choice")}
+    return len(json.dumps(sent, ensure_ascii=False).encode("utf-8"))
+
+
+@pytest.mark.parametrize("name", MODELS)
+def test_classifier_schema_reservation_covers_provider_wire_format(name):
+    from app.agents.personal_budget import TOOL_USE_OVERHEAD, tool_schema_upper_bound
+
+    reserved = tool_schema_upper_bound([Candidate])
+    assert reserved - TOOL_USE_OVERHEAD >= _structured_output_wire_bytes(name)
+
+
+def test_classifier_reserves_input_schema_and_output_ceiling():
+    from langchain_core.messages import HumanMessage, SystemMessage
+
+    from app.agents import personal_classifier
+    from app.agents.personal_budget import token_upper_bound, tool_schema_upper_bound
+
+    class StopBeforeDispatch(Exception):
+        pass
+
+    class Budget:
+        def reserve(self, ceiling):
+            self.ceiling = ceiling
+            raise StopBeforeDispatch
+
+    class Model:
+        def model_copy(self, *, update):
+            raise AssertionError("must reserve before binding the model")
+
+    budget = Budget()
+    with pytest.raises(StopBeforeDispatch):
+        personal_classifier.classify_message("폐업 안내", Model(), budget=budget)
+    messages = [
+        SystemMessage(content=personal_classifier.SYSTEM_PROMPT),
+        HumanMessage(content="폐업 안내"),
+    ]
+    expected = token_upper_bound(messages) + tool_schema_upper_bound([Candidate]) + 512
+    assert budget.ceiling == expected
