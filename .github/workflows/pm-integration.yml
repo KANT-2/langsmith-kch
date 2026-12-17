@@ -29,21 +29,15 @@ jobs:
           git fetch origin refs/pull/23/head
           apply_delta acf57e658644fa5c31cb3e58aa3bc4d0b3d9e1ee 0a3d5b3bd0a26aa6c98b2ee21bc612af701ae6d5
           git fetch origin refs/pull/20/head
-          git merge --no-edit 5494a9fc369b0f16550523ab8c87d3bfc75559e2
+          git merge --no-edit 3cf43fcfcc63da3e009cc87df754874b34b22951
           git fetch origin refs/pull/21/head
           git merge --no-edit 037703e084131c5d9b1ad6bc6f4d520a2b5d780a
           git fetch origin refs/pull/22/head
           apply_delta 3e1602c4fcdd7e69cefc59c4d83f0c301261a1fd 321feda92704eb5a93ea514c6990b06bd930a27c
-          git fetch origin refs/pull/24/head
-          if ! git merge --no-edit 186ef2b25f098995fc3ca3d5389dfa01c1f641c6; then
-            test "$(git diff --name-only --diff-filter=U | sort)" = "$(printf '%s\n' docs/schemas/Case.schema.json docs/schemas/RequestWriterInput.schema.json)"
-            git checkout --ours -- docs/schemas/Case.schema.json docs/schemas/RequestWriterInput.schema.json
-            git add docs/schemas/Case.schema.json docs/schemas/RequestWriterInput.schema.json
-            git commit --no-edit
-          fi
+          # #24 is now merged into main; do not replay its old branch.
           git fetch origin refs/pull/25/head
           # Both schema branches add independent reasons. Preserve both.
-          if ! git merge --no-edit 04ee45d23e26e61e947c479d26048bb69786bd51; then
+          if ! git merge --no-edit 6a13574ec0aa2f4ba4d8ae95920b11f30bed6aa2; then
             test "$(git diff --name-only --diff-filter=U | sort)" = "$(printf '%s\n' backend/app/schemas/common.py docs/schemas/Case.schema.json docs/schemas/RequestWriterInput.schema.json)"
             git checkout --ours -- backend/app/schemas/common.py docs/schemas/Case.schema.json docs/schemas/RequestWriterInput.schema.json
             python - <<'PY'
