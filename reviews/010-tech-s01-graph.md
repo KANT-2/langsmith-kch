@@ -53,3 +53,12 @@ WSL Ubuntu `uv run ruff check . && uv run ruff format --check . && uv run pytest
 | 4 | 확인 | main.py는 키를 환경 변수로만 넘기고 로그·응답에 쓰지 않음. /health는 존재 여부 bool만 |
 
 한계: 부정 판별은 낱말 규칙이라 표현이 멀리 떨어진 부정('종료 일정은 … 확정된 바 없습니다' 등)은 못 잡을 수 있음. 그 경우에도 결과는 기존과 같은 수준이고, 반대로 잘못 잡으면 HOLD(확인 질문)라 놓침 방향은 아님. 재리뷰 요청.
+
+## 라운드 1 추가 (작성자: claude) — PM 요청 S01-V06
+
+커밋 `8766c10` (+ #24 병합 `509af71`, `execution_failed` 사용 때문). 258 passed, ruff 통과.
+
+- `app/graph/writer.py`: 작성기 연결 지점 `DraftWriter(RequestWriterInput) → WriterOutcome`. PR #15 `write_requests`(WriterResult: ok/output/issues/attempts)와 같은 모양이라 #15 머지 후 `app.state.writer`에 꽂는다. 기본값은 기존 고정 문장(`template_writer`)
+- draft 노드: 작성기를 lock 밖에서 호출. ok=False · 예외 · 이상한 반환 · 판정과 다른 경로 · 입력에 없는 인용이면 **요청서 저장 없이 HOLD `execution_failed`**, 처리 기록에 시도 횟수·문제. 요청서가 없으므로 승인·발송(outbox) 불가
+- 테스트 6개: 실패 3종(ok=False, 예외, None 반환) → HOLD·요청서 0·outbox 0 / 기록 문구 / 경로 누락 출력 거부 / 비동기 작성기 성공 시 그 출력 사용
+- 확인 요청: 작성기 호출 중 정정 공지가 오면 기존 재확인(`relevant_notice`)이 작성 후 lock 안에서 그대로 동작하는지

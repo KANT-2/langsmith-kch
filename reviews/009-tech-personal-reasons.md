@@ -55,3 +55,5 @@ WSL Ubuntu `uv run ruff check . && uv run ruff format --check . && uv run pytest
 - 프론트는 이유 코드를 타입·문구로 쓰지 않음 (design 페이지는 자유 문장) → 변경 없음
 
 재리뷰 요청.
+
+추가 (`cadc4f9`): PM 확정 12/17 16:27 — `all_routes_resolved`는 공지 전용 유지, LoanReasonCode에 넣지 않음. 차용 경로에서 나오지 않게 하는 수정은 PR #20에서. 테스트 주석만 갱신.
