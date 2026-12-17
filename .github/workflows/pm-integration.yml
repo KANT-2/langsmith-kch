@@ -33,16 +33,16 @@ jobs:
           git fetch origin refs/pull/21/head
           git merge --no-edit 037703e084131c5d9b1ad6bc6f4d520a2b5d780a
           git fetch origin refs/pull/22/head
-          apply_delta 9a5d8661b6bf778e66328df33dfb05710b21e72d 321feda92704eb5a93ea514c6990b06bd930a27c
+          apply_delta 3e1602c4fcdd7e69cefc59c4d83f0c301261a1fd 321feda92704eb5a93ea514c6990b06bd930a27c
           git fetch origin refs/pull/24/head
-          if ! git merge --no-edit ce2a41d6d7c4cc9ecd67aee171d71e743e2fa63d; then
+          if ! git merge --no-edit 186ef2b25f098995fc3ca3d5389dfa01c1f641c6; then
             test "$(git diff --name-only --diff-filter=U | sort)" = "$(printf '%s\n' docs/schemas/Case.schema.json docs/schemas/RequestWriterInput.schema.json)"
             git checkout --ours -- docs/schemas/Case.schema.json docs/schemas/RequestWriterInput.schema.json
             git add docs/schemas/Case.schema.json docs/schemas/RequestWriterInput.schema.json
             git commit --no-edit
           fi
           git fetch origin refs/pull/25/head
-          apply_delta 9a5d8661b6bf778e66328df33dfb05710b21e72d 34f2dee7210e9d0c82b67ea912554b06e4892188
+          git merge --no-edit 3400e534d398b788824a3ed2f5d3dad04f721085
           python docs/pm/apply_notice_integration.py
           git log -1 --format=%H
           git status --short
