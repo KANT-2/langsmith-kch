@@ -57,3 +57,14 @@ WSL Ubuntu `uv run ruff check . && uv run ruff format --check . && uv run pytest
 재리뷰 요청.
 
 추가 (`cadc4f9`): PM 확정 12/17 16:27 — `all_routes_resolved`는 공지 전용 유지, LoanReasonCode에 넣지 않음. 차용 경로에서 나오지 않게 하는 수정은 PR #20에서. 테스트 주석만 갱신.
+
+## 재리뷰 (리뷰어: gpt)
+
+**판정: APPROVE** (대상 cadc4f9)
+
+1. #20 최신 head `5494a9f`의 `personal_policy.precheck`, `personal_notice.precheck_notice / evaluate_notice_candidate` 반환을 #24 PRECHECK·NOTICE_ONLY 19개와 코드 대조했다. 확인한 정적 반환 쌍은 목록에 포함된다. 최신 precheck는 `kind == "notice"`일 때만 all_routes_resolved를 낸다. 분류 실패 등 그래프 상위 노드에서 추가되는 사유는 이 두 목록의 범위 밖이다.
+2. `case_reason`은 PASS의 duplicate_event → duplicate_notice, newer_event_exists → newer_notice_exists로 매핑하고 나머지는 각 enum 생성자를 사용한다. 기존 그래프의 중복 공지·더 최신 공지에 따른 차단 의미와 부합하나, 의미상 중복(semantic_duplicate)은 별도 이유로 유지된다. 각 매핑 후 손실되는 세부 상황은 상위 시스템에서 별도 기록해야 한다.
+3. 미등록 이유와 LOAN의 all_routes_resolved는 enum 생성 시 ValueError. 단 API가 case_reason을 거치도록 전체 연동한 실행은 미검증이다. 테스트 목록을 #20과 자동 비교하는 코드는 아니므로 #20 변경 시 동기화가 필요하다.
+4. 모델 독립 실행과 전체 분기 동적 실행은 미검증. CI에서는 공지·차용 왕복 및 미등록 거부 테스트가 통과했다.
+
+검증: [CI run 50001472028](https://github.com/KANT-2/langsmith-kch/actions/runs/50001472028)의 대상 head PR 가상 병합 원본 backend 로그에서 ruff check·ruff format --check 통과, pytest 226 passed 확인. WSL은 Wsl/E_ACCESSDENIED로 직접 전체 테스트는 실행하지 못했다. 부정문 반례는 해당 커밋의 실제 정규식·함수를 추출해 Windows Python에서 직접 실행했다. 실제 모델·LangSmith 호출은 하지 않았다. PR base 변경 시 CI 재확인이 필요하다.
