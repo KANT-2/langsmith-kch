@@ -399,3 +399,51 @@ def test_r005_fully_repaid_with_evidence_can_be_completed():
         {**LOAN, "status": "completed", "repayments": reps, "repayment_version": 2}
     )
     assert loan.confirmed_principal_paid() == 1_000_000
+
+
+# --- 리뷰 005 라운드 2: 이자 미확인 + 배분 없음 ---
+
+UNKNOWN_INTEREST = {"kind": "unknown"}
+AGREED = {"kind": "agreed", "basis_ref": "chat-a-b#m9", "annual_rate_pct": 5}
+
+
+@pytest.mark.parametrize("interest", [UNKNOWN_INTEREST, AGREED])
+def test_r005_r2_unallocated_payment_cannot_complete_without_explicit_no_interest(interest):
+    """리뷰 반례: 이자 모름 + 배분 없음 + 입금 100만 → 완료되면 안 된다."""
+    bad = {
+        **LOAN,
+        "interest": interest,
+        "status": "completed",
+        "repayment_version": 1,
+        "repayments": [_paid("r", 1_000_000)],
+    }
+    with pytest.raises(ValidationError, match="배분 확인 전"):
+        LoanAgreement.model_validate(bad)
+    active = LoanAgreement.model_validate({**bad, "status": "active"})
+    assert active.confirmed_principal_paid() == 0  # 배분 전에는 원금 상환으로 안 셈
+
+
+def test_r005_r2_allocated_payment_can_complete_with_unknown_interest():
+    reps = [_paid("r", 1_000_000, principal_applied=1_000_000, interest_applied=0)]
+    loan = LoanAgreement.model_validate(
+        {
+            **LOAN,
+            "interest": UNKNOWN_INTEREST,
+            "status": "completed",
+            "repayments": reps,
+            "repayment_version": 1,
+        }
+    )
+    assert loan.confirmed_principal_paid() == 1_000_000
+
+
+def test_r005_r2_explicit_no_interest_counts_unallocated_as_principal():
+    loan = LoanAgreement.model_validate(
+        {
+            **LOAN,
+            "status": "completed",
+            "repayments": [_paid("r", 1_000_000)],
+            "repayment_version": 1,
+        }
+    )
+    assert loan.interest.kind == "none_explicit" and loan.confirmed_principal_paid() == 1_000_000
