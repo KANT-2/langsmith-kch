@@ -26,10 +26,11 @@ jobs:
             git diff --binary "$1" "$2" | git apply --3way --index
             git commit -m "Snapshot delta $2"
           }
+          # #23 now sits on the writer base synced with main 6676459.
           git fetch origin refs/pull/23/head
-          apply_delta acf57e658644fa5c31cb3e58aa3bc4d0b3d9e1ee 0a3d5b3bd0a26aa6c98b2ee21bc612af701ae6d5
+          apply_delta 6676459e104d059534a8968cb1f5de38e850a30e 073436f1a221fb1eec8787679143c51f879df51c
           git fetch origin refs/pull/20/head
-          git merge --no-edit a4861cee049cf9294799dd849402c7ac92da91f7
+          git merge --no-edit e0b469452464633dea441ded8a587ced73f1fd61
           git fetch origin refs/pull/21/head
           git merge --no-edit 037703e084131c5d9b1ad6bc6f4d520a2b5d780a
           git fetch origin refs/pull/22/head
