@@ -9,6 +9,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app.api import stream as stream_api
+from app.api.deps import get_store
 from app.approval import service
 from app.approval.store import InMemoryStore, new_id, now
 from app.graph import stub_pipeline
@@ -43,10 +44,15 @@ def client():
         user("pass-x", contract__total_sessions=None),
     ):
         store.passes[p.pass_id] = p
+    # 세션 대신 이 저장소를 쓴다 (세션 격리 자체는 test_session.py)
+    app.dependency_overrides[get_store] = lambda: store
     app.state.store, app.state.step_delay = store, 0
     app.state.allow_incomplete = True  # 가짜 파이프라인 요청서는 근거가 비어 있다
-    with TestClient(app) as c:
-        yield c
+    try:
+        with TestClient(app) as c:
+            yield c
+    finally:
+        app.dependency_overrides.pop(get_store, None)
 
 
 def notice(c: TestClient, body: str = CLOSURE, pass_id: str = "pass-a", **kw) -> dict:

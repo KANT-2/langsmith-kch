@@ -17,7 +17,7 @@ import re
 from enum import StrEnum
 
 from app.approval import snapshot
-from app.approval.store import InMemoryStore, new_id, now
+from app.approval.store import InMemoryStore, SessionClosed, new_id, now
 from app.schemas import (
     Case,
     Decision,
@@ -169,6 +169,8 @@ async def run(
 ) -> None:
     async def step(s: ProgressStep, detail: str = "") -> None:
         with store.lock:
+            if store.closed:
+                raise SessionClosed
             store.emit(case_id, s, detail)
         if delay:
             await asyncio.sleep(delay)
@@ -335,6 +337,8 @@ async def run(
         with store.lock:
             store.runs[case_id] = ("done", "")
             store.emit(case_id, S.CASE_DONE, Decision.ACTION.value)
+    except SessionClosed:  # 세션이 지워짐. 볼 사람이 없으니 그냥 멈춘다
+        log.info("세션 종료로 처리 중단: %s", case_id)
     except Exception:  # 화면이 멈추지 않게 오류도 이벤트로 알린다
         with store.lock:
             store.runs[case_id] = ("error", "처리 중 문제가 생겼어요")

@@ -41,9 +41,14 @@ def new_id(prefix: str) -> str:
     return f"{prefix}-{uuid.uuid4().hex[:10]}"
 
 
+class SessionClosed(Exception):
+    """세션이 지워져 저장소가 닫힘. 진행 중인 작업은 조용히 멈춘다."""
+
+
 class InMemoryStore:
     def __init__(self) -> None:
         self.lock = threading.RLock()
+        self.closed = False  # 세션 삭제·만료 시 True (app/session.py)
         self.passes: dict[str, Pass] = {}
         self.notices: dict[str, Notice] = {}
         self.cases: dict[str, Case] = {}
@@ -99,6 +104,10 @@ class InMemoryStore:
         self.records.append(
             Record(record_id=new_id("rec"), case_id=case_id, kind=kind, at=now(), message=message)
         )
+
+    def close(self) -> None:
+        with self.lock:
+            self.closed = True
 
     def emit(self, case_id: str, step: ProgressStep, detail: str = "") -> None:
         self.events[case_id].append(
