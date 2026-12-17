@@ -1,0 +1,245 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$defs": {
+    "FundedStatus": {
+      "enum": [
+        "unknown",
+        "confirmed"
+      ],
+      "title": "FundedStatus",
+      "type": "string"
+    },
+    "InterestKind": {
+      "enum": [
+        "none_explicit",
+        "agreed",
+        "unknown"
+      ],
+      "title": "InterestKind",
+      "type": "string"
+    },
+    "InterestTerms": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "$ref": "#/$defs/InterestKind",
+          "default": "unknown"
+        },
+        "annual_rate_pct": {
+          "anyOf": [
+            {
+              "maximum": 20,
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Annual Rate Pct"
+        },
+        "basis_ref": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Basis Ref"
+        }
+      },
+      "title": "InterestTerms",
+      "type": "object"
+    },
+    "LoanRole": {
+      "enum": [
+        "lender",
+        "borrower"
+      ],
+      "title": "LoanRole",
+      "type": "string"
+    },
+    "LoanStatus": {
+      "enum": [
+        "pending_review",
+        "active",
+        "completed",
+        "cancelled"
+      ],
+      "title": "LoanStatus",
+      "type": "string"
+    },
+    "Repayment": {
+      "additionalProperties": false,
+      "properties": {
+        "repayment_id": {
+          "title": "Repayment Id",
+          "type": "string"
+        },
+        "amount": {
+          "exclusiveMinimum": 0,
+          "title": "Amount",
+          "type": "integer"
+        },
+        "on": {
+          "format": "date",
+          "title": "On",
+          "type": "string"
+        },
+        "evidence_ref": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Evidence Ref"
+        },
+        "principal_applied": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Principal Applied"
+        },
+        "interest_applied": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Interest Applied"
+        },
+        "status": {
+          "$ref": "#/$defs/RepaymentStatus",
+          "default": "pending"
+        }
+      },
+      "required": [
+        "repayment_id",
+        "amount",
+        "on"
+      ],
+      "title": "Repayment",
+      "type": "object"
+    },
+    "RepaymentStatus": {
+      "enum": [
+        "pending",
+        "confirmed",
+        "reversed"
+      ],
+      "title": "RepaymentStatus",
+      "type": "string"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "loan_id": {
+      "title": "Loan Id",
+      "type": "string"
+    },
+    "owner_id": {
+      "title": "Owner Id",
+      "type": "string"
+    },
+    "role": {
+      "$ref": "#/$defs/LoanRole"
+    },
+    "counterparty_ref": {
+      "title": "Counterparty Ref",
+      "type": "string"
+    },
+    "principal": {
+      "anyOf": [
+        {
+          "exclusiveMinimum": 0,
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Principal"
+    },
+    "due_on": {
+      "anyOf": [
+        {
+          "format": "date",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Due On"
+    },
+    "interest": {
+      "$ref": "#/$defs/InterestTerms"
+    },
+    "funded_status": {
+      "$ref": "#/$defs/FundedStatus",
+      "default": "unknown"
+    },
+    "terms_version": {
+      "minimum": 1,
+      "title": "Terms Version",
+      "type": "integer"
+    },
+    "repayment_version": {
+      "default": 0,
+      "minimum": 0,
+      "title": "Repayment Version",
+      "type": "integer"
+    },
+    "status": {
+      "$ref": "#/$defs/LoanStatus",
+      "default": "pending_review"
+    },
+    "repayments": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/Repayment"
+      },
+      "title": "Repayments",
+      "type": "array"
+    },
+    "source_refs": {
+      "default": [],
+      "items": {
+        "type": "string"
+      },
+      "title": "Source Refs",
+      "type": "array"
+    }
+  },
+  "required": [
+    "loan_id",
+    "owner_id",
+    "role",
+    "counterparty_ref",
+    "terms_version"
+  ],
+  "title": "LoanAgreement",
+  "type": "object"
+}
