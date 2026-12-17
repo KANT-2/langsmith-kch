@@ -64,3 +64,18 @@ def test_provider_ignoring_retry_limit_is_rejected():
 
     with pytest.raises(ValueError, match="execution limits"):
         bounded_model(Model(), ExecutionBudget())
+
+
+def test_openai_transport_limits_are_applied_without_network():
+    from langchain_openai import ChatOpenAI
+
+    from app.agents.personal_budget import bounded_model
+
+    model = ChatOpenAI(model="gpt-4.1-mini", api_key="placeholder", timeout=120, max_retries=2)
+    bounded = bounded_model(model, ExecutionBudget(max_seconds=10))
+    assert bounded.root_client is not model.root_client
+    assert bounded.root_client.max_retries == 0
+    assert bounded.root_async_client.max_retries == 0
+    assert 0 < bounded.root_client.timeout <= 10
+    assert 0 < bounded.root_async_client.timeout <= 10
+    assert bounded.max_tokens == 512
