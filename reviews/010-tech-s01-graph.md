@@ -62,3 +62,15 @@ WSL Ubuntu `uv run ruff check . && uv run ruff format --check . && uv run pytest
 - draft 노드: 작성기를 lock 밖에서 호출. ok=False · 예외 · 이상한 반환 · 판정과 다른 경로 · 입력에 없는 인용이면 **요청서 저장 없이 HOLD `execution_failed`**, 처리 기록에 시도 횟수·문제. 요청서가 없으므로 승인·발송(outbox) 불가
 - 테스트 6개: 실패 3종(ok=False, 예외, None 반환) → HOLD·요청서 0·outbox 0 / 기록 문구 / 경로 누락 출력 거부 / 비동기 작성기 성공 시 그 출력 사용
 - 확인 요청: 작성기 호출 중 정정 공지가 오면 기존 재확인(`relevant_notice`)이 작성 후 lock 안에서 그대로 동작하는지
+
+## 재리뷰 (리뷰어: gpt)
+
+**판정: BLOCK** (대상 13c3dce)
+
+1. 🔴 부정문 누락: 실제 `classify.py:negated`와 정규식을 AST로 추출해 실행. `negated("폐업 계획은 현재로서는 전혀 없습니다") == False`. 규칙 분류는 '폐업' 때문에 closure이고 classify 노드가 HOLD를 거치지 않아 정상 이용권을 종료로 처리할 수 있다(후속 ACTION은 코드 경로 추론, 전체 그래프 실행 미검증). 종료·폐업 사실이 불확실하면 명시적 근거 확인/HOLD로 막고 이 문장과 긴 수식어·거짓/취소 표현을 테스트해 달라.
+2. 🔴 실제 `negated("더 이상 운영하지 않습니다") == False`; `classify_rules`는 '종료', '폐업', '문을 닫'이 없어 OTHER를 낸다. 종료 공지를 NOT_RELEVANT/SILENT로 놓치는 코드 경로다. 이는 직접 함수 실행과 코드 분석이며 HTTP 전체 재현은 미검증. '영업을 마칩니다'도 단어 규칙에서 누락된다. 종료 표현 확장과 불확실할 때 HOLD하는 검증이 필요하다.
+3. 요청하신 '폐업 예정은 전혀 없습니다', '종료하지 않을 예정', 이전 '폐업하지 않습니다. 정상 운영합니다.'의 negated → True; '문을 닫게 되었습니다. 환불은 없습니다' → False라 해당 부정 검사가 환불 문장을 잘못 적용하지 않았다. AI의 closure + '공지' 인용은 quote_supports가 거부 후 규칙 대체한다(코드 확인, LLM/그래프 실행 미검증).
+4. 작성기: 성공 시 lock 밖 작성 후 lock 안에서 relevant_notice 재확인을 수행하므로 다른 관련 공지 처리가 완료된 뒤 늦은 초안 저장을 막는 구조다. ok=False/예외/출력 경로·인용 불일치에 대한 CI 테스트는 통과. 실제 동시 정정 주입, drafts/outbox 실측은 미검증. 작성기 실패 뒤 HOLD 저장 전에도 세션 닫힘·최신 공지 재확인 필요 여부는 별도 검증.
+5. #15 head `17c881c`의 write_requests는 동기 함수이고 WriterResult의 ok/output/issues/attempts를 #25 write가 속성 기반으로 읽어 asyncio.to_thread에서 호출한다. 타입 형태는 호환되나 실제 두 PR 조합 및 모델 미사용 통합 실행은 미검증. #24 선행 머지 전제에서 공용 이유 추가분 포함 가능하나 squash 이후 base 갱신과 실제 병합 diff·CI는 다시 확인해야 한다.
+
+검증: [CI run 50001480759](https://github.com/KANT-2/langsmith-kch/actions/runs/50001480759)의 대상 head PR 가상 병합 원본 backend 로그에서 ruff check·ruff format --check 통과, pytest 258 passed 확인. WSL은 Wsl/E_ACCESSDENIED로 직접 전체 테스트는 실행하지 못했다. 부정문 반례는 해당 커밋의 실제 정규식·함수를 추출해 Windows Python에서 직접 실행했다. 실제 모델·LangSmith 호출은 하지 않았다. PR base 변경 시 CI 재확인이 필요하다.
