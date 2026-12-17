@@ -1,0 +1,55 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$defs": {
+    "ResponseChoice": {
+      "enum": [
+        "planned",
+        "paid_claim",
+        "reschedule"
+      ],
+      "title": "ResponseChoice",
+      "type": "string"
+    }
+  },
+  "additionalProperties": false,
+  "description": "가상 상대 B의 응답. 약속 변경이나 지급 증명이 아니다.",
+  "properties": {
+    "response_id": {
+      "title": "Response Id",
+      "type": "string"
+    },
+    "outbox_id": {
+      "title": "Outbox Id",
+      "type": "string"
+    },
+    "choice": {
+      "$ref": "#/$defs/ResponseChoice"
+    },
+    "proposed_due_on": {
+      "anyOf": [
+        {
+          "format": "date",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Proposed Due On"
+    },
+    "at": {
+      "format": "date-time",
+      "title": "At",
+      "type": "string"
+    }
+  },
+  "required": [
+    "response_id",
+    "outbox_id",
+    "choice",
+    "at"
+  ],
+  "title": "CounterpartyResponse",
+  "type": "object"
+}

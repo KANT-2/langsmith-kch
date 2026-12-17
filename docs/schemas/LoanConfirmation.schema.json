@@ -1,0 +1,82 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$defs": {
+    "ActorRole": {
+      "enum": [
+        "owner",
+        "counterparty"
+      ],
+      "title": "ActorRole",
+      "type": "string"
+    },
+    "ConfirmChoice": {
+      "enum": [
+        "confirm",
+        "request_change",
+        "decline"
+      ],
+      "title": "ConfirmChoice",
+      "type": "string"
+    },
+    "ConfirmTargetKind": {
+      "enum": [
+        "document",
+        "repayment"
+      ],
+      "title": "ConfirmTargetKind",
+      "type": "string"
+    }
+  },
+  "additionalProperties": false,
+  "description": "한쪽의 확인 기록. 같은 대상·같은 버전·같은 해시에 양쪽 CONFIRM이 있어야 완료.",
+  "properties": {
+    "confirmation_id": {
+      "title": "Confirmation Id",
+      "type": "string"
+    },
+    "loan_id": {
+      "title": "Loan Id",
+      "type": "string"
+    },
+    "target_kind": {
+      "$ref": "#/$defs/ConfirmTargetKind"
+    },
+    "target_id": {
+      "title": "Target Id",
+      "type": "string"
+    },
+    "target_version": {
+      "minimum": 1,
+      "title": "Target Version",
+      "type": "integer"
+    },
+    "target_hash": {
+      "title": "Target Hash",
+      "type": "string"
+    },
+    "actor_role": {
+      "$ref": "#/$defs/ActorRole"
+    },
+    "choice": {
+      "$ref": "#/$defs/ConfirmChoice"
+    },
+    "confirmed_at": {
+      "format": "date-time",
+      "title": "Confirmed At",
+      "type": "string"
+    }
+  },
+  "required": [
+    "confirmation_id",
+    "loan_id",
+    "target_kind",
+    "target_id",
+    "target_version",
+    "target_hash",
+    "actor_role",
+    "choice",
+    "confirmed_at"
+  ],
+  "title": "LoanConfirmation",
+  "type": "object"
+}
