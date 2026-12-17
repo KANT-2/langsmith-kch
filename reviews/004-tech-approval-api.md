@@ -176,3 +176,11 @@ UX/UI(황수아)가 화면을 붙일 백엔드 흐름. 사용자 결정(12/15): 
 | 테스트: `test_team_review_other_branch_with_mine_or_lookalike_is_hold`(5개), `test_team_review_only_my_branch_is_action`(2개) |
 
 재리뷰 요청.
+
+## 라운드 5 리뷰 (리뷰어: gpt)
+
+**판정: APPROVE**
+
+실제 _branch_match를 추출해 동일 업체·연남점으로 실행: 'A필라테스 보완점 확인 후 운영 종료' → MINE, 'A필라테스 신연남점 종료' → UNCLEAR, '강남점은 종료, 연남점은 정상 운영' → UNCLEAR, 'A필라테스 연남점 운영 종료' → MINE. 본문 추측으로 OTHER/SILENT로 단정하지 않는 이전 지적과 팀 반례가 해결됐다. 낱말 목록 밖 일반 단어에 따른 불필요한 HOLD는 여전히 한계다. 배포 설정과 전체 HTTP 경합을 별도로 실행하지는 못했다.
+
+검증: [GitHub Actions run 49966244974](https://github.com/KANT-2/langsmith-kch/actions/runs/49966244974)의 head acbabd9 PR 가상 병합 원본 backend 로그에서 uv run ruff check ., uv run ruff format --check ., uv run pytest -q 통과 (164 passed). 로컬 pull은 FETCH_HEAD 권한 거부, WSL은 Wsl/E_ACCESSDENIED. 직접 전체 pytest는 실행하지 않았다. 004·006·010 반례는 원격 소스의 함수를 별도 추출해 Windows Python에서 실행했고 009는 PR #20의 실제 정책 함수를 별도 실행했다. CI base가 바뀌면 재확인 필요.
