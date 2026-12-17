@@ -30,7 +30,10 @@ DELETE /api/session  → 204  내 세션 데이터 삭제 + 쿠키 삭제
 - 쿠키는 브라우저를 닫을 때까지 유지(Max-Age 없음). 서버에서 만료되면 401 → 화면이 POST를 다시 부른다
 - 500개(`MAX_SESSIONS`)가 차면 **새 세션을 거절**(503, `Retry-After`). 쓰고 있는 세션은 밀어내지 않는다
 - 같은 IP에서 10분에 10개(`SESSION_CREATE_LIMIT`/`_WINDOW_S`)를 넘게 만들면 429. 쿠키가 살아 있는 재호출은 세지 않음
-- 프록시 뒤 배포면 `TRUST_FORWARDED_FOR=true` (X-Forwarded-For 첫 값을 IP로 씀). 직접 노출이면 false 유지
+- 프록시 뒤 배포면 `TRUSTED_PROXY_HOPS`에 앞단 프록시 수(보통 1). X-Forwarded-For의 **오른쪽에서 N번째** 값만 IP로 씀
+  (클라이언트가 넣은 왼쪽 값은 무시). 직접 노출이면 0 유지. 배포 플랫폼이 헤더를 덧붙이는지 덮어쓰는지 배포 PR에서 확인
+- 용량 정책: 한 IP의 생성 제한은 여러 IP를 쓰는 공격까지 막지 못한다. 그 경우에도 **기존 사용자는 밀려나지 않고**
+  새 사용자만 503. 데모 규모(동시 수십 명)에 맞춘 선택이며, 실서비스는 로그인·CAPTCHA·Postgres 저장이 필요
 - 세션을 지우거나 만료되면 진행 중인 처리와 SSE도 멈춘다
 - 서버를 다시 켜면 세션도 사라집니다 (재시작 복원은 Postgres 단계)
 - 배포(https): `SESSION_COOKIE_SECURE=true`. 화면과 API 도메인이 다른 사이트면 `SESSION_COOKIE_SAMESITE=none`도 함께, `CORS_ORIGINS`에 화면 주소

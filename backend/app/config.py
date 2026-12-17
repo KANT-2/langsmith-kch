@@ -4,6 +4,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Literal
 
+from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 ROOT_DIR = Path(__file__).resolve().parents[2]
@@ -37,8 +38,9 @@ class Settings(BaseSettings):
     max_sessions: int = 500  # 꽉 차면 새 세션을 거절(503). 쓰는 세션은 밀어내지 않음
     session_create_limit: int = 10  # 같은 IP에서 session_create_window_s 동안 만들 수 있는 수
     session_create_window_s: int = 600
-    # 프록시(배포 플랫폼) 뒤에서만 true: X-Forwarded-For 첫 값을 클라이언트 IP로 씀
-    trust_forwarded_for: bool = False
+    # 앞단 프록시 수. 0 = 직접 노출(접속 IP 사용). N = X-Forwarded-For의 오른쪽에서 N번째 값 사용
+    # (믿는 프록시가 덧붙인 값만 쓴다. 클라이언트가 보낸 왼쪽 값은 무시 → 위조로 429 우회 불가)
+    trusted_proxy_hops: int = Field(default=0, ge=0, le=5)
     session_cookie_secure: bool = False
     # 화면과 API가 다른 사이트(도메인)면 "none" + secure=true. 같은 사이트면 "lax"
     session_cookie_samesite: Literal["lax", "strict", "none"] = "lax"

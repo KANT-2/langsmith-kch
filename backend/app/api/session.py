@@ -18,11 +18,17 @@ class SessionOut(BaseModel):
 
 
 def client_key(request: Request) -> str:
-    if get_settings().trust_forwarded_for:
-        fwd = request.headers.get("x-forwarded-for", "")
-        if fwd.strip():
-            return fwd.split(",")[0].strip()
-    return request.client.host if request.client else "unknown"
+    """생성 제한에 쓸 클라이언트 IP.
+
+    프록시가 N개면 X-Forwarded-For의 오른쪽에서 N번째 값(가장 바깥 믿는 프록시가 덧붙인 값).
+    그보다 왼쪽은 클라이언트가 마음대로 넣을 수 있어 쓰지 않는다 (리뷰 006 라운드 2).
+    """
+    peer = request.client.host if request.client else "unknown"
+    hops = get_settings().trusted_proxy_hops
+    if hops == 0:
+        return peer
+    chain = [x.strip() for x in request.headers.get("x-forwarded-for", "").split(",") if x.strip()]
+    return chain[-hops] if len(chain) >= hops else peer
 
 
 @router.post(

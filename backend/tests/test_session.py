@@ -194,25 +194,40 @@ def test_existing_session_reuse_is_not_rate_limited(registry):
         assert c.post("/api/session").status_code == 200
 
 
-def test_forwarded_for_is_used_only_when_trusted(registry, monkeypatch):
+def _hops(monkeypatch, n: int) -> None:
     from app.api import session as session_api
 
-    app.state.session_limiter = SessionCreateLimiter(limit=1, window_s=600)
-    h = {"x-forwarded-for": "203.0.113.1"}
-    assert TestClient(app).post("/api/session", headers=h).status_code == 201
-    # 믿지 않으면 헤더를 바꿔도 같은 클라이언트로 본다
-    assert TestClient(app).post("/api/session", headers={"x-forwarded-for": "x"}).status_code == 429
-
     class S:
-        trust_forwarded_for = True
+        trusted_proxy_hops = n
         session_cookie_samesite, session_cookie_secure = "lax", False
 
     monkeypatch.setattr(session_api, "get_settings", lambda: S)
     app.state.session_limiter = SessionCreateLimiter(limit=1, window_s=600)
-    assert TestClient(app).post("/api/session", headers=h).status_code == 201
-    assert TestClient(app).post("/api/session", headers=h).status_code == 429
-    h2 = {"x-forwarded-for": "198.51.100.7, 10.0.0.1"}
-    assert TestClient(app).post("/api/session", headers=h2).status_code == 201
+
+
+def post(xff: str) -> int:
+    return TestClient(app).post("/api/session", headers={"x-forwarded-for": xff}).status_code
+
+
+def test_forwarded_for_is_ignored_without_proxy(registry, monkeypatch):
+    _hops(monkeypatch, 0)
+    assert post("203.0.113.1") == 201
+    assert post("198.51.100.7") == 429  # 헤더를 바꿔도 같은 접속 IP
+
+
+def test_spoofed_left_values_cannot_bypass_limit_behind_one_proxy(registry, monkeypatch):
+    """리뷰 006 라운드 2 반례: 프록시가 덧붙인 오른쪽 값만 믿는다."""
+    _hops(monkeypatch, 1)
+    assert post("1.1.1.1, 203.0.113.9") == 201
+    assert post("2.2.2.2, 203.0.113.9") == 429  # 왼쪽 위조값만 바꿔서는 우회 불가
+    assert post("198.51.100.7") == 201  # 진짜 다른 클라이언트는 따로
+
+
+def test_two_proxies_use_second_from_right(registry, monkeypatch):
+    _hops(monkeypatch, 2)
+    assert post("9.9.9.9, 203.0.113.9, 10.0.0.1") == 201
+    assert post("8.8.8.8, 203.0.113.9, 10.0.0.2") == 429
+    assert post("203.0.113.9") == 201  # 홉보다 짧으면 접속 IP(테스트 클라이언트)로
 
 
 def test_deleted_session_stops_running_pipeline(registry):
