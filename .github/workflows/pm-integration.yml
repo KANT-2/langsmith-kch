@@ -28,9 +28,9 @@ jobs:
           }
           # #23 now sits on the writer base synced with main 6676459.
           git fetch origin refs/pull/23/head
-          apply_delta 6676459e104d059534a8968cb1f5de38e850a30e 073436f1a221fb1eec8787679143c51f879df51c
+          apply_delta 6676459e104d059534a8968cb1f5de38e850a30e 42ad2fa4159b2f8bffd115644744d119dd7fb794
           git fetch origin refs/pull/20/head
-          git merge --no-edit e0b469452464633dea441ded8a587ced73f1fd61
+          git merge --no-edit 39f5c8259de6e03f74df38378455aac74f90c63b
           git fetch origin refs/pull/21/head
           git merge --no-edit 037703e084131c5d9b1ad6bc6f4d520a2b5d780a
           git fetch origin refs/pull/22/head
