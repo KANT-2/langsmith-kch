@@ -251,7 +251,9 @@ async def classify(st: State, config: RunnableConfig) -> State:
             f"공지 분류: {cls.notice_type} ({CLASSIFIED_BY_TEXT[by]})",
             st["case_id"],
         )
-    if cls.notice_type in (NoticeType.CLOSURE, NoticeType.TRANSFER) and negated(body):
+    if cls.notice_type in (NoticeType.CLOSURE, NoticeType.TRANSFER) and negated(
+        body, cls.notice_type
+    ):
         # 종료·승계로 읽혔지만 '폐업하지 않습니다'·'정상 운영' 같은 말이 있음 → 확인 질문.
         # 기준 공지를 바꾸지 않으므로 기존 대기 요청서도 그대로 둔다 (리뷰 010)
         return _finish(
@@ -374,6 +376,12 @@ async def draft(st: State, config: RunnableConfig) -> State:
     # 작성기(검사·재작성 포함)는 lock 밖에서. 실패하면 요청서 없이 HOLD → 승인·발송 불가 (S01-V06)
     res = await write(d.writer, inp)
     if not res.ok or res.output is None:
+        with store.lock:
+            # 작성 중 더 새 관련 공지가 처리됐으면 옛 공지의 보류는 남기지 않는다
+            # (리뷰 010 재리뷰 4)
+            newer = store.relevant_notice.get(pass_id) != notice_id
+        if newer:
+            return _finish(d, st, Decision.SILENT, [NEWER[0]], NEWER[1], **common)
         with store.lock:
             store.record(
                 RecordKind.DECIDED,

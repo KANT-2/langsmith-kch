@@ -5,7 +5,7 @@ import asyncio
 import pytest
 from langchain_core.runnables import RunnableLambda
 
-from app.graph import notice_graph
+from app.graph import classify, notice_graph
 from app.graph.classify import (
     ClassifiedBy,
     LLMClassifier,
@@ -224,3 +224,56 @@ def test_v06_async_writer_success_is_used(client):
     assert case["decision"] == "ACTION"
     titles = [client.get(f"/api/drafts/{i}").json()["title"] for i in case["draft_ids"]]
     assert "작성기 제목" in titles
+
+
+# ── 리뷰 010 재리뷰: 부정문 누락·종료 표현 누락 양쪽 ─────────────────────
+NEGATED_MORE = [
+    "폐업 계획은 현재로서는 전혀 없습니다",  # 재리뷰 반례 1
+    "폐업 예정은 전혀 없습니다",
+    "종료하지 않을 예정입니다",
+    "운영 종료 계획이 현재 전혀 없음을 알려드립니다",
+    "문을 닫지 않습니다",
+    "종료되지 않습니다",
+    "폐업설은 오보입니다",
+    "폐업할 생각은 없어요",
+]
+CLOSURE_MORE = [
+    "더 이상 운영하지 않습니다",  # 재리뷰 반례 2
+    "영업을 마칩니다. 그동안 감사했습니다",
+    "문을 닫게 되었습니다. 환불은 없습니다",
+    "운영을 종료하며 더 이상 수업은 진행하지 않습니다",
+    "12월 15일부로 폐점합니다. 남은 회차 보상은 없습니다",
+    "운영을 종료하게 되었고, 환불 계획은 추후 안내합니다",
+    "종료 예정이며 환불 계획은 없습니다",
+    "더 이상 수업을 진행할 수 없게 되었습니다",
+    "운영 종료 후 남은 회원권 승계는 없습니다",  # 승계만 부정 → 여전히 종료
+]
+
+
+@pytest.mark.parametrize("body", NEGATED_MORE)
+def test_r010b_negated_closure_is_hold(client, body):
+    assert classify.negated(body)
+    case = notice(client, body=body)["case"]
+    assert (case["decision"], case["reasons"]) == ("HOLD", ["classification_uncertain"]), body
+    assert case["draft_ids"] == []
+
+
+@pytest.mark.parametrize("body", CLOSURE_MORE)
+def test_r010b_closure_wordings_are_action(client, body):
+    assert classify.classify_rules(body).notice_type == "closure", body
+    assert not classify.negated(body), body
+    assert notice(client, body=body)["case"]["decision"] == "ACTION", body
+
+
+@pytest.mark.parametrize("body", ["더 이상 운영하지 않습니다", "영업을 마칩니다"])
+def test_r010b_model_quote_with_new_closure_wording_is_accepted(client, body):
+    clf, _ = fake_model(notice_type="closure", is_official=True, evidence_quote=body)
+    app.state.classifier = clf
+    o = notice(client, body=body)
+    assert o["case"]["decision"] == "ACTION"
+    assert "공지 분류: closure (AI)" in records(client, o["case_id"])
+
+
+def test_r010b_transfer_negation_only_for_transfer(client):
+    assert classify.negated("회원권 승계 예정 없습니다.", NoticeType.TRANSFER)
+    assert not classify.negated("회원권 승계 예정 없습니다.", NoticeType.CLOSURE)
