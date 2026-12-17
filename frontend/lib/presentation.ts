@@ -8,3 +8,9 @@ export function missingLabel(value: string) {
   const labels: { [key: string]: string } = { "contract.total_sessions": "계약서의 전체 이용 횟수", "contract.price": "계약서의 결제 금액", "usage.used_sessions": "현재까지 이용한 횟수" };
   return labels[value] || value;
 }
+
+export function holdTitle(reasons: readonly string[]) {
+  return reasons.includes("execution_failed")
+    ? "요청서가 만들어지지 않아 승인하거나 보낼 수 없어요."
+    : "확인할 자료가 더 필요해요.";
+}

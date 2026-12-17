@@ -7,7 +7,7 @@ import { ProductShell } from "./product-shell";
 import { NoticeForm } from "./notice-form";
 import { api, API_BASE, ApiError, errorMessage, getCase } from "@/lib/api";
 import { monitorCase, STEPS } from "@/lib/case-monitor";
-import { DRAFT_LABEL, isPending, missingLabel, moneyLabel, ROUTE_LABEL } from "@/lib/presentation";
+import { DRAFT_LABEL, holdTitle, isPending, missingLabel, moneyLabel, ROUTE_LABEL } from "@/lib/presentation";
 import { MOCK_SEND_NOTICE, formatDate } from "@/lib/copy";
 import type { Case, Draft, Pass, ProgressEvent } from "@/lib/types";
 
@@ -99,7 +99,7 @@ export function CaseScreen({ id }: { id: string }) {
       <div className="product-section"><DecisionChip decision={data.decision} /> {pass?.member.display_name} · {pass?.contract.product_name}</div>
       {data.classification?.evidence_quote && <blockquote className="notice-quote"><strong>받은 소식 발췌</strong><p>{data.classification.evidence_quote}</p></blockquote>}
       {data.supersedes_case_id && <div className="product-section"><Banner title="정정 공지를 기준으로 다시 확인했어요.">이전 요청서는 사용할 수 없어요.</Banner></div>}
-      {data.decision !== "ACTION" ? <div className="product-section"><Banner tone={data.decision === "SILENT" ? "quiet" : "warn"} title={data.decision === "SILENT" ? "새 할 일을 만들지 않았어요." : "확인할 자료가 더 필요해요."}>{data.summary}</Banner>
+      {data.decision !== "ACTION" ? <div className="product-section"><Banner tone={data.decision === "SILENT" ? "quiet" : "warn"} title={data.decision === "SILENT" ? "새 할 일을 만들지 않았어요." : holdTitle(data.reasons)}>{data.summary}</Banner>
         <Checklist items={(data.checklist || []).map((label) => ({ label: missingLabel(label), checked: false }))} />
         <Link href="/records" className="sj-btn sj-btn--text">이유와 처리 기록 보기</Link></div> : <>
         <Tabs id="case" label="사건 상세" value={tab} onChange={setTab} items={[{ value: "analysis", label: "확인 결과" }, { value: "consult", label: "근거 보기" }, { value: "drafts", label: "요청서", count: drafts.length }]} />
