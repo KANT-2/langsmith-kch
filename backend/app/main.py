@@ -9,7 +9,8 @@ from app.graph.classify import make_classifier
 from app.session import SessionCreateLimiter, SessionRegistry
 
 settings = get_settings()
-# LangSmith: .env 값은 설정 객체에만 들어오므로, 추적이 켜져 있으면 LangChain이 읽는 환경 변수로 넘긴다
+# LangSmith: .env 값은 설정 객체에만 들어온다.
+# 추적이 켜져 있으면 LangChain이 읽는 환경 변수로 넘긴다
 if settings.langsmith_tracing and settings.langsmith_api_key:
     os.environ.setdefault("LANGSMITH_TRACING", "true")
     os.environ.setdefault("LANGSMITH_API_KEY", settings.langsmith_api_key)
