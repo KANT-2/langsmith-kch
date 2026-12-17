@@ -1,7 +1,4 @@
-"""게스트 세션 시작 · 끝내기. 화면은 처음 열 때 POST /api/session을 한 번 부른다.
-
-팀 브랜치 feat/tech-session-isolation의 app/api/session.py와 같은 코드 (리뷰 006 반영본).
-"""
+"""게스트 세션 시작 · 끝내기. 화면은 처음 열 때 POST /api/session을 한 번 부른다."""
 
 import ipaddress
 

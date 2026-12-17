@@ -1,0 +1,130 @@
+"""승인 · 거절 · 본문 수정. 모든 판단은 lock 안에서 (연속 클릭 S06).
+
+- 승인: 같은 이용권의 공지가 처리 중이면 409 busy (끝난 뒤 다시). 근거가 비었으면 409 incomplete
+  (allow_incomplete=True면 허용: 가짜 파이프라인으로 화면 만들 때만). 스냅샷을 다시 만들어 비교
+  → 다르면 무효(S03). 같으면 모의 발송함 1건 (실제 발송 없음)
+- 이미 모의 발송된 요청서를 다시 승인하면 같은 결과를 돌려준다 (두 번 눌러도 1건)
+- 거절: 발송 0건 (S07)
+- 본문 수정: 대기 중일 때만. 문구 검사를 통과하면 새 요청서, 옛 것은 superseded
+"""
+
+from app.schemas import Draft, DraftOrigin, DraftStatus, OutboxItem, RecordKind
+from app.verify.wording import find_banned_words
+
+from . import snapshot
+from .store import InMemoryStore, new_id, now
+
+MAX_BODY = 5000
+
+
+class DraftError(Exception):
+    """API가 409/422로 바꿔 돌려주는 오류."""
+
+    def __init__(self, code: str, draft: Draft, **extra: object) -> None:
+        super().__init__(code)
+        self.code, self.draft, self.extra = code, draft, extra
+
+
+class StaleDraft(DraftError):
+    pass
+
+
+def _get(store: InMemoryStore, draft_id: str) -> Draft:
+    if draft_id not in store.drafts:
+        raise KeyError(draft_id)
+    return store.drafts[draft_id]
+
+
+def _stale(store: InMemoryStore, d: Draft) -> StaleDraft:
+    nxt_case = store.successor_case(d.case_id)
+    nxt_draft = store.successor_draft(d.draft_id)
+    return StaleDraft(
+        "stale",
+        d,
+        new_case_id=nxt_case.case_id if nxt_case else None,
+        new_draft_id=nxt_draft.draft_id if nxt_draft else None,
+    )
+
+
+def _check_fresh(store: InMemoryStore, d: Draft) -> None:
+    """대기 중 요청서가 아직 최신인지. 아니면 무효로 바꾸고 StaleDraft."""
+    if d.status in (DraftStatus.INVALIDATED, DraftStatus.SUPERSEDED):
+        raise _stale(store, d)
+    case = store.cases[d.case_id]
+    current = snapshot.take(store, case.pass_id, case.notice_id)
+    if current != d.snapshot:
+        d.status = DraftStatus.INVALIDATED
+        store.record(
+            RecordKind.INVALIDATED, f"{d.draft_id}: 승인 직전 확인에서 내용이 바뀜", d.case_id
+        )
+        raise _stale(store, d)
+
+
+def approve(store: InMemoryStore, draft_id: str, allow_incomplete: bool = False) -> Draft:
+    with store.lock:
+        d = _get(store, draft_id)
+        if d.status == DraftStatus.MOCK_SENT:
+            return d
+        if d.status == DraftStatus.REJECTED:
+            raise DraftError("rejected", d)
+        if store.running_for_pass(store.cases[d.case_id].pass_id):
+            raise DraftError("busy", d, retry_after_s=2)
+        _check_fresh(store, d)
+        if not allow_incomplete and (not d.citations or d.missing_info):
+            raise DraftError("incomplete", d, missing_info=d.missing_info)
+        d.status = DraftStatus.APPROVED
+        store.record(RecordKind.APPROVED, f"{d.draft_id} 승인", d.case_id)
+        if d.draft_id not in store.outbox:
+            store.outbox[d.draft_id] = OutboxItem(
+                outbox_id=new_id("out"), draft_id=d.draft_id, route=d.route, saved_at=now()
+            )
+        d.status = DraftStatus.MOCK_SENT
+        store.record(RecordKind.MOCK_SENT, f"{d.draft_id} 모의 발송함에 저장", d.case_id)
+        return d
+
+
+def reject(store: InMemoryStore, draft_id: str) -> Draft:
+    with store.lock:
+        d = _get(store, draft_id)
+        if d.status == DraftStatus.REJECTED:
+            return d
+        if d.status == DraftStatus.MOCK_SENT:
+            raise DraftError("already_sent", d)
+        if d.status in (DraftStatus.INVALIDATED, DraftStatus.SUPERSEDED):
+            raise _stale(store, d)
+        d.status = DraftStatus.REJECTED
+        store.record(RecordKind.REJECTED, f"{d.draft_id} 거절", d.case_id)
+        return d
+
+
+def edit(store: InMemoryStore, draft_id: str, body: str) -> Draft:
+    with store.lock:
+        d = _get(store, draft_id)
+        if d.status in (DraftStatus.MOCK_SENT, DraftStatus.REJECTED):
+            raise DraftError("not_editable", d)
+        if store.running_for_pass(store.cases[d.case_id].pass_id):
+            raise DraftError("busy", d, retry_after_s=2)
+        _check_fresh(store, d)
+        body = body.strip()
+        if not body or len(body) > MAX_BODY:
+            raise DraftError("invalid_body", d, max_length=MAX_BODY)
+        if banned := find_banned_words(body):
+            raise DraftError("banned_words", d, words=banned)
+
+        new = d.model_copy(
+            update={
+                "draft_id": new_id("draft"),
+                "body": body,
+                "status": DraftStatus.PENDING_APPROVAL,
+                "origin": DraftOrigin.USER_EDIT,
+                "supersedes_draft_id": d.draft_id,
+                "created_at": now(),
+            },
+            deep=True,
+        )
+        d.status = DraftStatus.SUPERSEDED
+        store.drafts[new.draft_id] = new
+        case = store.cases[d.case_id]
+        case.draft_ids = [new.draft_id if x == d.draft_id else x for x in case.draft_ids]
+        store.record(RecordKind.EDITED, f"{d.draft_id} → {new.draft_id} 본문 수정", d.case_id)
+        return new

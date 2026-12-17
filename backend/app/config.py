@@ -24,10 +24,15 @@ class Settings(BaseSettings):
 
     database_url: str = ""
 
+    # 이용권 데이터 폴더 (Pass 모양 *.json). 비어 있으면 backend/tests/fixtures로 지정해 쓸 수 있다
+    fixtures_dir: Path = ROOT_DIR / "data" / "fixtures"
+    stub_step_delay_s: float = 0.4  # 가짜 파이프라인 단계 사이 쉬는 시간 (화면 확인용)
+    # 근거 인용 없는 요청서도 승인 허용. 가짜 파이프라인으로 화면 만들 때만 켠다 (배포 금지)
+    allow_incomplete_approval: bool = False
+
     cors_origins: list[str] = ["http://localhost:3000"]
 
-    # 게스트 세션 (app/session.py, 팀 feat/tech-session-isolation과 같은 이름·기본값).
-    # 배포(https)에서는 SESSION_COOKIE_SECURE=true
+    # 게스트 세션 (app/session.py). 배포(https)에서는 SESSION_COOKIE_SECURE=true
     session_ttl_s: int = 24 * 3600  # 마지막 사용 후 이 시간이 지나면 세션 삭제
     session_fresh_ttl_s: int = 600  # 만들고 한 번도 안 쓴 세션은 이만큼만 유지
     max_sessions: int = 500  # 꽉 차면 새 세션을 거절(503). 쓰는 세션은 밀어내지 않음
@@ -35,7 +40,9 @@ class Settings(BaseSettings):
     session_create_window_s: int = 600
     # 앞단 프록시 수(최대 몇 칸까지 X-Forwarded-For를 거슬러 볼지). 0 = 직접 노출(접속 IP 사용)
     trusted_proxy_hops: int = Field(default=0, ge=0, le=5)
-    # 믿는 프록시 주소 대역 (예: ["10.0.0.0/8"]). 접속한 쪽이 이 대역일 때만 헤더를 본다
+    # 믿는 프록시 주소 대역 (예: ["10.0.0.0/8"]). 접속한 쪽이 이 대역일 때만 헤더를 보고,
+    # 헤더도 오른쪽부터 이 대역 주소를 건너뛴 첫 주소를 클라이언트로 본다
+    # → 홉 수를 크게 잡아도, 앱에 직접 접속해도 위조 헤더가 먹지 않는다 (리뷰 006 라운드 3)
     trusted_proxy_cidrs: list[str] = []
     session_cookie_secure: bool = False
     # 화면과 API가 다른 사이트(도메인)면 "none" + secure=true. 같은 사이트면 "lax"

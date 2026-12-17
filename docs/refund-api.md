@@ -243,7 +243,7 @@ curl -s -X DELETE http://127.0.0.1:8000/api/session -b jar.txt -c jar.txt
 ## 알려진 한계
 
 - 저장소는 메모리 구현만 있다. 서버를 다시 켜면 사라진다. Postgres 구현은 같은 인터페이스(`RefundRepository.unit`)로 붙인다
-- 세션 저장소(`app/session.py`, `app/api/session.py`)는 팀 브랜치 `feat/tech-session-isolation`에서 옮겨 온 것이다(바깥 모양 같음, 세션별 승인 저장소만 뺌). 팀 브랜치를 합칠 때는 그쪽 파일을 쓰고 `add_drop_listener`만 옮긴다. `get_owner`는 `sessions.get()`이 None인지만 보므로 그대로 동작한다
+- 세션 저장소(`app/session.py`, `app/api/session.py`)는 팀 브랜치 `feat/tech-session-isolation`을 합친 그대로다. 환불 쪽을 위해 `owner_for`(세션 ID 해시)와 `add_drop_listener`(세션 삭제·만료 알림)만 더했다
 - 세션도 메모리에만 있다. 서버를 다시 켜면 모든 게스트가 401 → `POST /api/session`부터 다시 시작한다
 - `unused_value`는 사건 저장소가 연결될 때까지 요청 본문으로 받는다 (서버 사실이 아닌 클라이언트 입력)
 - 증빙 확인은 `evidence_ref` + `evidence_hash`가 있는지까지만 본다. 이체 내역 이미지의 금액·날짜를 서버가 대조하지 않는다

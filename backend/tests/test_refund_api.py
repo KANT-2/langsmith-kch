@@ -14,6 +14,7 @@
 """
 
 from datetime import datetime
+from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
@@ -24,6 +25,7 @@ from app.refund.api import get_clock
 from app.refund.store import InMemoryRefundRepository
 from app.session import COOKIE, SessionCreateLimiter, SessionRegistry, owner_for
 
+FIX = Path(__file__).parent / "fixtures"
 NOW = datetime(2026, 12, 18, 10, tzinfo=KST)
 TEXT = "회원님, 남은 금액 192만 원은 다음 주 금요일까지 환불해 드리겠습니다."
 
@@ -34,7 +36,7 @@ def repo():
     st = app.state
     old = st.sessions, st.session_limiter, st.refund_repo
     r = InMemoryRefundRepository()
-    st.sessions = SessionRegistry(ttl_s=3600, max_sessions=100)
+    st.sessions = SessionRegistry(FIX, ttl_s=3600, max_sessions=100)
     st.session_limiter = SessionCreateLimiter(limit=1000, window_s=600)
     st.refund_repo = r
     st.sessions.add_drop_listener(r.drop)
@@ -525,7 +527,7 @@ def test_ending_session_deletes_refund_data(repo):
 
 def test_expired_session_is_401_and_data_is_dropped(repo):
     t = [0.0]
-    app.state.sessions = reg = SessionRegistry(ttl_s=100, max_sessions=10, clock=lambda: t[0])
+    app.state.sessions = reg = SessionRegistry(FIX, ttl_s=100, max_sessions=10, clock=lambda: t[0])
     reg.add_drop_listener(repo.drop)
     c = client()
     rid = active(c)
