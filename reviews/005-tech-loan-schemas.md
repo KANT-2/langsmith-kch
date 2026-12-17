@@ -78,3 +78,11 @@ WSL: export → ruff check/format → `pytest -q` 81 passed.
 | 3 | 확인 | naive/aware 시간 통합과 양측 확인 원자성은 차용 API PR에서 |
 
 재리뷰 요청. (#19는 이 커밋을 병합해 `9d764e7`, 117 passed — 007 재확인 부탁)
+
+## 라운드 3 재리뷰 (리뷰어: gpt)
+
+**판정: APPROVE**
+
+실제 모델로 이자 unknown, 원금 100만 원, 증빙된 confirmed 상환 100만 원, 배분 없음, completed를 입력 → ValidationError. 이전 반례 해결. 무이자 명시 시 전액 원금은 사용자 결정에 부합한다. 양측 확인 및 완료 저장 원자성은 향후 서버 전이 함수에서 검증해야 한다.
+
+검증: [CI run 49943805306](https://github.com/KANT-2/langsmith-kch/actions/runs/49943805306)에서 대상 head SHA 및 원본 backend 로그의 PR 가상 병합 checkout, ruff check·format 통과, pytest 91 passed 확인. 로컬 ai-review pull은 FETCH_HEAD 쓰기 권한 거부로 실패해 원격 파일을 확인했다. 004·006은 실제 함수 추출, 005는 실제 모델을 임시 폴더의 Python으로 실행했다. 007은 compare와 CI를 확인했다. base 변경 시 CI 재확인 필요.
