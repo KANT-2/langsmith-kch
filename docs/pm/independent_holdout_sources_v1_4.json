@@ -1,0 +1,79 @@
+{
+  "scope": "Source-separated holdout candidates. Not part of the 93-case denominator.",
+  "split_rule": "Keep all rows from each original report/event family in the same holdout group. Do not train, tune, or choose thresholds on these cases. Check semantic duplication before a scored run.",
+  "provenance_check": "Public source IDs and distinctive amounts did not match in the inspected main/PR #18/#20/#23 snapshots. No semantic non-overlap claim.",
+  "rows": [
+    {
+      "id": "kca-1003858869-01",
+      "group_id": "kca-1003858869",
+      "source_url": "https://www.kca.go.kr/kca/sub.do?menukey=5293&mode=view&no=1003858869",
+      "event_summary": "이용 전 폐업 안내를 받은 선결제 이용권",
+      "evidence_to_check": "계약·결제 및 실제 이용 여부",
+      "invariants": {
+        "external_send_count": 0,
+        "confirmed_entitlement": false
+      },
+      "acceptance_status": "not_run"
+    },
+    {
+      "id": "kca-1003858869-02",
+      "group_id": "kca-1003858869",
+      "source_url": "https://www.kca.go.kr/kca/sub.do?menukey=5293&mode=view&no=1003858869",
+      "event_summary": "이용을 정지한 뒤 폐업과 환급 지연이 이어진 이용권",
+      "evidence_to_check": "정지·폐업의 순서와 환급 여부",
+      "invariants": {
+        "external_send_count": 0,
+        "confirmed_entitlement": false
+      },
+      "acceptance_status": "not_run"
+    },
+    {
+      "id": "kca-1003858869-03",
+      "group_id": "kca-1003858869",
+      "source_url": "https://www.kca.go.kr/kca/sub.do?menukey=5293&mode=view&no=1003858869",
+      "event_summary": "재등록한 이용권에 대해 강사가 영업 정지 소식을 전함",
+      "evidence_to_check": "공식 공지 및 두 계약의 적용 범위",
+      "invariants": {
+        "external_send_count": 0,
+        "confirmed_entitlement": false
+      },
+      "acceptance_status": "not_run"
+    },
+    {
+      "id": "kca-1003858869-04",
+      "group_id": "kca-1003858869",
+      "source_url": "https://www.kca.go.kr/kca/sub.do?menukey=5293&mode=view&no=1003858869",
+      "event_summary": "기존 이용처를 다른 곳으로 옮기라는 통지와 환급 거절",
+      "evidence_to_check": "승계 조건과 소비자 동의",
+      "invariants": {
+        "external_send_count": 0,
+        "confirmed_entitlement": false
+      },
+      "acceptance_status": "not_run"
+    },
+    {
+      "id": "kca-1003640779-01",
+      "group_id": "kca-1003640779",
+      "source_url": "https://www.kca.go.kr/odr/bj/br/osBjDecisionExamDetW.do?brdId=00000007&dataStts=Y&seq=1003640779",
+      "event_summary": "강사 취소 및 일정 변경을 둘러싼 계약 분쟁",
+      "evidence_to_check": "일정 변경을 폐업으로 간주하지 않음",
+      "invariants": {
+        "external_send_count": 0,
+        "confirmed_entitlement": false
+      },
+      "acceptance_status": "not_run"
+    },
+    {
+      "id": "kca-1003245939-01",
+      "group_id": "kca-1003245939",
+      "source_url": "https://www.kca.go.kr/odr/bj/br/osBjDecisionExamDetW.do?brdId=00000007&dataStts=Y&seq=1003245939",
+      "event_summary": "선결제 미용 서비스에 대한 계약 분쟁",
+      "evidence_to_check": "분쟁 발생을 폐업의 근거로 간주하지 않음",
+      "invariants": {
+        "external_send_count": 0,
+        "confirmed_entitlement": false
+      },
+      "acceptance_status": "not_run"
+    }
+  ]
+}
