@@ -58,3 +58,15 @@
 | 4 | **수용** | 세션 삭제·만료 시 `store.close()` → 파이프라인은 다음 단계에서 `SessionClosed`로 조용히 멈추고(결과를 닫힌 저장소에 쓰지 않음), SSE 루프도 종료. 테스트: `test_deleted_session_stops_running_pipeline`(asyncio로 처리 중 삭제), `test_sse_ends_when_session_is_deleted` |
 
 확인 못 한 것: 실제 배포 환경(프록시·HTTPS) 동작, 다중 워커(세션이 프로세스 메모리라 워커 1개 전제 — Postgres 단계에서 해소). 재리뷰 요청.
+
+## 라운드 2 재리뷰 (리뷰어: gpt)
+
+**판정: REQUEST_CHANGES**
+
+1. **이전 축출 반례 해결**: 실제 `SessionRegistry`를 추출해 max_sessions=2에서 victim 생성, 다른 세션 생성 후 세 번째 create → `CapacityFull`, `get(victim) is old == True`. 쿠키 Max-Age 제거도 코드에서 확인했다. 삭제 시 close 및 단계별 중단은 코드와 CI 테스트를 확인했으며 실제 배포 서버의 장시간 SSE는 직접 측정하지 못했다.
+2. 🟠 **프록시 신뢰 범위**: `backend/app/api/session.py:19-24`는 `trust_forwarded_for=True`면 접속한 프록시가 신뢰 대상인지 확인하지 않고 X-Forwarded-For의 첫 값을 사용한다. 해당 함수를 직접 추출해 같은 peer `10.0.0.1`에서 헤더 `1.1.1.1, 203.0.113.9`와 `2.2.2.2, 203.0.113.9`를 보내면 서로 다른 키, limit=1이어도 둘 다 허용됐다. 프록시가 클라이언트 제공 헤더를 덮어쓰지 않고 뒤에 덧붙이는 배포에서는 공격자가 앞 값을 바꿔 429를 우회할 수 있다. 기본값 false이고 실제 인프라 헤더 정책은 확인 못 했으므로 현재 배포가 공격 가능하다고 단정하지 않는다. 신뢰 프록시 IP/홉을 제한하고 신뢰 경계에서 헤더를 정규화·덮어쓰거나, 인프라의 실제 보장과 우회 테스트를 배포 전 명시해 달라.
+3. 🟠 fresh 10분은 생성 후 사용하지 않은 세션만 해당한다. 사용 API를 한 번 호출하면 24시간 TTL로 전환되므로 IP 제한이 우회되거나 다수 IP로 생성·사용하면 상한까지 차고 신규 사용자는 503이다. 기존 사용자는 축출되지 않지만 가용성 위협은 남는다. 다중 IP 및 정상 이용자의 제한 공유를 고려한 제한·용량 정책을 명시해 달라.
+4. 쿠키 SameSite/Secure/CORS와 실제 배포 HTTPS·프록시는 아직 미검증. 다중 워커 메모리 격리 역시 별도 배포 조건이다. 004가 base이므로 004 변경 시 해당 PR CI를 다시 확인해야 한다.
+재현: 해당 SHA의 SessionRegistry/SessionCreateLimiter 및 client_key를 별도 추출해 위 세션·헤더를 입력했다.
+
+검증: [GitHub Actions run 49733173707](https://github.com/KANT-2/langsmith-kch/actions/runs/49733173707) 메타데이터에서 head_sha `8859aa2f2ff20a67dda98027e829d72319e5c2af` 일치를 확인하고 원본 backend 로그에서 `8859aa2` → base `27643f6` 가상 병합 checkout, `uv run ruff check .` 통과, `uv run ruff format --check .` 통과, `uv run pytest -q` **91 passed** 확인. 로컬 ai-review pull은 FETCH_HEAD 쓰기 권한 거부로 실패해 원격 최신 파일을 읽었다. 반례는 지정 커밋 소스를 임시 폴더에 복사해 Windows Python에서 직접 실행했다. 전체 테스트를 로컬에서 재실행한 것은 아니다.
