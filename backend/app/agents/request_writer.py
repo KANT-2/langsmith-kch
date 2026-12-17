@@ -411,7 +411,8 @@ def check_output(inp: RequestWriterInput, out: RequestWriterOutput) -> list[str]
         # A citation ID establishes provenance, not entailment. Restrict legal
         # assertions to literal source sentences; requests remain requests.
         for sentence in re.split(r"[\n.!?]+", norm):
-            if not re.search(r"(?:의무가 있|권리가 있|법적 책임|위법|불법|지급해야|환급해야)", sentence):
+            legal_claim = r"(?:의무가 있|권리가 있|법적 책임|위법|불법|지급해야|환급해야)"
+            if not re.search(legal_claim, sentence):
                 continue
             claim = sentence.strip()
             if not any(claim in _clean(c.quote) for c in chosen):
