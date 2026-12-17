@@ -1,6 +1,7 @@
 """Proposed S09 graph patch for the pinned integration checkout only.
 
 No changes to upstream branches. Unspecified or contradictory impact is HOLD.
+The impact decision calls #20 verify_suspension_impact (verified facts only).
 The ACTION here is a review task, not a legally grounded request or send.
 """
 from pathlib import Path
@@ -21,14 +22,20 @@ replace(
         return _finish(d, st, Decision.SILENT, reasons, msg, **_common(st))''',
     '''        with d.store.lock:
             body = d.store.notices[st["notice_id"]].body
-        negative = bool(re.search(r"영향(?:이)?\\s*(?:없습니다|없어요|없음)", body))
-        positive = bool(re.search(r"(?:예약\\s*취소|이용\\s*기한\\s*단축).*?확정", body))
-        uncertain = any(word in body for word in ("미정", "아직", "불명확", "예정", "가능성", "미확정", "확정되지", "확정되지 않"))
+        # S09 (PM 12/17): impact comes only from verified facts (#20 personal_impact):
+        # the official notice's own statement, contract, reservation and usage records
+        # and the user's confirmation. #25 has no records or confirmation yet, so they
+        # are passed as unknown; a model-extracted value is never used.
+        from app.agents.personal_impact import verify_suspension_impact
+
+        facts = verify_suspension_impact(
+            notice_text=body, notice_is_official=st["cls"].is_official is True
+        )
         if not st["cls"].is_official:
             decision, reason = Decision.HOLD, ReasonCode.MISSING_NOTICE_SOURCE
-        elif uncertain or negative == positive:
+        elif facts.verified_impact is None:
             decision, reason = Decision.HOLD, ReasonCode.IMPACT_UNKNOWN
-        elif positive:
+        elif facts.verified_impact:
             decision, reason = Decision.ACTION, ReasonCode.SUSPENSION_AFFECTS_AGREEMENT
         else:
             decision, reason = Decision.SILENT, ReasonCode.SHORT_SUSPENSION_NO_IMPACT

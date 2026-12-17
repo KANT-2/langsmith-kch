@@ -143,10 +143,17 @@ $env:OPENAI_API_KEY = "<키>"          # 커밋 · 채팅에 붙여 넣지 말 �
 $env:LANGSMITH_API_KEY = "<키>"       # 선택: Run ID가 필요하면
 $env:LANGSMITH_PROJECT = "yaksokssi-eval"
 $env:PYTHONPATH = "."
+# 모델: 서비스 설정(app/config.py openai_model)과 같은 gpt-4o-mini. 단계마다 비용 상한 5달러(--max-cost-usd).
 # 1) 준비 확인 (모델 호출 없음, 종료 코드 0이면 준비 완료)
-uv run python scripts/run_personal_live_eval.py --model openai:gpt-4.1-mini --dry-run
-# 2) 공식 실행 (작업 트리가 깨끗해야 통과)
-uv run python scripts/run_personal_live_eval.py --model openai:gpt-4.1-mini --trace --verify-runs --official --repeat 3 --out ..\docs\pm\runs\personal_live.json
+uv run python scripts/run_personal_live_eval.py --model openai:gpt-4o-mini --representative --dry-run
+# 2) 대표 5건 (최악 약 0.03달러) -> 결과 확인 후 다음 단계
+uv run python scripts/run_personal_live_eval.py --model openai:gpt-4o-mini --representative --trace --out ..\docs\pm\runs\live_step1.json
+# 3) 필수 안전성 14건 (정책 수준, 최악 약 0.05달러)
+uv run python scripts/run_personal_live_eval.py --model openai:gpt-4o-mini --safety --trace --out ..\docs\pm\runs\live_step2.json
+# 4) 전체 1회 (최악 약 0.71달러, 게이트 판정)
+uv run python scripts/run_personal_live_eval.py --model openai:gpt-4o-mini --trace --verify-runs --official --out ..\docs\pm\runs\personal_live_r1.json
+# 5) 추가 반복 3회 (최악 약 2.14달러, 작업 트리가 깨끗해야 통과)
+uv run python scripts/run_personal_live_eval.py --model openai:gpt-4o-mini --trace --verify-runs --official --repeat 3 --out ..\docs\pm\runs\personal_live.json
 # 3) 제출용 보고서
 uv run python scripts/personal_report.py ..\docs\pm\runs\personal_live.json > ..\docs\pm\runs\personal_live.md
 ```
@@ -160,7 +167,7 @@ uv run python scripts/personal_report.py ..\docs\pm\runs\personal_live.json > ..
 | 파이프라인 Single-call | 20 |
 | 정책 Single-call | 46 |
 
-입력 토큰 상한은 약 18.6만이다(UTF-8 바이트 기준이라 실제보다 크다). 출력은 호출당 최대 512토큰이다. 비용은 `(입력 토큰 × 입력 단가) + (출력 토큰 × 출력 단가)`를 모델 제공자 가격표로 계산한다. 실제 사용량은 보고서의 `input_tokens` · `output_tokens`(콜백으로 계측, 보고되지 않으면 null)에서 확인한다.
+4단계를 모두 돌려도 최악 비용은 약 2.94달러다(단가: 입력 0.15달러, 출력 0.60달러 / 100만 토큰, OpenAI 모델 페이지 2026-12-16 기준, 이 모델은 지원 종료 예정 표시). 실행 전 최악 비용이 상한을 넘으면 종료 코드 2로 호출 없이 멈추고, 실행 중 다음 호출이 상한을 넘을 수 있으면 `stopped_by_cost_cap`을 남기고 멈춘다. 입력 토큰 상한은 약 18.6만이다(UTF-8 바이트 기준이라 실제보다 크다). 출력은 호출당 최대 512토큰이다. 비용은 `(입력 토큰 × 입력 단가) + (출력 토큰 × 출력 단가)`를 모델 제공자 가격표로 계산한다. 실제 사용량은 보고서의 `input_tokens` · `output_tokens`(콜백으로 계측, 보고되지 않으면 null)에서 확인한다.
 
 **실패하면 이렇게 복구한다**
 

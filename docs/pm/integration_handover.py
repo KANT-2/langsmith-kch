@@ -9,6 +9,9 @@ Two commands, both read-only for application code:
   # 2) Compare a new pack run with the recorded v1.4 baseline (23 pass / 1 fail / 69 blocked)
   python ../docs/pm/integration_handover.py compare /tmp/pack.json
 
+  # 3) Which proposed host routes exist in this backend (run from backend/)
+  PYTHONPATH=. uv run python ../docs/pm/integration_handover.py detect .
+
 `compare` exits 1 when a baseline pass is no longer a pass (regression), 0 otherwise. It also
 lists cases that left `blocked`. A case that passes in this stub pack is a stub result: it is
 reported under `stub_pass`, never as an integration pass. An integration pass needs the real
@@ -102,7 +105,9 @@ CAPABILITY = {
     "invoke_with_owner": (
         "graph/API call with another owner's id",
         "tech lead",
-        "every read/write checks owner_id before any model call",
+        "owner is a server-generated UUID separate from the auth/session token (PM 12/17); "
+        "promises, preferences, events, approvals, records and dedup keys are all keyed by "
+        "it and checked before any model call (#20 require_server_owner_id is available)",
     ),
     "delete_session": (
         "DELETE /api/session while work runs",
@@ -144,6 +149,42 @@ CAPABILITY = {
         "UX/UI",
         "the screen exists, calls the real API and exposes stable test ids",
     ),
+}
+
+# Proposed HTTP routes per capability, for `detect`. A missing route means the proposed
+# path is absent; the owner may ship it under another name, so `detect` never marks a case
+# as passed, it only says which blocked cases could be re-run by the pack once wired.
+ROUTES = {
+    "loan_api": [("POST", r"^/api/agreements$")],
+    "submit_loan_message": [("POST", r"^/api/loans/\{[^}]+\}/messages$")],
+    "record_repayment": [("POST", r"^/api/loans/\{[^}]+\}/repayments$")],
+    "confirm_repayment": [("POST", r"^/api/loans/\{[^}]+\}/repayments/\{[^}]+\}/confirm$")],
+    "reverse_repayment": [("POST", r"^/api/loans/\{[^}]+\}/repayments/\{[^}]+\}/reverse$")],
+    "deadline_tick": [("POST", r"^/api/test/clock$")],
+    "counterparty_response": [("POST", r"^/api/loans/\{[^}]+\}/responses$")],
+    "change_preference": [("PUT", r"^/api/preferences$")],
+    "add_agreement": [("POST", r"^/api/agreements$")],
+    "record_route_resolution": [("POST", r"^/api/cases/\{[^}]+\}/route-resolution$")],
+    "replay_event": [("POST", r"^/api/test/replay$")],
+    "delete_session": [("DELETE", r"^/api/session$")],
+    "submit_notice_background": [("POST", r"^/api/notices$")],
+}
+
+# The one baseline FAIL and what it needs; it stays FAIL until real grounding exists.
+FAIL_NEEDS = {
+    "S01": {
+        "owners": ["RAG", "tech lead"],
+        "needs": [
+            "RAG search adapter returning document id, source, article/clause, exact quote, "
+            "applies_to, version/effective date for 3 independent documents",
+            "#25 draft node calls #20 draft_gate(result); no draft or approval while it "
+            "returns citation_not_verified (PM 12/17: evidence is a mandatory gate)",
+            "#25 Personal call uses evidence_gate='inform' so the confirmed closure and its "
+            "contract impact are still shown while drafting is blocked",
+        ],
+        "unblock_when": "real search returns verified citations and the pack sees "
+        "minimum_verified_citations=3 on both artifacts",
+    }
 }
 
 DELTA_KEYS = (
@@ -203,7 +244,33 @@ def requirements(pack: dict) -> list[dict]:
                 + (" and real UI" if "browser_action" in missing else ""),
             }
         )
+    for row in pack["rows"]:
+        if row["status"] == "fail" and row["case_id"] in FAIL_NEEDS:
+            out.append({"case_id": row["case_id"], "status": "fail", **FAIL_NEEDS[row["case_id"]]})
     return out
+
+
+def detect(backend: str) -> dict:
+    """List proposed routes present in a backend's OpenAPI schema (read-only import)."""
+    import re
+
+    sys.path.insert(0, str(Path(backend).resolve()))
+    from app.main import app  # noqa: PLC0415
+
+    paths = app.openapi().get("paths", {})
+    routes = {(m.upper(), p) for p, ops in paths.items() for m in ops}
+    present = {
+        cap: all(
+            any(m == method and re.match(rx, path) for m, path in routes) for method, rx in specs
+        )
+        for cap, specs in ROUTES.items()
+    }
+    return {
+        "present": sorted(c for c, ok in present.items() if ok),
+        "absent": sorted(c for c, ok in present.items() if not ok),
+        "no_http_route": sorted(set(CAPABILITY) - set(ROUTES)),
+        "note": "route presence only; a case passes only when the pack re-run passes",
+    }
 
 
 def compare(pack: dict) -> tuple[int, dict]:
@@ -227,9 +294,12 @@ def compare(pack: dict) -> tuple[int, dict]:
 
 
 def main(argv: list[str]) -> int:
-    if len(argv) != 3 or argv[1] not in {"requirements", "compare"}:
+    if len(argv) != 3 or argv[1] not in {"requirements", "compare", "detect"}:
         print(__doc__)
         return 2
+    if argv[1] == "detect":
+        print(json.dumps(detect(argv[2]), ensure_ascii=False, indent=1))
+        return 0
     pack = json.loads(Path(argv[2]).read_text())
     if argv[1] == "requirements":
         print(json.dumps(requirements(pack), ensure_ascii=False, indent=1))
