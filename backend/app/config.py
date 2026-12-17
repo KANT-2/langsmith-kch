@@ -4,7 +4,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Literal
 
-from pydantic import Field
+from pydantic import Field, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 ROOT_DIR = Path(__file__).resolve().parents[2]
@@ -38,14 +38,29 @@ class Settings(BaseSettings):
     max_sessions: int = 500  # 꽉 차면 새 세션을 거절(503). 쓰는 세션은 밀어내지 않음
     session_create_limit: int = 10  # 같은 IP에서 session_create_window_s 동안 만들 수 있는 수
     session_create_window_s: int = 600
-    # 앞단 프록시 수. 0 = 직접 노출(접속 IP 사용). N = X-Forwarded-For의 오른쪽에서 N번째 값 사용
-    # (믿는 프록시가 덧붙인 값만 쓴다. 클라이언트가 보낸 왼쪽 값은 무시 → 위조로 429 우회 불가)
+    # 앞단 프록시 수(최대 몇 칸까지 X-Forwarded-For를 거슬러 볼지). 0 = 직접 노출(접속 IP 사용)
     trusted_proxy_hops: int = Field(default=0, ge=0, le=5)
+    # 믿는 프록시 주소 대역 (예: ["10.0.0.0/8"]). 접속한 쪽이 이 대역일 때만 헤더를 보고,
+    # 헤더도 오른쪽부터 이 대역 주소를 건너뛴 첫 주소를 클라이언트로 본다
+    # → 홉 수를 크게 잡아도, 앱에 직접 접속해도 위조 헤더가 먹지 않는다 (리뷰 006 라운드 3)
+    trusted_proxy_cidrs: list[str] = []
     session_cookie_secure: bool = False
     # 화면과 API가 다른 사이트(도메인)면 "none" + secure=true. 같은 사이트면 "lax"
     session_cookie_samesite: Literal["lax", "strict", "none"] = "lax"
     max_requests_per_session: int = 30
     max_tokens_per_session: int = 200_000
+
+    @model_validator(mode="after")
+    def _check_proxy(self) -> "Settings":
+        import ipaddress
+
+        for c in self.trusted_proxy_cidrs:
+            ipaddress.ip_network(c, strict=False)  # 잘못된 대역이면 시작 실패
+        if self.trusted_proxy_hops and not self.trusted_proxy_cidrs:
+            raise ValueError(
+                "TRUSTED_PROXY_HOPS를 쓰려면 TRUSTED_PROXY_CIDRS(믿는 프록시 대역)가 필요"
+            )
+        return self
 
 
 @lru_cache

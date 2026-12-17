@@ -1,5 +1,7 @@
 """게스트 세션 시작 · 끝내기. 화면은 처음 열 때 POST /api/session을 한 번 부른다."""
 
+import ipaddress
+
 from fastapi import APIRouter, HTTPException, Request, Response
 from pydantic import BaseModel
 
@@ -17,18 +19,32 @@ class SessionOut(BaseModel):
     expires_in_s: int  # 마지막 사용 후 이 시간이 지나면 서버에서 만료
 
 
+def _trusted(ip: str, cidrs: list[str]) -> bool:
+    try:
+        addr = ipaddress.ip_address(ip)
+    except ValueError:
+        return False
+    return any(addr in ipaddress.ip_network(c, strict=False) for c in cidrs)
+
+
 def client_key(request: Request) -> str:
     """생성 제한에 쓸 클라이언트 IP.
 
-    프록시가 N개면 X-Forwarded-For의 오른쪽에서 N번째 값(가장 바깥 믿는 프록시가 덧붙인 값).
-    그보다 왼쪽은 클라이언트가 마음대로 넣을 수 있어 쓰지 않는다 (리뷰 006 라운드 2).
+    - 접속한 쪽(peer)이 믿는 프록시 대역이 아니면 헤더를 무시하고 peer (직접 접속 우회 차단)
+    - 헤더는 오른쪽부터 최대 hops칸, 믿는 프록시 주소를 건너뛴 첫 주소를 클라이언트로 본다
+      → 홉 수를 실제보다 크게 잡아도 클라이언트가 넣은 왼쪽 값까지 가지 않는다 (리뷰 006 라운드 3)
     """
+    s = get_settings()
     peer = request.client.host if request.client else "unknown"
-    hops = get_settings().trusted_proxy_hops
-    if hops == 0:
+    if s.trusted_proxy_hops == 0 or not _trusted(peer, s.trusted_proxy_cidrs):
         return peer
     chain = [x.strip() for x in request.headers.get("x-forwarded-for", "").split(",") if x.strip()]
-    return chain[-hops] if len(chain) >= hops else peer
+    client = peer
+    for ip in reversed(chain[-s.trusted_proxy_hops :]):
+        client = ip
+        if not _trusted(ip, s.trusted_proxy_cidrs):
+            break
+    return client
 
 
 @router.post(

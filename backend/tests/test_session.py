@@ -194,19 +194,25 @@ def test_existing_session_reuse_is_not_rate_limited(registry):
         assert c.post("/api/session").status_code == 200
 
 
-def _hops(monkeypatch, n: int) -> None:
+PROXY = ("10.0.0.1", 50000)  # 믿는 프록시 대역 안의 접속 주소
+DIRECT = ("198.51.100.200", 50000)  # 앱에 직접 접속한 클라이언트
+
+
+def _hops(monkeypatch, n: int, cidrs: list[str] | None = None) -> None:
     from app.api import session as session_api
 
     class S:
         trusted_proxy_hops = n
+        trusted_proxy_cidrs = ["10.0.0.0/8"] if cidrs is None else cidrs
         session_cookie_samesite, session_cookie_secure = "lax", False
 
     monkeypatch.setattr(session_api, "get_settings", lambda: S)
     app.state.session_limiter = SessionCreateLimiter(limit=1, window_s=600)
 
 
-def post(xff: str) -> int:
-    return TestClient(app).post("/api/session", headers={"x-forwarded-for": xff}).status_code
+def post(xff: str, peer: tuple[str, int] = PROXY) -> int:
+    c = TestClient(app, client=peer)
+    return c.post("/api/session", headers={"x-forwarded-for": xff}).status_code
 
 
 def test_forwarded_for_is_ignored_without_proxy(registry, monkeypatch):
@@ -223,11 +229,37 @@ def test_spoofed_left_values_cannot_bypass_limit_behind_one_proxy(registry, monk
     assert post("198.51.100.7") == 201  # 진짜 다른 클라이언트는 따로
 
 
-def test_two_proxies_use_second_from_right(registry, monkeypatch):
+def test_overstated_hops_still_stops_at_first_untrusted(registry, monkeypatch):
+    """리뷰 006 라운드 3 반례: 실제 프록시 1개인데 hops=2여도 위조 왼쪽 값까지 가지 않는다."""
     _hops(monkeypatch, 2)
-    assert post("9.9.9.9, 203.0.113.9, 10.0.0.1") == 201
-    assert post("8.8.8.8, 203.0.113.9, 10.0.0.2") == 429
-    assert post("203.0.113.9") == 201  # 홉보다 짧으면 접속 IP(테스트 클라이언트)로
+    assert post("1.1.1.1, 203.0.113.9") == 201
+    assert post("2.2.2.2, 203.0.113.9") == 429
+
+
+def test_two_real_proxies_skip_inner_proxy_address(registry, monkeypatch):
+    _hops(monkeypatch, 2)
+    assert post("9.9.9.9, 203.0.113.9, 10.0.0.5") == 201  # 10.0.0.5 = 안쪽 프록시
+    assert post("8.8.8.8, 203.0.113.9, 10.0.0.6") == 429
+
+
+def test_direct_connection_ignores_forwarded_header(registry, monkeypatch):
+    """리뷰 006 라운드 3: 프록시를 거치지 않고 앱에 직접 접속하면 헤더를 믿지 않는다."""
+    _hops(monkeypatch, 1)
+    assert post("1.1.1.1", peer=DIRECT) == 201
+    assert post("2.2.2.2", peer=DIRECT) == 429
+
+
+def test_hops_without_trusted_cidrs_fails_at_startup(monkeypatch):
+    from pydantic import ValidationError
+
+    from app.config import Settings
+
+    monkeypatch.setenv("TRUSTED_PROXY_HOPS", "1")
+    monkeypatch.delenv("TRUSTED_PROXY_CIDRS", raising=False)
+    with pytest.raises(ValidationError, match="TRUSTED_PROXY_CIDRS"):
+        Settings()
+    monkeypatch.setenv("TRUSTED_PROXY_CIDRS", '["10.0.0.0/8"]')
+    assert Settings().trusted_proxy_hops == 1
 
 
 def test_deleted_session_stops_running_pipeline(registry):
