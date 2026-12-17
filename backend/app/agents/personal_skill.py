@@ -198,7 +198,7 @@ def run_skill_agent(agent, authorized_facts: dict, question: str, *, retries: in
         ):
             calls.remove(message.tool_call_id)
             try:
-                verified = json.loads(message.content) == plan
+                verified = json.loads(message.content) == json.loads(json.dumps(plan))
             except (TypeError, ValueError):
                 verified = False
             if not verified:
