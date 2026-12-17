@@ -3,7 +3,31 @@
 화면: `/refunds/[id]` (`frontend/components/refund-screen.tsx`) · 시트 `frontend/components/refund-sheet.tsx` (N6 → H9 → A13 단계 전환) · 홈 '오늘의 한 가지' 카드 (`frontend/app/page.tsx`) · H4d 모의 발송 완료 배너의 '환불 진행 확인하기' (`frontend/components/case-screen.tsx`).
 
 각 파일은 `-390.png`(모바일)와 `-1440.png`(데스크톱) 두 장입니다. 페이지는 전체 길이, 시트는 열린 화면 그대로 찍었습니다.
-18번은 백엔드(`FIXTURES_DIR=backend/tests/fixtures`, 로컬 확인용 `ALLOW_INCOMPLETE_APPROVAL=true`)를 띄우고 실제 흐름으로 찍었습니다. 나머지는 `next build && next start`, 백엔드에 `/api/refunds`가 아직 없어서 연습용 자료(`frontend/lib/refund-fixtures.ts`)로 돌린 상태입니다. 화면에 "연습용 자료로 보여 드려요" 표시가 보이는 이유입니다.
+
+- **`api-*`**: 실제 백엔드(`claude/be-refund-api-13fdf8` 커밋 `8c818e4`)에 `NEXT_PUBLIC_REFUND_SOURCE=api`로 붙여 찍은 것. 업체 답변은 `POST /api/cases/{case_id}/refund-replies`로 넣고, D+1 확인은 `POST /api/refunds/check`(as_of 12/26)로 돌렸습니다. 이 백엔드 브랜치에는 이용권·사건 API가 없어서 홈의 '확인할 일'은 오류로 보이고, 요청서 준비일은 "날짜 기록 없음"으로 나옵니다.
+- **숫자 `01`~`20`**: 연습용 자료(`frontend/lib/refund-fixtures.ts`, `NEXT_PUBLIC_REFUND_SOURCE=fixture`). 화면에 "연습용 자료로 보여 드려요"가 보입니다. 연습용 대역도 요청·응답은 서버 계약과 같은 모양입니다.
+- **`18-h4d`**: 팀 백엔드(이 브랜치의 `backend/`)로 공지 → 사건 → 요청서 승인(모의 발송)까지 진행한 뒤 배너의 '환불 진행 확인하기'.
+
+### 실제 백엔드 (`api-*`)
+
+| 파일 | 상태 |
+|---|---|
+| api-01-home | 홈 '오늘의 한 가지' 환불 카드 (수령 확인 대기) |
+| api-02-candidate · api-03-candidate-sheet-N6 | 후보: "다음 주 금요일까지" → 12/25(서버 계산), 금액 확인 필요 |
+| api-04-hold-date | HOLD `due_unresolved` ("처리되는 대로") |
+| api-05-hold-amount-sheet | HOLD `amount_conflict` (240만 원 > 미사용 192만 원) |
+| api-06-hold-request-sheet | HOLD `request_unconfirmed` |
+| api-07-scheduled | 화면에서 confirm → 예정 |
+| api-08-awaiting · api-09 · api-10 | D+1 `receipt_check_due` · H9 시트 · A13 시트 |
+| api-11-no-response | 재생 tick → SILENT `already_asked_this_cycle`, 다시 알리지 않음 |
+| api-12-not-received-followup | "아직이에요" → `not_received_followup`, 서버가 만든 확인 문의 초안(발송 안 함) |
+| api-13-pending-terms · api-14-pending-terms-sheet | 업체 정정 → `pending_terms`(확인 전) · 반영 시트 |
+| api-15-corrected | 반영 후 ~~12월 25일~~ → 1월 8일, 조건 버전 2 |
+| api-16-partial | 증빙 있는 100만 원 → `partial_receipt`, 남은 92만 원 |
+| api-17-receipt-unverified · api-18-attach-evidence-sheet | 증빙 없는 92만 원(합산 안 함) → 같은 `receipt_id`로 증빙 붙이기 |
+| api-19-completed | 증빙 확인 → `fully_received`, '약속 완료' 도장 |
+
+### 연습용 자료
 
 | 파일 | 상태 | fixture id |
 |---|---|---|
@@ -21,18 +45,19 @@
 | 14-partial | 부분 수령 (100만 원 받음, 남은 92만 원) | rf-partial |
 | 15-completed | 완료: 정적 '약속 완료' 도장 (서버 status=completed일 때만) | rf-completed |
 | 16-corrected | 정정: ~~12월 25일~~ → 12월 31일, 조건 버전 2 | rf-corrected |
+| 19-pending-terms · 20-pending-terms-sheet | 업체 정정 확인 전(`pending_terms`) · 반영 시트 | rf-pending-terms |
 | 18-h4d-mock-sent-link | H4d: 실제 백엔드에서 공지 → 사건 → 요청서 승인(모의 발송) 뒤 배너의 '환불 진행 확인하기' (→ `/refunds/rf-candidate`, 같은 이용권 pass-a로 연결) | — |
 
-## 프론트가 기대하는 API 계약 (백엔드와 맞출 것)
+## API 계약
 
-필드 이름은 `backend/app/schemas/refund.py`(RefundPromise)와 같고, 화면용 요약을 서버가 붙입니다. 타입 원본: `frontend/lib/refunds.ts`의 `Refund`.
+원본은 백엔드 브랜치의 `docs/refund-api.md`입니다. 프론트는 그대로 따릅니다.
 
-- `GET /api/refunds` → `Refund[]`
-- `GET /api/refunds/{id}` → `Refund`
-  - RefundPromise 필드 + `business_name`, `as_of`(판정 기준일), `decision`, `reasons: RefundReasonCode[]`, `summary`, `checklist`, `unused_value`, `confirmed_received`, `remaining`, `replies[]`(원문·`due_quote`·`amount_quote`·`corrects_reply_id`), `terms_history[]`(이전 조건 + `replaced_on`), `remind_on_due`, `last_asked_on`, `candidate`(pending_review일 때 `{reply_id, due_on, due_basis, amount}`), `request_drafted_on`, `request_confirmed_on`
-- `POST /api/refunds/{id}/confirm` `{terms_version, request_confirmed: true, due_on, amount|null, remind_on_due}` → `Refund` (N6)
-- `POST /api/refunds/{id}/answer` `{terms_version, answer: "not_yet"|"due_changed", new_due_on?, reply_body?}` → `Refund` (H9. "받았어요"는 receipts로 바로 감)
-- `POST /api/refunds/{id}/receipts` `{receipt_version, amount, on, kind: "partial"|"full", evidence_name|null}` → `Refund` (A13)
-- 버전이 낡으면 `409 {"error": "stale"}` — 화면은 시트를 닫고 다시 불러옵니다.
+- 응답은 `RefundView`(`refund`·`latest_case`·`replies`·`terms_history`·`pending_terms`·`followups` …)를 그대로 받고, `frontend/lib/refunds.ts`의 `toRefund()`가 화면 모델로 자리만 옮깁니다. 단계는 `refund.status` + `latest_case.reasons` + `confirmed_received`로 고르고, 완료는 `status === "completed"`일 때만입니다.
+- confirm → `RefundView`, answer·receipts → `Outcome`(`.refund`로 다시 그림). 요청: `expected_terms_version`, `answer: "not_received" | "due_changed"`, `reminder_enabled`, receipts `{receipt_id, amount, on, evidence_ref?, evidence_hash?}`.
+- `receipt_id`는 화면이 `crypto.randomUUID()`로 만들고 같은 제출의 재시도에는 같은 값을 씁니다. 증빙 없이 남긴 기록은 같은 `receipt_id`로 증빙을 붙여 다시 보냅니다. `evidence_hash`는 파일 SHA-256(16진수)이고, 파일 자체는 보내지 않습니다.
+- 변경 요청마다 `Idempotency-Key`(같은 내용 재시도는 같은 키).
+- 세션: `POST /api/session`, `credentials: "include"`. 읽기는 401이면 세션을 새로 받아 한 번 더 묻고, 쓰기는 다시 보내지 않습니다(새 세션에는 그 약속이 없어요).
+- 409 `stale_terms` → 시트를 닫고 최신 내용을 다시 불러와 알립니다. 그 밖의 오류는 서버 `message`를 보여 줍니다.
+- 서버가 주지 않는 것: 업체 이름(이용권 API → 없으면 `frontend/fixtures` 이용권 자료), 요청서 준비일(사건의 요청서 `created_at`).
 
-연습용 자료로 넘어가는 경우: `NEXT_PUBLIC_REFUND_SOURCE=fixture`, 또는 비워 둔 상태에서 서버 연결 실패·`/api/refunds` 경로 없음(FastAPI 기본 404/405). 서버가 준 다른 오류는 그대로 보여 줍니다. `NEXT_PUBLIC_REFUND_SOURCE=api`면 넘어가지 않습니다.
+연습용 자료로 넘어가는 경우: `NEXT_PUBLIC_REFUND_SOURCE=fixture`, 또는 비워 둔 상태에서 서버 연결 실패·`/api/refunds` 경로 없음(FastAPI 기본 404/405). `api`면 넘어가지 않습니다.

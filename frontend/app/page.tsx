@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { Banner, Button, Chip, DecisionChip, SectionHeader } from "@/components/ui";
 import { ProductShell } from "@/components/product-shell";
 import { api, getCase, errorMessage, refundApi } from "@/lib/api";
-import { amountLabel, dueLabel, PHASE_CHIP, refundPhase, todayRefund, todayRefundCopy, type Refund } from "@/lib/refunds";
+import { amountLabel, dueLabel, PHASE_CHIP, refundPhase, todayRefund, todayRefundCopy, toRefund, type Refund } from "@/lib/refunds";
 import { activeCases } from "@/lib/inbox";
 import type { Case } from "@/lib/types";
 
@@ -16,7 +16,15 @@ export default function Home() {
   useEffect(() => {
     // 환불 카드는 확인할 일 목록과 따로 불러와, 한쪽이 실패해도 다른 쪽은 보입니다.
     const abort = new AbortController();
-    refundApi.list(abort.signal).then(list => { if (!abort.signal.aborted) setRefund(todayRefund(list)); }).catch(() => {});
+    (async () => {
+      const views = await refundApi.list(abort.signal);
+      const pick = todayRefund(views.map(v => toRefund(v)));
+      if (!pick) return;
+      // 업체 이름은 서버가 주지 않아 이용권 자료에서 찾습니다.
+      const view = views.find(v => v.refund.refund_id === pick.refund_id)!;
+      const context = await refundApi.context(view, abort.signal);
+      if (!abort.signal.aborted) setRefund(toRefund(view, context));
+    })().catch(() => {});
     return () => abort.abort();
   }, []);
   useEffect(() => {

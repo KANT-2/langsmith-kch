@@ -6,7 +6,7 @@ test("a real server error is not hidden behind fixtures", async () => {
   const realFetch = globalThis.fetch;
   globalThis.fetch = (async (url: string) => String(url).endsWith("/api/session")
     ? new Response("{}", { status: 200 })
-    : new Response(JSON.stringify({ error: "stale" }), { status: 409 })) as typeof fetch;
+    : new Response(JSON.stringify({ error: "stale_terms", terms_version: 2, message: "조건이 바뀌었어요." }), { status: 409 })) as typeof fetch;
   try {
     const { refundApi } = await import("./api.ts");
     await assert.rejects(refundApi.get("rf-candidate"), { status: 409 });

@@ -9,7 +9,7 @@ test("refundApi falls back to fixtures when the server is unreachable, and says 
     const { refundApi, refundSource } = await import("./api.ts");
     const list = await refundApi.list();
     assert.equal(refundSource(), "fixture");
-    assert.ok(list.some((r) => r.refund_id === "rf-candidate"));
+    assert.ok(list.some((v) => v.refund.refund_id === "rf-candidate"));
     await assert.rejects(refundApi.get("missing"), { status: 404 });
   } finally {
     globalThis.fetch = realFetch;

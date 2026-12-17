@@ -5,25 +5,31 @@ import { useEffect, useRef, useState } from "react";
 import { Banner, Button, Callout, Chip, DataTable, Icon, SectionHeader, Stat, Stats, Timeline } from "@/components/ui";
 import { ProductShell } from "./product-shell";
 import { QuotedReply, RefundSheet } from "./refund-sheet";
-import { errorMessage, refundApi, refundSource } from "@/lib/api";
+import { refundApi, refundErrorMessage, refundSource } from "@/lib/api";
 import { formatDate, formatMoney } from "@/lib/copy";
 import {
   amountLabel, dueLabel, holdReasons, isCorrected, PHASE_CHIP, primaryAction, RECEIPT_LABEL, refundHeadline,
-  refundPhase, refundTimeline, type Refund, type RefundReceipt, type SheetStep,
+  refundPhase, refundTimeline, toRefund, type Refund, type RefundContext, type RefundReceipt, type RefundView, type SheetStep,
 } from "@/lib/refunds";
 
 export function RefundScreen({ id }: { id: string }) {
   const [refund, setRefund] = useState<Refund | null>(null);
   const [error, setError] = useState("");
   const [step, setStep] = useState<SheetStep | null>(null);
+  const [attach, setAttach] = useState<RefundReceipt | null>(null);
+  const [ctx, setCtx] = useState<RefundContext>({});
   const [notice, setNotice] = useState<{ tone: "done" | "warn"; text: string } | null>(null);
   const [reload, setReload] = useState(0);
   const noticeRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     const abort = new AbortController();
-    refundApi.get(id, abort.signal).then((r) => { if (!abort.signal.aborted) { setRefund(r); setError(""); } })
-      .catch((e) => { if (!abort.signal.aborted) setError(errorMessage(e)); });
+    (async () => {
+      const view = await refundApi.get(id, abort.signal);
+      const context = await refundApi.context(view, abort.signal);
+      if (abort.signal.aborted) return;
+      setCtx(context); setRefund(toRefund(view, context)); setError("");
+    })().catch((e) => { if (!abort.signal.aborted) setError(refundErrorMessage(e)); });
     return () => abort.abort();
   }, [id, reload]);
 
@@ -45,7 +51,9 @@ export function RefundScreen({ id }: { id: string }) {
   const shownDue = candidate ? refund.candidate?.due_on : refund.due_on;
   const shownAmount = candidate ? refund.candidate?.amount : refund.amount;
   const previous = refund.terms_history[refund.terms_history.length - 1];
-  const canChangeDue = phase === "scheduled" || phase === "awaiting" || phase === "no_response";
+  const canChangeDue = (phase === "scheduled" || phase === "awaiting" || phase === "no_response") && !refund.pending_terms;
+  const open = (next: SheetStep, receipt: RefundReceipt | null = null) => { setNotice(null); setAttach(receipt); setStep(next); };
+  const drafts = refund.followups.filter((f) => f.status === "pending_approval");
 
   return <ProductShell current="/">
     <Link href="/" className="sj-btn sj-btn--text">← 홈으로</Link>
@@ -65,17 +73,20 @@ export function RefundScreen({ id }: { id: string }) {
     {phase === "no_response" && <div className="product-section"><Banner tone="quiet" title="같은 기한으로는 다시 알리지 않아요">
       {refund.last_asked_on ? `${formatDate(refund.last_asked_on)}에 한 번 여쭤봤어요. ` : ""}받으셨거나 기한이 바뀌었다면 직접 알려 주세요.
     </Banner></div>}
-    {isCorrected(refund) && previous && phase !== "completed" && <div className="product-section"><Banner title="업체가 기한을 바꿨어요">
+    {isCorrected(refund) && previous && phase !== "completed" && <div className="product-section"><Banner title="기한이 바뀌었어요">
       <span className="refund-change"><del><span className="sj-sr">이전 기한 </span>{dueLabel(previous.due_on)}</del> → <b><span className="sj-sr">새 기한 </span>{dueLabel(refund.due_on)}</b> · 조건 버전 {refund.terms_version}</span>
       <br />이전 기한으로 잡혀 있던 알림은 쓰지 않아요.
+    </Banner></div>}
+    {refund.pending_terms && refund.status === "active" && <div className="product-section"><Banner title="업체가 조건을 바꾼다고 알려 왔어요">
+      {dueLabel(refund.due_on)} → {dueLabel(refund.pending_terms.due_on ?? refund.due_on)}. 확인하고 반영하기 전까지는 지금 조건으로 챙겨요.
     </Banner></div>}
     {refund.reasons.includes("receipt_unverified") && <div className="product-section"><Banner title="증빙을 올려 주세요">
       증빙을 확인하기 전 기록은 받은 금액에 더하지 않아요. 입금·취소 내역을 함께 기록해 주세요.
     </Banner></div>}
 
     {(action || canChangeDue) && <div className="product-actions">
-      {action && <Button onClick={() => { setNotice(null); setStep(action.step); }}>{action.label}</Button>}
-      {canChangeDue && <Button variant="outline" onClick={() => { setNotice(null); setStep("changed"); }}>기한이 바뀌었어요</Button>}
+      {action && <Button onClick={() => open(action.step)}>{action.label}</Button>}
+      {canChangeDue && <Button variant="outline" onClick={() => open("changed")}>기한이 바뀌었어요</Button>}
     </div>}
 
     <section className="product-section" aria-label="금액과 날짜">
@@ -100,8 +111,14 @@ export function RefundScreen({ id }: { id: string }) {
       { key: "on", header: "받은 날짜", render: (r) => formatDate(r.on) },
       { key: "amount", header: "금액", render: (r) => formatMoney(r.amount) },
       { key: "evidence", header: "증빙", render: (r) => r.evidence_ref || "없음" },
-      { key: "status", header: "반영", render: (r) => RECEIPT_LABEL[r.status] },
+      { key: "status", header: "반영", render: (r) => r.status === "pending" && refund.status === "active"
+        ? <>{RECEIPT_LABEL[r.status]} <Button variant="text" size="sm" onClick={() => open("receipt", r)}>증빙 붙이기</Button></> : RECEIPT_LABEL[r.status] },
     ]} />
+
+    {drafts.length > 0 && <>
+      <SectionHeader title="업체에 보낼 확인 문의 초안" lead="약속씨가 보내지 않아요. 내용을 확인해 직접 보내 주세요." />
+      {drafts.map((f) => <div key={f.draft_id} className="product-draft-body">{f.body}</div>)}
+    </>}
 
     {refund.terms_history.length > 0 && <>
       <SectionHeader title="바뀐 조건" />
@@ -115,8 +132,8 @@ export function RefundScreen({ id }: { id: string }) {
 
     <div className="product-section"><Callout lead="약속씨는">업체에 대신 연락하거나 돈을 옮기지 않아요. 업체가 안내한 날짜와 받은 기록만 챙겨요.</Callout></div>
 
-    <RefundSheet key={`${refund.refund_id}-${refund.terms_version}-${refund.receipt_version}-${refund.status}`}
-      refund={refund} step={step} onStep={setStep} onClose={() => setStep(null)}
+    <RefundSheet key={`${refund.refund_id}-${refund.terms_version}-${refund.receipt_version}-${refund.status}-${attach?.receipt_id ?? ""}`}
+      refund={refund} step={step} attach={attach} toModel={(view: RefundView) => toRefund(view, ctx)} onStep={setStep} onClose={() => setStep(null)}
       onDone={(next, text) => { setRefund(next); setStep(null); setNotice({ tone: "done", text }); }}
       onStale={() => { setStep(null); setNotice({ tone: "warn", text: "다른 화면에서 먼저 바뀌었어요. 최신 내용을 다시 불러왔어요." }); setReload((n) => n + 1); }} />
   </ProductShell>;

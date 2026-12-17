@@ -1,7 +1,8 @@
 // 환불 후속 추적(S17) 화면용 타입과 표시 규칙.
-// 필드 이름은 backend/app/schemas/refund.py(RefundPromise · RefundReceipt · RefundReasonCode)와 같습니다.
+// 서버 계약: docs/refund-api.md (backend 브랜치 claude/be-refund-api-13fdf8). 서버 응답은 RefundView 그대로 받고,
+// toRefund()가 화면 한 장에 쓰기 좋은 모양(Refund)으로 옮깁니다. 값을 새로 판단하지 않고 자리만 옮깁니다.
 // 판단(완료·부분 수령·재알림 여부)은 서버가 합니다. 이 파일은 서버가 준 상태를 문구·단계로 바꾸기만 합니다.
-import type { Decision } from "./types.ts";
+import type { Decision, DraftStatus } from "./types.ts";
 import { formatDate, formatMoney } from "./copy.ts";
 
 export type RefundStatus = "pending_review" | "active" | "completed" | "cancelled";
@@ -13,52 +14,22 @@ export type RefundReasonCode =
   | "promise_candidate" | "receipt_check_due" | "not_received_followup" | "partial_receipt" | "fully_received"
   | "correction_received";
 
+/* ---------- 서버 계약 (backend/app/schemas/refund.py · backend/app/refund/models.py) ---------- */
 export type RefundReceipt = {
   receipt_id: string;
   amount: number;
   on: string;
   evidence_ref?: string | null;
+  evidence_hash?: string | null;
   status: ReceiptStatus;
 };
-
-/** 업체 답변 원문. 날짜·금액 인용은 원문에 있는 글자 그대로입니다. */
-export type RefundReply = {
-  reply_id: string;
-  message_date: string;
-  body: string;
-  due_quote?: string | null;
-  amount_quote?: string | null;
-  corrects_reply_id?: string | null;
-};
-
-/** 바뀌기 전 조건. 정정되면 서버가 이전 버전을 여기에 남깁니다. */
-export type RefundTerms = {
-  version: number;
-  due_on: string | null;
-  amount: number | null;
-  reply_id?: string | null;
-  replaced_on: string;
-};
-
-/** 답변에서 찾은 아직 확인 전 후보(N6). due_on은 서버가 원문 날짜를 계산한 값이고, 없으면 날짜가 모호한 것입니다. */
-export type RefundCandidate = {
-  reply_id: string;
-  due_on: string | null;
-  due_basis: DueBasis;
-  amount: number | null;
-};
-
-/** GET /api/refunds/{id} 응답. RefundPromise에 화면용 요약(판정·사유·수령 합계)을 서버가 붙여 줍니다. */
-export type Refund = {
+export type RefundPromise = {
   refund_id: string;
   owner_id: string;
   origin_case_id: string;
   pass_id: string;
   counterparty_ref: string;
-  business_name: string;
   request_confirmed: boolean;
-  request_drafted_on?: string | null;
-  request_confirmed_on?: string | null;
   amount: number | null;
   due_on: string | null;
   due_basis: DueBasis;
@@ -67,7 +38,74 @@ export type Refund = {
   status: RefundStatus;
   receipts: RefundReceipt[];
   source_refs: string[];
-  /** 서버가 판정한 기준 날짜 */
+};
+export type RefundCase = {
+  case_id: string;
+  event_id: string;
+  refund_id: string;
+  decision: Decision;
+  reasons: RefundReasonCode[];
+  summary: string;
+  checklist: string[];
+  artifact_ids: string[];
+  supersedes_case_id?: string | null;
+  created_at: string;
+};
+export type ReplyView = {
+  reply_id: string;
+  message_date: string;
+  reply_text: string;
+  due_quote: string | null;
+  amount_quote: string | null;
+  corrects_reply_id: string | null;
+  received_at: string;
+};
+export type TermsRecord = { terms_version: number; due_on: string | null; due_basis: DueBasis; amount: number | null; reply_id: string | null; replaced_at: string };
+export type PendingTerms = { reply_id: string; due_on: string | null; due_basis: DueBasis; amount: number | null; received_at: string };
+export type FollowupDraft = { draft_id: string; refund_id?: string; terms_version: number; body: string; status: DraftStatus; created_at: string };
+export type RefundView = {
+  refund: RefundPromise;
+  confirmed_received: number;
+  remaining: number | null;
+  pending_terms?: PendingTerms | null;
+  followups?: FollowupDraft[];
+  latest_case?: RefundCase | null;
+  replies?: ReplyView[];
+  terms_history?: TermsRecord[];
+  reminder_enabled?: boolean | null;
+  last_asked_at?: string | null;
+  unused_value?: number | null;
+  request_confirmed_at?: string | null;
+};
+export type RefundDetail = RefundView & { cases?: RefundCase[] };
+export type Outcome = { decision: Decision; reasons: RefundReasonCode[]; case: RefundCase; refund: RefundView };
+
+export type ConfirmIn = { expected_terms_version: number; request_confirmed?: boolean; due_on?: string; amount?: number; reminder_enabled?: boolean };
+export type ReceiptIn = { receipt_id: string; amount: number; on: string; evidence_ref?: string; evidence_hash?: string };
+export type AnswerIn = { expected_terms_version: number; answer: "received" | "not_received" | "due_changed"; receipt?: ReceiptIn; new_due_on?: string };
+
+/** 서버가 주지 않는 화면 정보. 업체 이름은 이용권 자료에서, 요청서 준비일은 사건 쪽에서 가져옵니다. */
+export type RefundContext = { business_name?: string | null; request_drafted_on?: string | null };
+
+/* ---------- 화면 모델 ---------- */
+export type RefundReply = {
+  reply_id: string;
+  message_date: string;
+  body: string;
+  due_quote?: string | null;
+  amount_quote?: string | null;
+  corrects_reply_id?: string | null;
+};
+export type RefundTerms = { version: number; due_on: string | null; amount: number | null; reply_id?: string | null; replaced_on: string };
+/** 검토 대기 약속의 조건은 아직 확인 전 후보(N6)입니다. 서버가 원문으로 계산한 날짜이고, 없으면 모호한 것입니다. */
+export type RefundCandidate = { reply_id: string; due_on: string | null; due_basis: DueBasis; amount: number | null };
+export type RefundFollowup = { draft_id: string; body: string; status: DraftStatus; created_on: string };
+
+export type Refund = RefundPromise & {
+  business_name: string;
+  request_drafted_on?: string | null;
+  request_confirmed_on?: string | null;
+  /** 서버가 마지막으로 판정한 날(latest_case.created_at). 판정이 없으면 오늘 */
   as_of: string;
   decision: Decision;
   reasons: RefundReasonCode[];
@@ -79,14 +117,50 @@ export type Refund = {
   remaining: number | null;
   replies: RefundReply[];
   terms_history: RefundTerms[];
+  /** reminder_enabled가 false일 때만 끔. null(안 고름)은 예정일 다음 날 물어봅니다 */
   remind_on_due: boolean;
   last_asked_on?: string | null;
   candidate?: RefundCandidate | null;
+  pending_terms?: PendingTerms | null;
+  followups: RefundFollowup[];
 };
 
-export type ConfirmBody = { terms_version: number; request_confirmed: true; due_on: string; amount: number | null; remind_on_due: boolean };
-export type AnswerBody = { terms_version: number; answer: "not_yet" | "due_changed"; new_due_on?: string; reply_body?: string };
-export type ReceiptBody = { receipt_version: number; amount: number; on: string; kind: "partial" | "full"; evidence_name: string | null };
+/** 시각(ISO, 시간대 포함) → 한국 날짜 "YYYY-MM-DD". 날짜만 오면 그대로. */
+export function seoulDate(iso: string): string {
+  if (/^\d{4}-\d{2}-\d{2}$/.test(iso)) return iso;
+  return new Date(iso).toLocaleDateString("sv-SE", { timeZone: "Asia/Seoul" });
+}
+export const todayIso = () => seoulDate(new Date().toISOString());
+
+/** RefundView(서버 응답) → 화면 모델. */
+export function toRefund(v: RefundView, ctx: RefundContext = {}): Refund {
+  const p = v.refund;
+  const replies = (v.replies ?? []).map((r) => ({ reply_id: r.reply_id, message_date: r.message_date, body: r.reply_text,
+    due_quote: r.due_quote, amount_quote: r.amount_quote, corrects_reply_id: r.corrects_reply_id }));
+  const last = replies[replies.length - 1];
+  const kase = v.latest_case;
+  return {
+    ...p,
+    business_name: ctx.business_name || "업체",
+    request_drafted_on: ctx.request_drafted_on ? seoulDate(ctx.request_drafted_on) : null,
+    request_confirmed_on: v.request_confirmed_at ? seoulDate(v.request_confirmed_at) : null,
+    as_of: kase ? seoulDate(kase.created_at) : todayIso(),
+    decision: kase?.decision ?? "SILENT",
+    reasons: kase?.reasons ?? [],
+    summary: kase?.summary ?? "",
+    checklist: kase?.checklist ?? [],
+    unused_value: v.unused_value ?? null,
+    confirmed_received: v.confirmed_received,
+    remaining: v.remaining,
+    replies,
+    terms_history: (v.terms_history ?? []).map((t) => ({ version: t.terms_version, due_on: t.due_on, amount: t.amount, reply_id: t.reply_id, replaced_on: seoulDate(t.replaced_at) })),
+    remind_on_due: v.reminder_enabled !== false,
+    last_asked_on: v.last_asked_at ? seoulDate(v.last_asked_at) : null,
+    candidate: p.status === "pending_review" ? { reply_id: last?.reply_id ?? "", due_on: p.due_on, due_basis: p.due_basis, amount: p.amount } : null,
+    pending_terms: v.pending_terms ?? null,
+    followups: (v.followups ?? []).map((f) => ({ draft_id: f.draft_id, body: f.body, status: f.status, created_on: seoulDate(f.created_at) })),
+  };
+}
 
 export type RefundPhase = "candidate" | "scheduled" | "awaiting" | "no_response" | "partial" | "completed" | "cancelled";
 
@@ -169,8 +243,9 @@ export function refundHeadline(r: Refund): { title: string; lead: string } {
 }
 
 /** 지금 할 행동 하나. 시트를 어느 단계로 열지 함께 줍니다. */
-export type SheetStep = "discover" | "check" | "receipt" | "changed";
+export type SheetStep = "discover" | "check" | "receipt" | "changed" | "terms";
 export function primaryAction(r: Refund): { label: string; step: SheetStep } | null {
+  if (r.status === "active" && r.pending_terms) return { label: "업체가 바꾼 조건 확인하기", step: "terms" };
   switch (refundPhase(r)) {
     case "candidate": return { label: "날짜·금액 확인하고 등록하기", step: "discover" };
     case "awaiting": return r.reasons.includes("not_received_followup")
@@ -193,7 +268,9 @@ export function refundTimeline(r: Refund): RefundMilestone[] {
   return [
     r.request_drafted_on
       ? { date: formatDate(r.request_drafted_on), label: "요청서 준비", state: "done" }
-      : { date: "아직", label: "요청서 준비", state: "none" },
+      : r.request_confirmed
+        ? { date: "날짜 기록 없음", label: "요청서 준비", state: "done" }
+        : { date: "아직", label: "요청서 준비", state: "none" },
     r.request_confirmed
       ? { date: r.request_confirmed_on ? formatDate(r.request_confirmed_on) : "확인함", label: "실제 요청 확인", state: "done" }
       : { date: "확인 전", label: "실제 요청 확인 필요", state: "due" },

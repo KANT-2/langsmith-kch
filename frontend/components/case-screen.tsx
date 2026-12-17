@@ -6,7 +6,7 @@ import { Banner, Button, TextArea, Callout, Checklist, Chip, ConsultTable, Decis
 import { ProductShell } from "./product-shell";
 import { NoticeForm } from "./notice-form";
 import { api, API_BASE, ApiError, errorMessage, getCase, refundApi } from "@/lib/api";
-import { refundForCase } from "@/lib/refunds";
+import { refundForCase, toRefund } from "@/lib/refunds";
 import { monitorCase, STEPS } from "@/lib/case-monitor";
 import { DRAFT_LABEL, isPending, missingLabel, moneyLabel, ROUTE_LABEL } from "@/lib/presentation";
 import { MOCK_SEND_NOTICE, formatDate } from "@/lib/copy";
@@ -61,7 +61,7 @@ export function CaseScreen({ id }: { id: string }) {
       setSent(action === "approve");
       if (action === "approve") {
         setRefundLink(null);
-        refundApi.list().then((list) => setRefundLink(refundForCase(list, draft.case_id, data?.pass_id)?.refund_id ?? null)).catch(() => setRefundLink(null));
+        refundApi.list().then((list) => setRefundLink(refundForCase(list.map((v) => toRefund(v)), draft.case_id, data?.pass_id)?.refund_id ?? null)).catch(() => setRefundLink(null));
       }
       setNotice(action === "edit" ? "새 버전으로 저장했어요. 내용을 다시 확인해 주세요." : action === "approve" ? "모의 발송함에 저장했어요. 실제 제출은 직접 해 주세요." : "요청서를 거절했어요. 모의 발송함에는 저장하지 않았어요.");
     } catch (e) {

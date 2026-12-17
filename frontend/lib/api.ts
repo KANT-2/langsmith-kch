@@ -1,10 +1,11 @@
 import type { Case, Draft, OutboxItem, Pass, Record as ProcessingRecord } from "./types.ts";
-import type { AnswerBody, ConfirmBody, ReceiptBody, Refund } from "./refunds.ts";
+import type { AnswerIn, ConfirmIn, Outcome, ReceiptIn, RefundContext, RefundDetail, RefundView } from "./refunds.ts";
 import { FixtureError, fixtureServer } from "./refund-fixtures.ts";
+import { localBusinessName } from "./pass-names.ts";
 
 export const API_BASE = (process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000").replace(/\/$/, "");
 export type Failure = { error?: string; detail?: unknown; draft?: Draft; new_case_id?: string | null;
-  new_draft_id?: string | null; missing_info?: string[]; retry_after_s?: number; words?: string[] };
+  new_draft_id?: string | null; missing_info?: string[]; retry_after_s?: number; words?: string[]; message?: string; terms_version?: number };
 export class ApiError extends Error {
   status: number;
   data: Failure;
@@ -33,7 +34,8 @@ export async function deleteSession() {
   if (!res.ok) throw new ApiError(res.status, {});
   session = undefined;
 }
-export async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
+/** quiet401: 401이어도 "세션 끝남" 화면을 띄우지 않고 오류만 던집니다(읽기 재시도용). */
+export async function request<T>(path: string, init: RequestInit = {}, opts: { quiet401?: boolean } = {}): Promise<T> {
   await ensureSession();
   init.signal?.throwIfAborted();
   const response = await fetch(`${API_BASE}${path}`, { ...init, credentials: "include", cache: "no-store",
@@ -41,7 +43,7 @@ export async function request<T>(path: string, init: RequestInit = {}): Promise<
   if (response.status === 401) {
     session = undefined;
     // Old drafts must not be replayed into a new session.
-    if (typeof window !== "undefined") window.dispatchEvent(new Event("session-expired"));
+    if (!opts.quiet401 && typeof window !== "undefined") window.dispatchEvent(new Event("session-expired"));
     throw new ApiError(401, {});
   }
   const data = await response.json();
@@ -96,14 +98,51 @@ async function refundCall<T>(viaApi: () => Promise<T>, viaFixture: () => T, sign
   }
 }
 const refundPath = (id: string, action?: string) => `/api/refunds/${encodeURIComponent(id)}${action ? `/${action}` : ""}`;
-const post = (body: unknown) => ({ method: "POST", body: JSON.stringify(body) });
+/** 읽기는 401이면 세션을 새로 받아 한 번 더 묻습니다. 쓰기는 다시 보내지 않습니다(새 세션에는 그 약속이 없어요). */
+async function read<T>(path: string, signal?: AbortSignal): Promise<T> {
+  try {
+    return await request<T>(path, { signal }, { quiet401: true });
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 401) return request<T>(path, { signal });
+    throw error;
+  }
+}
+/** 버튼 한 번 = Idempotency-Key 하나. 같은 제출을 다시 보낼 때는 화면이 같은 키를 넘깁니다. */
+const write = <T,>(path: string, body: unknown, key: string) =>
+  request<T>(path, { method: "POST", body: JSON.stringify(body), headers: { "Idempotency-Key": key } });
+
 export const refundApi = {
-  list: (signal?: AbortSignal) => refundCall(() => request<Refund[]>("/api/refunds", { signal }), fixtureServer.list, signal),
-  get: (id: string, signal?: AbortSignal) => refundCall(() => request<Refund>(refundPath(id), { signal }), () => fixtureServer.get(id), signal),
-  confirm: (id: string, body: ConfirmBody) => refundCall(() => request<Refund>(refundPath(id, "confirm"), post(body)), () => fixtureServer.confirm(id, body)),
-  answer: (id: string, body: AnswerBody) => refundCall(() => request<Refund>(refundPath(id, "answer"), post(body)), () => fixtureServer.answer(id, body)),
-  receipt: (id: string, body: ReceiptBody) => refundCall(() => request<Refund>(refundPath(id, "receipts"), post(body)), () => fixtureServer.receipts(id, body)),
+  list: (signal?: AbortSignal) => refundCall(() => read<RefundView[]>("/api/refunds", signal), fixtureServer.list, signal),
+  get: (id: string, signal?: AbortSignal) => refundCall(() => read<RefundDetail>(refundPath(id), signal), () => fixtureServer.get(id), signal),
+  confirm: (id: string, body: ConfirmIn, key: string) => refundCall(() => write<RefundView>(refundPath(id, "confirm"), body, key), () => fixtureServer.confirm(id, body)),
+  answer: (id: string, body: AnswerIn, key: string) => refundCall(() => write<Outcome>(refundPath(id, "answer"), body, key), () => fixtureServer.answer(id, body)),
+  receipt: (id: string, body: ReceiptIn, key: string) => refundCall(() => write<Outcome>(refundPath(id, "receipts"), body, key), () => fixtureServer.receipts(id, body)),
+  /** 서버가 주지 않는 화면 정보: 업체 이름(이용권 자료)과 요청서 준비일(사건의 요청서). 못 가져오면 비워 둡니다. */
+  async context(view: RefundView, signal?: AbortSignal): Promise<RefundContext> {
+    if (refundMode === "fixture") {
+      try { return fixtureServer.context(view.refund.refund_id); } catch { return {}; }
+    }
+    const [passes, drafts] = await Promise.all([
+      api.passes(signal).catch(() => [] as Pass[]),
+      api.drafts(view.refund.origin_case_id, signal).catch(() => [] as Draft[]),
+    ]);
+    const pass = passes.find((p) => p.pass_id === view.refund.pass_id);
+    const first = drafts.map((d) => d.created_at).sort()[0];
+    return {
+      business_name: pass ? [pass.business.name, pass.business.branch].filter(Boolean).join(" ") : localBusinessName(view.refund.pass_id),
+      request_drafted_on: first ?? null,
+    };
+  },
 };
+/** 환불 화면 오류 문구. 서버가 준 message가 있으면 그대로 씁니다. */
+export function refundErrorMessage(error: unknown): string {
+  if (error instanceof ApiError) {
+    if (error.data.error === "stale_terms") return "다른 화면에서 조건이 먼저 바뀌었어요. 최신 내용을 다시 불러왔어요.";
+    if (error.status === 404) return "환불 진행을 찾지 못했어요. 홈에서 다시 열어 주세요.";
+    if (error.status !== 401 && error.data.message) return error.data.message;
+  }
+  return errorMessage(error);
+}
 export function errorMessage(error: unknown): string {
   if (!(error instanceof ApiError)) return "서버에 연결하지 못했어요. 잠시 후 다시 시도해 주세요.";
   if (error.status === 401) return "세션이 끝났어요. 홈에서 다시 시작해 주세요.";
