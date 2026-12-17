@@ -33,8 +33,10 @@ import importlib.util
 import json
 import math
 import os
+import sqlite3
 import statistics
 import subprocess
+from collections import Counter
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -349,6 +351,41 @@ def planned_calls(repeat):
     return {**per_run, "repeat": repeat, "total_max": sum(per_run.values()) * repeat}
 
 
+def reserve_campaign_budget(path, cap_usd, worst_usd):
+    """Reserve a worst-case amount atomically, without releasing on crash or error."""
+    # Round against the caller: reservation up, cap down.
+    cap = math.floor(cap_usd * 1_000_000)
+    amount = math.ceil(worst_usd * 1_000_000)
+    with sqlite3.connect(path, timeout=10) as db:
+        db.execute("BEGIN IMMEDIATE")
+        db.execute(
+            "CREATE TABLE IF NOT EXISTS campaign (id INTEGER PRIMARY KEY CHECK(id=1), "
+            "cap INTEGER NOT NULL, reserved INTEGER NOT NULL)"
+        )
+        db.execute("INSERT OR IGNORE INTO campaign VALUES (1, ?, 0)", (cap,))
+        row = db.execute("SELECT cap, reserved FROM campaign WHERE id=1").fetchone()
+        old_cap, reserved = row
+        if old_cap != cap or reserved + amount > cap:
+            return None
+        db.execute("UPDATE campaign SET reserved=? WHERE id=1", (reserved + amount,))
+        return {
+            "cap_microusd": cap,
+            "reserved_microusd": reserved + amount,
+            "this_run_microusd": amount,
+        }
+
+
+def trace_report_complete(runs):
+    return (
+        "error_type" not in runs
+        and bool(runs.get("rows"))
+        and runs.get("rows_without_run_id") == 0
+        and runs.get("verified") == runs.get("reported") == runs.get("rows")
+        and not runs.get("missing")
+        and runs.get("mismatched") == []
+    )
+
+
 def verify_runs(steps):
     """Look up every reported LangSmith run id; ids that do not resolve are counted."""
     from langsmith import Client
@@ -356,11 +393,14 @@ def verify_runs(steps):
     client = Client()
     rows = list(_trace_rows(steps))
     without_id = sum(1 for _, _, r in rows if not r.get("langsmith_run_id"))
-    ids = {r["langsmith_run_id"] for _, _, r in rows if r.get("langsmith_run_id")}
+    ids = Counter(r["langsmith_run_id"] for _, _, r in rows if r.get("langsmith_run_id"))
     found, missing, mismatched = 0, [], []
     for name, case_id, row in rows:
         run_id = row.get("langsmith_run_id")
         if not run_id:
+            continue
+        if ids[run_id] != 1:
+            mismatched.append(run_id)
             continue
         try:
             run = client.read_run(run_id)
@@ -534,14 +574,7 @@ def gates(steps, args, meta):
         gate(
             "official_langsmith_runs",
             runs,
-            "error_type" not in runs
-            and bool(runs.get("rows"))
-            and runs.get("rows_without_run_id") == 0
-            and bool(runs.get("reported"))
-            and runs.get("reported") == runs.get("rows")
-            and runs.get("verified") == runs.get("reported")
-            and not runs.get("missing")
-            and runs.get("mismatched") == [],
+            trace_report_complete(runs),
             "every evaluated row has a run id and every id resolves in LangSmith",
             True,
         )
@@ -657,6 +690,11 @@ def main(argv=None):
         "--price-per-mtok",
         help="in,out USD per 1M tokens for a model without a price in PRICES_PER_MTOK",
     )
+    parser.add_argument(
+        "--budget-ledger",
+        type=Path,
+        help="Reuse one local SQLite ledger to cap worst-case spend across runs.",
+    )
     args = parser.parse_args(argv)
     if not 1 <= args.repeat <= 5:
         parser.error("--repeat must be 1..5")
@@ -754,6 +792,22 @@ def main(argv=None):
         _emit(report, args)
         return 2
 
+    if args.budget_ledger and not offline:
+        try:
+            reserved = reserve_campaign_budget(
+                args.budget_ledger,
+                args.max_cost_usd,
+                calls["total_max"] * per_call_worst_usd(price),
+            )
+        except (sqlite3.Error, OverflowError, ValueError):
+            reserved = None
+        if reserved is None:
+            report["passed"] = None
+            report["refused"] = ["campaign_budget_unavailable_or_exhausted"]
+            _emit(report, args)
+            return 2
+        cost["campaign_budget"] = reserved
+
     from langchain.chat_models import init_chat_model
 
     guard = CostGuard(args.max_cost_usd, price)
@@ -809,6 +863,8 @@ def main(argv=None):
         report["passed"] = not step_failed and all(g["passed"] for g in all_gates.values())
     else:
         report["passed"] = not step_failed and all(subset_passed(run) for run in runs)
+    if args.verify_runs and not trace_report_complete(report.get("langsmith_runs", {})):
+        report["passed"] = False
     if guard.stopped:
         report["passed"] = False
     if args.compare:

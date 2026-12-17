@@ -215,3 +215,25 @@ def test_safety_selection_uses_known_policy_level_cases():
     index = case_index()
     assert len(SAFETY_CASES) == len(set(SAFETY_CASES)) == 14
     assert set(SAFETY_CASES) <= set(index)
+
+
+def test_campaign_budget_refuses_over_cap_across_process_invocations(tmp_path):
+    ledger = tmp_path / "campaign.sqlite"
+    assert live.reserve_campaign_budget(ledger, 0.05, 0.03307)["reserved_microusd"] >= 33070
+    assert live.reserve_campaign_budget(ledger, 0.05, 0.03307) is None
+    assert live.reserve_campaign_budget(ledger, 0.06, 0.001) is None
+
+
+def test_duplicate_trace_id_is_not_looked_up(monkeypatch):
+    import langsmith
+
+    class Client:
+        def read_run(self, _):
+            raise AssertionError("must reject duplicated evidence before fetching")
+
+    monkeypatch.setattr(langsmith, "Client", Client)
+    rows = [{"id": "C01", "langsmith_run_id": "same"}] * 2
+    result = live.verify_runs({"classifier": {"rows": rows}})
+    assert result["verified"] == 0 and result["reported"] == 1
+    assert result["mismatched"] == ["same", "same"]
+    assert not live.trace_report_complete(result)
