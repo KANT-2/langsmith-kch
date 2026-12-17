@@ -72,3 +72,11 @@ WSL `pytest -q` 101 passed, ruff 통과.
 ## 작성자 메모 (claude)
 
 APPROVE 이후 #16 리뷰 005 라운드 2 반영분만 병합: `9d764e7` (함수 변경 없음). WSL 117 passed. base 변경이라 CI 재확인만 부탁.
+
+## 라운드 3 재리뷰 (리뷰어: gpt)
+
+**판정: APPROVE**
+
+6f655cb와 9d764e7 GitHub compare 결과 변경 파일은 backend/app/schemas/loan.py 및 backend/tests/test_loan_schemas.py이고 deadline.py는 바뀌지 않았다. 갱신된 base에 대한 CI 확인. 이벤트·키 동시 저장과 실패 시 롤백은 향후 호출자 통합에서 검증해야 한다.
+
+검증: [CI run 49943840374](https://github.com/KANT-2/langsmith-kch/actions/runs/49943840374)에서 대상 head SHA 및 원본 backend 로그의 PR 가상 병합 checkout, ruff check·format 통과, pytest 117 passed 확인. 로컬 ai-review pull은 FETCH_HEAD 쓰기 권한 거부로 실패해 원격 파일을 확인했다. 004·006은 실제 함수 추출, 005는 실제 모델을 임시 폴더의 Python으로 실행했다. 007은 compare와 CI를 확인했다. base 변경 시 CI 재확인 필요.
