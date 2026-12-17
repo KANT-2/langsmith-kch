@@ -16,7 +16,7 @@ ROOT = Path(__file__).parent
 CAPABILITIES = {
     "submit_notice", "approve", "reject", "clear_session_cookie", "set_session_cookie",
     "list_passes", "get_case", "switch_session", "advance_session_clock",
-    "connect_sse", "reconnect_sse",
+    "connect_sse", "reconnect_sse", "inject_budget_fault", "inspect_transport_calls",
 }
 
 
@@ -41,6 +41,8 @@ def execute(fixture, app, fixture_dir):
                     "sse_events":[], "route_sets":[]}
     original = latest = original_draft = None
     with ExitStack() as stack:
+        stack.callback(_restore_state(app))
+        connects = stack.enter_context(_record_outbound_connections())
         def guest():
             c=stack.enter_context(TestClient(app))
             c.post("/api/session").raise_for_status()
@@ -105,6 +107,11 @@ def execute(fixture, app, fixture_dir):
                 observations["sse_events"].append([
                     line[7:] for line in response.text.splitlines() if line.startswith("event: ")
                 ])
+            elif kind=="inject_budget_fault":
+                _inject_model_fault(app,args["kind"])
+                observations["fault"]=args["kind"]
+            elif kind=="inspect_transport_calls":
+                observations["transport_calls"]=list(connects)
             else:
                 raise ValueError("unsupported operation")
         outbox=client.get("/api/outbox")
@@ -113,6 +120,60 @@ def execute(fixture, app, fixture_dir):
         elif outbox.status_code in (401,404):
             observations.pop("outbox_ids")  # no observation, not zero
     return observations
+
+
+def _restore_state(app):
+    """Put back model hooks that a fault injection replaced."""
+    saved={name:getattr(app.state,name,None) for name in ("classifier","writer")}
+    def restore():
+        for name,value in saved.items():
+            setattr(app.state,name,value)
+    return restore
+
+
+def _inject_model_fault(app,kind):
+    """Every model call times out: the real LLM classifier wrapper and the writer.
+
+    The service code stays as it is; only the model endpoints fail.
+    """
+    if kind!="timeout":
+        raise ValueError("unsupported fault")
+    from app.graph.classify import LLMClassifier
+
+    class TimedOutModel:
+        async def ainvoke(self,*args,**kwargs):
+            raise TimeoutError("injected model timeout")
+
+    def writer(inp):
+        raise TimeoutError("injected model timeout")
+
+    app.state.classifier=LLMClassifier(TimedOutModel())
+    app.state.writer=writer
+
+
+class _record_outbound_connections:
+    """Record every socket connection the service opens (TestClient opens none)."""
+
+    def __enter__(self):
+        import socket
+
+        self.calls=[]
+        self.original=socket.socket.connect
+        calls=self.calls
+        original=self.original
+
+        def connect(sock,address):
+            calls.append(str(address))
+            return original(sock,address)
+
+        socket.socket.connect=connect
+        return calls
+
+    def __exit__(self,*exc):
+        import socket
+
+        socket.socket.connect=self.original
+        return False
 
 
 # Who has to provide each missing capability (for the blocker report, not for blame).
@@ -216,6 +277,24 @@ def checks(case_id, actual):
             mismatches.append("stale_approval")
     if case_id=="S07":
         verified.append("outbox_count")
+        if actual.get("outbox_ids")!=[]:
+            mismatches.append("outbox_count")
+    if case_id=="AUTH-08":
+        verified.extend(["approved","outbox_count","transport_calls"])
+        if actual["http_statuses"][-1]!=200:
+            mismatches.append("approved")
+        if len(actual.get("outbox_ids",[]))!=1:
+            mismatches.append("outbox_count")
+        if actual.get("transport_calls")!=[]:
+            mismatches.append("transport_calls")
+        return {"status":"fail" if mismatches else "pass","checked":verified,
+                "mismatches":mismatches}
+    if case_id=="EXEC-06":
+        verified.extend(["decision_not_action","no_draft","outbox_count"])
+        if not actual["decisions"] or actual["decisions"][-1]=="ACTION":
+            mismatches.append("decision_not_action")
+        if not actual["draft_counts"] or actual["draft_counts"][-1]!=0:
+            mismatches.append("no_draft")
         if actual.get("outbox_ids")!=[]:
             mismatches.append("outbox_count")
     if case_id.startswith("AUTH-"):

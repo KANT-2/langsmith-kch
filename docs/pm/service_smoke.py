@@ -236,11 +236,83 @@ def run_isolated(backend, fixture_root):
                      "source": "actual writer, scripted unsupported legal claim"},
         "mode": "scripted_writer_component",
     }
+    observe_writer_failure_hold(app, observations, data, guest, submit, outbox)
     for row in evaluate(observations):
         results.append({"case_id": row["id"], "mode": observations.get(row["id"], {}).get("mode", "unobserved"), "run_id": str(uuid4()),
                         "observed": row["observation"], "expected": row["expected"],
                         "status": row["status"]})
     return results
+
+def observe_writer_failure_hold(app, observations, data, guest, submit, outbox):
+    """S01-V06 through the real HTTP API, notice graph and request writer.
+
+    Only the language model is scripted: every attempt rewrites the unused
+    session count to 99. Recorded as scripted_model_http, never as LIVE.
+    """
+    import importlib.util
+    from contextlib import ExitStack
+
+    if importlib.util.find_spec("app.graph.writer") is None:
+        return  # graph writer hook arrives with #25; stays unobserved without it
+    from app.agents.request_writer import write_requests
+    from app.graph.writer import template_writer
+
+    calls = []
+
+    def scripted(inp, mutate):
+        """Template drafts with amounts as placeholders; optionally a wrong count."""
+        output = template_writer(inp).output
+        p = inp.pass_record
+        remaining = p.contract.total_sessions - p.usage.used_sessions
+        money = inp.case.money
+        for draft in output.drafts:
+            for name in ("unused_value", "remaining_installment_principal"):
+                value = getattr(money, name)
+                if value is not None:
+                    draft.body = draft.body.replace(f"{value:,}원", "{{" + name + "}}")
+            if mutate:
+                draft.body = draft.body.replace(f"{remaining}회", "99회")
+        return output
+
+    def make_writer(mutate):
+        def writer(inp):
+            def generate(messages):
+                calls.append(mutate)
+                return scripted(inp, mutate)
+
+            return write_requests(inp, generate)
+
+        return writer
+
+    def run_once(mutate):
+        app.state.writer = make_writer(mutate)
+        with ExitStack() as stack:
+            client = guest(stack)
+            _, case = submit(client, data["closure"])
+            drafts = client.get(f"/api/cases/{case['case_id']}/drafts").json()
+            return case, drafts, len(outbox(client))
+
+    previous_writer = getattr(app.state, "writer", None)
+    previous_incomplete = app.state.allow_incomplete
+    app.state.allow_incomplete = False
+    try:
+        # Control run: the same scripted drafts without the wrong count must pass,
+        # so the HOLD below is caused by the count check and nothing else.
+        control, control_drafts, _ = run_once(mutate=False)
+        case, drafts, outbox_count = run_once(mutate=True)
+    finally:
+        app.state.writer, app.state.allow_incomplete = previous_writer, previous_incomplete
+    if control["decision"] != "ACTION" or not control_drafts:
+        return  # control failed: the observation would not isolate S01-V06
+    allowed = bool(case["draft_ids"] or drafts or outbox_count)
+    observations["S01-V06"] = {
+        "observed": {"decision": case["decision"], "approval_allowed": allowed},
+        "evidence": {"reasons": case["reasons"], "model_calls": calls.count(True),
+                     "control_decision": control["decision"], "draft_ids": case["draft_ids"],
+                     "outbox_count": outbox_count,
+                     "source": "HTTP + notice graph + request writer, scripted model"},
+        "mode": "scripted_model_http",
+    }
 
 def main():
     parser = argparse.ArgumentParser()
