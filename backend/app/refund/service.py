@@ -59,7 +59,9 @@ from .models import (
     RefundDetail,
     RefundView,
     ReplyIn,
+    ReplyView,
     StoredReply,
+    TermsRecord,
 )
 from .store import RefundRepository
 
@@ -242,12 +244,34 @@ def _cycle(p: RefundPromise) -> str:
 
 
 def _view(led: OwnerLedger, p: RefundPromise) -> RefundView:
+    rid = p.refund_id
+    cases = [c for c in led.cases if c.refund_id == rid and c.reasons != [R.DUPLICATE_EVENT]]
+    pref = led.preferences.get(rid)
     return RefundView(
         refund=p,
         confirmed_received=p.confirmed_received(),
         remaining=p.remaining(),
-        pending_terms=led.pending_terms.get(p.refund_id),
-        followups=[d for d in led.followups.values() if d.refund_id == p.refund_id],
+        pending_terms=led.pending_terms.get(rid),
+        followups=[d for d in led.followups.values() if d.refund_id == rid],
+        latest_case=cases[-1] if cases else None,
+        replies=[
+            ReplyView(
+                reply_id=r.reply_id,
+                message_date=r.candidate.message_date,
+                reply_text=r.reply_text,
+                due_quote=r.candidate.due_quote,
+                amount_quote=r.candidate.amount_quote,
+                corrects_reply_id=r.candidate.corrects_reply_id,
+                received_at=r.received_at,
+            )
+            for r in led.replies.values()
+            if r.refund_id == rid
+        ],
+        terms_history=led.terms_history.get(rid, []),
+        reminder_enabled=pref.reminder_enabled if pref else None,
+        last_asked_at=led.last_asked.get(rid),
+        unused_value=led.unused_values.get(rid),
+        request_confirmed_at=led.request_confirmed_at.get(rid),
     )
 
 
@@ -332,9 +356,27 @@ def _invalidate_followups(led: OwnerLedger, refund_id: str) -> None:
 
 
 def _apply_terms(
-    led: OwnerLedger, p: RefundPromise, *, due_on, due_basis, amount, source_ref: str | None
+    led: OwnerLedger,
+    p: RefundPromise,
+    *,
+    due_on,
+    due_basis,
+    amount,
+    source_ref: str | None,
+    at: datetime,
 ) -> RefundPromise:
-    """조건 변경의 유일한 통로. terms_version+1 → 옛 tick 키 무효, 대기 초안 무효."""
+    """조건 변경의 유일한 통로. terms_version+1 → 옛 tick 키 무효, 대기 초안 무효, 옛 조건 기록."""
+    old_reply = next((r for r in reversed(p.source_refs) if r in led.replies), None)
+    led.terms_history.setdefault(p.refund_id, []).append(
+        TermsRecord(
+            terms_version=p.terms_version,
+            due_on=p.due_on,
+            due_basis=p.due_basis,
+            amount=p.amount,
+            reply_id=old_reply,
+            replaced_at=at,
+        )
+    )
     refs = p.source_refs + ([source_ref] if source_ref and source_ref not in p.source_refs else [])
     p = _replace(
         p,
@@ -420,12 +462,17 @@ def _submit_reply(led: OwnerLedger, case_id: str, body: ReplyIn, at: datetime) -
         source_refs=[c.reply_id],
     )
     led.promises[p.refund_id] = p
+    if body.unused_value is not None:
+        led.unused_values[p.refund_id] = body.unused_value
+    if body.request_confirmed:
+        led.request_confirmed_at[p.refund_id] = at
     led.replies[c.reply_id] = StoredReply(
         reply_id=c.reply_id,
         refund_id=p.refund_id,
         payload_hash=payload_hash,
         reply_text=body.reply_text,
         candidate=c,
+        received_at=at,
     )
     ev = _event(led, p, EventKind.REFUND_REPLY, c.reply_id, body, at)
     facts = {
@@ -470,6 +517,7 @@ def _submit_correction(led, body, payload_hash, due_on, basis, amount, mismatch,
         payload_hash=payload_hash,
         reply_text=body.reply_text,
         candidate=c,
+        received_at=at,
     )
     ev = _event(led, p, EventKind.REFUND_REPLY, c.reply_id, body, at)
     facts = {
@@ -482,7 +530,13 @@ def _submit_correction(led, body, payload_hash, due_on, basis, amount, mismatch,
     if d == "ACTION":
         if p.status is RefundStatus.PENDING_REVIEW:  # 아직 확인 전 → 후보 조건을 바로 바꾼다
             p = _apply_terms(
-                led, p, due_on=due_on, due_basis=basis, amount=new_amount, source_ref=c.reply_id
+                led,
+                p,
+                due_on=due_on,
+                due_basis=basis,
+                amount=new_amount,
+                source_ref=c.reply_id,
+                at=at,
             )
         else:  # 예정 중 → 사용자가 confirm해야 반영. 그 사이 옛 기한 초안은 쓰지 않게 무효
             led.pending_terms[p.refund_id] = PendingTerms(
@@ -516,9 +570,10 @@ def _confirm(led: OwnerLedger, refund_id: str, body: ConfirmIn, at: datetime) ->
             raise RefundError(
                 "request_unconfirmed", "업체에 실제로 요청했는지 확인해야 예정으로 올릴 수 있어요"
             )
-        due_on, basis = (
-            (body.due_on, DueBasis.EXPLICIT_DATE) if body.due_on else (p.due_on, p.due_basis)
-        )
+        if body.due_on is None or body.due_on == p.due_on:  # 같은 날짜를 다시 보내도 근거는 유지
+            due_on, basis = p.due_on, p.due_basis
+        else:
+            due_on, basis = body.due_on, DueBasis.EXPLICIT_DATE
         if due_on is None:
             raise RefundError("due_required", "기한이 정해지지 않았어요. due_on을 보내 주세요")
         p = _replace(
@@ -530,6 +585,7 @@ def _confirm(led: OwnerLedger, refund_id: str, body: ConfirmIn, at: datetime) ->
             status=RefundStatus.ACTIVE,
         )
         led.promises[p.refund_id] = p
+        led.request_confirmed_at.setdefault(p.refund_id, at)
     else:  # ACTIVE
         if body.due_on is not None or body.amount is not None:
             raise RefundError(
@@ -544,6 +600,7 @@ def _confirm(led: OwnerLedger, refund_id: str, body: ConfirmIn, at: datetime) ->
                 due_basis=pending.due_basis,
                 amount=pending.amount,
                 source_ref=pending.reply_id,
+                at=at,
             )
         # 대기 정정이 없으면 아무것도 바뀌지 않는다 (두 번 눌러도 같은 결과)
 
@@ -745,6 +802,7 @@ def _answer(led: OwnerLedger, refund_id: str, body: AnswerIn, at: datetime) -> O
             due_basis=DueBasis.EXPLICIT_DATE,
             amount=p.amount,
             source_ref=None,
+            at=at,
         )
     return _judge(
         led,
@@ -800,5 +858,7 @@ def _check(led: OwnerLedger, body: CheckIn, now: Clock) -> CheckOut:
         )
         if out.decision is Decision.ACTION:
             led.asked_cycles.add(cycle)
+            led.last_asked[p.refund_id] = body.as_of
+            out = out.model_copy(update={"refund": _view(led, p)})
         outcomes.append(out)
     return CheckOut(events=events, outcomes=outcomes)

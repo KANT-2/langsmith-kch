@@ -6,7 +6,7 @@ owner_id는 어떤 입력 모델에도 없다. 서버가 세션(쿠키)에서 �
 """
 
 from dataclasses import dataclass, field
-from datetime import date
+from datetime import date, datetime
 from enum import StrEnum
 
 from pydantic import AwareDatetime, Field, model_validator
@@ -118,6 +118,30 @@ class StoredReply(Schema):
     payload_hash: str
     reply_text: str
     candidate: RefundReplyCandidate
+    received_at: AwareDatetime
+
+
+class TermsRecord(Schema):
+    """바뀌기 전 조건 한 벌. 조건이 바뀔 때마다(_apply_terms) 옛 것을 여기에 남긴다."""
+
+    terms_version: int = Field(ge=1)
+    due_on: date | None
+    due_basis: DueBasis
+    amount: Won | None
+    reply_id: str | None  # 그 조건의 근거가 된 업체 답변 (사용자가 직접 바꿨으면 None)
+    replaced_at: AwareDatetime
+
+
+class ReplyView(Schema):
+    """화면에 보여 줄 업체 답변 원문과 인용. 인용은 원문에 있는 글자 그대로다."""
+
+    reply_id: str
+    message_date: date
+    reply_text: str
+    due_quote: str | None
+    amount_quote: str | None
+    corrects_reply_id: str | None
+    received_at: AwareDatetime
 
 
 @dataclass
@@ -137,6 +161,12 @@ class OwnerLedger:
     events: list[EventEnvelope] = field(default_factory=list)
     seen_keys: set[str] = field(default_factory=set)  # D+1 tick 중복 방지 키
     asked_cycles: set[str] = field(default_factory=set)  # 수령 확인을 이미 물은 (약속·기한·버전)
+    last_asked: dict[str, datetime] = field(
+        default_factory=dict
+    )  # refund_id → 마지막으로 물은 as_of
+    terms_history: dict[str, list[TermsRecord]] = field(default_factory=dict)  # refund_id →
+    unused_values: dict[str, int] = field(default_factory=dict)  # refund_id → 답변 접수 때 받은 값
+    request_confirmed_at: dict[str, datetime] = field(default_factory=dict)  # refund_id →
     idempotency: dict[str, tuple[str, dict]] = field(default_factory=dict)  # 키 → (지문, 응답)
     last_sequence: int = 0
 
@@ -147,11 +177,21 @@ class OwnerLedger:
 
 # ── 출력 ────────────────────────────────────────────────────
 class RefundView(Schema):
+    """화면 한 장에 필요한 서버 사실. 판단(단계·완료)은 서버가 하고 화면은 문구로만 바꾼다."""
+
     refund: RefundPromise
     confirmed_received: Won
     remaining: Won | None  # 금액 모르면 None
     pending_terms: PendingTerms | None = None
     followups: list[FollowupDraft] = []
+    # 가장 최근 판정. 같은 요청 재전송(SILENT duplicate_event)은 상태를 바꾸지 않으므로 건너뛴다
+    latest_case: RefundCase | None = None
+    replies: list[ReplyView] = []  # 받은 순서
+    terms_history: list[TermsRecord] = []  # 바뀌기 전 조건들, 오래된 것부터. 비면 정정 없음
+    reminder_enabled: bool | None = None  # None = 안 고름(D+1에 물어봄), False = 끔
+    last_asked_at: AwareDatetime | None = None  # D+1 수령 확인을 마지막으로 물은 기준 시각(as_of)
+    unused_value: Won | None = None  # 출발 사건의 미사용 금액 (답변 접수 때 받은 값)
+    request_confirmed_at: AwareDatetime | None = None  # "실제로 요청했어요"를 확인한 시각
 
 
 class RefundDetail(RefundView):

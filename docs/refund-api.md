@@ -107,7 +107,17 @@
   "confirmed_received": 900000,       // 증빙 확인된 수령 합
   "remaining": 1020000,               // 금액 모르면 null
   "pending_terms": null,              // 확인 전 업체 정정 {reply_id, due_on, due_basis, amount, received_at}
-  "followups": [ { "draft_id": "fd-…", "terms_version": 1, "body": "…", "status": "pending_approval", "created_at": "…" } ]
+  "followups": [ { "draft_id": "fd-…", "terms_version": 1, "body": "…", "status": "pending_approval", "created_at": "…" } ],
+  "latest_case": { /* RefundCase */ },  // 가장 최근 판정 (같은 요청 재전송 SILENT duplicate_event는 건너뜀). 화면 단계·문구의 기준
+  "replies": [ { "reply_id": "rp-1", "message_date": "2026-12-18", "reply_text": "…원문…",
+                 "due_quote": "다음 주 금요일까지", "amount_quote": "192만 원",
+                 "corrects_reply_id": null, "received_at": "…" } ],   // 받은 순서
+  "terms_history": [ { "terms_version": 1, "due_on": "2026-12-25", "due_basis": "relative_resolved",
+                       "amount": 1920000, "reply_id": "rp-1", "replaced_at": "…" } ],  // 바뀌기 전 조건. 비면 정정 없음
+  "reminder_enabled": null,           // null = 안 고름(D+1에 물어봄), false = 끔
+  "last_asked_at": null,              // D+1 수령 확인을 마지막으로 물은 기준 시각(as_of)
+  "unused_value": 1920000,            // 출발 사건 미사용 금액 (답변 접수 때 받은 값, 없으면 null)
+  "request_confirmed_at": "…"         // "실제로 요청했어요"를 확인한 시각 (확인 전이면 null)
 }
 // RefundDetail = RefundView + "cases": RefundCase[]  (오래된 것부터)
 // CheckOut = { "events": EventEnvelope[], "outcomes": Outcome[] }
@@ -132,6 +142,12 @@
 | S17-I | 확인된 수령 합 = 금액 | ACTION `fully_received`, `completed` |
 | S17-P | A와 같고 `reminder_enabled=false`만 다름 | SILENT `reminder_off` |
 | 금액 대조 | `candidate.amount` ≠ 원문 금액 | HOLD `amount_conflict`, 약속 금액은 원문 값 |
+
+### 화면이 서버에서 받지 않는 것
+
+- 업체 표시 이름(`business_name`): 서버는 `counterparty_ref`만 안다. 화면이 이용권 자료에서 찾는다
+- 요청서 준비 날짜: S01 사건·요청서 쪽 정보다. 사건 API와 연결되면 그쪽에서 가져온다
+- 단계(후보·예정·확인 대기·일부·완료): `refund.status` + `latest_case.reasons` + `confirmed_received`로 화면이 고른다. 완료는 `refund.status == "completed"`일 때만
 
 ## 오류 코드
 

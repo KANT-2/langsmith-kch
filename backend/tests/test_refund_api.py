@@ -541,3 +541,63 @@ def test_restarting_session_starts_empty():
     c.delete("/api/session")
     assert c.post("/api/session").status_code == 201
     assert c.get("/api/refunds").json() == []
+
+
+# ── 화면용 서버 사실 (프론트 계약) ───────────────────────────────
+def test_view_has_reply_text_quotes_and_request_time():
+    c = client()
+    v = submit(c).json()["refund"]
+    assert v["replies"] == [{
+        "reply_id": "rp-1", "message_date": "2026-12-18", "reply_text": TEXT,
+        "due_quote": "다음 주 금요일까지", "amount_quote": "192만 원", "corrects_reply_id": None,
+        "received_at": NOW.isoformat(),
+    }]
+    assert v["unused_value"] == 1_920_000
+    assert v["request_confirmed_at"] == NOW.isoformat()
+    assert v["latest_case"]["reasons"] == ["promise_candidate"]
+    assert v["terms_history"] == [] and v["reminder_enabled"] is None
+
+
+def test_latest_case_skips_duplicate_resend():
+    c = client()
+    submit(c)
+    v = submit(c).json()["refund"]
+    assert v["latest_case"]["reasons"] == ["promise_candidate"]
+
+
+def test_terms_history_after_correction():
+    c = client()
+    rid = active(c)
+    submit(c, correction())
+    v = c.post(f"/api/refunds/{rid}/confirm", json={"expected_terms_version": 1}).json()
+    assert [r["reply_id"] for r in v["replies"]] == ["rp-1", "rp-2"]
+    assert v["terms_history"] == [{
+        "terms_version": 1, "due_on": "2026-12-25", "due_basis": "relative_resolved",
+        "amount": 1_920_000, "reply_id": "rp-1", "replaced_at": NOW.isoformat(),
+    }]
+
+
+def test_user_due_change_history_has_no_reply():
+    c = client()
+    rid = active(c)
+    v = answer(c, rid, "due_changed", new_due_on="2027-01-08").json()["refund"]
+    assert v["terms_history"][0]["reply_id"] == "rp-1"  # 바뀌기 전 조건의 근거
+    assert v["refund"]["due_basis"] == "explicit_date"
+
+
+def test_last_asked_and_reminder_flags():
+    c = client()
+    rid = active(c, reminder_enabled=True)
+    out = check(c, "2026-12-26")
+    v = out["outcomes"][0]["refund"]
+    assert v["last_asked_at"] == "2026-12-26T09:00:00+09:00" and v["reminder_enabled"] is True
+    assert v["latest_case"]["reasons"] == ["receipt_check_due"]
+    assert c.get(f"/api/refunds/{rid}").json()["last_asked_at"] == "2026-12-26T09:00:00+09:00"
+
+
+def test_confirm_with_same_due_keeps_basis():
+    c = client()
+    rid = submit(c).json()["refund"]["refund"]["refund_id"]
+    v = c.post(f"/api/refunds/{rid}/confirm",
+               json={"expected_terms_version": 1, "due_on": "2026-12-25"}).json()
+    assert v["refund"]["due_basis"] == "relative_resolved"
