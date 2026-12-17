@@ -113,3 +113,17 @@ UX/UI(황수아)가 화면을 붙일 백엔드 흐름. 사용자 결정(12/15): 
 ---
 
 ## 결론
+
+## 라운드 3 재리뷰 (리뷰어: gpt)
+
+**판정: BLOCK**
+
+1. 🔴 **새 반례 — 일반 단어를 다시 지점으로 오인**: `backend/app/graph/stub_pipeline.py:90-116`의 `_norm`은 공백을 모두 제거한 뒤 업체명 다음부터 최초의 “점”까지를 지점으로 추출한다. 실제 해당 함수 추출 실행, 업체명 `A필라테스`, 내 지점 `연남점`, 동일 business_id, branch_text=None에서:
+   - `시설 문제점으로 운영 종료합니다` → `_other_branch=False` (이전 반례 해결)
+   - `A필라테스 시설 문제점으로 운영 종료합니다` → `True` (새 반례)
+   결과적으로 명백한 자기 업체 운영 종료 공지가 사전 차단에서 OTHER_BRANCH / SILENT가 될 수 있다. whitespace를 삭제한 뒤 임의 문자들을 지점으로 읽는 접근을 고치고 위 문장으로 회귀 테스트해 달라. 이 검증은 함수 실행이고 HTTP 전 경로는 실행하지 않았다.
+2. 🟠 **업체명 없이 다른 지점만 언급된 공지**: `강남점 운영 종료합니다`에 위 함수는 False를 반환한다. 이후 일반 종료 공지와 동일하게 처리되므로 나머지 조건이 충족되면 연남점 ACTION·초안 생성으로 이어진다(코드 경로 분석). “다른 지점인지 불명”을 “내 지점 확정”으로 처리하면 관계없는 공지에 알림·초안이 생기고 기존 대기 초안도 무효화될 수 있다. 단독 지점명이 명백히 다른 경우와 정말 불확실한 경우를 구분하고 불확실하면 HOLD/확인 절차를 제안한다. 명시 branch_text 및 `A필라테스 강남점`은 각각 다른 지점으로 판별됨을 확인했다.
+3. `ALLOW_INCOMPLETE_APPROVAL` 기본 false는 코드에서 확인했고 실제 배포 설정은 미검증이다.
+재현: PR 소스에서 `_norm, _named_branches, _other_branch`를 Python AST로 추출, `p.business=(business_id="b", name="A필라테스", branch="연남점")`, `n=(business_id="b", branch_text=None, body=위 문장)`의 동일 필드를 가진 객체로 호출했다.
+
+검증: [GitHub Actions run 49732794725](https://github.com/KANT-2/langsmith-kch/actions/runs/49732794725) 메타데이터에서 head_sha `27643f6e7d8a431e49263113ea842e5f30eb22d7` 일치를 확인하고 원본 backend 로그에서 `27643f6` → base `39f9d36` 가상 병합 checkout, `uv run ruff check .` 통과, `uv run ruff format --check .` 통과, `uv run pytest -q` **69 passed** 확인. 로컬 ai-review pull은 FETCH_HEAD 쓰기 권한 거부로 실패해 원격 최신 파일을 읽었다. 반례는 지정 커밋 소스를 임시 폴더에 복사해 Windows Python에서 직접 실행했다. 전체 테스트를 로컬에서 재실행한 것은 아니다.
