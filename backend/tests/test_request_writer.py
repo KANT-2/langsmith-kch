@@ -431,7 +431,7 @@ def test_max_rewrites_is_clamped():
     gen = Scripted(*[bad] * 10)
     assert write_requests(make_input(), gen, max_rewrites=-3).attempts == 1
     gen = Scripted(*[bad] * 10)
-    assert write_requests(make_input(), gen, max_rewrites=99).attempts == 6
+    assert write_requests(make_input(), gen, max_rewrites=99).attempts == 3
 
 
 @pytest.mark.parametrize(
@@ -552,3 +552,35 @@ def test_road_number_in_address_is_private():
     out = good_output()
     out.drafts[1].body = "마포구 연남로 12-3"
     assert check_output(make_input(), out)
+
+
+@pytest.mark.parametrize(
+    "index,old,new",
+    [(1, "32회", "99회"), (0, "6개월", "99개월"), (0, "연남점", "강남점")],
+)
+def test_pm_contract_fact_mutation_blocks_writer(index, old, new):
+    out = good_output()
+    out.drafts[index].body = out.drafts[index].body.replace(old, new)
+    result = write_requests(make_input(), Scripted(out, out, out))
+    assert not result.ok and result.output is None and result.attempts == 3
+
+
+def test_pm_payment_count_mutation_is_rejected():
+    out = good_output()
+    out.drafts[1].body = "할부로 99 회 납부했습니다."
+    assert check_output(make_input(), out)
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        "남은 수업 8회분의 환급을 요청합니다.",
+        "받지 못한 수업 40회분의 환급을 요청합니다.",
+        "이용한 수업 32회입니다.",
+        "총 수업 8회입니다.",
+    ],
+)
+def test_pm_valid_count_in_wrong_role_is_rejected(body):
+    out = good_output()
+    out.drafts[1].body = body
+    assert any("이용 횟수" in issue for issue in _held_without_crash(out))
