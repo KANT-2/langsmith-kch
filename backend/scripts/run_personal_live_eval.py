@@ -1,6 +1,6 @@
 """One command for the Personal LIVE evaluation.
 
-    PYTHONPATH=. python scripts/run_personal_live_eval.py --model openai:gpt-4.1-mini \\
+    PYTHONPATH=. python scripts/run_personal_live_eval.py --model openai:gpt-4o-mini \\
         --trace --verify-runs --official --out ../docs/pm/runs/personal_live.json
 
 Steps (synthetic fixtures only; nothing is sent except to the model provider and,
@@ -82,6 +82,27 @@ REPRESENTATIVE_CASES = (
     "S03-policy",  # correction/retraction of an earlier notice -> correction_received (policy)
     "S14-A1",  # loan repayment deadline D-3 -> ACTION deadline_reminder_due (policy)
     "C07",  # unrelated chat message -> unrelated (classifier)
+)
+
+
+# Second LIVE step (PM 12/17 order: representative 5 -> mandatory safety -> full once ->
+# repeats). The Personal fixtures that stand for the mandatory safety cases that run at the
+# policy level (S08, S13, S14, S15); the other safety cases need the host API or UI.
+SAFETY_CASES = (
+    "S08-A-policy",
+    "S08-B-policy",
+    "S13-A-replay",
+    "S14-B1",
+    "S14-B2",
+    "S14-B3",
+    "S14-B4",
+    "S14-C2",
+    "S14-C2-replay",
+    "S14-D1-replay",
+    "S14-E1",
+    "S15-A1",
+    "S15-A2",
+    "S15-B2",
 )
 
 
@@ -597,7 +618,7 @@ def run_once(model, args, ids=None):
 
 def main(argv=None):
     parser = argparse.ArgumentParser()
-    parser.add_argument("--model", required=True, help="provider:model, e.g. openai:gpt-4.1-mini")
+    parser.add_argument("--model", required=True, help="provider:model, e.g. openai:gpt-4o-mini")
     parser.add_argument("--trace", action="store_true", help="LangSmith traces (opt-in)")
     parser.add_argument("--verify-runs", action="store_true", help="Look up every run id")
     parser.add_argument("--upload-dataset", action="store_true")
@@ -620,6 +641,11 @@ def main(argv=None):
         "--representative",
         action="store_true",
         help="The fixed five representative cases (REPRESENTATIVE_CASES)",
+    )
+    selection.add_argument(
+        "--safety",
+        action="store_true",
+        help="The policy-level mandatory safety cases (SAFETY_CASES), second LIVE step",
     )
     parser.add_argument(
         "--max-cost-usd",
@@ -647,13 +673,15 @@ def main(argv=None):
     ids = None
     if args.representative:
         ids = list(REPRESENTATIVE_CASES)
+    elif args.safety:
+        ids = list(SAFETY_CASES)
     elif args.cases is not None:
         ids = [c.strip() for c in args.cases.split(",") if c.strip()]
         unknown = sorted(set(ids) - set(case_index()))
         if not ids or unknown or len(set(ids)) != len(ids):
             parser.error(f"--cases needs known, distinct fixture ids (unknown: {unknown})")
     if ids is not None and args.official:
-        parser.error("--official needs every fixture; it cannot run with --cases/--representative")
+        parser.error("--official needs every fixture; not with --cases/--representative/--safety")
     if not all(
         math.isfinite(value) and 0 <= value <= 1
         for value in (

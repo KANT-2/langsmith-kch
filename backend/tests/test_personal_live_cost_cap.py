@@ -207,3 +207,11 @@ def test_weak_double_full_run_still_uses_gates(tmp_path, monkeypatch, no_keys):
     assert report["selection"]["mode"] == "all" and report["gates"]
     assert report["cost"]["price_source"] == "offline test double"
     assert report["cost"]["stopped_by_cost_cap"] is False
+
+
+def test_safety_selection_uses_known_policy_level_cases():
+    from scripts.run_personal_live_eval import SAFETY_CASES, case_index
+
+    index = case_index()
+    assert len(SAFETY_CASES) == len(set(SAFETY_CASES)) == 14
+    assert set(SAFETY_CASES) <= set(index)
