@@ -84,8 +84,8 @@ def classify_message(text: str, model, *, usage: dict | None = None, budget=None
     # Literal evidence is not sufficient when the surrounding notice negates it.
     if candidate.category in {"closure", "temporary_closure", "succession"}:
         ambiguous = re.search(
-            r"(?:폐업|휴업|운영\s*종료|승계|양도)\s*(?:을|를|은|는|이|가)?\s*"
-            r"(?:하지\s*않|하지\s*않을|아니|없|취소|철회|미정|확정되지)",
+            r"(?:폐업|휴업|운영\s*종료|승계|양도)[^.!?\n;]{0,80}?"
+            r"(?:하지\s*않|아니|없|취소|철회|미정|확정되지|정상\s*운영|사실이\s*아님)",
             text,
         )
         if ambiguous:

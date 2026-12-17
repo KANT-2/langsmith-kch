@@ -149,6 +149,8 @@ def run_skill_agent(agent, authorized_facts: dict, question: str, *, retries: in
     request can be drafted from a failed run. Only provider connection errors are
     retried, at most ``retries`` times, inside the same run budget.
     """
+    import json
+
     from langchain_core.messages import AIMessage, ToolMessage
 
     from .personal_policy import Plan
@@ -179,10 +181,29 @@ def run_skill_agent(agent, authorized_facts: dict, question: str, *, retries: in
     others = [d for d in DECISIONS if d != plan["decision"] and d in text]
     if others:
         return _failed(Plan, "contradicts_plan", attempts)
-    if not any(
-        isinstance(m, ToolMessage) and m.name == "check_personal_policy" and m.status == "success"
-        for m in messages
-    ):
+    calls = set()
+    verified = False
+    for message in messages:
+        if isinstance(message, AIMessage):
+            calls.update(
+                call["id"]
+                for call in message.tool_calls
+                if call["name"] == "check_personal_policy" and not call["args"]
+            )
+        elif (
+            isinstance(message, ToolMessage)
+            and message.name == "check_personal_policy"
+            and message.status == "success"
+            and message.tool_call_id in calls
+        ):
+            calls.remove(message.tool_call_id)
+            try:
+                verified = json.loads(message.content) == plan
+            except (TypeError, ValueError):
+                verified = False
+            if not verified:
+                return _failed(Plan, "policy_tool_mismatch", attempts)
+    if not verified:
         return _failed(Plan, "policy_tool_missing", attempts)
     delegations = sum(
         1

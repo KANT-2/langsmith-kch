@@ -1,5 +1,6 @@
 """Deep Agents runtime: delegation limits, subagent isolation, safe host wrapper."""
 
+import json
 from pathlib import Path
 
 import pytest
@@ -7,6 +8,7 @@ from langchain_core.messages import AIMessage, ToolMessage
 from test_personal_checklist import SILENT_FACTS, USAGE, _budget_model, _task_call
 
 from app.agents.personal_budget import ExecutionBudget
+from app.agents.personal_policy import evaluate
 from app.agents.personal_skill import build_personal_skill_agent, run_skill_agent
 
 ROOT = Path(__file__).resolve().parents[2] / "skills"
@@ -91,7 +93,12 @@ class Stub:
 
 DONE = {
     "messages": [
-        ToolMessage(content="SILENT", name="check_personal_policy", tool_call_id="policy"),
+        policy_call(),
+        ToolMessage(
+            content=json.dumps(evaluate(SILENT_FACTS).as_dict()),
+            name="check_personal_policy",
+            tool_call_id="policy",
+        ),
         AIMessage(content="조용히 확인했어요."),
     ]
 }
@@ -134,3 +141,17 @@ def test_missing_policy_tool_holds():
     out = run_skill_agent(agent([ai("확인했어요.")]), SILENT_FACTS, "판단")
     assert out["plan"]["decision"] == "HOLD"
     assert out["failure"] == "policy_tool_missing"
+
+
+@pytest.mark.parametrize("call_id", ["policy", "forged"])
+def test_policy_result_must_match_authorized_plan(call_id):
+    result = {
+        "messages": [
+            policy_call(),
+            ToolMessage(content="{}", name="check_personal_policy", tool_call_id=call_id),
+            ai("확인했어요."),
+        ]
+    }
+    out = run_skill_agent(Stub(result), SILENT_FACTS, "판단")
+    assert out["plan"]["decision"] == "HOLD"
+    assert out["failure"] in {"policy_tool_mismatch", "policy_tool_missing"}
