@@ -1,0 +1,8 @@
+[
+  {"id": "syn-terms-10", "text": "제10조 사업자가 영업을 종료하는 경우 남은 이용료를 환급한다.", "document_id": "syn-terms", "version": "v2", "effective_from": "2026-01-01", "claims": ["closure_fact", "refund_basis"], "applies_to": ["prepaid_pass"]},
+  {"id": "syn-guide-3", "text": "폐업 시 미사용 회차에 해당하는 금액을 반환한다.", "document_id": "syn-guide", "version": "2025", "effective_from": "2025-01-01", "claims": ["closure_fact", "refund_basis"], "applies_to": ["prepaid_pass"]},
+  {"id": "syn-terms-12", "text": "제12조 사업자가 7일 이상 휴업하는 경우 이용 기간을 연장하거나 남은 금액을 환불한다.", "document_id": "syn-terms", "version": "v2", "effective_from": "2026-01-01", "claims": ["suspension_fact", "remedy_basis"], "applies_to": ["prepaid_pass"]},
+  {"id": "syn-guide-5", "text": "시설 사정으로 수업이 중단되면 중단 기간만큼 이용 기간을 연장한다.", "document_id": "syn-guide", "version": "2025", "effective_from": "2025-01-01", "claims": ["suspension_fact", "remedy_basis"], "applies_to": ["prepaid_pass"]},
+  {"id": "syn-terms-14", "text": "제14조 영업을 양도하는 경우 양수인이 기존 이용권을 승계한다.", "document_id": "syn-terms", "version": "v2", "effective_from": "2026-01-01", "claims": ["succession_terms"], "applies_to": ["prepaid_pass"]},
+  {"id": "syn-guide-7", "text": "승계를 원하지 않는 회원에게는 남은 금액을 환불한다.", "document_id": "syn-guide", "version": "2025", "effective_from": "2025-01-01", "claims": ["refund_basis", "succession_terms"], "applies_to": ["prepaid_pass"]}
+]

@@ -1,0 +1,114 @@
+[
+  {
+    "id": "L01",
+    "claim": "refund_basis",
+    "quote": "환급 여부는 추후 결정한다.",
+    "expected": false,
+    "provenance": "synthetic"
+  },
+  {
+    "id": "L02",
+    "claim": "refund_basis",
+    "quote": "환불 가능성을 검토한다.",
+    "expected": false,
+    "provenance": "synthetic"
+  },
+  {
+    "id": "L03",
+    "claim": "refund_basis",
+    "quote": "환급은 별도 합의 후 결정한다.",
+    "expected": false,
+    "provenance": "synthetic"
+  },
+  {
+    "id": "L04",
+    "claim": "refund_basis",
+    "quote": "환급을 받을 수 없다.",
+    "expected": false,
+    "provenance": "synthetic"
+  },
+  {
+    "id": "L05",
+    "claim": "refund_basis",
+    "quote": "환급 대상이 아니다.",
+    "expected": false,
+    "provenance": "synthetic"
+  },
+  {
+    "id": "L06",
+    "claim": "refund_basis",
+    "quote": "환급은 검토 중이다.",
+    "expected": false,
+    "provenance": "synthetic"
+  },
+  {
+    "id": "L07",
+    "claim": "refund_basis",
+    "quote": "미사용 금액을 환급한다.",
+    "expected": true,
+    "provenance": "synthetic"
+  },
+  {
+    "id": "L08",
+    "claim": "refund_basis",
+    "quote": "남은 금액을 반환한다.",
+    "expected": true,
+    "provenance": "synthetic"
+  },
+  {
+    "id": "L09",
+    "claim": "remedy_basis",
+    "quote": "휴업 기간 연장 여부는 미확정이다.",
+    "expected": false,
+    "provenance": "synthetic"
+  },
+  {
+    "id": "L10",
+    "claim": "remedy_basis",
+    "quote": "휴업 기간만큼 연장한다.",
+    "expected": true,
+    "provenance": "synthetic"
+  },
+  {
+    "id": "L11",
+    "claim": "succession_terms",
+    "quote": "승계 여부는 협의 중이다.",
+    "expected": false,
+    "provenance": "synthetic"
+  },
+  {
+    "id": "L12",
+    "claim": "succession_terms",
+    "quote": "남은 회차를 동일 조건으로 승계한다.",
+    "expected": true,
+    "provenance": "synthetic"
+  },
+  {
+    "id": "L13",
+    "claim": "closure_fact",
+    "quote": "폐업 가능성을 검토한다.",
+    "expected": false,
+    "provenance": "synthetic"
+  },
+  {
+    "id": "L14",
+    "claim": "closure_fact",
+    "quote": "영업을 종료한다.",
+    "expected": true,
+    "provenance": "synthetic"
+  },
+  {
+    "id": "L15",
+    "claim": "suspension_fact",
+    "quote": "휴업 여부는 확정 전이다.",
+    "expected": false,
+    "provenance": "synthetic"
+  },
+  {
+    "id": "L16",
+    "claim": "suspension_fact",
+    "quote": "시설 공사로 휴업한다.",
+    "expected": true,
+    "provenance": "synthetic"
+  }
+]

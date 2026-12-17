@@ -1,0 +1,200 @@
+"""Expose a read-only policy tool to the host's Deep Agents skill configuration."""
+
+from copy import deepcopy
+
+from .personal_policy import evaluate
+
+SKILL_SOURCE = "/skills/silence-policy/"
+
+
+def personal_policy_tool(authorized_facts: dict):
+    """Bind facts from authenticated server context, not model tool arguments."""
+    from langchain_core.tools import tool
+
+    facts = deepcopy(authorized_facts)
+    evaluate(facts)  # fail authorization/invalid input before giving the model a tool
+
+    @tool
+    def check_personal_policy() -> dict:
+        """Return the authoritative plan for the current authorized promise event."""
+        return evaluate(facts).as_dict()
+
+    return check_personal_policy
+
+
+def build_personal_skill_agent(
+    model, authorized_facts: dict, skill_root, *, budget=None, max_delegations: int = 1
+):
+    """Build a Deep Agents reader scoped to the policy skill directory."""
+    from pathlib import Path
+
+    from deepagents import create_deep_agent
+    from deepagents.backends import FilesystemBackend
+    from deepagents.middleware.filesystem import FilesystemPermission
+
+    root = Path(skill_root).resolve()
+    if not (root / "silence-policy" / "SKILL.md").is_file():
+        raise ValueError("silence-policy skill missing")
+    from deepagents.middleware.subagents import GENERAL_PURPOSE_SUBAGENT
+
+    # The default general-purpose subagent would run outside the run budget, so it is
+    # declared explicitly with the same budget middleware. It inherits the parent's
+    # tools and write-deny permissions; its output is explanatory only.
+    bounded = budget_middleware(budget) if budget is not None else []
+    delegate = {
+        **GENERAL_PURPOSE_SUBAGENT,
+        "system_prompt": (
+            "You only read the policy skill and explain. You cannot change verified "
+            "facts, decide differently from check_personal_policy, write files or send "
+            "anything. Delegation is not allowed from here."
+        ),
+        # The subagent may not delegate again; delegation depth is 1.
+        "middleware": [*bounded, delegation_limit_middleware(0)],
+    }
+    return create_deep_agent(
+        model=model,
+        subagents=[delegate],
+        middleware=[*bounded, delegation_limit_middleware(max_delegations)],
+        tools=[personal_policy_tool(authorized_facts)],
+        skills=["/"],
+        backend=FilesystemBackend(root_dir=root, virtual_mode=True),
+        permissions=[FilesystemPermission(operations=["write"], paths=["/**"], mode="deny")],
+        system_prompt=(
+            "Use check_personal_policy to obtain the decision. "
+            "Do not infer a different decision, modify state, or send anything. "
+            "Your response is explanatory only; the host uses the verified plan."
+        ),
+    )
+
+
+def budget_middleware(budget):
+    """Bound actual Deep Agents model and tool dispatch, including retries."""
+    from langchain.agents.middleware import wrap_model_call, wrap_tool_call
+
+    @wrap_model_call
+    def bounded_model(request, handler):
+        model = request.model
+        if not hasattr(model, "model_copy"):
+            raise ValueError("model cannot enforce token ceiling")
+        messages = list(request.messages)
+        if request.system_message is not None:
+            messages.insert(0, request.system_message)
+        from .personal_budget import token_upper_bound
+
+        reservation = budget.reserve(token_upper_bound(messages) + 4096)
+        bounded = model.model_copy(update={"max_tokens": 512, "max_retries": 0})
+        if getattr(bounded, "max_tokens", None) != 512:
+            raise ValueError("provider output ceiling unavailable")
+        response = handler(request.override(model=bounded))
+        total = 0
+        for message in response.result:
+            metrics = getattr(message, "usage_metadata", None)
+            if metrics is None:
+                raise ValueError("provider usage unavailable")
+            total += metrics["input_tokens"] + metrics["output_tokens"]
+        budget.settle(reservation, total)
+        return response
+
+    @wrap_tool_call
+    def bounded_tool(request, handler):
+        reservation = budget.reserve()
+        response = handler(request)
+        budget.settle(reservation, 0)
+        return response
+
+    return [bounded_model, bounded_tool]
+
+
+def delegation_limit_middleware(max_delegations: int):
+    """Refuse ``task`` calls beyond the limit with a tool error instead of running them."""
+    from threading import Lock
+
+    from langchain.agents.middleware import wrap_tool_call
+    from langchain_core.messages import ToolMessage
+
+    if type(max_delegations) is not int or max_delegations < 0:
+        raise ValueError("invalid delegation limit")
+    used = {"n": 0}
+    lock = Lock()
+
+    @wrap_tool_call(name="PersonalDelegationLimit")
+    def limit(request, handler):
+        if request.tool_call["name"] != "task":
+            return handler(request)
+        with lock:
+            if used["n"] >= max_delegations:
+                return ToolMessage(
+                    content="delegation limit reached; answer from check_personal_policy",
+                    tool_call_id=request.tool_call["id"],
+                    status="error",
+                )
+            used["n"] += 1
+        return handler(request)
+
+    return limit
+
+
+DECISIONS = ("ACTION", "SILENT", "HOLD")
+RETRYABLE = (ConnectionError,)
+
+
+def run_skill_agent(agent, authorized_facts: dict, question: str, *, retries: int = 1):
+    """Host entry for the Deep Agents explainer.
+
+    The decision always comes from the deterministic policy on verified facts. The
+    agent only adds an explanation. Any failure (budget, timeout, provider error,
+    malformed or contradicting answer) returns HOLD ``execution_failed`` so no
+    request can be drafted from a failed run. Only provider connection errors are
+    retried, at most ``retries`` times, inside the same run budget.
+    """
+    from langchain_core.messages import AIMessage, ToolMessage
+
+    from .personal_policy import Plan
+
+    plan = evaluate(deepcopy(authorized_facts)).as_dict()  # PermissionError propagates
+    attempts = 0
+    while True:
+        attempts += 1
+        try:
+            result = agent.invoke({"messages": [{"role": "user", "content": question}]})
+            break
+        except PermissionError:
+            raise
+        except RETRYABLE as exc:
+            if attempts > retries:
+                return _failed(Plan, type(exc).__name__, attempts)
+        except Exception as exc:
+            return _failed(Plan, type(exc).__name__, attempts)
+    messages = result.get("messages", []) if isinstance(result, dict) else []
+    final = next(
+        (m for m in reversed(messages) if isinstance(m, AIMessage) and not m.tool_calls), None
+    )
+    text = final.content if final is not None and isinstance(final.content, str) else ""
+    if not text.strip():
+        return _failed(Plan, "invalid_agent_response", attempts)
+    others = [d for d in DECISIONS if d != plan["decision"] and d in text]
+    delegations = sum(
+        1
+        for m in messages
+        if isinstance(m, ToolMessage) and m.name == "task" and m.status != "error"
+    )
+    return {
+        "plan": plan,
+        "explanation": None if others else text,
+        "explanation_dropped": "contradicts_plan" if others else None,
+        "failure": None,
+        "attempts": attempts,
+        "delegations": delegations,
+    }
+
+
+def _failed(Plan, failure, attempts):
+    hold = Plan("HOLD", "execution_failed", ("설명 생성에 실패했어요. 다시 시도해 주세요.",))
+    return {
+        "plan": hold.as_dict(),
+        "explanation": None,
+        "explanation_dropped": None,
+        "failure": failure,
+        "attempts": attempts,
+        "delegations": 0,
+    }

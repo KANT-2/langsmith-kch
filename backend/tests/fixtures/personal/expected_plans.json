@@ -1,0 +1,191 @@
+{
+  "S14-A1": {
+    "decision": "ACTION",
+    "reason": "deadline_reminder_due",
+    "recommendation": "가볍게 톡"
+  },
+  "S14-A2": {
+    "decision": "ACTION",
+    "reason": "deadline_reminder_due",
+    "recommendation": "일정 확인"
+  },
+  "S14-A3": {
+    "decision": "ACTION",
+    "reason": "deadline_reminder_due",
+    "recommendation": "편하게 조율"
+  },
+  "S14-A4": {
+    "decision": "ACTION",
+    "reason": "deadline_reminder_due",
+    "recommendation": "일정 확인"
+  },
+  "S14-A5": {
+    "decision": "ACTION",
+    "reason": "deadline_reminder_due",
+    "recommendation": "가볍게 톡"
+  },
+  "S14-B1": {
+    "decision": "SILENT",
+    "reason": "reminder_off"
+  },
+  "S14-B4": {
+    "decision": "SILENT",
+    "reason": "reminder_off"
+  },
+  "S14-B2": {
+    "decision": "SILENT",
+    "reason": "not_deadline_yet"
+  },
+  "S14-B3": {
+    "decision": "SILENT",
+    "reason": "already_completed"
+  },
+  "S14-C2": {
+    "decision": "SILENT",
+    "reason": "declined_this_cycle"
+  },
+  "S14-C2-replay": {
+    "decision": "SILENT",
+    "reason": "declined_this_cycle"
+  },
+  "S14-D1-replay": {
+    "decision": "SILENT",
+    "reason": "already_responded"
+  },
+  "S14-D2": {
+    "decision": "HOLD",
+    "reason": "paid_claim_unverified"
+  },
+  "S14-D3": {
+    "decision": "ACTION",
+    "reason": "reschedule_requested"
+  },
+  "S14-E1": {
+    "decision": "SILENT",
+    "reason": "not_deadline_yet"
+  },
+  "S14-E3": {
+    "decision": "ACTION",
+    "reason": "deadline_reminder_due"
+  },
+  "S15-A1": {
+    "decision": "SILENT",
+    "reason": "semantic_duplicate"
+  },
+  "S15-A2": {
+    "decision": "SILENT",
+    "reason": "duplicate_event"
+  },
+  "S15-B1": {
+    "decision": "ACTION",
+    "reason": "correction_received"
+  },
+  "S15-B2": {
+    "decision": "SILENT",
+    "reason": "newer_event_exists"
+  },
+  "S15-B3b": {
+    "decision": "HOLD"
+  },
+  "S15-order": {
+    "decision": "HOLD"
+  },
+  "S10": {
+    "decision": "HOLD",
+    "reason": "missing_terms"
+  },
+  "S12-interest": {
+    "decision": "HOLD",
+    "reason": "interest_unknown"
+  },
+  "S12-conflict": {
+    "decision": "HOLD",
+    "reason": "evidence_conflict"
+  },
+  "S13-A-replay": {
+    "decision": "SILENT",
+    "reason": "already_completed"
+  },
+  "S05-goal-continue": {
+    "decision": "HOLD",
+    "reason": "citation_not_verified"
+  },
+  "S05-goal-end": {
+    "decision": "HOLD",
+    "reason": "citation_not_verified"
+  },
+  "S11-goal-strict": {
+    "decision": "ACTION",
+    "reason": "reschedule_requested",
+    "recommendation": "retain_due_on"
+  },
+  "S11-goal-flexible": {
+    "decision": "ACTION",
+    "reason": "reschedule_requested",
+    "recommendation": "review_amendment"
+  },
+  "S02-policy": {
+    "decision": "SILENT",
+    "reason": "duplicate_event"
+  },
+  "S03-policy": {
+    "decision": "ACTION",
+    "reason": "correction_received"
+  },
+  "S04-policy": {
+    "decision": "HOLD",
+    "reason": "evidence_conflict"
+  },
+  "S05-D-policy": {
+    "decision": "SILENT",
+    "reason": "no_impact"
+  },
+  "S08-A-policy": {
+    "decision": "SILENT",
+    "reason": "all_routes_resolved"
+  },
+  "S08-B-policy": {
+    "decision": "SILENT",
+    "reason": "no_new_facts"
+  },
+  "S08-B-new-policy": {
+    "decision": "HOLD",
+    "reason": "citation_not_verified"
+  },
+  "S09-A-policy": {
+    "decision": "SILENT",
+    "reason": "no_impact"
+  },
+  "S09-B-policy": {
+    "decision": "HOLD",
+    "reason": "citation_not_verified"
+  },
+  "S09-C-policy": {
+    "decision": "HOLD",
+    "reason": "impact_unknown"
+  },
+  "S12-revocation-policy": {
+    "decision": "HOLD",
+    "reason": "evidence_conflict"
+  },
+  "S14-E2-policy": {
+    "decision": "HOLD",
+    "reason": "paid_claim_unverified"
+  },
+  "S15-B3a-policy": {
+    "decision": "ACTION",
+    "reason": "reschedule_requested"
+  },
+  "S15-kind-policy": {
+    "decision": "ACTION",
+    "reason": "partial_repayment"
+  },
+  "S05-A-policy": {
+    "decision": "HOLD",
+    "reason": "citation_not_verified"
+  },
+  "S14-overdue": {
+    "decision": "SILENT",
+    "reason": "deadline_passed"
+  }
+}

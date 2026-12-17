@@ -1,0 +1,63 @@
+"""Per-run model/tool reservations; no reservation may be settled twice."""
+
+from dataclasses import dataclass, field
+from threading import Lock
+from time import monotonic
+
+
+@dataclass
+class ExecutionBudget:
+    max_calls: int = 12
+    max_tokens: int = 20000
+    max_seconds: float = 90
+    calls: int = 0
+    tokens: int = 0
+    started: float = field(default_factory=monotonic)
+    _pending: dict[int, int] = field(default_factory=dict, init=False, repr=False)
+
+    _lock: Lock = field(default_factory=Lock, init=False, repr=False, compare=False)
+
+    def check_time(self):
+        if monotonic() - self.started >= self.max_seconds:
+            raise TimeoutError("execution deadline exceeded")
+
+    def reserve(self, token_ceiling: int = 0):
+        with self._lock:
+            self.check_time()
+            if type(token_ceiling) is not int or token_ceiling < 0:
+                raise ValueError("invalid token reservation")
+            if self.calls >= self.max_calls or self.tokens + token_ceiling > self.max_tokens:
+                raise TimeoutError("execution budget exhausted")
+            self.calls += 1
+            self.tokens += token_ceiling
+            self._pending[self.calls] = token_ceiling
+            return self.calls
+
+    def settle(self, reservation: int, actual: int):
+        with self._lock:
+            if reservation not in self._pending:
+                raise ValueError("unknown or settled reservation")
+            ceiling = self._pending[reservation]
+            if type(actual) is not int or not 0 <= actual <= ceiling:
+                raise ValueError("invalid token accounting")
+            del self._pending[reservation]
+            self.tokens += actual - ceiling
+            self.check_time()
+
+
+def token_upper_bound(messages) -> int:
+    """Local, provider-independent upper bound for input tokens.
+
+    BPE tokenizers never emit more tokens than UTF-8 bytes, so the byte count (plus a
+    small per-message overhead for roles and framing) bounds the real count. Unlike a
+    provider token counter this makes no network call: OpenAI's counter downloads a
+    tokenizer file and Anthropic's calls a paid API, neither of which the budget sees.
+    """
+    import json
+
+    total = 0
+    for message in messages:
+        content = getattr(message, "content", message)
+        text = content if isinstance(content, str) else json.dumps(content, ensure_ascii=False)
+        total += len(text.encode("utf-8")) + 16
+    return total
