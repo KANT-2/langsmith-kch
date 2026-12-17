@@ -144,6 +144,7 @@ def evaluate_notice_history_graph(
     goal=None,
     goal_confirmed=False,
     correction_verified=False,
+    previous_artifact=False,
     budget=None,
     search=None,
     citation_selector=None,
@@ -155,8 +156,11 @@ def evaluate_notice_history_graph(
     """Combine the authenticated ledger gate and classifier in a single notice path.
 
     Execution failures (model timeout, budget, malformed output after retry) come back
-    as HOLD with ``failure`` set; authorization and scope errors still raise.
+    as HOLD with ``failure`` set; authorization and scope errors still raise. The run
+    is held to ``budget`` (a fresh default ``ExecutionBudget`` when none is given):
+    its call/token limits and its deadline, like the #20 entry.
     """
+    from .personal_budget import ExecutionBudget
     from .personal_graph import build_notice_graph, run_notice_graph
     from .personal_policy import precheck
 
@@ -182,6 +186,8 @@ def evaluate_notice_history_graph(
     )
     if blocked is not None:
         return {"plan": blocked.as_dict(), "affected_routes": route.get("affected_routes", ())}
+    if budget is None:
+        budget = ExecutionBudget()
     clean = {**verified, "authorized_owner_id": authorized_owner_id}
     for field in ("exact_duplicate", "semantic_duplicate", "all_routes_resolved"):
         clean.pop(field, None)
@@ -198,7 +204,9 @@ def evaluate_notice_history_graph(
             "unresolved_legal_question": unresolved_legal_question is True,
             "as_of": as_of,
             "agreement_type": agreement_type,
+            "previous_artifact": previous_artifact is True,
         },
+        budget=budget,
     )
     return {
         "plan": result["plan"],

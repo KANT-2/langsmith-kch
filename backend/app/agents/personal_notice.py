@@ -15,8 +15,13 @@ def precheck_notice(
     all_routes_resolved=False,
     exact_duplicate=False,
     semantic_duplicate=False,
+    correction_verified=False,
 ):
-    """No evidence/amount is derived from model text. Unknown facts fail closed."""
+    """No evidence/amount is derived from model text. Unknown facts fail closed.
+
+    ``correction_verified`` is the host's verified finding that this notice corrects or
+    retracts an earlier one; the shared precheck then invalidates previous artifacts.
+    """
     facts = {
         "owner_id": owner_id,
         "authorized_owner_id": authorized_owner_id,
@@ -26,6 +31,7 @@ def precheck_notice(
         "all_routes_resolved": all_routes_resolved,
         "exact_duplicate": exact_duplicate,
         "semantic_duplicate": semantic_duplicate,
+        "correction_verified": correction_verified,
     }
     blocked = precheck(facts)
     if blocked:
@@ -43,11 +49,33 @@ def precheck_notice(
     return None
 
 
-def evaluate_notice_candidate(candidate, *, goal=None, goal_confirmed=False, **verified):
-    """Apply only the validated candidate after the server-side checks."""
+def evaluate_notice_candidate(
+    candidate,
+    *,
+    goal=None,
+    goal_confirmed=False,
+    event_in_doubt=False,
+    previous_artifact=False,
+    **verified,
+):
+    """Apply only the validated candidate after the server-side checks.
+
+    ``event_in_doubt`` comes from the deterministic guard on the notice text (denied,
+    retracted or postponed event). ``previous_artifact`` is the host's verified record
+    that an earlier notice for this agreement already produced a draft or approval;
+    a notice that puts the event in doubt then invalidates it instead of leaving a
+    stale request approvable.
+    """
     blocked = precheck_notice(**verified)
     if blocked is not None:
         return blocked
+    if previous_artifact is True and event_in_doubt is True:
+        return Plan(
+            "HOLD",
+            "impact_unknown",
+            ("이전 공지가 철회되거나 바뀌었는지 확인해 주세요.",),
+            invalidate_previous=True,
+        )
     verified_impact = verified["verified_impact"]
     category = candidate.category
     if category == "uncertain":

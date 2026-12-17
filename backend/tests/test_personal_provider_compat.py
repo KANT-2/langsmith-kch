@@ -5,7 +5,9 @@ capability the bounded path needs. No request is sent (invoke is never called).
 """
 
 import pytest
+from langchain_anthropic import ChatAnthropic
 from langchain_core.messages import HumanMessage, SystemMessage
+from langchain_openai import ChatOpenAI
 
 from app.agents.personal_budget import ExecutionBudget, token_upper_bound
 from app.agents.personal_classifier import Candidate
@@ -110,6 +112,75 @@ def test_unverified_provider_package_fails_closed():
     Other.__module__ = "langchain_otherprovider.chat_models"
     with pytest.raises(ValueError, match="execution limits"):
         bounded_model(Other(), ExecutionBudget())
+
+
+class AppOpenAI(ChatOpenAI):
+    """An app-level wrapper class, as hosts often define in their own module."""
+
+
+class AppAnthropic(ChatAnthropic):
+    pass
+
+
+@pytest.mark.parametrize(
+    "cls,kwargs",
+    [
+        (AppOpenAI, dict(model="gpt-4.1-mini")),
+        (AppAnthropic, dict(model="claude-haiku-4-5")),
+    ],
+)
+def test_app_subclass_of_provider_gets_transport_limits(cls, kwargs):
+    from app.agents.personal_budget import bounded_model
+
+    model = cls(api_key="placeholder", timeout=120, max_retries=2, **kwargs)
+    assert cls.__module__ == __name__  # not a provider module itself
+    bounded = bounded_model(model, ExecutionBudget(max_seconds=10))
+    assert type(bounded) is cls
+    clients = [
+        getattr(bounded, name, None)
+        for name in ("root_client", "root_async_client", "_client", "_async_client")
+    ]
+    clients = [client for client in clients if client is not None]
+    assert clients
+    for client in clients:
+        assert client.max_retries == 0
+        assert 0 < client.timeout <= 10
+
+
+def test_subclass_of_unverified_provider_fails_closed():
+    from app.agents.personal_budget import bounded_model
+
+    class Base:
+        def model_copy(self, *, update):
+            copy = type(self)()
+            copy.__dict__.update(update)
+            return copy
+
+    Base.__module__ = "langchain_otherprovider.chat_models"
+
+    class AppModel(Base):
+        pass
+
+    with pytest.raises(ValueError, match="execution limits"):
+        bounded_model(AppModel(), ExecutionBudget())
+
+
+def test_custom_model_whose_sdk_client_keeps_retries_fails_closed():
+    from types import SimpleNamespace
+
+    from app.agents.personal_budget import bounded_model
+
+    class Wrapper:
+        def __init__(self):
+            self._client = SimpleNamespace(max_retries=2, timeout=None)
+
+        def model_copy(self, *, update):
+            copy = Wrapper()
+            copy.__dict__.update(update)
+            return copy
+
+    with pytest.raises(ValueError, match="execution limits"):
+        bounded_model(Wrapper(), ExecutionBudget())
 
 
 def test_tool_schema_reservation_includes_description():

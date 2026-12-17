@@ -44,6 +44,7 @@ class NoticeState(TypedDict, total=False):
     classifier_usage: dict
     retrieval_usage: dict
     agreement_type: str | None
+    previous_artifact: bool
     grounding: dict
     plan: dict | None
 
@@ -54,10 +55,15 @@ def build_notice_graph(model, *, budget=None, search=None, citation_selector=Non
     The host supplies authenticated, independently verified context. The model
     receives only the selected message; it cannot supply or modify that context.
     Model failures propagate as execution errors, not fabricated decisions.
+
+    The classifier never calls the provider unbounded: without ``budget`` each run
+    gets a fresh default ``ExecutionBudget`` (12 calls, 20,000 tokens, 90 s), and a
+    model that cannot carry those limits fails closed. Search and grounding still
+    need an explicit budget, shared with ``run_notice_graph`` for the run deadline.
     """
     from langgraph.graph import END, START, StateGraph
 
-    from .personal_classifier import Candidate, classify_with_retry
+    from .personal_classifier import Candidate, classify_with_retry, negates_event
     from .personal_notice import evaluate_notice_candidate, precheck_notice
 
     def gate(state: NoticeState):
@@ -65,9 +71,12 @@ def build_notice_graph(model, *, budget=None, search=None, citation_selector=Non
         return {"plan": blocked.as_dict() if blocked else None, "candidate": {}}
 
     def classify(state: NoticeState):
-        # Usage needs include_raw; it is collected only in bounded (budgeted) runs.
-        usage = {} if budget is not None else None
-        candidate = classify_with_retry(state["text"], model, budget=budget, usage=usage)
+        from .personal_budget import ExecutionBudget
+
+        # Every model call is bounded; usage (include_raw) is always collected.
+        run_budget = budget if budget is not None else ExecutionBudget()
+        usage = {}
+        candidate = classify_with_retry(state["text"], model, budget=run_budget, usage=usage)
         return {"candidate": candidate.model_dump(), "classifier_usage": usage or {}}
 
     def decide(state: NoticeState):
@@ -75,6 +84,8 @@ def build_notice_graph(model, *, budget=None, search=None, citation_selector=Non
             Candidate.model_validate(state["candidate"]),
             goal=state.get("goal"),
             goal_confirmed=state.get("goal_confirmed") is True,
+            event_in_doubt=negates_event(state["text"]),
+            previous_artifact=state.get("previous_artifact") is True,
             **state["verified"],
         )
         return {"plan": plan.as_dict()}
@@ -209,18 +220,17 @@ def run_notice_graph(graph, state, config=None, *, budget=None):
     """Host entry: only authorization errors propagate; any other failure becomes HOLD.
 
     Never returns ACTION on failure. ``failure`` names the exception class only,
-    so traces and UI carry no provider message or user text. With a ``budget``
-    the whole run is held to its deadline, not only each model call.
+    so traces and UI carry no provider message or user text. The whole run is held
+    to the deadline of ``budget`` (the one the graph was built with), or of a fresh
+    default budget (90 s) when none is given, not only each model call.
     """
+    from .personal_budget import ExecutionBudget, run_with_deadline
     from .personal_policy import Plan
 
+    if budget is None:
+        budget = ExecutionBudget()
     try:
-        if budget is not None:
-            from .personal_budget import run_with_deadline
-
-            result = run_with_deadline(budget, graph.invoke, state, config)
-        else:
-            result = graph.invoke(state, config)
+        result = run_with_deadline(budget, graph.invoke, state, config)
     except PermissionError:
         # Authorization is the caller's error to handle; everything else is execution.
         raise

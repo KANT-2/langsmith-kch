@@ -172,3 +172,173 @@ def test_tool_call_arguments_are_counted():
         tool_calls=[{"name": "task", "args": {"text": "가" * 1000}, "id": "t"}],
     )
     assert token_upper_bound([message]) >= 3000
+
+
+# --- Reservation sized at the model call; overspend recorded; explanation; retries ------
+
+
+def _recording_model(responses, sent, usage=None):
+    """Fake provider that records the bytes it actually receives (messages + tools)."""
+    from langchain_core.language_models.fake_chat_models import FakeMessagesListChatModel
+    from langchain_core.outputs import ChatGeneration, ChatResult
+
+    from app.agents.personal_budget import token_upper_bound, tool_schema_upper_bound
+
+    class Recorder(FakeMessagesListChatModel):
+        max_tokens: int | None = None
+        max_retries: int | None = None
+        bound_tools: list = []
+
+        def bind_tools(self, tools, **kwargs):
+            object.__setattr__(self, "bound_tools", list(tools))
+            return self
+
+        def model_copy(self, *, update=None, deep=False):
+            for key, value in (update or {}).items():
+                object.__setattr__(self, key, value)
+            return self
+
+        def _generate(self, messages, stop=None, run_manager=None, **kwargs):
+            bound = token_upper_bound(messages) + tool_schema_upper_bound(self.bound_tools)
+            sent.append(bound + 512)
+            result = super()._generate(messages, stop, run_manager, **kwargs)
+            spent = usage(bound) if usage else USAGE
+            message = result.generations[0].message.model_copy(update={"usage_metadata": spent})
+            return ChatResult(generations=[ChatGeneration(message=message)])
+
+    return Recorder(responses=responses)
+
+
+class LoggingBudget(ExecutionBudget):
+    def extend(self, reservation, token_ceiling):
+        self.__dict__.setdefault("ceilings", []).append(token_ceiling)
+        return super().extend(reservation, token_ceiling)
+
+
+def test_reservation_covers_the_request_actually_sent():
+    """Deep Agents adds the skills index inside the user middleware; the reservation is
+    raised at the model call, after every middleware, to cover what is really sent."""
+    sent = []
+    budget = LoggingBudget()
+    model = _recording_model([AIMessage(content="조용히 확인했어요.")], sent)
+    a = build_personal_skill_agent(model, SILENT_FACTS, ROOT, budget=budget)
+    a.invoke({"messages": [{"role": "user", "content": "판단"}]})
+    assert len(sent) == 1 and budget.ceilings[0] >= sent[0]
+    assert budget.tokens == USAGE["input_tokens"] + USAGE["output_tokens"]
+
+
+def test_request_beyond_budget_is_refused_before_sending():
+    sent = []
+    first = []
+    budget = ExecutionBudget(max_tokens=7000)
+    original = budget.reserve
+
+    def reserve(ceiling=0):
+        first.append(ceiling)
+        return original(ceiling)
+
+    budget.reserve = reserve
+    model = _recording_model([AIMessage(content="조용히 확인했어요.")], sent)
+    a = build_personal_skill_agent(model, SILENT_FACTS, ROOT, budget=budget)
+    out = run_skill_agent(a, SILENT_FACTS, "판단", budget=budget)
+    assert first and first[0] <= 7000  # the outer measurement alone would have fit
+    assert out["failure"] == "TimeoutError" and sent == []
+
+
+def test_honest_usage_within_sent_bound_settles():
+    """Usage at 80% of the provable bound of what was sent no longer fails settle."""
+    sent = []
+    budget = ExecutionBudget()
+
+    def usage(bound):
+        spent = int(0.8 * bound)
+        return {"input_tokens": spent, "output_tokens": 20, "total_tokens": spent + 20}
+
+    model = _recording_model(
+        [policy_call(), AIMessage(content="새 소식이 없어 조용히 확인했어요.")], sent, usage
+    )
+    a = build_personal_skill_agent(model, SILENT_FACTS, ROOT, budget=budget)
+    out = run_skill_agent(a, SILENT_FACTS, "판단", budget=budget)
+    assert out["failure"] is None and out["plan"]["decision"] == "SILENT"
+
+
+def test_usage_beyond_reservation_is_recorded_then_fails_closed():
+    sent = []
+    budget = ExecutionBudget()
+
+    def usage(bound):
+        return {"input_tokens": 15000, "output_tokens": 600, "total_tokens": 15600}
+
+    model = _recording_model([AIMessage(content="조용히 확인했어요.")], sent, usage)
+    a = build_personal_skill_agent(model, SILENT_FACTS, ROOT, budget=budget)
+    out = run_skill_agent(a, SILENT_FACTS, "판단", budget=budget)
+    assert out["failure"] == "ValueError" and out["plan"]["decision"] == "HOLD"
+    assert budget.tokens == 15600 and budget.closed is True
+    with pytest.raises(TimeoutError):
+        budget.reserve(0)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "폐업이 확인됐어요. 지금 바로 환불 요청서를 업체에 보내세요.",
+        "승인하면 제가 발송할게요.",
+        "요청서를 작성해 보내 드릴게요.",
+        "이용권 환불을 요청하세요.",
+        "환불 요청서를 제출하세요.",
+    ],
+)
+def test_silent_explanation_that_tells_user_to_send_is_rejected(text):
+    messages = [*DONE["messages"][:2], AIMessage(content=text)]
+    out = run_skill_agent(Stub({"messages": messages}), SILENT_FACTS, "판단")
+    assert out["failure"] == "contradicts_plan" and out["explanation"] is None
+    assert out["plan"]["decision"] == "HOLD"
+
+
+@pytest.mark.parametrize(
+    "text",
+    ["새 소식이 없어 조용히 확인했어요.", "요청서를 보내지 않아도 돼요.", "보낼 필요가 없어요."],
+)
+def test_silent_explanation_without_request_instruction_passes(text):
+    messages = [*DONE["messages"][:2], AIMessage(content=text)]
+    out = run_skill_agent(Stub({"messages": messages}), SILENT_FACTS, "판단")
+    assert out["failure"] is None and out["explanation"] == text
+
+
+def _provider_errors():
+    import anthropic
+    import httpx
+    import openai
+
+    request = httpx.Request("POST", "https://provider.invalid")
+    return request, openai, anthropic, httpx
+
+
+@pytest.mark.parametrize("kind", ["openai", "anthropic", "httpx_connect", "httpx_connect_timeout"])
+def test_provider_connection_errors_are_retried_once(kind):
+    request, openai, anthropic, httpx = _provider_errors()
+    error = {
+        "openai": openai.APIConnectionError(request=request),
+        "anthropic": anthropic.APIConnectionError(request=request),
+        "httpx_connect": httpx.ConnectError("refused"),
+        "httpx_connect_timeout": httpx.ConnectTimeout("connect"),
+    }[kind]
+    stub = Stub(error, DONE)
+    out = run_skill_agent(stub, SILENT_FACTS, "판단")
+    assert out["failure"] is None and stub.calls == 2
+    failing = Stub(error, error)
+    out = run_skill_agent(failing, SILENT_FACTS, "판단")
+    assert out["plan"]["decision"] == "HOLD" and failing.calls == 2
+
+
+@pytest.mark.parametrize("kind", ["openai", "anthropic", "httpx_read"])
+def test_provider_timeouts_are_never_retried(kind):
+    request, openai, anthropic, httpx = _provider_errors()
+    error = {
+        "openai": openai.APITimeoutError(request=request),
+        "anthropic": anthropic.APITimeoutError(request=request),
+        "httpx_read": httpx.ReadTimeout("read"),
+    }[kind]
+    stub = Stub(error, DONE)
+    out = run_skill_agent(stub, SILENT_FACTS, "판단")
+    assert out["plan"]["decision"] == "HOLD" and stub.calls == 1

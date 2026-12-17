@@ -1,6 +1,8 @@
 """Expose a read-only policy tool to the host's Deep Agents skill configuration."""
 
+import re
 from copy import deepcopy
+from functools import lru_cache
 
 from .personal_policy import evaluate
 
@@ -90,6 +92,71 @@ def explain_policy(
     return run_skill_agent(agent, authorized_facts, question, retries=retries, budget=budget)
 
 
+def _final_request_meter(budget, reservation, schema_tokens):
+    """Callback that sizes the request the provider actually receives.
+
+    Deep Agents puts its tail middleware (skills index, prompt caching, memory) inside
+    the user middleware, so the request a user middleware sees is not the one sent.
+    ``on_chat_model_start`` runs in the model call itself, after every middleware,
+    with the final messages; the reservation is raised to cover them before anything
+    is sent, or the call is refused. One reservation covers exactly one request.
+    """
+    from langchain_core.callbacks import BaseCallbackHandler
+
+    from .personal_budget import token_upper_bound, tool_schema_upper_bound
+
+    class PersonalRequestMeter(BaseCallbackHandler):
+        raise_error = True  # a refused reservation must stop the request
+        run_inline = True
+        personal_request_meter = True
+
+        def __init__(self):
+            self.requests = 0
+            self.active = True
+
+        def on_chat_model_start(self, serialized, messages, **kwargs):
+            if not self.active:
+                return  # left behind on a model object that was mutated in place
+            self.requests += 1
+            if self.requests > 1 or len(messages) != 1:
+                raise ValueError("one reservation covers one model request")
+            params = kwargs.get("invocation_params") or {}
+            tools = params.get("tools") or params.get("functions") or []
+            sent_tools = tool_schema_upper_bound(tools) if tools else 0
+            ceiling = token_upper_bound(messages[0]) + max(schema_tokens, sent_tools) + 512
+            budget.extend(reservation, ceiling)
+
+        def on_llm_start(self, serialized, prompts, **kwargs):
+            if self.active:
+                raise ValueError("unmetered completion request")
+
+    return PersonalRequestMeter()
+
+
+def _with_meter(model, meter):
+    from langchain_core.callbacks import BaseCallbackManager
+
+    def stale(handler):
+        return getattr(handler, "personal_request_meter", False)
+
+    callbacks = getattr(model, "callbacks", None)
+    if callbacks is None or isinstance(callbacks, list):
+        callbacks = [*(h for h in callbacks or [] if not stale(h)), meter]
+    elif isinstance(callbacks, BaseCallbackManager):
+        callbacks = callbacks.copy()
+        for handler in [h for h in callbacks.handlers if stale(h)]:
+            callbacks.remove_handler(handler)
+        callbacks.add_handler(meter, inherit=False)
+    else:
+        raise ValueError("model callbacks cannot be metered")
+    metered = model.model_copy(update={"callbacks": callbacks})
+    if meter not in (getattr(metered, "callbacks", None) or []) and not (
+        isinstance(metered.callbacks, BaseCallbackManager) and meter in metered.callbacks.handlers
+    ):
+        raise ValueError("model callbacks cannot be metered")
+    return metered
+
+
 def budget_middleware(budget):
     """Bound actual Deep Agents model and tool dispatch, including retries."""
     from langchain.agents.middleware import wrap_model_call, wrap_tool_call
@@ -107,15 +174,22 @@ def budget_middleware(budget):
 
         schema_tokens = tool_schema_upper_bound(request.tools)
         reservation = budget.reserve(token_upper_bound(messages) + schema_tokens + 512)
-        bounded = limit_model(model, budget)
-        response = handler(request.override(model=bounded))
+        meter = _final_request_meter(budget, reservation, schema_tokens)
+        bounded = _with_meter(limit_model(model, budget), meter)
+        try:
+            response = handler(request.override(model=bounded))
+        finally:
+            meter.active = False
         total = 0
         for message in response.result:
             metrics = getattr(message, "usage_metadata", None)
             if metrics is None:
                 raise ValueError("provider usage unavailable")
             total += metrics["input_tokens"] + metrics["output_tokens"]
-        budget.settle(reservation, total)
+        # Record what the provider reported even beyond the reservation, then fail.
+        budget.charge(reservation, total)
+        if meter.requests != 1:
+            raise ValueError("model request was not metered")
         return response
 
     @wrap_tool_call
@@ -195,7 +269,82 @@ def delegation_limit_middleware(max_delegations: int):
 
 
 DECISIONS = ("ACTION", "SILENT", "HOLD")
-RETRYABLE = (ConnectionError,)
+# Only a non-ACTION plan's explanation is checked: telling the user to send, submit or
+# draft a request contradicts SILENT/HOLD even without the literal decision word.
+_REQUEST_INSTRUCTION = re.compile(
+    r"(?:보내|발송|제출|전송|신청|접수)\s*(?:하|해)?\s*"
+    r"(?:세요|십시오|시면|주세요|\s*주세요|드릴게요|드릴까요|드리겠|드릴|할게요|할까요|하겠|겠습니다"
+    r"|볼까요|합시다|하시죠|요\b|요$|요[.!])"
+    r"|요청(?:서|문|을|를)?\s*(?:을|를)?\s*(?:보내|작성|제출|발송|전송|넣)"
+    r"(?!\s*(?:지\s*않|지\s*마|지\s*말|ㄹ\s*필요|을\s*필요|할\s*필요|실\s*필요))"
+    r"|작성해\s*(?:보내|드릴|드리겠|두었|뒀|놓았|놨)"
+    r"|(?:환불|해지|반환)(?:을|를)?\s*(?:요청|청구|신청)\s*(?:하세요|하십시오|해\s*주세요|할게요|해\s*드릴)"
+)
+
+
+def instructs_request(text: str) -> bool:
+    """True when an explanation tells the user (or the agent) to send or draft a request."""
+    return bool(_REQUEST_INSTRUCTION.search(text))
+
+
+@lru_cache(maxsize=1)
+def _retryable_errors():
+    """Provider *connection* failures, where no request reached the model.
+
+    Imported lazily and optionally: a host without a provider package simply does
+    not have its errors. Timeouts are excluded in ``_is_retryable``: a request that
+    timed out may have been processed, and its time came out of the run budget.
+    """
+    import importlib
+
+    errors = [ConnectionError]
+    for module, names in (
+        ("openai", ("APIConnectionError",)),
+        ("anthropic", ("APIConnectionError",)),
+        ("httpx", ("ConnectError", "ConnectTimeout")),
+    ):
+        try:
+            loaded = importlib.import_module(module)
+        except ImportError:
+            continue
+        errors.extend(
+            getattr(loaded, name) for name in names if isinstance(getattr(loaded, name, None), type)
+        )
+    return tuple(errors)
+
+
+@lru_cache(maxsize=1)
+def _never_retried():
+    import importlib
+
+    errors = [TimeoutError]
+    for module in ("openai", "anthropic"):
+        try:
+            errors.append(importlib.import_module(module).APITimeoutError)
+        except (ImportError, AttributeError):
+            continue
+    return tuple(errors)
+
+
+def _is_retryable(exc) -> bool:
+    if isinstance(exc, _never_retried()):
+        return False
+    import importlib
+
+    try:  # a connect timeout never reached the provider; any other timeout may have
+        httpx = importlib.import_module("httpx")
+        if isinstance(exc, httpx.TimeoutException) and not isinstance(exc, httpx.ConnectTimeout):
+            return False
+    except ImportError:
+        pass
+    return isinstance(exc, _retryable_errors())
+
+
+def __getattr__(name):
+    # ``RETRYABLE`` stays importable, built lazily so provider SDKs load only on use.
+    if name == "RETRYABLE":
+        return _retryable_errors()
+    raise AttributeError(name)
 
 
 def run_skill_agent(agent, authorized_facts: dict, question: str, *, retries: int = 1, budget=None):
@@ -234,11 +383,9 @@ def run_skill_agent(agent, authorized_facts: dict, question: str, *, retries: in
             break
         except PermissionError:
             raise
-        except RETRYABLE as exc:
-            if attempts > retries:
-                return _failed(Plan, type(exc).__name__, attempts)
         except Exception as exc:
-            return _failed(Plan, type(exc).__name__, attempts)
+            if not _is_retryable(exc) or attempts > retries:
+                return _failed(Plan, type(exc).__name__, attempts)
     messages = result.get("messages", []) if isinstance(result, dict) else []
     final = next(
         (m for m in reversed(messages) if isinstance(m, AIMessage) and not m.tool_calls), None
@@ -247,7 +394,7 @@ def run_skill_agent(agent, authorized_facts: dict, question: str, *, retries: in
     if not text.strip():
         return _failed(Plan, "invalid_agent_response", attempts)
     others = [d for d in DECISIONS if d != plan["decision"] and d in text]
-    if others:
+    if others or (plan["decision"] != "ACTION" and instructs_request(text)):
         return _failed(Plan, "contradicts_plan", attempts)
     calls = set()
     verified = False

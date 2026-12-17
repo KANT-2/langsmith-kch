@@ -1,6 +1,7 @@
 """Real LangGraph execution with a deterministic structured-output test double."""
 
 import unittest
+from types import SimpleNamespace
 
 from test_personal_contract import objects
 
@@ -18,20 +19,34 @@ VERIFIED = {
 
 
 class StructuredModelDouble:
+    """A provider double that accepts the run limits and reports usage, as the graph
+    always bounds the classifier (a default budget when none is given)."""
+
     def __init__(self, excerpt="휴업"):
         self.calls = 0
         self.excerpt = excerpt
+        self.include_raw = False
 
-    def with_structured_output(self, schema):
+    def model_copy(self, *, update):
+        for key, value in update.items():
+            setattr(self, key, value)
+        return self
+
+    def with_structured_output(self, schema, **kwargs):
+        self.include_raw = kwargs.get("include_raw", False)
         return self
 
     def invoke(self, messages):
         self.calls += 1
-        return {
+        parsed = {
             "category": "temporary_closure",
             "rationale": "fixture",
             "evidence_excerpt": self.excerpt,
         }
+        if not self.include_raw:
+            return parsed
+        usage = SimpleNamespace(usage_metadata={"input_tokens": 100, "output_tokens": 20})
+        return {"parsed": parsed, "raw": usage}
 
 
 class EventGraphTests(unittest.TestCase):
@@ -68,6 +83,33 @@ class EventGraphTests(unittest.TestCase):
                 {"text": "휴업 안내", "verified": dict(VERIFIED, authorized_owner_id="b")}
             )
         self.assertEqual(model.calls, 0)
+
+    def test_unbudgeted_graph_still_bounds_the_classifier(self):
+        """No budget given: the classifier runs under a default budget, never unbounded."""
+
+        class Unboundable:
+            calls = 0
+
+            def with_structured_output(self, schema, **kwargs):
+                return self
+
+            def invoke(self, messages):
+                Unboundable.calls += 1
+                return {"category": "closure", "rationale": "x", "evidence_excerpt": "휴업"}
+
+        from app.agents.personal_graph import run_notice_graph
+
+        out = run_notice_graph(
+            build_notice_graph(Unboundable()), {"text": "휴업 안내", "verified": VERIFIED}
+        )
+        self.assertEqual(out["plan"]["decision"], "HOLD")
+        self.assertEqual(out["failure"], "ValueError")
+        self.assertEqual(Unboundable.calls, 0)
+        model = StructuredModelDouble()
+        result = build_notice_graph(model).invoke({"text": "휴업 안내", "verified": VERIFIED})
+        self.assertEqual(model.max_retries, 0)
+        self.assertEqual(model.max_tokens, 512)
+        self.assertEqual(result["classifier_usage"]["input_tokens"], 100)
 
     def test_blank_or_fabricated_excerpt_holds(self):
         for excerpt in (" ", "없는 근거"):

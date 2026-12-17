@@ -51,6 +51,11 @@ class PersonalNoticeInput(BaseModel):
     exact_duplicate: bool = False
     semantic_duplicate: bool = False
     all_routes_resolved: bool = False
+    # Host-verified: this notice corrects or retracts an earlier notice for the agreement.
+    correction_verified: bool = False
+    # Host-verified: an earlier notice for this agreement produced a draft or approval.
+    # A later notice that denies, retracts or postpones the event invalidates it.
+    previous_artifact: bool = False
     goal: str | None = None
     goal_confirmed: bool = False
     unresolved_legal_question: bool = False
@@ -137,7 +142,13 @@ def allows_loan_draft(plan: dict) -> bool:
 def decide_notice(
     inp: PersonalNoticeInput, model, *, budget=None, search=None, citation_selector=None, judge=None
 ) -> PersonalResult:
+    """Decide one notice. Without ``budget`` a fresh default ``ExecutionBudget`` (12 calls,
+    20,000 tokens, 90 s) bounds the run; it never calls the provider unbounded."""
+    from .personal_budget import ExecutionBudget
     from .personal_graph import build_notice_graph, run_notice_graph
+
+    if budget is None:
+        budget = ExecutionBudget()
 
     verified = inp.model_dump(
         include={
@@ -151,6 +162,7 @@ def decide_notice(
             "exact_duplicate",
             "semantic_duplicate",
             "all_routes_resolved",
+            "correction_verified",
         }
     )
     graph = build_notice_graph(
@@ -166,6 +178,7 @@ def decide_notice(
             "unresolved_legal_question": inp.unresolved_legal_question,
             "as_of": inp.as_of,
             "agreement_type": inp.agreement_type,
+            "previous_artifact": inp.previous_artifact,
         },
         budget=budget,
     )
@@ -182,8 +195,9 @@ def decide_notice(
 def personal_node(model, *, budget_factory=None, **deps):
     """LangGraph node for the host graph. Reads one key, writes one key.
 
-    A fresh budget per event (``budget_factory()``) keeps one event's spending from
-    leaking into the next; the result fully replaces any previous ``personal`` value.
+    A fresh budget per event (``budget_factory()``, or the default ``ExecutionBudget``
+    when no factory is given) keeps one event's spending from leaking into the next;
+    the result fully replaces any previous ``personal`` value.
     """
 
     def node(state: dict[str, Any]):

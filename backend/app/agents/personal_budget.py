@@ -57,6 +57,46 @@ class ExecutionBudget:
             self.tokens += actual - ceiling
             self.check_time()
 
+    def extend(self, reservation: int, token_ceiling: int):
+        """Raise a pending reservation to ``token_ceiling`` before the request is sent.
+
+        Used once the final request is known (e.g. after inner middleware added text).
+        Refused, like ``reserve``, when the run budget cannot cover the difference.
+        """
+        with self._lock:
+            if self.closed:
+                raise TimeoutError("execution budget closed")
+            self.check_time()
+            if reservation not in self._pending:
+                raise ValueError("unknown or settled reservation")
+            if type(token_ceiling) is not int or token_ceiling < 0:
+                raise ValueError("invalid token reservation")
+            extra = token_ceiling - self._pending[reservation]
+            if extra <= 0:
+                return
+            if self.tokens + extra > self.max_tokens:
+                raise TimeoutError("execution budget exhausted")
+            self.tokens += extra
+            self._pending[reservation] = token_ceiling
+
+    def charge(self, reservation: int, actual: int):
+        """Settle with the provider-reported usage, even when it exceeds the reservation.
+
+        ``settle`` rejects such usage and keeps the reservation; tokens a provider has
+        already spent must not be lost, though. The actual usage is recorded first,
+        then the budget is closed and ValueError raised, so the run fails closed.
+        """
+        with self._lock:
+            if reservation not in self._pending:
+                raise ValueError("unknown or settled reservation")
+            if type(actual) is not int or actual < 0:
+                raise ValueError("invalid token accounting")
+            if actual > self._pending[reservation]:
+                self.tokens += actual - self._pending.pop(reservation)
+                self.closed = True
+                raise ValueError("token usage exceeded reservation")
+        self.settle(reservation, actual)
+
 
 def run_with_deadline(budget, fn, /, *args, **kwargs):
     """Return ``fn(...)`` or raise TimeoutError when the run deadline passes.
@@ -131,13 +171,44 @@ def _timeout_field(cls):
     return "timeout"
 
 
+_CLIENT_ATTRS = ("root_client", "root_async_client", "_client", "_async_client")
+
+
+def _provider_lineage(cls) -> str | None:
+    """Classify a model class by its whole MRO, not only its own module.
+
+    An app-level subclass (``class AppOpenAI(ChatOpenAI)``) lives in the app's module
+    but still sends through the provider SDK client, so it must get the same client
+    rebuild and checks as the provider class itself.
+    """
+    modules = [getattr(base, "__module__", "") or "" for base in getattr(cls, "__mro__", (cls,))]
+    if any(module.startswith(VERIFIED_PROVIDERS) for module in modules):
+        return "verified"
+    if any(
+        module.startswith("langchain_") and not module.startswith("langchain_core")
+        for module in modules
+    ):
+        return "unverified"
+    return None
+
+
+def _sdk_clients(bounded):
+    clients = []
+    for name in _CLIENT_ATTRS:
+        try:
+            client = getattr(bounded, name, None)
+        except Exception:  # a lazily built client that cannot be built
+            return None
+        if client is not None:
+            clients.append(client)
+    return clients
+
+
 def _client_limits_hold(bounded, remaining) -> bool:
     """The SDK clients that actually send requests must carry the limits."""
-    clients = [
-        getattr(bounded, name, None)
-        for name in ("root_client", "root_async_client", "_client", "_async_client")
-    ]
-    clients = [client for client in clients if client is not None]
+    clients = _sdk_clients(bounded)
+    if clients is None:
+        return False
     if not clients:
         return False
     for client in clients:
@@ -154,11 +225,11 @@ def bounded_model(model, budget):
     """Apply and verify provider limits before dispatch; never silently retry."""
     if not hasattr(model, "model_copy"):
         raise ValueError("model cannot enforce execution limits")
-    module = type(model).__module__
+    lineage = _provider_lineage(type(model))
     timeout_field = _timeout_field(type(model))
     remaining = budget.remaining_seconds()
     limits = {"max_tokens": 512, "max_retries": 0, timeout_field: remaining}
-    if module.startswith(VERIFIED_PROVIDERS):
+    if lineage == "verified":
         # SDK clients are created once per model object (and cached); copying fields
         # alone keeps the old transport timeout and retries. Rebuild without them.
         fields = type(model).model_fields
@@ -169,10 +240,15 @@ def bounded_model(model, budget):
         bounded = type(model).model_validate({**data, **limits})
         if not _client_limits_hold(bounded, remaining):
             raise ValueError("provider execution limits unavailable")
-    elif module.startswith("langchain_") and not module.startswith("langchain_core"):
+    elif lineage == "unverified":
         raise ValueError("provider execution limits unavailable")
     else:
         bounded = model.model_copy(update=limits)
+        # Any SDK client the model carries must obey the limits too; a copied field
+        # does not prove the transport does. Fail closed when it cannot be checked.
+        clients = _sdk_clients(bounded)
+        if clients is None or (clients and not _client_limits_hold(bounded, remaining)):
+            raise ValueError("provider execution limits unavailable")
     if any(getattr(bounded, key, None) != value for key, value in limits.items()):
         raise ValueError("provider execution limits unavailable")
     return bounded
