@@ -29,7 +29,7 @@ jobs:
           git fetch origin refs/pull/23/head
           apply_delta acf57e658644fa5c31cb3e58aa3bc4d0b3d9e1ee 0a3d5b3bd0a26aa6c98b2ee21bc612af701ae6d5
           git fetch origin refs/pull/20/head
-          git merge --no-edit 12b9c3c9dbad24e975d8d87cdb65c4416bafed03
+          git merge --no-edit a4861cee049cf9294799dd849402c7ac92da91f7
           git fetch origin refs/pull/21/head
           git merge --no-edit 037703e084131c5d9b1ad6bc6f4d520a2b5d780a
           git fetch origin refs/pull/22/head
