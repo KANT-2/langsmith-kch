@@ -1,0 +1,116 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$defs": {
+    "Decision": {
+      "description": "최종 판정. 화면 문구: 준비했어요 / 조용히 확인했어요 / 확인이 더 필요해요.",
+      "enum": [
+        "ACTION",
+        "SILENT",
+        "HOLD"
+      ],
+      "title": "Decision",
+      "type": "string"
+    },
+    "LoanReasonCode": {
+      "description": "차용 판정 이유. 기존 ReasonCode와 섞지 않는다. 기대값 확정(PM) 후 바뀔 수 있음.",
+      "enum": [
+        "duplicate_event",
+        "semantic_duplicate",
+        "already_completed",
+        "not_deadline_yet",
+        "reminder_off",
+        "declined_this_cycle",
+        "already_responded",
+        "newer_event_exists",
+        "missing_terms",
+        "interest_unknown",
+        "evidence_conflict",
+        "paid_claim_unverified",
+        "waiting_other_confirmation",
+        "new_agreement_candidate",
+        "reschedule_requested",
+        "deadline_reminder_due",
+        "partial_repayment",
+        "fully_repaid",
+        "correction_received"
+      ],
+      "title": "LoanReasonCode",
+      "type": "string"
+    }
+  },
+  "additionalProperties": false,
+  "description": "이벤트 하나 × 차용 하나에 대한 판단 결과.",
+  "properties": {
+    "case_id": {
+      "title": "Case Id",
+      "type": "string"
+    },
+    "event_id": {
+      "title": "Event Id",
+      "type": "string"
+    },
+    "loan_id": {
+      "title": "Loan Id",
+      "type": "string"
+    },
+    "decision": {
+      "$ref": "#/$defs/Decision"
+    },
+    "reasons": {
+      "items": {
+        "$ref": "#/$defs/LoanReasonCode"
+      },
+      "minItems": 1,
+      "title": "Reasons",
+      "type": "array"
+    },
+    "summary": {
+      "title": "Summary",
+      "type": "string"
+    },
+    "checklist": {
+      "default": [],
+      "items": {
+        "type": "string"
+      },
+      "title": "Checklist",
+      "type": "array"
+    },
+    "artifact_ids": {
+      "default": [],
+      "items": {
+        "type": "string"
+      },
+      "title": "Artifact Ids",
+      "type": "array"
+    },
+    "supersedes_case_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Supersedes Case Id"
+    },
+    "created_at": {
+      "format": "date-time",
+      "title": "Created At",
+      "type": "string"
+    }
+  },
+  "required": [
+    "case_id",
+    "event_id",
+    "loan_id",
+    "decision",
+    "reasons",
+    "summary",
+    "created_at"
+  ],
+  "title": "LoanCase",
+  "type": "object"
+}
