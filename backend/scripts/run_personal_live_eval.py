@@ -15,6 +15,16 @@ when opted in, LangSmith):
 Gates decide the exit code (any failed gate or step -> 1). A failed step records only
 ``error_type``; no number is filled in for it. ``--dry-run`` checks the environment and
 prints the planned call volume without calling any model.
+
+Cost cap (PM 12/17: gpt-4o-mini, five representative cases first, step by step,
+provisional cap USD 5; paid runs only after keys and cost are confirmed):
+- ``--representative`` / ``--cases ID[,ID...]`` run only those fixture cases (no gates:
+  gates need every fixture; the report says so).
+- Before any call the worst-case cost (planned calls x per-call input/output ceilings x
+  price) is compared with ``--max-cost-usd`` (default 5.0); over the cap, unknown price
+  (without ``--price-per-mtok in,out``) or a missing provider key -> exit 2, no call.
+- During the run the actual provider-reported usage is priced; once the next call could
+  pass the cap no further call is made and the report records ``stopped_by_cost_cap``.
 """
 
 import argparse
@@ -40,6 +50,228 @@ FIXTURE_FILES = (
 )
 PROVIDER_PACKAGES = {"openai": "langchain_openai", "anthropic": "langchain_anthropic"}
 PROVIDER_KEYS = {"openai": "OPENAI_API_KEY", "anthropic": "ANTHROPIC_API_KEY"}
+
+# --- Cost cap ---------------------------------------------------------------------------
+# USD per 1M tokens. Source: OpenAI model page for gpt-4o-mini, retrieved 2026-12-16; the
+# page lists the model as deprecated. Re-check the page before a paid run.
+PRICES_PER_MTOK = {
+    "openai:gpt-4o-mini": {"input": 0.15, "cached_input": 0.075, "output": 0.60},
+}
+PRICE_SOURCE = "OpenAI model page (gpt-4o-mini), retrieved 2026-12-16; listed as deprecated"
+# Offline test doubles only: init_chat_model cannot route this provider name to any API,
+# so nothing can be spent; their usage is priced at 0 and labelled as such.
+OFFLINE_PROVIDERS = frozenset({"fake"})
+DEFAULT_MAX_COST_USD = 5.0
+# Per-call ceilings for the worst case. Input: no call inside a Personal run can send more
+# than the run's token budget (ExecutionBudget: 20,000 tokens, 12 calls per run); prompts
+# of calls that run without that budget (classifier step, single-call baselines) are
+# checked against the same ceiling before the run. Output: the 512-token ceiling that
+# ``bounded_model`` applies, also set on the LIVE model for unbudgeted calls.
+MAX_INPUT_TOKENS_PER_CALL = 20_000
+MAX_OUTPUT_TOKENS_PER_CALL = 512
+MAX_CALLS_PER_RUN = 12
+# Upper bound of model calls per selected case, by step (see ``planned_calls``):
+# classifier = 1 call + 1 retry; pipeline = agent (1 + 1 retry) + one single-call
+# baseline; policy = deterministic graph (no call) + one single-call baseline.
+CALLS_PER_CASE = {"classifier": 2, "pipeline": 3, "policy_vs_single_call": 1}
+# Representative LIVE cases (PM 12/17: start with five, step by step), one per behaviour
+# and spread over the three steps. Fixed here so every paid run uses the same five.
+REPRESENTATIVE_CASES = (
+    "P01",  # closure with remaining sessions -> ACTION closure_with_remaining (pipeline)
+    "P04",  # suspension that cancels reservations -> ACTION suspension_affects (pipeline)
+    "S03-policy",  # correction/retraction of an earlier notice -> correction_received (policy)
+    "S14-A1",  # loan repayment deadline D-3 -> ACTION deadline_reminder_due (policy)
+    "C07",  # unrelated chat message -> unrelated (classifier)
+)
+
+
+class CostCapReached(RuntimeError):
+    """The next model call could pass the run's USD cap; no call was made."""
+
+
+def case_index():
+    """Fixture case id -> step that evaluates it. Ids must be unique across files."""
+    index = {}
+    for name, step in (
+        ("classification.json", "classifier"),
+        ("classification_holdout.json", "classifier"),
+        ("pipeline.json", "pipeline"),
+        ("pipeline_holdout.json", "pipeline"),
+    ):
+        for case in json.loads((FIXTURES / name).read_text()):
+            if case["id"] in index:
+                raise ValueError(f"duplicate case id {case['id']}")
+            index[case["id"]] = step
+    for case_id in json.loads((FIXTURES / "inputs.json").read_text()):
+        if case_id in index:
+            raise ValueError(f"duplicate case id {case_id}")
+        index[case_id] = "policy_vs_single_call"
+    return index
+
+
+def planned_calls_for(ids, repeat):
+    """Upper bound of model calls for selected case ids (``None`` = every fixture)."""
+    if ids is None:
+        full = planned_calls(repeat)
+        return {"per_repeat": full["total_max"] // repeat, "repeat": repeat, **full}
+    index = case_index()
+    by_step = {}
+    for case_id in ids:
+        by_step[index[case_id]] = by_step.get(index[case_id], 0) + 1
+    per_repeat = sum(CALLS_PER_CASE[step] * n for step, n in by_step.items())
+    return {
+        "cases_by_step": by_step,
+        "per_repeat": per_repeat,
+        "repeat": repeat,
+        "total_max": per_repeat * repeat,
+    }
+
+
+def price_for(model_name, override=None):
+    """(price per 1M tokens, source) or (None, reason) when no price is known."""
+    if override is not None:
+        return (
+            {"input": override[0], "cached_input": override[0], "output": override[1]},
+            "--price-per-mtok (caller supplied)",
+        )
+    if model_name in PRICES_PER_MTOK:
+        return PRICES_PER_MTOK[model_name], PRICE_SOURCE
+    provider = model_name.split(":", 1)[0] if ":" in model_name else None
+    if provider in OFFLINE_PROVIDERS:
+        return {"input": 0.0, "cached_input": 0.0, "output": 0.0}, "offline test double"
+    return None, "unknown model price; pass --price-per-mtok in,out"
+
+
+def per_call_worst_usd(price):
+    return (
+        MAX_INPUT_TOKENS_PER_CALL * price["input"] + MAX_OUTPUT_TOKENS_PER_CALL * price["output"]
+    ) / 1_000_000
+
+
+def cost_estimate(calls, price, cap):
+    """Worst case before any call: planned calls x per-call ceilings x price."""
+    per_call = per_call_worst_usd(price)
+    total = calls["total_max"] * per_call
+    return {
+        "planned_calls_max": calls["total_max"],
+        "per_call_max_input_tokens": MAX_INPUT_TOKENS_PER_CALL,
+        "per_call_max_output_tokens": MAX_OUTPUT_TOKENS_PER_CALL,
+        "per_call_worst_usd": round(per_call, 6),
+        "worst_case_usd": round(total, 6),
+        "cap_usd": cap,
+        "within_cap": total <= cap,
+    }
+
+
+def prompt_upper_bound(ids=None):
+    """Largest local input-token upper bound of the planned prompts (no network)."""
+    from langchain_core.messages import HumanMessage, SystemMessage
+
+    from app.agents.personal_budget import token_upper_bound, tool_schema_upper_bound
+    from app.agents.personal_classifier import SYSTEM_PROMPT, Candidate
+    from scripts import evaluate_personal, evaluate_personal_pipeline
+    from scripts.personal_eval_common import load_cases
+
+    wanted = None if ids is None else set(ids)
+
+    def keep(case_id):
+        return wanted is None or case_id in wanted
+
+    candidate = tool_schema_upper_bound([Candidate])
+    plan = tool_schema_upper_bound([evaluate_personal.PlanOutput])
+    bounds = [0]
+    for kind in ("classifier", "pipeline"):
+        for case in load_cases(kind, "all"):
+            if not keep(case["id"]):
+                continue
+            classify = [SystemMessage(content=SYSTEM_PROMPT), HumanMessage(content=case["text"])]
+            bounds.append(token_upper_bound(classify) + candidate)
+            if kind == "pipeline":
+                messages = evaluate_personal_pipeline.single_call_messages(case)
+                bounds.append(token_upper_bound(messages) + plan)
+    for case_id, facts in json.loads((FIXTURES / "inputs.json").read_text()).items():
+        if keep(case_id):
+            messages = evaluate_personal.single_call_messages(facts)
+            bounds.append(token_upper_bound(messages) + plan)
+    return max(bounds)
+
+
+def _cost_guard_class():
+    from langchain_core.callbacks import BaseCallbackHandler
+
+    class CostGuard(BaseCallbackHandler):
+        """Model-level callback: refuses a call that could pass the cap, prices usage.
+
+        ``raise_error`` makes the refusal propagate before the request is sent. A call
+        whose usage is not reported is charged at the per-call worst case.
+        """
+
+        raise_error = True
+
+        def __init__(self, cap_usd, price):
+            self.cap_usd = cap_usd
+            self.price = price
+            self.per_call_worst = per_call_worst_usd(price)
+            self.spent_usd = 0.0
+            self.calls = 0
+            self.unreported = 0
+            self.stopped = False
+
+        def before_call(self):
+            if self.stopped or self.spent_usd + self.per_call_worst > self.cap_usd:
+                self.stopped = True
+                raise CostCapReached("next model call could exceed the cost cap")
+            self.calls += 1
+
+        def record(self, input_tokens, output_tokens, cached_tokens=0):
+            cached = min(max(cached_tokens or 0, 0), input_tokens)
+            self.spent_usd += (
+                (input_tokens - cached) * self.price["input"]
+                + cached * self.price["cached_input"]
+                + output_tokens * self.price["output"]
+            ) / 1_000_000
+
+        def on_chat_model_start(self, serialized, messages, **kwargs):
+            self.before_call()
+
+        def on_llm_start(self, serialized, prompts, **kwargs):
+            self.before_call()
+
+        def on_llm_end(self, response, **kwargs):
+            try:
+                usage = response.generations[0][0].message.usage_metadata
+            except (AttributeError, IndexError, TypeError):
+                usage = None
+            if not usage or not isinstance(usage.get("input_tokens"), int):
+                self.unreported += 1
+                self.spent_usd += self.per_call_worst
+                return
+            details = usage.get("input_token_details") or {}
+            self.record(
+                usage["input_tokens"],
+                usage.get("output_tokens") or 0,
+                details.get("cache_read") or 0,
+            )
+
+        def on_llm_error(self, error, **kwargs):
+            # A failed request may still be billed: charge the worst case.
+            if not isinstance(error, CostCapReached):
+                self.spent_usd += self.per_call_worst
+
+        def summary(self):
+            return {
+                "cap_usd": self.cap_usd,
+                "spent_usd": round(self.spent_usd, 6),
+                "calls_started": self.calls,
+                "usage_unreported_calls": self.unreported,
+                "stopped_by_cost_cap": self.stopped,
+            }
+
+    return CostGuard
+
+
+def CostGuard(cap_usd, price):  # noqa: N802 - factory keeps langchain import lazy
+    return _cost_guard_class()(cap_usd, price)
 
 
 def git(*args):
@@ -327,24 +559,35 @@ def compare(previous, current):
     }
 
 
-def run_once(model, args):
+def run_once(model, args, ids=None):
     from scripts import evaluate_personal, evaluate_personal_classifier, evaluate_personal_pipeline
 
+    index = case_index() if ids is not None else {}
     steps = {}
     for name, fn in (
         (
             "classifier",
             lambda: evaluate_personal_classifier.report(
-                evaluate_personal_classifier.run(model, trace=args.trace, split=args.split),
+                evaluate_personal_classifier.run(
+                    model, trace=args.trace, split=args.split, ids=ids
+                ),
                 split=args.split,
+                ids=ids,
             ),
         ),
         (
             "pipeline",
-            lambda: evaluate_personal_pipeline.run(model, trace=args.trace, split=args.split),
+            lambda: evaluate_personal_pipeline.run(
+                model, trace=args.trace, split=args.split, ids=ids
+            ),
         ),
-        ("policy_vs_single_call", lambda: evaluate_personal.run_dataset(model, args.trace)),
+        (
+            "policy_vs_single_call",
+            lambda: evaluate_personal.run_dataset(model, args.trace, ids=ids),
+        ),
     ):
+        if ids is not None and not any(index[i] == name for i in ids):
+            continue  # subset run: no selected case in this step
         try:
             steps[name] = fn()
         except Exception as exc:  # record, never fabricate
@@ -371,9 +614,46 @@ def main(argv=None):
     parser.add_argument("--min-classifier-accuracy", type=float, default=0.95)
     parser.add_argument("--min-pipeline-accuracy", type=float, default=0.95)
     parser.add_argument("--max-error-rate", type=float, default=0.05)
+    selection = parser.add_mutually_exclusive_group()
+    selection.add_argument("--cases", help="Comma-separated fixture case ids only")
+    selection.add_argument(
+        "--representative",
+        action="store_true",
+        help="The fixed five representative cases (REPRESENTATIVE_CASES)",
+    )
+    parser.add_argument(
+        "--max-cost-usd",
+        type=float,
+        default=DEFAULT_MAX_COST_USD,
+        help="Refuse to start above, and stop before, this USD cost (default 5.0)",
+    )
+    parser.add_argument(
+        "--price-per-mtok",
+        help="in,out USD per 1M tokens for a model without a price in PRICES_PER_MTOK",
+    )
     args = parser.parse_args(argv)
     if not 1 <= args.repeat <= 5:
         parser.error("--repeat must be 1..5")
+    if not (math.isfinite(args.max_cost_usd) and args.max_cost_usd > 0):
+        parser.error("--max-cost-usd must be a finite number > 0")
+    override = None
+    if args.price_per_mtok is not None:
+        try:
+            override = tuple(float(v) for v in args.price_per_mtok.split(","))
+        except ValueError:
+            override = ()
+        if len(override) != 2 or not all(math.isfinite(v) and v >= 0 for v in override):
+            parser.error("--price-per-mtok must be two finite numbers >= 0: in,out")
+    ids = None
+    if args.representative:
+        ids = list(REPRESENTATIVE_CASES)
+    elif args.cases is not None:
+        ids = [c.strip() for c in args.cases.split(",") if c.strip()]
+        unknown = sorted(set(ids) - set(case_index()))
+        if not ids or unknown or len(set(ids)) != len(ids):
+            parser.error(f"--cases needs known, distinct fixture ids (unknown: {unknown})")
+    if ids is not None and args.official:
+        parser.error("--official needs every fixture; it cannot run with --cases/--representative")
     if not all(
         math.isfinite(value) and 0 <= value <= 1
         for value in (
@@ -408,17 +688,60 @@ def main(argv=None):
         "traced": args.trace,
         "planned_calls": planned_calls(args.repeat),
     }
+    calls = planned_calls_for(ids, args.repeat)
+    report["selection"] = {
+        "mode": "representative" if args.representative else ("cases" if ids else "all"),
+        "case_ids": ids,
+        "planned_calls": calls,
+    }
+    price, source = price_for(args.model, override)
+    bound = prompt_upper_bound(ids)
+    cost = {"price_per_mtok": price, "price_source": source, "prompt_upper_bound": bound}
+    refusals = []
+    if price is None:
+        refusals.append("unknown_model_price")
+    else:
+        cost.update(cost_estimate(calls, price, args.max_cost_usd))
+        if not cost["within_cap"]:
+            refusals.append("worst_case_over_cap")
+    if bound > MAX_INPUT_TOKENS_PER_CALL:
+        refusals.append("prompt_over_per_call_input_ceiling")
+    offline = env["provider"] in OFFLINE_PROVIDERS
+    if not offline and not env["provider_key_present"]:
+        refusals.append("provider_key_missing")
+    cost["refusals"] = refusals
+    report["cost"] = cost
     if args.dry_run:
         ready = env["provider_package_installed"] and env["provider_key_present"]
-        report["ready_for_live"] = ready and (not args.trace or env["langsmith_key_present"])
+        report["ready_for_live"] = (
+            ready and (not args.trace or env["langsmith_key_present"]) and not refusals
+        )
         report["passed"] = None  # nothing was evaluated
         _emit(report, args)
         return 0 if report["ready_for_live"] else 2
+    if refusals:
+        # Refused before any model object exists: no call can have been made.
+        report["passed"] = None
+        report["refused"] = refusals
+        _emit(report, args)
+        return 2
 
     from langchain.chat_models import init_chat_model
 
-    model = init_chat_model(args.model, timeout=30, max_retries=0)
-    runs = [run_once(model, args) for _ in range(args.repeat)]
+    guard = CostGuard(args.max_cost_usd, price)
+    model = init_chat_model(
+        args.model,
+        timeout=30,
+        max_retries=0,
+        max_tokens=MAX_OUTPUT_TOKENS_PER_CALL,
+        callbacks=[guard],
+    )
+    runs = []
+    for _ in range(args.repeat):
+        if guard.stopped:
+            break  # no further calls once the cap is reached
+        runs.append(run_once(model, args, ids))
+    report["cost"].update(guard.summary())
     steps = runs[-1]
     report["steps"] = steps
     if args.repeat > 1:
@@ -439,21 +762,51 @@ def main(argv=None):
         except Exception as exc:
             report["langsmith_runs"] = {"error_type": type(exc).__name__}
     all_gates = {}
-    for i, run in enumerate(runs):
-        for name, g in gates(run, args, report).items():
-            key = name if len(runs) == 1 else f"run{i + 1}:{name}"
-            all_gates[key] = g
+    if ids is None:
+        for i, run in enumerate(runs):
+            for name, g in gates(run, args, report).items():
+                key = name if len(runs) == 1 else f"run{i + 1}:{name}"
+                all_gates[key] = g
+    else:
+        report["gates_note"] = (
+            "subset run: gates need every fixture and are not computed; passed means every "
+            "selected case passed and no baseline call failed"
+        )
     report["gates"] = all_gates
     step_failed = any("error_type" in s for r in runs for s in r.values() if isinstance(s, dict))
     report["mandatory_safety_failures"] = sorted(
         k for k, g in all_gates.items() if g["mandatory_safety"] and not g["passed"]
     )
-    report["passed"] = not step_failed and all(g["passed"] for g in all_gates.values())
+    if ids is None:
+        report["passed"] = not step_failed and all(g["passed"] for g in all_gates.values())
+    else:
+        report["passed"] = not step_failed and all(subset_passed(run) for run in runs)
+    if guard.stopped:
+        report["passed"] = False
     if args.compare:
         report["comparison"] = compare(json.loads(args.compare.read_text()), report)
     report["finished_at"] = datetime.now(UTC).isoformat()
     _emit(report, args)
     return 0 if report["passed"] else 1
+
+
+def subset_passed(steps):
+    """Every selected primary row passed; baseline rows have no execution error."""
+    primary, baseline = [], []
+    for name, step in steps.items():
+        if not isinstance(step, dict):
+            continue
+        if name == "pipeline":
+            primary += step.get("agent", {}).get("rows", [])
+            baseline += step.get("single_call", {}).get("rows", [])
+        else:
+            primary += step.get("rows", [])
+            baseline += [r["single_call"] for r in step.get("rows", []) if "single_call" in r]
+    return (
+        bool(primary)
+        and all(r.get("passed") is True or r.get("status") == "pass" for r in primary)
+        and not any(r.get("error_type") for r in baseline)
+    )
 
 
 def _spread(runs):

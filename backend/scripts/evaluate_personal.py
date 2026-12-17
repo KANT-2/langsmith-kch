@@ -44,13 +44,18 @@ def fixed_hash(data, fields):
     return fixture_hash(fixed)
 
 
-def run_dataset(baseline_model=None, trace=False):
-    """Policy graph on every committed fixture; optional Single-call on the same facts."""
+def run_dataset(baseline_model=None, trace=False, ids=None):
+    """Policy graph on every committed fixture; optional Single-call on the same facts.
+
+    ``ids`` (LIVE subset runs) limits the cases; paired groups are then only checked
+    when every member is selected."""
     from scripts.personal_eval_common import completeness, failure_analysis, traced
     from scripts.personal_eval_stats import summarize
 
     inputs = json.loads((FIXTURES / "inputs.json").read_text())
     expected = json.loads((FIXTURES / "expected_plans.json").read_text())
+    if ids is not None:
+        inputs = {k: v for k, v in inputs.items() if k in set(ids)}
     graph = build_personal_graph()
     rows = []
     for case_id, facts in inputs.items():
@@ -86,6 +91,8 @@ def run_dataset(baseline_model=None, trace=False):
     paired = []
     by_id = {r["id"]: r for r in rows}
     for members, fields in PAIRS:
+        if ids is not None and not all(i in by_id for i in members):
+            continue
         hashes = {fixed_hash(inputs[i], fields) for i in members}
         paired.append(
             {

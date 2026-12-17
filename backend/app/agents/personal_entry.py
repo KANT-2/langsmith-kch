@@ -15,7 +15,7 @@ A draft may be prepared only when ``allows_draft(result)`` is True.
 """
 
 from datetime import date
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
@@ -59,6 +59,13 @@ class PersonalNoticeInput(BaseModel):
     goal: str | None = None
     goal_confirmed: bool = False
     unresolved_legal_question: bool = False
+    # S01 (PM 12/17): "inform" keeps a confirmed ACTION visible when legal grounding is
+    # unavailable or insufficient; drafting stays forbidden. Default unchanged.
+    evidence_gate: Literal["hold", "inform"] = "hold"
+    # S03 (PM 12/17): the host graph (#25) matched this notice to the earlier one it
+    # corrects and owns order, versions and invalidation. Personal re-judges the
+    # corrected content and never sets ``invalidate_previous`` itself.
+    host_ordered_correction: bool | None = None
 
     @field_validator("as_of")
     @classmethod
@@ -127,6 +134,46 @@ def allows_draft(result: PersonalResult | dict) -> bool:
     return False
 
 
+def draft_gate(result: PersonalResult | dict) -> dict:
+    """``allows_draft`` plus the shared reason a host shows when a draft is refused.
+
+    ``reason`` is ``ReasonCode.CITATION_NOT_VERIFIED`` when an otherwise draft-eligible
+    notice ACTION lacks verified grounding (S01: no draft before legal grounds are
+    verified), and None when drafting is allowed or the plan is not draft-eligible.
+    """
+    from app.schemas.common import ReasonCode
+
+    if allows_draft(result):
+        return {"allowed": True, "reason": None}
+    data = result.model_dump() if isinstance(result, PersonalResult) else result
+    plan = data.get("plan") if isinstance(data, dict) else None
+    eligible = (
+        isinstance(plan, dict)
+        and data.get("failure") is None
+        and plan.get("decision") == "ACTION"
+        and isinstance(plan.get("reason"), str)
+        and plan["reason"] in NOTICE_DRAFT_REASONS
+    )
+    return {
+        "allowed": False,
+        "reason": ReasonCode.CITATION_NOT_VERIFIED.value if eligible else None,
+    }
+
+
+def require_server_owner_id(inp: PersonalNoticeInput) -> PersonalNoticeInput:
+    """Opt-in strict check: both owner fields must be server-generated owner UUIDs.
+
+    The owner key is a server-generated UUID kept separate from any auth or session
+    token (PM 12/17). Existing callers that still use other ids are not rejected
+    unless they opt in here or via ``decide_notice(..., strict_owner_id=True)``.
+    """
+    from .personal_identity import is_server_owner_id
+
+    if not (is_server_owner_id(inp.owner_id) and is_server_owner_id(inp.authorized_owner_id)):
+        raise PermissionError("server owner id required")
+    return inp
+
+
 def allows_loan_draft(plan: dict) -> bool:
     """Loan plans use an explicit reason/artifact pair; never accept notice plans."""
     if not isinstance(plan, dict) or plan.get("decision") != "ACTION":
@@ -140,13 +187,24 @@ def allows_loan_draft(plan: dict) -> bool:
 
 
 def decide_notice(
-    inp: PersonalNoticeInput, model, *, budget=None, search=None, citation_selector=None, judge=None
+    inp: PersonalNoticeInput,
+    model,
+    *,
+    budget=None,
+    search=None,
+    citation_selector=None,
+    judge=None,
+    strict_owner_id=False,
 ) -> PersonalResult:
     """Decide one notice. Without ``budget`` a fresh default ``ExecutionBudget`` (12 calls,
-    20,000 tokens, 90 s) bounds the run; it never calls the provider unbounded."""
+    20,000 tokens, 90 s) bounds the run; it never calls the provider unbounded.
+
+    Owner ids never reach the model: the classifier receives only ``inp.text``."""
     from .personal_budget import ExecutionBudget
     from .personal_graph import build_notice_graph, run_notice_graph
 
+    if strict_owner_id is True:
+        require_server_owner_id(inp)
     if budget is None:
         budget = ExecutionBudget()
 
@@ -166,7 +224,12 @@ def decide_notice(
         }
     )
     graph = build_notice_graph(
-        model, budget=budget, search=search, citation_selector=citation_selector, judge=judge
+        model,
+        budget=budget,
+        search=search,
+        citation_selector=citation_selector,
+        judge=judge,
+        evidence_gate=inp.evidence_gate,
     )
     out = run_notice_graph(
         graph,
@@ -179,6 +242,7 @@ def decide_notice(
             "as_of": inp.as_of,
             "agreement_type": inp.agreement_type,
             "previous_artifact": inp.previous_artifact,
+            "host_ordered_correction": inp.host_ordered_correction is True,
         },
         budget=budget,
     )

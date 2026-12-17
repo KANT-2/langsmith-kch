@@ -195,8 +195,10 @@ def arm_report(rows, ids):
     }
 
 
-def run(model, *, trace=False, single_call=True, split="all"):
+def run(model, *, trace=False, single_call=True, split="all", ids=None):
     data = load_cases("pipeline", split)
+    if ids is not None:
+        data = [c for c in data if c["id"] in set(ids)]
     ids = [c["id"] for c in data]
     report = {
         "scope": "LIVE notice pipeline (classifier + policy + grounding), synthetic notices",

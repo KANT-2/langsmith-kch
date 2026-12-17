@@ -45,11 +45,60 @@ class NoticeState(TypedDict, total=False):
     retrieval_usage: dict
     agreement_type: str | None
     previous_artifact: bool
+    host_ordered_correction: bool
     grounding: dict
     plan: dict | None
 
 
-def build_notice_graph(model, *, budget=None, search=None, citation_selector=None, judge=None):
+EVIDENCE_GATES = ("hold", "inform")
+# S01 (PM 12/17): shown with the kept ACTION when grounding is not verified yet.
+EVIDENCE_PENDING_LINE = "법적 근거를 확인하기 전에는 요청서를 만들지 않아요."
+# Grounding failures that only mean "not enough verified support yet". Every other
+# failure (contradicting evidence, invalid or injected quotes, judge rejection or
+# error) keeps the fail-closed HOLD in every mode.
+INSUFFICIENT_FAILURES = frozenset({"no_citations", "too_few_documents"})
+INSUFFICIENT_PREFIXES = ("missing_support:", "evidence_not_annotated_for:", "not_applicable_to:")
+
+
+def insufficient_only(failures) -> bool:
+    """True when every grounding failure only says that support is missing."""
+
+    def missing(failure):
+        return failure in INSUFFICIENT_FAILURES or any(
+            failure.startswith(p) and len(failure) > len(p) for p in INSUFFICIENT_PREFIXES
+        )
+
+    failures = tuple(failures)
+    return bool(failures) and all(isinstance(f, str) and missing(f) for f in failures)
+
+
+def single_source_only(failures, citations, evidence, as_of):
+    """Rename ``quote_or_source_invalid`` to ``too_few_documents`` when every quote is
+    exact and in force and only the independent-document minimum is missing."""
+    from .personal_retrieval import verify_citations
+
+    failures = list(failures)
+    if "quote_or_source_invalid" not in failures:
+        return failures
+    pairs = [
+        (entry[0], entry[1])
+        for entry in citations or ()
+        if isinstance(entry, (tuple, list)) and len(entry) == 3
+    ]
+    if pairs and verify_citations(pairs, evidence, minimum=1, as_of=as_of):
+        return ["too_few_documents" if f == "quote_or_source_invalid" else f for f in failures]
+    return failures
+
+
+def build_notice_graph(
+    model,
+    *,
+    budget=None,
+    search=None,
+    citation_selector=None,
+    judge=None,
+    evidence_gate="hold",
+):
     """Run verified precheck -> classifier -> Personal plan, without side effects.
 
     The host supplies authenticated, independently verified context. The model
@@ -60,14 +109,50 @@ def build_notice_graph(model, *, budget=None, search=None, citation_selector=Non
     gets a fresh default ``ExecutionBudget`` (12 calls, 20,000 tokens, 90 s), and a
     model that cannot carry those limits fails closed. Search and grounding still
     need an explicit budget, shared with ``run_notice_graph`` for the run deadline.
+
+    ``evidence_gate`` (S01, PM decision 12/17):
+    - ``"hold"`` (default, unchanged): a grounding-required ACTION without verified
+      grounding becomes HOLD ``evidence_conflict``.
+    - ``"inform"``: when no search is connected or the search finds no or not enough
+      supporting evidence, the ACTION and its reason are kept so the confirmed fact can
+      be shown, with ``EVIDENCE_PENDING_LINE`` added and ``grounding.ok`` False
+      (``status`` "unavailable" / "insufficient"). Drafting stays forbidden:
+      ``allows_draft`` needs verified grounding. Contradicting evidence, search errors
+      and invalid citations still HOLD ``evidence_conflict`` (fail closed).
+
+    State ``host_ordered_correction`` (S03, #25 owns order/version/invalidation): the
+    host already matched this notice to the earlier one it corrects. Correction
+    headers are then ignored by the negation guard so the corrected content is
+    judged, the ``correction_received`` shortcut is skipped, and
+    ``invalidate_previous`` is left to the host (always False here).
     """
+    from dataclasses import replace
+
     from langgraph.graph import END, START, StateGraph
 
-    from .personal_classifier import Candidate, classify_with_retry, negates_event
+    from .personal_classifier import (
+        Candidate,
+        classify_with_retry,
+        negates_event,
+        strip_correction_header,
+    )
     from .personal_notice import evaluate_notice_candidate, precheck_notice
 
+    if evidence_gate not in EVIDENCE_GATES:
+        raise ValueError("unknown evidence gate")
+
+    def host_ordered(state):
+        return state.get("host_ordered_correction") is True
+
+    def verified_for(state):
+        verified = dict(state["verified"])
+        if host_ordered(state):
+            # The host has already handled order, version and invalidation (#25).
+            verified["correction_verified"] = False
+        return verified
+
     def gate(state: NoticeState):
-        blocked = precheck_notice(**state["verified"])
+        blocked = precheck_notice(**verified_for(state))
         return {"plan": blocked.as_dict() if blocked else None, "candidate": {}}
 
     def classify(state: NoticeState):
@@ -76,18 +161,28 @@ def build_notice_graph(model, *, budget=None, search=None, citation_selector=Non
         # Every model call is bounded; usage (include_raw) is always collected.
         run_budget = budget if budget is not None else ExecutionBudget()
         usage = {}
-        candidate = classify_with_retry(state["text"], model, budget=run_budget, usage=usage)
+        candidate = classify_with_retry(
+            state["text"],
+            model,
+            budget=run_budget,
+            usage=usage,
+            host_ordered_correction=host_ordered(state),
+        )
         return {"candidate": candidate.model_dump(), "classifier_usage": usage or {}}
 
     def decide(state: NoticeState):
+        ordered = host_ordered(state)
+        text = strip_correction_header(state["text"]) if ordered else state["text"]
         plan = evaluate_notice_candidate(
             Candidate.model_validate(state["candidate"]),
             goal=state.get("goal"),
             goal_confirmed=state.get("goal_confirmed") is True,
-            event_in_doubt=negates_event(state["text"]),
-            previous_artifact=state.get("previous_artifact") is True,
-            **state["verified"],
+            event_in_doubt=negates_event(text),
+            previous_artifact=state.get("previous_artifact") is True and not ordered,
+            **verified_for(state),
         )
+        if ordered:
+            plan = replace(plan, invalidate_previous=False)
         return {"plan": plan.as_dict()}
 
     def ground(state: NoticeState):
@@ -105,10 +200,29 @@ def build_notice_graph(model, *, budget=None, search=None, citation_selector=Non
             plan = Plan("HOLD", "evidence_conflict", (message,)).as_dict()
             return {"plan": plan, "citations": []}
 
+        def inform(status, failures, supported=(), excluded=()):
+            # S01: the confirmed fact stays visible; drafting needs verified grounding.
+            checklist = tuple(plan.checklist)
+            if EVIDENCE_PENDING_LINE not in checklist:
+                checklist += (EVIDENCE_PENDING_LINE,)
+            grounding = {
+                "ok": False,
+                "status": status,
+                "failures": list(failures),
+                "supported": [list(x) for x in supported],
+                "excluded": [list(x) for x in excluded],
+                "mode": "rules",
+                "assurance": "rules_only",
+            }
+            kept = replace(plan, checklist=checklist).as_dict()
+            return {"plan": kept, "citations": [], "grounding": grounding}
+
         plan = Plan(**state["plan"])
         required = state.get("unresolved_legal_question") is True
         if not search_required(plan, unresolved_legal_question=required):
             return {"citations": []}
+        if evidence_gate == "inform" and (search is None or citation_selector is None):
+            return inform("unavailable", ("search_unavailable",))
         if search is None or citation_selector is None or budget is None:
             return hold("검색 근거를 확인해 주세요.")
         try:
@@ -154,6 +268,11 @@ def build_notice_graph(model, *, budget=None, search=None, citation_selector=Non
             "assurance": verdict.assurance,
         }
         usage = {"search": search_usage, "selector": select_usage}
+        if not verdict.ok and evidence_gate == "inform":
+            failures = single_source_only(verdict.failures, citations, evidence, as_of)
+            if insufficient_only(failures):
+                out = inform("insufficient", failures, verdict.supported, verdict.excluded)
+                return {**out, "retrieval_usage": usage}
         if not verdict.ok:
             out = hold("근거가 판단을 뒷받침하는지 다시 확인해 주세요.")
             return {**out, "grounding": grounding, "retrieval_usage": usage}

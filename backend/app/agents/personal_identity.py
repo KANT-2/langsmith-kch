@@ -3,7 +3,28 @@
 import hashlib
 import json
 import unicodedata
+import uuid
 from datetime import datetime
+
+
+def new_owner_id() -> str:
+    """Server-generated owner key (uuid4), separate from any auth or session token.
+
+    Personal never derives it from a token, an email or model output; the host stores
+    it once per user and passes it as ``owner_id`` / ``authorized_owner_id``.
+    """
+    return str(uuid.uuid4())
+
+
+def is_server_owner_id(value) -> bool:
+    """True only for a canonical (lower-case, hyphenated) non-nil UUID string."""
+    if not isinstance(value, str) or len(value) != 36:
+        return False
+    try:
+        parsed = uuid.UUID(value)
+    except ValueError:
+        return False
+    return str(parsed) == value and parsed.int != 0
 
 
 def _normalize(value):

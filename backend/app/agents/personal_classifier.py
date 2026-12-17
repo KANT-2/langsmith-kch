@@ -31,7 +31,17 @@ SYSTEM_PROMPT = (
 )
 
 
-def classify_message(text: str, model, *, usage: dict | None = None, budget=None) -> Candidate:
+def classify_message(
+    text: str,
+    model,
+    *,
+    usage: dict | None = None,
+    budget=None,
+    host_ordered_correction: bool = False,
+) -> Candidate:
+    """Classify ``text``. With ``host_ordered_correction`` (the host has already
+    matched this notice to the earlier one it corrects), a leading correction header
+    is ignored by the negation guard; the model still sees the full text."""
     from langchain_core.messages import HumanMessage, SystemMessage
 
     if not text.strip() or len(text) > 16000:
@@ -84,7 +94,8 @@ def classify_message(text: str, model, *, usage: dict | None = None, budget=None
         return Candidate(category="uncertain", rationale="근거 확인 필요", evidence_excerpt="")
     # Literal evidence is not sufficient when the surrounding notice negates it.
     if candidate.category in {"closure", "temporary_closure", "succession"}:
-        if negates_event(text):
+        guarded = strip_correction_header(text) if host_ordered_correction is True else text
+        if negates_event(guarded):
             return Candidate(
                 category="uncertain", rationale="정정 또는 부정 표현 확인 필요", evidence_excerpt=""
             )
@@ -284,10 +295,42 @@ def negates_event(text: str) -> bool:
     return _normal_denies(sentences)
 
 
+# A correction header, not a retraction of the event ("[정정]", "정정:", "정정 공지",
+# "정정합니다.", "바로잡습니다."). Only stripped at the start of the text or of a line,
+# and only when the host has already ordered the correction (#25); "폐업을 정정/철회"
+# inside a sentence is never a header.
+_CORRECTION_HEADER = re.compile(
+    r"^[ \t]*(?:"
+    r"[\[【(（<]\s*정정(?:\s*(?:공지|안내))?\s*[\]】)）>]"
+    r"|정정\s*(?:공지|안내)\s*[:：\-–]?"
+    r"|정정\s*[:：\-–]"
+    r"|(?:정정합니다|바로잡습니다)\s*[.!]?"
+    r"|정정(?=\s)"
+    r")[ \t]*",
+    re.MULTILINE,
+)
+
+
+def strip_correction_header(text: str) -> str:
+    """Remove correction headers so the corrected content itself can be judged."""
+    previous = None
+    while previous != text:
+        previous, text = text, _CORRECTION_HEADER.sub("", text)
+    return text
+
+
 UNCERTAIN = Candidate(category="uncertain", rationale="근거 확인 필요", evidence_excerpt="")
 
 
-def classify_with_retry(text: str, model, *, usage: dict | None = None, budget=None, attempts=2):
+def classify_with_retry(
+    text: str,
+    model,
+    *,
+    usage: dict | None = None,
+    budget=None,
+    attempts=2,
+    host_ordered_correction: bool = False,
+):
     """Retry only malformed structured output; never retry budget, auth or input errors.
 
     After the last malformed attempt the result is ``uncertain`` so the policy holds
@@ -300,7 +343,13 @@ def classify_with_retry(text: str, model, *, usage: dict | None = None, budget=N
         for _ in range(attempts):
             step = {} if (usage is not None or budget is not None) else None
             try:
-                return classify_message(text, model, usage=step, budget=budget)
+                return classify_message(
+                    text,
+                    model,
+                    usage=step,
+                    budget=budget,
+                    host_ordered_correction=host_ordered_correction,
+                )
             except InvalidModelOutput:
                 totals["invalid_outputs"] += 1
                 continue

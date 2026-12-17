@@ -15,9 +15,14 @@ from scripts.personal_usage import UsageMeter
 SYSTEM_PROMPT_HAS_NO_LABELS = True  # the classifier prompt is fixed; see test for leakage
 
 
-def run(model, *, trace=False, split="all"):
+def selected_cases(split="all", ids=None):
+    cases = load_cases("classifier", split)
+    return cases if ids is None else [c for c in cases if c["id"] in set(ids)]
+
+
+def run(model, *, trace=False, split="all", ids=None):
     rows = []
-    for case in load_cases("classifier", split):
+    for case in selected_cases(split, ids):
         start = monotonic()
         meter = UsageMeter()
         row = {
@@ -49,11 +54,11 @@ def run(model, *, trace=False, split="all"):
     return rows
 
 
-def report(rows, *, split="all"):
+def report(rows, *, split="all", ids=None):
     def ok(row):
         return row.get("status") == "pass"
 
-    ids = [c["id"] for c in load_cases("classifier", split)]
+    ids = [c["id"] for c in selected_cases(split, ids)]
     return {
         "scope": "synthetic candidate classification (labels by PM, not real user data)",
         "summary": summarize(rows, ok=ok),
