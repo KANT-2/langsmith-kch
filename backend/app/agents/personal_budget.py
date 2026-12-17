@@ -14,6 +14,7 @@ class ExecutionBudget:
     tokens: int = 0
     started: float = field(default_factory=monotonic)
     _pending: dict[int, int] = field(default_factory=dict, init=False, repr=False)
+    closed: bool = field(default=False, init=False)
 
     _lock: Lock = field(default_factory=Lock, init=False, repr=False, compare=False)
 
@@ -26,8 +27,15 @@ class ExecutionBudget:
     def check_time(self):
         self.remaining_seconds()
 
+    def close(self):
+        """Refuse every later reservation, e.g. from work abandoned at the deadline."""
+        with self._lock:
+            self.closed = True
+
     def reserve(self, token_ceiling: int = 0):
         with self._lock:
+            if self.closed:
+                raise TimeoutError("execution budget closed")
             self.check_time()
             if type(token_ceiling) is not int or token_ceiling < 0:
                 raise ValueError("invalid token reservation")
@@ -48,6 +56,39 @@ class ExecutionBudget:
             del self._pending[reservation]
             self.tokens += actual - ceiling
             self.check_time()
+
+
+def run_with_deadline(budget, fn, /, *args, **kwargs):
+    """Return ``fn(...)`` or raise TimeoutError when the run deadline passes.
+
+    Per-call timeouts only bound each model request; a slow tool, search adapter or
+    graph step could still hold the caller past ``max_seconds``. This waits at most
+    the remaining run time. Work still running at the deadline is abandoned (Python
+    threads cannot be killed) and the budget is closed, so it cannot start another
+    model or tool call, and its result is never returned to the host.
+    """
+    import contextvars
+    import threading
+
+    remaining = budget.remaining_seconds()
+    outcome = {}
+    context = contextvars.copy_context()  # keep tracing/callback context
+
+    def target():
+        try:
+            outcome["value"] = context.run(fn, *args, **kwargs)
+        except BaseException as exc:  # re-raised in the caller's thread
+            outcome["error"] = exc
+
+    worker = threading.Thread(target=target, name="personal-run", daemon=True)
+    worker.start()
+    worker.join(remaining)
+    if worker.is_alive():
+        budget.close()
+        raise TimeoutError("execution deadline exceeded")
+    if "error" in outcome:
+        raise outcome["error"]
+    return outcome["value"]
 
 
 def token_upper_bound(messages) -> int:

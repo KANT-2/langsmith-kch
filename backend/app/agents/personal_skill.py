@@ -154,7 +154,7 @@ def run_skill_agent(agent, authorized_facts: dict, question: str, *, retries: in
 
     from langchain_core.messages import AIMessage, ToolMessage
 
-    from .personal_budget import ExecutionBudget
+    from .personal_budget import ExecutionBudget, run_with_deadline
     from .personal_policy import Plan
 
     if type(retries) is not int or not 0 <= retries <= 1:
@@ -166,7 +166,9 @@ def run_skill_agent(agent, authorized_facts: dict, question: str, *, retries: in
         attempts += 1
         try:
             budget.check_time()
-            result = agent.invoke({"messages": [{"role": "user", "content": question}]})
+            result = run_with_deadline(
+                budget, agent.invoke, {"messages": [{"role": "user", "content": question}]}
+            )
             budget.check_time()
             break
         except PermissionError:

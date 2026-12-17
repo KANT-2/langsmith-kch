@@ -167,6 +167,7 @@ def decide_notice(
             "as_of": inp.as_of,
             "agreement_type": inp.agreement_type,
         },
+        budget=budget,
     )
     return PersonalResult(
         plan=out["plan"],

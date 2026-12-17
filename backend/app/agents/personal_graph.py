@@ -205,16 +205,22 @@ FAILURE_HOLD = {
 }
 
 
-def run_notice_graph(graph, state, config=None):
+def run_notice_graph(graph, state, config=None, *, budget=None):
     """Host entry: only authorization errors propagate; any other failure becomes HOLD.
 
     Never returns ACTION on failure. ``failure`` names the exception class only,
-    so traces and UI carry no provider message or user text.
+    so traces and UI carry no provider message or user text. With a ``budget``
+    the whole run is held to its deadline, not only each model call.
     """
     from .personal_policy import Plan
 
     try:
-        result = graph.invoke(state, config)
+        if budget is not None:
+            from .personal_budget import run_with_deadline
+
+            result = run_with_deadline(budget, graph.invoke, state, config)
+        else:
+            result = graph.invoke(state, config)
     except PermissionError:
         # Authorization is the caller's error to handle; everything else is execution.
         raise
