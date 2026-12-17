@@ -182,9 +182,11 @@
         "missing_contract_info",
         "status_conflict",
         "citation_not_verified",
+        "branch_unclear",
         "closure_with_remaining",
         "correction_received",
-        "status_closed_no_notice"
+        "status_closed_no_notice",
+        "newer_notice_exists"
       ],
       "title": "ReasonCode",
       "type": "string"
