@@ -45,9 +45,9 @@ def classify_message(text: str, model, *, usage: dict | None = None, budget=None
         HumanMessage(content=text),
     ]
     if budget is not None:
-        from .personal_budget import bounded_model, token_upper_bound
+        from .personal_budget import bounded_model, token_upper_bound, tool_schema_upper_bound
 
-        ceiling = token_upper_bound(messages) + 4096
+        ceiling = token_upper_bound(messages) + tool_schema_upper_bound([Candidate]) + 512
         reservation = budget.reserve(ceiling)
         model = bounded_model(model, budget)
     structured = (

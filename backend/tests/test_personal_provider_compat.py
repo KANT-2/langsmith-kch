@@ -93,3 +93,9 @@ def test_tool_schema_reservation_includes_description():
         },
     }
     assert tool_schema_upper_bound([schema]) >= 3000
+
+
+def test_classifier_schema_counts_toward_budget():
+    from app.agents.personal_budget import tool_schema_upper_bound
+
+    assert tool_schema_upper_bound([Candidate]) > 512
