@@ -294,7 +294,9 @@ def test_r004_3_other_branch_is_silent(client, kw):
         "시설 문제점으로 12월 15일부로 운영을 종료합니다.",  # 리뷰 004 라운드 2 반례
         "A필라테스연남점입니다. 12월 15일부로 운영을 종료합니다.",  # 업체명·지점 붙여 씀
         "A필라테스 연남점과 강남점 모두 12월 15일부로 운영을 종료합니다.",  # 내 지점 포함
-        "강남점 공사 문제로 12월 15일부로 운영을 종료합니다.",  # 업체명 없는 지점 → 단정 안 함
+        "A필라테스 시설 문제점으로 12월 15일부로 운영을 종료합니다.",  # 라운드 3 반례
+        "A필라테스 문제점으로 12월 15일부로 운영을 종료합니다.",  # 업체명 바로 뒤 일반 낱말
+        "전 지점 12월 15일부로 운영을 종료합니다.",  # '지점'은 특정 지점이 아님
     ],
 )
 def test_r004_r2_words_ending_in_jeom_are_not_other_branch(client, body):
@@ -346,3 +348,26 @@ def test_s06_concurrent_approve_threads_save_one(client):
     for t in threads:
         t.join()
     assert set(results) == {DraftStatus.MOCK_SENT} and len(store.outbox) == 1
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        "강남점 12월 15일부로 운영을 종료합니다.",
+        "본점은 12월 15일부로 운영을 종료합니다.",
+    ],
+)
+def test_r004_r3_other_branch_name_without_business_is_hold(client, body):
+    """라운드 3: 업체명 없이 다른 지점 이름만 → 확인 요청(HOLD), 요청서 없음."""
+    case = notice(client, body=body)["case"]
+    assert (case["decision"], case["reasons"]) == ("HOLD", ["branch_unclear"])
+    assert case["checklist"] and case["draft_ids"] == []
+
+
+def test_r004_r3_unclear_branch_does_not_invalidate_pending_draft(client):
+    first = notice(client)["case"]
+    d = drafts(client, first["case_id"])["business"]
+    assert (
+        notice(client, body="강남점 12월 20일부로 운영을 종료합니다.")["case"]["decision"] == "HOLD"
+    )
+    assert client.get(f"/api/drafts/{d['draft_id']}").json()["status"] == "pending_approval"
