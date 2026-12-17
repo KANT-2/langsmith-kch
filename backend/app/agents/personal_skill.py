@@ -180,9 +180,7 @@ def run_skill_agent(agent, authorized_facts: dict, question: str, *, retries: in
     if others:
         return _failed(Plan, "contradicts_plan", attempts)
     if not any(
-        isinstance(m, ToolMessage)
-        and m.name == "check_personal_policy"
-        and m.status == "success"
+        isinstance(m, ToolMessage) and m.name == "check_personal_policy" and m.status == "success"
         for m in messages
     ):
         return _failed(Plan, "policy_tool_missing", attempts)
