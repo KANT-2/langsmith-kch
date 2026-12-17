@@ -109,6 +109,8 @@ def evaluate_history_graph(facts, event, history, *, authorized_owner_id, route_
         or facts.get("kind") != event.kind
     ):
         raise ValueError("event facts scope mismatch")
+    if "terms_version" in facts and facts["terms_version"] != event.terms_version:
+        raise ValueError("event terms version mismatch")
     flags = derive_history_flags(event, history, authorized_owner_id=authorized_owner_id)
     derived = dict(facts)
     for field in (

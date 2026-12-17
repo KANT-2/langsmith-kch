@@ -275,3 +275,20 @@ def test_invalid_settlement_preserves_reservation(actual):
     assert budget.tokens == 10
     budget.settle(reservation, 5)
     assert budget.tokens == 5
+
+
+def test_history_rejects_stale_terms_version():
+    event = VerifiedEvent(
+        "a",
+        "loan",
+        "repayment",
+        1,
+        None,
+        "e1",
+        "h1",
+        "2026-12-16T10:00:00+09:00",
+        {"status": "confirmed"},
+    )
+    facts = dict(owner_id="a", agreement_id="loan", kind="repayment", terms_version=2)
+    with pytest.raises(ValueError, match="terms version"):
+        evaluate_history_graph(facts, event, [], authorized_owner_id="a")
