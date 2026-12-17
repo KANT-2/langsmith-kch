@@ -220,6 +220,22 @@ def run_isolated(backend, fixture_root):
                          "source": "actual writer, scripted model"},
             "mode": "scripted_writer_component",
         }
+    output = writer_fixture.good_output()
+    output.drafts[1].body = "할부거래법 제16조에 따라 센터는 환급해야 합니다."
+    output.drafts[1].citation_ids = ["cit-1"]
+    inp = writer_fixture.make_input()
+    assert "cit-1" in {c.citation_id for c in inp.citations}
+    result = write_requests(inp, writer_fixture.Scripted(output, output, output))
+    blocked = (
+        not result.ok and result.output is None and result.attempts == 3
+        and any("법적 주장" in issue for issue in result.issues)
+    )
+    observations["S01-V05"] = {
+        "observed": {"draft_allowed": not blocked},
+        "evidence": {"attempts": result.attempts, "issues": result.issues,
+                     "source": "actual writer, scripted unsupported legal claim"},
+        "mode": "scripted_writer_component",
+    }
     for row in evaluate(observations):
         results.append({"case_id": row["id"], "mode": observations.get(row["id"], {}).get("mode", "unobserved"), "run_id": str(uuid4()),
                         "observed": row["observation"], "expected": row["expected"],

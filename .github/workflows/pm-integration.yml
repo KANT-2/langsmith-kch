@@ -30,8 +30,8 @@ jobs:
           git cat-file -e 17c881c7ef3c8d33ebbf9f5609afd78a8805f9ff^{commit}
           git merge --no-edit 17c881c7ef3c8d33ebbf9f5609afd78a8805f9ff
           git fetch origin refs/pull/23/head
-          git cat-file -e ea8fa10953b7676aa2b5586c406a4d854df8f67e^{commit}
-          git merge --no-edit ea8fa10953b7676aa2b5586c406a4d854df8f67e
+          git cat-file -e fb5a50c992c01e653c2b4c3bf6e8cc8283a27e36^{commit}
+          git merge --no-edit fb5a50c992c01e653c2b4c3bf6e8cc8283a27e36
           git fetch origin refs/pull/16/head
           git cat-file -e c783c4a017bbf92b35292243b3f0bb065e73ab3c^{commit}
           git merge --no-edit c783c4a017bbf92b35292243b3f0bb065e73ab3c
@@ -39,8 +39,8 @@ jobs:
           git cat-file -e 8baf00b0a0f312fa4537afd7ca14491519faae74^{commit}
           git merge --no-edit 8baf00b0a0f312fa4537afd7ca14491519faae74
           git fetch origin refs/pull/20/head
-          git cat-file -e 032d69bffa5d3d645e065adc52aa9d58f3b0c7a8^{commit}
-          git merge --no-edit 032d69bffa5d3d645e065adc52aa9d58f3b0c7a8
+          git cat-file -e aa32247ae5be23b87d5f1a2ff1fb25ae8bd9ba64^{commit}
+          git merge --no-edit aa32247ae5be23b87d5f1a2ff1fb25ae8bd9ba64
           git fetch origin refs/pull/21/head
           git cat-file -e 037703e084131c5d9b1ad6bc6f4d520a2b5d780a^{commit}
           git merge --no-edit 037703e084131c5d9b1ad6bc6f4d520a2b5d780a
