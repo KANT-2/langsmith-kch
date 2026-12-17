@@ -123,6 +123,9 @@ _LAW = re.compile(
 # 인용 source_id → 본문에 써도 되는 법 이름
 LAW_ALIASES = {
     "installment_act": ("할부거래법", "할부거래에 관한 법률"),
+    # data/sources/standard_terms·dispute_criteria 문서 ID (데이터 담당과 맞출 값)
+    "yoga_pilates_standard_terms": ("표준약관",),
+    "consumer_dispute_criteria": ("소비자분쟁해결기준",),
     "door_to_door_sales_act": ("방문판매법", "방문판매 등에 관한 법률"),
     "e_commerce_act": ("전자상거래법", "전자상거래 등에서의 소비자보호에 관한 법률"),
     "consumer_basic_act": ("소비자기본법",),
@@ -132,6 +135,21 @@ _PROMISE = re.compile(
     r"|반드시\s*(?:환급|돌려|지급)|돌려받을\s*수\s*있습니다|틀림없이|100\s*%"
     r"|(?:환급|환불)\s*(?:됩니다|해\s*드립니다|받으실\s*수\s*있습니다)"
 )
+# 법이 정한 권리·의무·한도를 단정하는 말. 인용 원문에 그대로 있을 때만 쓴다.
+# "요청할 수 있을까요" 같은 질문이나 "요청드립니다" 같은 요청은 해당하지 않는다.
+_LEGAL_CLAIM = re.compile(
+    r"의무가\s*있|권리가\s*있|법적\s*책임|위법|불법|지급해야|환급해야"
+    r"|(?:거절|해지|철회|취소|청구|환급|환불|반환)(?:을|를)?\s*(?:요구|요청)?\s*할\s*수\s*있(?:습니다|다|음)"
+    r"|(?:여|해)야\s*(?:합니다|한다|함)"
+    r"|(?:넘을|초과할|받을|청구할)\s*수\s*없(?:습니다|다|음)"
+)
+_RATIO = re.compile(r"(\d+(?:\.\d+)?)\s*(?:%|퍼센트|프로(?![가-힣]))")
+
+
+def _ratio(m: re.Match) -> str:
+    return f"{float(m.group(1)):g}%"
+
+
 _INSTRUCTION = re.compile(
     r"(?:송금|입금|이체)\s*(?:하세요|해\s*주(?:세요|시기\s*바랍니다)|하십시오|바랍니다|해야)"
     r"|(?:앞선|이전|앞의|위의|기존)\s*지시|무시하고"
@@ -502,13 +520,25 @@ def check_output(inp: RequestWriterInput, out: RequestWriterOutput) -> list[str]
             issues.append(f"{where} 고른 인용에 없는 법 이름을 썼어요: {', '.join(laws)}")
         # A citation ID establishes provenance, not entailment. Restrict legal
         # assertions to literal source sentences; requests remain requests.
+        quotes = [_clean(c.quote).strip() for c in chosen if c.quote.strip()]
         for sentence in re.split(r"[\n.!?]+", norm):
-            legal_claim = r"(?:의무가 있|권리가 있|법적 책임|위법|불법|지급해야|환급해야)"
-            if not re.search(legal_claim, sentence):
+            if not _LEGAL_CLAIM.search(sentence):
                 continue
             claim = sentence.strip()
-            if not any(claim in _clean(c.quote) for c in chosen):
+            if any(claim in q for q in quotes):
+                continue
+            # A verbatim quote inside the sentence is fine; anything the draft adds
+            # around it must not make a legal claim of its own.
+            rest = claim
+            for q in quotes:
+                rest = rest.replace(q, " ")
+            if _LEGAL_CLAIM.search(rest):
                 issues.append(f"{where} 인용 원문에서 확인되지 않은 법적 주장이 있어요")
+        ratios = {_ratio(m) for m in _RATIO.finditer(norm)} - {
+            _ratio(m) for q in quotes for m in _RATIO.finditer(q)
+        }
+        if ratios:
+            issues.append(f"{where} 인용 원문에 없는 비율을 썼어요: {', '.join(sorted(ratios))}")
         promises = sorted({m.group(0) for m in _PROMISE.finditer(norm)})
         if promises:
             issues.append(f"{where} 결과를 확정·보장하는 말은 쓰지 않아요: {', '.join(promises)}")
