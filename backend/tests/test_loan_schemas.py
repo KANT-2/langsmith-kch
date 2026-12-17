@@ -523,7 +523,7 @@ def test_every_personal_notice_reason_becomes_a_valid_case(decision, reason):
 
 
 # all_routes_resolved는 공지 전용으로 합의됨 (LoanReasonCode에 없음).
-# 차용 facts에서 나오면 거부 → PM 확인 중
+# 차용 facts에서 나오면 거부 (PM 확정 12/17 16:27, #20에서 차용 경로 수정)
 LOAN_PRECHECK = [x for x in PRECHECK if x[1] != "all_routes_resolved"]
 
 
@@ -550,7 +550,7 @@ def test_every_personal_loan_precheck_reason_becomes_a_valid_loan_case(decision,
         (AgreementKind.PASS, "notice_action_required"),  # 빼기로 한 이유
         (AgreementKind.PASS, "deadline_passed"),  # 차용 전용
         (AgreementKind.LOAN, "duplicate_notice"),  # 공지 전용
-        (AgreementKind.LOAN, "all_routes_resolved"),  # 공지 전용 (차용 precheck에서 나오면 PM 확인)
+        (AgreementKind.LOAN, "all_routes_resolved"),  # 공지 전용 (PM 확정)
         (AgreementKind.LOAN, "made_up"),
     ],
 )
