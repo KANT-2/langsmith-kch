@@ -35,7 +35,7 @@ from app.schemas import Decision, RequestWriterInput, RequestWriterOutput
 from app.verify.wording import BANNED_WORDS, find_banned_words
 
 MAX_REWRITES = 2
-REWRITE_LIMIT = 5  # max_rewrites로 받아 줄 수 있는 가장 큰 값
+REWRITE_LIMIT = 2  # max_rewrites로 받아 줄 수 있는 가장 큰 값
 MODEL_TIMEOUT_S = 60
 
 Generator = Callable[[list[BaseMessage]], RequestWriterOutput]
@@ -317,6 +317,42 @@ def _text_issues(where: str, text: str) -> list[str]:
     return issues
 
 
+def _contract_fact_issues(inp: RequestWriterInput, text: str) -> list[str]:
+    """Conservative numeric and branch checks against server-owned contract facts."""
+    p = inp.pass_record
+    norm = _clean(text)
+    issues = []
+    total = p.contract.total_sessions
+    used = p.usage.used_sessions
+    allowed_sessions = {v for v in (total, used) if type(v) is int}
+    if type(total) is int and type(used) is int and total >= used:
+        allowed_sessions.add(total - used)
+    installment = p.payment.installment
+    for match in re.finditer(r"(?<![\d.])(\d+)\s*회(?:차|분)?", norm):
+        if re.match(r"\s*(?:납부|결제|지불)", norm[match.end() :]):
+            if installment is None or int(match.group(1)) != installment.paid_count:
+                issues.append("계약과 다른 납부 횟수를 썼어요")
+            continue
+        prefix = norm[max(0, match.start() - 30) : match.start()]
+        expected = allowed_sessions
+        if re.search(r"(?:받지 못한|남은|미수강|미이용)\s*(?:수업|이용권)?\s*$", prefix):
+            expected = {total - used} if type(total) is int and type(used) is int else set()
+        elif re.search(r"(?:이용한|사용한|수강한)\s*(?:수업)?\s*$", prefix):
+            expected = {used} if type(used) is int else set()
+        elif re.search(r"(?:총|전체)\s*(?:수업)?\s*$", prefix):
+            expected = {total} if type(total) is int else set()
+        if int(match.group(1)) not in expected:
+            issues.append("계약과 다른 이용 횟수를 썼어요")
+    for match in re.finditer(r"(?<![\d.])(\d+)\s*개월\s*할부", norm):
+        if installment is None or int(match.group(1)) != installment.months:
+            issues.append("계약과 다른 할부 기간을 썼어요")
+    branch = p.business.branch
+    for match in re.finditer(r"([가-힣]+점)\s*(?=이용권|회원권|센터|에서|의)", norm):
+        if branch and match.group(1) != branch:
+            issues.append("계약과 다른 지점을 썼어요")
+    return issues
+
+
 def check_output(inp: RequestWriterInput, out: RequestWriterOutput) -> list[str]:
     """문제 목록. 비어 있으면 통과. out은 자리표시를 바꾸기 전의 모델 출력."""
     issues: list[str] = input_issues(inp)
@@ -350,6 +386,7 @@ def check_output(inp: RequestWriterInput, out: RequestWriterOutput) -> list[str]
         issues += _placeholder_issues(where, d.title, available)
         issues += _placeholder_issues(where, d.body, available)
         issues += _text_issues(where, text)
+        issues += _contract_fact_issues(inp, text)
         for e in d.evidence:
             issues += _placeholder_issues(f"{where} 증빙", e.label, available)
             issues += _text_issues(f"{where} 증빙", e.label)
