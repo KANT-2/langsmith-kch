@@ -79,3 +79,17 @@ def test_openai_transport_limits_are_applied_without_network():
     assert 0 < bounded.root_client.timeout <= 10
     assert 0 < bounded.root_async_client.timeout <= 10
     assert bounded.max_tokens == 512
+
+
+def test_tool_schema_reservation_includes_description():
+    from app.agents.personal_budget import tool_schema_upper_bound
+
+    schema = {
+        "type": "function",
+        "function": {
+            "name": "lookup",
+            "description": "가" * 1000,
+            "parameters": {"type": "object", "properties": {}},
+        },
+    }
+    assert tool_schema_upper_bound([schema]) >= 3000

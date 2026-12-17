@@ -83,9 +83,10 @@ def budget_middleware(budget):
         if request.system_message is not None:
             messages.insert(0, request.system_message)
         from .personal_budget import bounded_model as limit_model
-        from .personal_budget import token_upper_bound
+        from .personal_budget import token_upper_bound, tool_schema_upper_bound
 
-        reservation = budget.reserve(token_upper_bound(messages) + 4096)
+        schema_tokens = tool_schema_upper_bound(request.tools)
+        reservation = budget.reserve(token_upper_bound(messages) + schema_tokens + 512)
         bounded = limit_model(model, budget)
         response = handler(request.override(model=bounded))
         total = 0

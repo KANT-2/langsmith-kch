@@ -96,3 +96,15 @@ def bounded_model(model, budget):
     if any(getattr(bounded, key, None) != value for key, value in limits.items()):
         raise ValueError("provider execution limits unavailable")
     return bounded
+
+
+def tool_schema_upper_bound(tools) -> int:
+    """Reserve serialized tool definitions, including descriptions and argument schemas."""
+    import json
+
+    from langchain_core.utils.function_calling import convert_to_openai_tool
+
+    return sum(
+        len(json.dumps(convert_to_openai_tool(tool), ensure_ascii=False).encode("utf-8")) + 16
+        for tool in tools
+    )
