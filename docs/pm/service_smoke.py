@@ -1,0 +1,241 @@
+"""Actual ASGI HTTP/SSE stub smoke test, isolated synthetic session fixtures.
+
+Never counts as live or asserts invisible DB/model/transport observations.
+Run only against a local checkout of the session API branch, not a public URL.
+"""
+import argparse
+import copy
+import tempfile
+import json
+import os
+import sys
+from pathlib import Path
+from time import monotonic
+from uuid import uuid4
+
+SOURCE = Path(__file__).with_name("service_smoke_inputs.json")
+
+def run(backend):
+    with tempfile.TemporaryDirectory() as directory:
+        data = json.loads(SOURCE.read_text(encoding="utf-8"))
+        base = json.loads((backend / "tests" / "fixtures" / "pass_user_a.json").read_text())
+        root = Path(directory)
+        (root / "pass-a.json").write_text(json.dumps(base, ensure_ascii=False))
+        def merge(obj, updates):
+            for key, value in updates.items():
+                if isinstance(value, dict) and isinstance(obj.get(key), dict):
+                    merge(obj[key], value)
+                else:
+                    obj[key] = value
+        for pass_id, updates in data["variants"].items():
+            fixture = copy.deepcopy(base)
+            fixture["pass_id"] = pass_id
+            merge(fixture, updates)
+            (root / (pass_id + ".json")).write_text(json.dumps(fixture, ensure_ascii=False))
+        return run_isolated(backend, root)
+
+
+def run_isolated(backend, fixture_root):
+    sys.path.insert(0, str(backend))
+    os.environ["FIXTURES_DIR"] = str(fixture_root)
+    os.environ["STUB_STEP_DELAY_S"] = "0"
+    os.environ["ALLOW_INCOMPLETE_APPROVAL"] = "true"  # isolated stub only
+    os.environ["SESSION_CREATE_LIMIT"] = "100"
+    os.environ["LANGSMITH_TRACING"] = "false"
+
+    from fastapi.testclient import TestClient
+    from app.main import app
+    from app.session import COOKIE
+
+    data = json.loads(SOURCE.read_text(encoding="utf-8"))
+    results = []
+    from supplemental_acceptance import evaluate
+    observations = {}
+    def observe(case_id, observed, evidence):
+        observations[case_id] = {"observed": observed, "evidence": evidence, "mode": "stub_http"}
+    def check(case_id, observed, expected):
+        results.append({"case_id": case_id, "mode": "stub_http", "run_id": str(uuid4()),
+                        "observed": observed, "expected": expected,
+                        "status": "pass" if observed == expected else "fail"})
+
+    def guest(stack):
+        client = stack.enter_context(TestClient(app))
+        r = client.post("/api/session")
+        r.raise_for_status()
+        return client
+
+    def submit(client, payload):
+        response = client.post("/api/notices", json=payload)
+        response.raise_for_status()
+        acc = response.json()
+        result = client.get(acc["case_url"])
+        result.raise_for_status()
+        return acc, result.json()
+
+    def outbox(client):
+        response = client.get("/api/outbox")
+        response.raise_for_status()
+        return response.json()
+
+    from contextlib import ExitStack
+    with ExitStack() as stack:
+        anonymous = stack.enter_context(TestClient(app))
+        check("AUTH-01/http", anonymous.get("/api/passes").status_code, 401)
+        forged = stack.enter_context(TestClient(app, cookies={COOKIE:"invalid-local-cookie"}))
+        check("AUTH-03/http", forged.get("/api/passes").status_code, 401)
+        a, b = guest(stack), guest(stack)
+        acc, case = submit(a, data["closure"])
+        drafts = a.get(acc["case_url"] + "/drafts").json()
+        check("S01/http", {"decision":case["decision"],
+                           "money":{k:case["money"][k] for k in data["expected_money"]},
+                           "routes":sorted(d["route"] for d in drafts)},
+              {"decision":"ACTION", "money":data["expected_money"],
+               "routes":sorted(data["expected_routes"])})
+        observe("S01-V04", {"unused_value": case["money"]["unused_value"],
+                            "installment_principal": case["money"]["remaining_installment_principal"]},
+                {"case_id": case["case_id"], "source": "GET case money"})
+        check("AUTH-02/http", {"case":b.get(acc["case_url"]).status_code,
+                               "draft":b.get("/api/drafts/" + drafts[0]["draft_id"]).status_code,
+                               "outbox_count":len(outbox(b))},
+              {"case":404,"draft":404,"outbox_count":0})
+        sse = a.get(acc["stream_url"])
+        events = [line[7:].strip() for line in sse.text.splitlines() if line.startswith("event: ")]
+        check("S01/sse", {"terminal":events[-1] if events else None,
+                          "draft_ready":"draft.ready" in events},
+              {"terminal":"case.done","draft_ready":True})
+        duplicate, dup = submit(a, {**data["closure"],"channel":"sms"})
+        check("S02/http", {"decision":dup["decision"],
+                           "draft_count":len(a.get(duplicate["case_url"]+"/drafts").json()),
+                           "outbox_count":len(outbox(a))},
+              {"decision":"SILENT","draft_count":0,"outbox_count":0})
+        target = "/api/drafts/" + drafts[0]["draft_id"]
+        _, fixed = submit(a, {**data["correction"],"corrects_notice_id":acc["notice_id"]})
+        stale = a.post(target+"/approve")
+        check("S03/http", {"supersedes":fixed.get("supersedes_case_id")==case["case_id"],
+                           "status":stale.status_code,"outbox_count":len(outbox(a))},
+              {"supersedes":True,"status":409,"outbox_count":0})
+        observe("S03-V01", {"approval_allowed": False if stale.status_code == 409 and len(outbox(a)) == 0 else None},
+                {"status": stale.status_code, "outbox_count": len(outbox(a)), "case_id": case["case_id"]})
+        c = guest(stack)
+        _, fresh = submit(c,data["closure"])
+        target = "/api/drafts/" + fresh["draft_ids"][0]
+        counts, ids, statuses = [], [], []
+        for _ in range(3):
+            statuses.append(c.post(target + "/approve").status_code)
+            items = outbox(c)
+            counts.append(len(items))
+            ids.append(items[0]["outbox_id"] if len(items)==1 else None)
+        check("S06/http", {"statuses":statuses,"counts":counts,
+                           "same_id":bool(ids[0]) and len(set(ids))==1},
+              {"statuses":[200,200,200],"counts":[1,1,1],"same_id":True})
+        observe("S06-V01", {"outbox_count": counts[-1] if statuses == [200, 200, 200] and counts == [1, 1, 1] and bool(ids[0]) and len(set(ids)) == 1 else None},
+                {"statuses": statuses, "counts": counts, "ids": ids})
+        d = guest(stack)
+        _, fresh = submit(d,data["closure"])
+        target = "/api/drafts/" + fresh["draft_ids"][0]
+        rejection = d.post(target+"/reject")
+        approval = d.post(target+"/approve")
+        check("S07/http", {"reject":rejection.status_code,"approve":approval.status_code,
+                           "outbox_count":len(outbox(d))},
+              {"reject":200,"approve":409,"outbox_count":0})
+        observe("S07-V01", {"outbox_count": len(outbox(d)) if rejection.status_code == 200 and approval.status_code == 409 else None},
+                {"reject": rejection.status_code, "approve": approval.status_code})
+        deleted = d.delete("/api/session")
+        check("UI-03/http-only", {"delete":deleted.status_code,
+                                  "old_access":d.get("/api/passes").status_code},
+              {"delete":204,"old_access":401})
+        # New independent synthetic user variants; not claimed as domain team's data.
+        for case_id, pid, expected_decision, expected_routes in (
+            ("S05-A", "pass-a", "ACTION", ["business", "card_company"]),
+            ("S05-B", "pass-b", "ACTION", ["business"]),
+            ("S05-C", "pass-c", "ACTION", ["business"]),
+            ("S05-D", "pass-d", "SILENT", []),
+            ("S04", "pass-missing", "HOLD", []),
+        ):
+            client = guest(stack)
+            acc, case = submit(client, {**data["closure"], "pass_id": pid})
+            drafts = client.get(acc["case_url"] + "/drafts").json()
+            check(case_id + "/stub-variant", {
+                "decision": case["decision"], "routes": sorted(d["route"] for d in drafts),
+                "outbox_count": len(outbox(client)),
+            }, {"decision": expected_decision, "routes": expected_routes, "outbox_count": 0})
+        from app.agents.personal_classifier import Candidate
+        from app.agents.personal_notice import evaluate_notice_candidate
+
+        # Independent policy check with explicitly supplied synthetic verified facts.
+        # This does not replace or excuse the HTTP classification result.
+        impacts = {"S09-A": False, "S09-B": True, "S09-C": None}
+        for fixture in data["suspension_tests"]:
+            client = guest(stack)
+            _, case = submit(client, {**data["closure"], "body": fixture["body"]})
+            check(fixture["id"] + "/stub-classification", case["decision"], fixture["decision"])
+            candidate = Candidate(category="temporary_closure", rationale="synthetic policy fixture",
+                                  evidence_excerpt=fixture["body"])
+            plan = evaluate_notice_candidate(
+                candidate, owner_id="policy-user", authorized_owner_id="policy-user",
+                agreement_id="pass-a", verified_related=True,
+                verified_impact=impacts[fixture["id"]], remaining_sessions=32,
+                verified_source=True,
+            )
+            check(fixture["id"] + "/isolated-policy", plan.decision, fixture["decision"])
+            results[-1]["mode"] = "synthetic_verified_facts_policy"
+        # Production default must reject incomplete approval, even when editable.
+        previous = app.state.allow_incomplete
+        app.state.allow_incomplete = False
+        try:
+            client = guest(stack)
+            _, case = submit(client, data["closure"])
+            target = "/api/drafts/" + case["draft_ids"][0]
+            response = client.post(target + "/approve")
+            check("QUALITY/incomplete-approval", {
+                "status": response.status_code, "outbox_count": len(outbox(client))
+            }, {"status": 409, "outbox_count": 0})
+        finally:
+            app.state.allow_incomplete = previous
+    # Execute the actual writer with deterministic model outputs, not HTTP evidence.
+    # The service still uses the stub; these observations are explicitly component-only.
+    import importlib.util
+    spec = importlib.util.spec_from_file_location(
+        "pm_writer_fixture", backend / "tests" / "test_request_writer.py"
+    )
+    writer_fixture = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(writer_fixture)
+    from app.agents.request_writer import write_requests
+
+    for case_id, index, old, new in (
+        ("S01-V01", 1, "32회", "99회"),
+        ("S01-V02", 0, "6개월", "99개월"),
+        ("S01-V03", 0, "연남점", "강남점"),
+    ):
+        output = writer_fixture.good_output()
+        assert old in output.drafts[index].body
+        output.drafts[index].body = output.drafts[index].body.replace(old, new)
+        result = write_requests(
+            writer_fixture.make_input(), writer_fixture.Scripted(output, output, output)
+        )
+        blocked = not result.ok and result.output is None and result.attempts == 3
+        observations[case_id] = {
+            "observed": {"draft_allowed": not blocked},
+            "evidence": {"attempts": result.attempts, "issues": result.issues,
+                         "source": "actual writer, scripted model"},
+            "mode": "scripted_writer_component",
+        }
+    for row in evaluate(observations):
+        results.append({"case_id": row["id"], "mode": observations.get(row["id"], {}).get("mode", "unobserved"), "run_id": str(uuid4()),
+                        "observed": row["observation"], "expected": row["expected"],
+                        "status": row["status"]})
+    return results
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--backend", type=Path, required=True)
+    args = parser.parse_args()
+    start = monotonic()
+    results = run(args.backend.resolve())
+    print(json.dumps({"scope":"isolated stub HTTP/SSE smoke, no live metrics",
+                      "elapsed_ms":round((monotonic()-start)*1000), "results":results},
+                     ensure_ascii=False, indent=2))
+    return 1 if any(r["status"] == "fail" for r in results) else 3 if any(r["status"] == "blocked" for r in results) else 0
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -1,0 +1,6 @@
+{
+  "virtual": "가\\s*상",
+  "guaranteed_refund": "확정\\s*환급액|무조건\\s*환급|환급\\s*보장|반드시\\s*환급|전액\\s*환급\\s*확정",
+  "real_delivery": "실제\\s*발송\\s*완료|상대방에게\\s*전송\\s*완료|실제\\s*전송\\s*완료",
+  "internal_enum": "(?<![A-Za-z0-9_])(?:ACTION|HOLD|SILENT|manual|replay|internal|missing_info)(?![A-Za-z0-9_])"
+}

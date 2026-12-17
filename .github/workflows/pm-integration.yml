@@ -1,0 +1,106 @@
+name: PM integration snapshot
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/pm-integration.yml'
+permissions:
+  contents: read
+jobs:
+  integration:
+    if: github.head_ref == 'feat/pm-personal-policy'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+      - name: Merge pinned team heads locally
+        run: |
+          git config user.name "PM integration"
+          git config user.email "pm-integration@example.invalid"
+          git merge --no-edit ${{ github.event.pull_request.base.sha }}
+          git fetch origin refs/pull/14/head
+          git cat-file -e acbabd9bec30fc610a3f8793ab65e54299d3be49^{commit}
+          git merge --no-edit acbabd9bec30fc610a3f8793ab65e54299d3be49
+          git fetch origin refs/pull/17/head
+          git cat-file -e 9a5d8661b6bf778e66328df33dfb05710b21e72d^{commit}
+          git merge --no-edit 9a5d8661b6bf778e66328df33dfb05710b21e72d
+          git fetch origin refs/pull/15/head
+          git cat-file -e 17c881c7ef3c8d33ebbf9f5609afd78a8805f9ff^{commit}
+          git merge --no-edit 17c881c7ef3c8d33ebbf9f5609afd78a8805f9ff
+          git fetch origin refs/pull/23/head
+          git cat-file -e d42097292fc2476fcfcc261978efa092ee098e4d^{commit}
+          git merge --no-edit d42097292fc2476fcfcc261978efa092ee098e4d
+          git fetch origin refs/pull/16/head
+          git cat-file -e c783c4a017bbf92b35292243b3f0bb065e73ab3c^{commit}
+          git merge --no-edit c783c4a017bbf92b35292243b3f0bb065e73ab3c
+          git fetch origin refs/pull/19/head
+          git cat-file -e 8baf00b0a0f312fa4537afd7ca14491519faae74^{commit}
+          git merge --no-edit 8baf00b0a0f312fa4537afd7ca14491519faae74
+          git fetch origin refs/pull/20/head
+          git cat-file -e 032d69bffa5d3d645e065adc52aa9d58f3b0c7a8^{commit}
+          git merge --no-edit 032d69bffa5d3d645e065adc52aa9d58f3b0c7a8
+          git fetch origin refs/pull/21/head
+          git cat-file -e 037703e084131c5d9b1ad6bc6f4d520a2b5d780a^{commit}
+          git merge --no-edit 037703e084131c5d9b1ad6bc6f4d520a2b5d780a
+          git fetch origin refs/pull/22/head
+          git cat-file -e 321feda92704eb5a93ea514c6990b06bd930a27c^{commit}
+          git merge --no-edit 321feda92704eb5a93ea514c6990b06bd930a27c
+          git fetch origin refs/pull/24/head
+          if ! git merge --no-edit ce2a41d6d7c4cc9ecd67aee171d71e743e2fa63d; then
+            test "$(git diff --name-only --diff-filter=U | sort)" = "$(printf '%s\n' docs/schemas/Case.schema.json docs/schemas/RequestWriterInput.schema.json)"
+            git checkout --ours -- docs/schemas/Case.schema.json docs/schemas/RequestWriterInput.schema.json
+            git add docs/schemas/Case.schema.json docs/schemas/RequestWriterInput.schema.json
+            git commit --no-edit
+          fi
+          git fetch origin refs/pull/25/head
+          git merge --no-edit 34f2dee7210e9d0c82b67ea912554b06e4892188
+          python docs/pm/apply_notice_integration.py
+          git log -1 --format=%H
+          git status --short
+      - uses: astral-sh/setup-uv@v6
+      - name: Backend
+        working-directory: backend
+        run: |
+          uv sync --frozen
+          uv run python -m app.schemas.export
+          uv run ruff format app/graph/notice_graph.py tests/test_flow.py tests/test_graph.py
+          uv run ruff check .
+          uv run ruff format --check .
+          PYTHONPATH=. uv run python ../docs/pm/check_shared_reasons.py
+          uv run pytest -q
+      - name: Supplemental HTTP evidence (partial, not LIVE)
+        if: success()
+        working-directory: backend
+        run: |
+          set +e
+          uv run python ../docs/pm/service_smoke.py --backend . > ../pm-http-evidence.json
+          status=$?
+          set -e
+          cat ../pm-http-evidence.json
+          echo "HTTP acceptance exit: $status" >> "$GITHUB_STEP_SUMMARY"
+          if [ "$status" = 3 ]; then
+            echo "::warning::Acceptance blocked: missing observations remain"
+          elif [ "$status" != 0 ]; then
+            exit "$status"
+          fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pm-http-evidence
+          path: pm-http-evidence.json
+          if-no-files-found: warn
+      - uses: actions/setup-node@v4
+        if: success()
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Frontend
+        if: success()
+        working-directory: frontend
+        run: |
+          npm ci
+          npm run lint
+          npm run build
