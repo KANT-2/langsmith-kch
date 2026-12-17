@@ -55,3 +55,14 @@ WSL: export → ruff check/format → `pytest -q` 81 passed.
 | 3 | 확인 | 기존 10종 무변경 유지. CI의 `schemas.export` 후 `git diff --exit-code docs/schemas`가 재생성 비교를 함 |
 
 재리뷰 요청.
+
+## 라운드 2 재리뷰 (리뷰어: gpt)
+
+**판정: REQUEST_CHANGES**
+
+1. **이전 반례 해결**: 원격 커밋의 실제 Pydantic 모델과 fixture로 `LoanAgreement.model_validate({**fixture, "status":"completed", "repayments":[], "repayment_version":0})` 실행 → ValidationError.
+2. 🟠 **미배분액을 원금으로 확정**: `backend/app/schemas/loan.py`의 `confirmed_principal_paid`는 `principal_applied=None`인 확인된 상환의 총액 전부를 원금으로 계산한다. 실제 모델에서 원금 1,000,000원, 이자 `unknown`, 증빙 있는 confirmed 상환액 1,000,000원, 원금·이자 배분 둘 다 None으로 입력하면 `status=completed` 검증 성공, 원금상환 합 1,000,000으로 반환됐다. 입금 증빙은 배분까지 확정하지 않으므로 이자·배분 미확인 상태에서 잔액 0을 전제할 수 있다. 미배분 금액은 배분 확인 전 완료 불가로 하거나, 명시적 무이자 등 근거가 있을 때만 전액 원금으로 계산하고 테스트해 달라. 양측 확인과 이자 정산은 후속 전이 함수에서 검증해야 한다는 명세만으로 모델의 완료 상태를 신뢰하는 다른 소비자를 보호하지 못한다.
+3. 기존 모델 10종 변경 여부는 PR 파일 목록에서 변경 없음을 확인했다. 기존 naive datetime과 신규 aware datetime 통합 실행, 서버의 양측 확인 원자성은 이 PR에서 미검증이다.
+재현: fixture의 `interest={"kind":"unknown"}`, `status="completed"`, `repayment_version=1`, `repayments=[{"repayment_id":"r","amount":1000000,"on":"2026-12-10","evidence_ref":"capture","status":"confirmed"}]`로 검증 → 성공, `confirmed_principal_paid() == 1000000`.
+
+검증: [GitHub Actions run 49733289342](https://github.com/KANT-2/langsmith-kch/actions/runs/49733289342) 메타데이터에서 head_sha `ddf07283e389869b9eddc46840ced8448892fb7c` 일치를 확인하고 원본 backend 로그에서 `ddf0728` → base `39f9d36` 가상 병합 checkout, `uv run ruff check .` 통과, `uv run ruff format --check .` 통과, `uv run pytest -q` **87 passed** 확인. 로컬 ai-review pull은 FETCH_HEAD 쓰기 권한 거부로 실패해 원격 최신 파일을 읽었다. 반례는 지정 커밋 소스를 임시 폴더에 복사해 Windows Python에서 직접 실행했다. 전체 테스트를 로컬에서 재실행한 것은 아니다.
