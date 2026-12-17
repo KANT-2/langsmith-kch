@@ -129,9 +129,13 @@ def main(argv=None) -> int:
     ap.add_argument("--out", type=Path, default=Path(f"/tmp/pm-run-{int(time.time())}"))
     ap.add_argument("--live-step", choices=["representative", "safety", "full", "repeat3"])
     ap.add_argument("--base-url", help="deployed backend URL (reported only)")
+    ap.add_argument("--budget-ledger", type=Path, help="shared SQLite campaign budget file")
+    ap.add_argument("--max-cost-usd", type=float, default=5.0)
     args = ap.parse_args(argv)
 
-    out = args.out
+    if args.live_step and not args.budget_ledger:
+        ap.error("--live-step requires a shared --budget-ledger")
+    out = args.out.resolve()
     out.mkdir(parents=True, exist_ok=True)
     log = out / "run.log"
     steps: list[dict] = []
@@ -246,19 +250,40 @@ def main(argv=None) -> int:
     base = "PYTHONPATH=. uv run python scripts/run_personal_live_eval.py --model openai:gpt-4o-mini"
     sh(f"{base} --representative --dry-run > {out}/live-dry-run.json", backend, log, live_env)
     live = "dry_run_only"
+    live_rc = 0
     if args.live_step and have_key:
-        rc = sh(f"{base} {sel[args.live_step]} --trace --out {out}/live.json", backend, log, live_env)
-        live = f"{args.live_step}: exit {rc}"
+        from shlex import quote
+
+        evidence = out / "live.json"
+        if evidence.exists():
+            raise RuntimeError("Refuse to overwrite an earlier LIVE report: choose a new --out")
+        ledger = quote(str(args.budget_ledger.resolve()))
+        live_rc = sh(
+            f"{base} {sel[args.live_step]} --trace --verify-runs --budget-ledger {ledger} "
+            f"--max-cost-usd {args.max_cost_usd} --out {quote(str(evidence))}",
+            backend, log, live_env,
+        )
+        live = f"{args.live_step}: exit {live_rc}"
     elif args.live_step:
         live = "not run: OPENAI_API_KEY missing"
-    done("live", True, result=live, note="paid steps need the user's approval and a key")
+    done("live", not live_rc, result=live, note="paid steps need the user's approval and a key")
 
-    # 9 langsmith
-    run_ids = []
-    if (out / "live.json").exists():
-        text = (out / "live.json").read_text()
-        run_ids = sorted(set(re.findall(r'"run_id":\s*"([0-9a-f-]{36})"', text)))
-    done("langsmith", True, run_ids=len(run_ids), note="none without a LIVE run")
+    # 9 langsmith: only count fetched unique rows from this run's verified report.
+    trace_report = {}
+    if args.live_step and have_key and (out / "live.json").exists():
+        trace_report = json.loads((out / "live.json").read_text()).get("langsmith_runs", {})
+    trace_verified = (
+        bool(trace_report.get("rows"))
+        and trace_report.get("rows_without_run_id") == 0
+        and trace_report.get("verified") == trace_report.get("reported") == trace_report["rows"]
+        and not trace_report.get("missing")
+        and trace_report.get("mismatched") == []
+    )
+    done(
+        "langsmith", bool(trace_verified) if args.live_step and have_key else True,
+        verified=bool(trace_verified), run_ids=trace_report.get("verified", 0),
+        note="unverified without a read-back of each LIVE trace",
+    )
 
     # 10 gate
     table = gate(pack, detect)
@@ -270,7 +295,7 @@ def main(argv=None) -> int:
     (out / "gate.md").write_text("\n".join(md) + "\n", encoding="utf-8")
     print("\n".join(md))
     print(f"\nlogs and artifacts: {out}  (worktree: git worktree remove --force {wt})")
-    return int(bool(eval_rc or summary["local_http"]["fail"]))
+    return int(bool(eval_rc or summary["local_http"]["fail"] or live_rc))
 
 
 if __name__ == "__main__":
