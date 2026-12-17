@@ -34,7 +34,7 @@ jobs:
           git fetch origin refs/pull/21/head
           git merge --no-edit 037703e084131c5d9b1ad6bc6f4d520a2b5d780a
           git fetch origin refs/pull/22/head
-          apply_delta 3e1602c4fcdd7e69cefc59c4d83f0c301261a1fd 321feda92704eb5a93ea514c6990b06bd930a27c
+          apply_delta 6676459e104d059534a8968cb1f5de38e850a30e 8d260b76b2d622a4b5c06a5cb68d81479b38d517
           # #24 is now merged into main; do not replay its old branch.
           git fetch origin refs/pull/25/head
           # Both schema branches add independent reasons. Preserve both.
