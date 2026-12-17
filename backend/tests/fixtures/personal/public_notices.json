@@ -1,0 +1,105 @@
+{
+  "scope": "Short verbatim excerpts of publicly posted Korean notices and reports, used only to check whether a closure, suspension or succession is denied, postponed or corrected. Not personal data. Each excerpt keeps its source and retrieval date.",
+  "retrieved_on": "2026-12-17",
+  "cases": [
+    {
+      "id": "PN-01",
+      "text": "서울시는 코로나19 ‘심각’ 단계 격상에 따라 감염병 확산 방지를 위해 서울시 문화‧체육시설에 대해 별도 안내 시까지 휴관합니다.",
+      "kind": "verbatim_notice",
+      "source": "내 손안에 서울, 서울시 체육시설 15곳, 문화시설 58곳 휴관 안내 (2020-02-25)",
+      "url": "https://mediahub.seoul.go.kr/archives/1270511",
+      "expected_event_in_doubt": false,
+      "why": "휴관이 확정된 안내"
+    },
+    {
+      "id": "PN-02",
+      "text": "잠실종합운동장, 목동운동장, 효창운동장, 잠실야구장, 구의야구공원, 신월야구공원 역시 2월 24일부터 심각단계 종료시까지 긴급 휴관을 결정했다.",
+      "kind": "verbatim_report",
+      "source": "내 손안에 서울 (2020-02-25)",
+      "url": "https://mediahub.seoul.go.kr/archives/1270511",
+      "expected_event_in_doubt": false,
+      "why": "휴관 결정"
+    },
+    {
+      "id": "PN-03",
+      "text": "경주실내체육관 휴관 안내",
+      "kind": "verbatim_title",
+      "source": "경주시 공공시설 예약 알립니다 게시판 (2025-07-07)",
+      "url": "https://www.gyeongju.go.kr/reserve/community/community01.jsp?pg=3",
+      "expected_event_in_doubt": false,
+      "why": "휴관 안내 제목"
+    },
+    {
+      "id": "PN-04",
+      "text": "알천파크골프장 휴장 안내",
+      "kind": "verbatim_title",
+      "source": "경주시 공공시설 예약 알립니다 게시판 (2026-08-15)",
+      "url": "https://www.gyeongju.go.kr/reserve/community/community01.jsp?pg=3",
+      "expected_event_in_doubt": false,
+      "why": "휴장 안내 제목"
+    },
+    {
+      "id": "PN-05",
+      "text": "오늘 영업 안 합니다. 임시휴업입니다.",
+      "kind": "verbatim_quote",
+      "source": "뉴시스, 홈플러스 기습 휴업 현장 (2026-07-13)",
+      "url": "https://www.newsis.com/view/NISX20260713_0003706750",
+      "expected_event_in_doubt": false,
+      "why": "임시휴업 확정"
+    },
+    {
+      "id": "PN-06",
+      "text": "홈플러스 매수자가 결정될 때까지 전국 15개 점포의 폐점을 보류하겠다",
+      "kind": "verbatim_quote",
+      "source": "경인일보, 영업 재개 아니라 폐점 가능성 여전 (2025-09-23)",
+      "url": "https://www.kyeongin.com/article/1752168",
+      "expected_event_in_doubt": true,
+      "why": "폐점 보류, 확정 아님"
+    },
+    {
+      "id": "PN-07",
+      "text": "폐점이 보류된 상황이긴 하지만, 매장 철수를 준비했던 점주들에게는 계획했던 보상금을 지급할 예정",
+      "kind": "verbatim_quote",
+      "source": "경인일보 (2025-09-23)",
+      "url": "https://www.kyeongin.com/article/1752168",
+      "expected_event_in_doubt": true,
+      "why": "폐점 보류"
+    },
+    {
+      "id": "PN-08",
+      "text": "영업 재개 아니라 폐점 가능성 여전",
+      "kind": "verbatim_headline",
+      "source": "경인일보 (2025-09-23)",
+      "url": "https://www.kyeongin.com/article/1752168",
+      "expected_event_in_doubt": true,
+      "why": "폐점은 가능성일 뿐 확정 아님"
+    },
+    {
+      "id": "PN-09",
+      "text": "홈플러스 영등포점은 정상영업합니다!",
+      "kind": "verbatim_banner",
+      "source": "뉴시스 (2026-07-13), 매장에 남아 있던 현수막",
+      "url": "https://www.newsis.com/view/NISX20260713_0003706750",
+      "expected_event_in_doubt": true,
+      "why": "정상 영업 안내, 종료로 볼 수 없음"
+    },
+    {
+      "id": "PN-10",
+      "text": "서경주 실내체육관 예약시스템은 9.19부터 재개하겠습니다. 양해바랍니다.",
+      "kind": "verbatim_title",
+      "source": "경주시 공공시설 예약 알립니다 게시판 (2024-09-18)",
+      "url": "https://www.gyeongju.go.kr/reserve/community/community01.jsp?pg=3",
+      "expected_event_in_doubt": false,
+      "why": "폐업·휴업 표현 없음 (예약 시스템 재개)"
+    },
+    {
+      "id": "PN-11",
+      "text": "공정위는 사업자가 휴·폐업하려는 경우 예정일의 14일 전까지 그 사실을 회원에게 통지하도록 했다.",
+      "kind": "verbatim_report",
+      "source": "세계일보, 요가·필라테스 표준약관 (2026-07-20)",
+      "url": "https://www.segye.com/newsView/20260720510834",
+      "expected_event_in_doubt": false,
+      "why": "규정 설명, 부정 표현 없음"
+    }
+  ]
+}

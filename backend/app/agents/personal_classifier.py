@@ -91,13 +91,13 @@ def classify_message(text: str, model, *, usage: dict | None = None, budget=None
     return candidate
 
 
-_EVENT = re.compile(r"폐업|휴업|운영\s*종료|영업\s*종료|승계|양도")
+_EVENT = re.compile(r"폐업|폐점|폐관|휴업|휴관|휴장|(?:운영|영업)\s*(?:종료|중단)|승계|양도")
 # A correction, retraction or denial anywhere in the notice puts the event in doubt.
 _RETRACTION = re.compile(
-    r"정정|철회|번복|사실이\s*아|사실무근|루머|소문|오보|정상\s*운영|(?:운영|영업)을?\s*재개"
+    r"정정|철회|번복|사실이\s*아|사실무근|루머|소문|오보|정상\s*(?:운영|영업)|(?:운영|영업)을?\s*재개"
 )
 _NEGATION = re.compile(
-    r"하지\s*않|않습니다|않았|아니|아닙|확정되지|미정|취소|없(?:습니다|음|다|어요)|보류"
+    r"하지\s*않|않습니다|않았|아니|아닙|확정되지|미정|취소|없(?:습니다|음|다|어요)|보류|가능성|검토|논의"
 )
 # Words that still describe the event itself ("폐업 계획이 취소", "휴업 일정이 취소").
 # "하"/"되" are the adnominal endings of 폐업하는/폐업되는, not separate subjects.
