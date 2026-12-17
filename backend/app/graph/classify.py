@@ -87,9 +87,13 @@ _CLAUSE = re.compile(r"[^.!?\n,;]+(\?)?")
 _CONNECTIVE = re.compile(r"(?<=며) |(?<=고) |(?<=지만) |(?<=는데) |(?<=으나) ")
 _DOUBT = re.compile(
     r"않|없|아니|아닙|아님|못|말|결코|절대|검토|논의|미정|가능성|여부|소문|루머|오보|사실무근"
+    r"|허위|거짓|낭설"
     r"|(?:정상|계속) ?운영(?:합니다|됩니다|중입니다|하고 있|할 예정)|운영을 계속"
 )
 _ANYWHERE = ("사실무근", "오보")  # 문장 어디에 있어도 확정하지 않음
+# 표현 바로 뒤가 '…한다는/…했다고/…이란' 같은 전해 들은 말이면 공지 자체의 선언이 아니다
+# ('폐업한다는 소식은 허위입니다'). 진짜 종료 공지가 이렇게 쓰여도 HOLD(확인 질문)로 끝난다.
+_HEARSAY = re.compile(r"\s*[가-힣]{0,3}(?:다는|라는|란|다고|라고|다던|라던)(?:\s|$)")
 
 
 def negated(body: str, notice_type: NoticeType = NoticeType.CLOSURE) -> bool:
@@ -108,7 +112,12 @@ def negated(body: str, notice_type: NoticeType = NoticeType.CLOSURE) -> bool:
             if not hits:
                 continue
             tail = part[hits[-1].end() :]
-            if m.group(1) or tail.lstrip().startswith("설") or _DOUBT.search(tail):
+            if (
+                m.group(1)
+                or tail.lstrip().startswith("설")
+                or _HEARSAY.match(tail)
+                or _DOUBT.search(tail)
+            ):
                 return True
     return False
 
