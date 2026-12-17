@@ -79,3 +79,16 @@ for kind in ("notice", "deadline", "loan_message", "loan_response", "repayment")
         else:
             raise AssertionError(f"Unexpected accepted reason: {invalid}")
 print(f"Actual shared Case contract: {count} round trips and 10 unknown-reason rejections")
+
+for kind in ("deadline", "loan_message", "loan_response", "repayment"):
+    facts = dict(owner_id="a", authorized_owner_id="a", agreement_id="p", kind=kind,
+                 all_routes_resolved=True)
+    assert precheck(facts) is None
+    assert precheck(dict(facts, missing_evidence=True)).reason == "evidence_conflict"
+    try:
+        case_reason(AgreementKind.LOAN, "all_routes_resolved")
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("Notice-only reason accepted for loan")
+print("Notice-only route contract: 12 checks passed")
