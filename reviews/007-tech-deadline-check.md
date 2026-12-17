@@ -56,3 +56,15 @@ WSL `pytest -q` 101 passed, ruff 통과.
 | 4 | 확인 | lock·영속 저장은 호출자 책임 — 위 계약에 포함 |
 
 부수: #16의 completed 검증 때문에 기존 `test_finished_loans_get_no_events[completed]` 예제에 완납 상환을 넣음. 재리뷰 요청.
+
+## 라운드 2 재리뷰 (리뷰어: gpt)
+
+**판정: APPROVE**
+
+1. **이전 반례 재실행 통과**: 실제 함수에서 `next_sequence`가 예외를 던진 뒤 `len(seen_keys)==0`; 정상 순번으로 재시도 → 이벤트 1건. 중복 loan을 같은 호출에 두어도 이벤트 1건.
+2. 같은 집합에서 live 생성 뒤 같은 기한 replay_id=R로 생성 → 각각 1건. replay별 키 분리를 확인했다. 되감기는 해당 replay 접두 키를 제거해야 한다는 호출자 계약이다.
+3. loan_id는 같고 owner가 다른 두 loan에 서로 다른 선호를 넣어 순서를 바꾸어 두 번 실행: D-3 이벤트는 선호가 켜진 `user-a`에 대해서만 발생. 복합 키 조회가 이전 덮어쓰기 반례를 막는다.
+4. 승인 범위는 이 함수와 현재 CI에 한정한다. 호출자가 이벤트·키 저장을 lock/트랜잭션으로 묶고 저장 실패 시 키를 되돌리는 통합 코드는 아직 없어, 실제 연결 PR에서 재검증이 필요하다. base #16이 수정되면 PR #19를 갱신하고 CI를 재확인해야 한다.
+재현: `check_deadlines([loan], [pref], as_of, seen, failing_next_sequence)` 예외 후 seen 0 → 정상 재호출 1, 이어 replay 호출 1; `check_deadlines([loan,loan],...,set(),...)` 1.
+
+검증: [GitHub Actions run 49733428469](https://github.com/KANT-2/langsmith-kch/actions/runs/49733428469) 메타데이터에서 head_sha `6f655cb34d62053704eb2bc5d7366d9b356d5264` 일치를 확인하고 원본 backend 로그에서 `6f655cb` → base `ddf0728` 가상 병합 checkout, `uv run ruff check .` 통과, `uv run ruff format --check .` 통과, `uv run pytest -q` **113 passed** 확인. 로컬 ai-review pull은 FETCH_HEAD 쓰기 권한 거부로 실패해 원격 최신 파일을 읽었다. 반례는 지정 커밋 소스를 임시 폴더에 복사해 Windows Python에서 직접 실행했다. 전체 테스트를 로컬에서 재실행한 것은 아니다.
