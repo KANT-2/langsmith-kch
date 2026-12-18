@@ -26,7 +26,7 @@ cd backend && uv run python scripts/smoke.py https://<배포 주소>
 | 게스트 세션 격리 (쿠키, 401) | ✅ | 세션마다 따로, 다른 세션의 사건·발송함 안 보임 |
 | S01 폐업 공지 → ACTION · 요청서 | ✅ 규칙 | 실제 AI 분류는 #25 머지 + OPENAI_API_KEY 후 |
 | 요청서 수정·거절 | ✅ | 수정은 새 버전, 옛 버전 승인 차단 |
-| 승인 → 모의 발송함 | ⛔ **409 incomplete (의도)** | 근거 인용(RAG) 연결 전에는 승인 차단. `ALLOW_INCOMPLETE_APPROVAL`은 배포 금지 |
+| 승인 → 모의 발송함 | ✅ 근거가 원문 대조를 통과한 요청서만 | 근거 없는 경로(예: 보증기관)의 요청서는 409 incomplete. `ALLOW_INCOMPLETE_APPROVAL`은 배포 금지. 이미지 빌드 컨텍스트는 레포 루트(`data/sources` 포함) |
 | 실행 방식 표시 | `/health`의 `openai_configured` | false = 규칙 실행. 사건 처리 기록에 "규칙 (AI 키 없음)"은 #25 머지 후 |
 | LangSmith Run ID | ❌ | 키 넣고 `LANGSMITH_TRACING=true` |
 

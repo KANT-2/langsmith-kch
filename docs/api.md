@@ -1,7 +1,7 @@
 # 백엔드 API (화면 연결용)
 
 담당: 테크 리드. 데이터 모양은 [`docs/schemas/`](schemas/) (필드 snake_case, 돈은 원, 날짜 `YYYY-MM-DD`).
-지금 판단은 **LangGraph 공지 그래프**(`app/graph/notice_graph.py`)입니다. `OPENAI_API_KEY`가 있으면 공지 종류를 AI가 읽고(구조화 출력, 근거 문장이 원문에 없으면 버림), 없거나 실패하면 단어 규칙으로 읽습니다(처리 기록에 어느 쪽인지 남김). 판정·금액·경로는 코드 규칙이고, 근거 검색(RAG)은 연결 전입니다. 저장은 **메모리**라 서버를 다시 켜면 사라집니다. 주소와 응답 모양은 근거 검색·DB를 붙여도 그대로입니다.
+지금 판단은 **LangGraph 공지 그래프**(`app/graph/notice_graph.py`)입니다. `OPENAI_API_KEY`가 있으면 공지 종류를 AI가 읽고(구조화 출력, 근거 문장이 원문에 없으면 버림), 없거나 실패하면 단어 규칙으로 읽습니다(처리 기록에 어느 쪽인지 남김). 판정·금액·경로는 코드 규칙입니다. 근거 조항은 경로마다 검색기(`app/rag`)로 찾고 인용 검증(`app/verify/citations.py`)을 통과한 것만 요청서에 붙입니다(`app/graph/evidence.py`). 어느 경로에도 근거가 없으면 HOLD(`citation_not_verified`). 요청서는 키가 있으면 요청서 작성 AI, 없으면 같은 검사를 거치는 규칙 문장(`app/graph/drafting.py`)입니다. 저장은 **메모리**라 서버를 다시 켜면 사라집니다. 주소와 응답 모양은 근거 검색·DB를 붙여도 그대로입니다.
 
 ## 로컬 실행
 
@@ -90,7 +90,7 @@ GET  /api/outbox · /api/records?case_id= · /api/passes
 
 - **`stale`**: 승인 직전에 다시 확인해 보니 공지·계약·결제·이용 기록이 바뀌어 무효. `new_case_id`(정정 사건)나 `new_draft_id`(고친 요청서)를 다시 불러옵니다. 둘 다 `null`이면(예: 결제·이용 기록만 바뀜) 사건 목록을 새로 고치고 안내만 보여 줍니다
 - **`busy`**: 같은 이용권의 새 공지를 처리하는 중. 그 사건의 SSE가 `case.done`이 되거나 `retry_after_s`(2초) 뒤 다시 시도합니다. 처리 결과에 따라 이 요청서가 `stale`이 될 수 있습니다
-- **`incomplete`**: 근거 인용이 없거나 `missing_info`가 남아 승인할 수 없음. `missing_info`를 화면에 보여 줍니다
+- **`incomplete`**: 근거 인용이 없거나, 승인 직전 원문 대조를 통과하지 못했거나(`citation_issues`), `missing_info`가 남아 승인할 수 없음. `missing_info`를 화면에 보여 줍니다
 - 401(세션 없음·만료), 404(없는 ID 또는 다른 세션), 입력 모양 오류 422는 위 `{error, draft}` 모양이 아니라 FastAPI 기본 `{"detail": ...}` 모양입니다
 - 버튼은 누른 직후 비활성화해 주세요 (서버도 중복을 막지만 화면이 깔끔해집니다)
 - 본문 검사는 `backend/app/verify/wording.py` (= `frontend/lib/copy.ts`의 금지어). 인용·증빙은 고칠 수 없고 그대로 옮겨집니다

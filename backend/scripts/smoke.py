@@ -1,4 +1,4 @@
-"""배포 점검: 게스트 세션 → S01 공지 → 판정 → 요청서 수정·거절·승인 차단 → 세션 격리 → 삭제.
+"""배포 점검: 세션 → S01 공지 → 판정 → 요청서 수정·거절·승인 → 모의 발송함·기록 → 세션 격리.
 
     uv run python scripts/smoke.py https://<배포 주소>     # 기본 http://localhost:8000
 
@@ -71,14 +71,17 @@ def main() -> None:
     edited = r.json()
     r = retry_busy(lambda: a.post(f"/api/drafts/{edited['draft_id']}/approve"))
     check(
-        r.status_code in (200, 409),
-        f"승인 {r.status_code} {r.text[:80]} (인용 연결 전에는 409 incomplete가 정상)",
+        r.status_code == 200 and r.json()["status"] == "mock_sent",
+        f"승인 → 모의 발송 ({r.status_code} {r.text[:120]})",
     )
+    check(bool(edited["citations"]), f"요청서 근거 인용 {len(edited['citations'])}건")
     if len(drafts) > 1:
         r = retry_busy(lambda: a.post(f"/api/drafts/{drafts[1]['draft_id']}/reject"))
         check(r.status_code == 200 and r.json()["status"] == "rejected", "요청서 거절 200")
     out = a.get("/api/outbox").json()
-    print(f"  모의 발송함 {len(out)}건 (승인이 409면 0이 정상)")
+    check(len(out) == 1, f"모의 발송함 {len(out)}건")
+    kinds = [x["kind"] for x in a.get(f"/api/records?case_id={acc['case_id']}").json()]
+    check("mock_sent" in kinds, "처리 기록에 모의 발송 남음")
 
     check(b.get(f"/api/cases/{acc['case_id']}").status_code == 404, "세션 B는 A의 사건을 못 봄")
     check(b.get("/api/outbox").json() == [], "세션 B 발송함 비어 있음")
