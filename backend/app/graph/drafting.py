@@ -14,7 +14,7 @@ from app.schemas import RequestWriterInput, RequestWriterOutput, Route, WriterDr
 from app.schemas.case import EvidenceItem
 
 from .evidence import MISSING_EVIDENCE
-from .writer import DraftWriter, notice_label, texts_for
+from .writer import DraftWriter, notice_label, suspension_fill, texts_for
 
 RULE_TEXT = {
     Route.CARD_COMPANY: (
@@ -41,9 +41,8 @@ RULE_TEXT = {
 RULE_SUSPENSION_TEXT = {
     Route.BUSINESS: (
         "휴업 중 남은 횟수 유지 확인 요청",
-        "{biz} 휴업 공지를 받았습니다. 공지에 기존 예약 취소와 이용 기한 단축 내용이 있어 "
-        "문의드립니다. 남은 수업 횟수가 그대로 유지되는지 서면으로 확인해 주시고, "
-        "이용 기한을 줄이는 내용은 다시 검토해 주시기를 요청드립니다.",
+        "{biz} 휴업 공지를 받았습니다. 공지에 {changes} 내용이 있어 문의드립니다. "
+        "남은 수업 횟수가 그대로 유지되는지 서면으로 확인해 주시기를 요청드립니다.{extra}",
     ),
 }
 
@@ -53,6 +52,7 @@ def rule_output(inp: RequestWriterInput) -> RequestWriterOutput:
     biz = f"{p.business.name} {p.business.branch or ''}".strip()
     text = texts_for(inp.case.reasons, RULE_TEXT, RULE_SUSPENSION_TEXT)
     label = notice_label(inp.case.reasons)
+    fill = suspension_fill(inp.facts)
     drafts = []
     for r in inp.routes:
         title, body = text[r]
@@ -61,7 +61,7 @@ def rule_output(inp: RequestWriterInput) -> RequestWriterOutput:
             WriterDraft(
                 route=r,
                 title=title,
-                body=body.format(biz=biz),
+                body=body.format(biz=biz, **fill),
                 citation_ids=ids,
                 evidence=[EvidenceItem(label=label, source_ref=inp.case.notice_id)],
                 missing_info=[] if ids else [MISSING_EVIDENCE],

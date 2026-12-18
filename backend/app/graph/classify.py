@@ -241,10 +241,12 @@ class SuspensionImpact(StrEnum):
 
 # 확정된 영향: 예약·기한·횟수가 취소·단축·소멸됨. 뒤에 부정·불확실 말이 붙으면 확정이 아니다
 _IMPACT_HIT = re.compile(
-    r"(?:예약|수업|이용\s*기한|이용\s*기간|유효\s*기간|기한|기간|횟수|회차)"
+    r"(?P<what>예약|수업|이용\s*기한|이용\s*기간|유효\s*기간|기한|기간|횟수|회차)"
     r"(?:은|는|이|가|을|를|과|와|도)?\s*(?:모두\s*|일괄\s*|전부\s*|일부\s*)?"
-    r"(?:취소|단축|축소|소멸|차감|만료)"
+    r"(?P<how>취소|단축|축소|소멸|차감|만료)"
 )
+# 요청서에 쓸 이름 (공지 낱말 → 한 가지 이름)
+_WHAT = {"예약": "예약", "수업": "예약", "횟수": "남은 횟수", "회차": "남은 횟수"}
 # 영향 낱말 뒤: 불확실(→ 모름)을 부정(→ 영향 아님)보다 먼저 본다 ('정해지지 않'은 불확실)
 _IMPACT_MAYBE = re.compile(
     r"여부|미정|정해지|결정되지|확정되지|검토|논의|예정인지|[될할]\s*수\s*(?:있|도)|가능성|\?"
@@ -260,6 +262,29 @@ _IMPACT_NONE = re.compile(
 )
 
 
+def _scan_impact(body: str) -> tuple[list[str], bool]:
+    """(공지에 확정으로 적힌 변경 목록, 불확실한 영향 말이 있었나)."""
+    confirmed: list[str] = []
+    maybe = False
+    for m in _CLAUSE.finditer(body):
+        for part in _CONNECTIVE.split(m.group(0)):  # '예약은 취소되고 기한은 그대로'를 나눠 본다
+            for hit in _IMPACT_HIT.finditer(part):
+                tail = part[hit.end() :]
+                if m.group(1) or _IMPACT_MAYBE.search(tail):
+                    maybe = True
+                elif not _IMPACT_NOT.search(tail):
+                    what = _WHAT.get(hit["what"], "이용 기한")
+                    change = f"{what} {hit['how']}"
+                    if change not in confirmed:
+                        confirmed.append(change)
+    return confirmed, maybe
+
+
+def suspension_changes(body: str) -> list[str]:
+    """공지에 확정으로 적힌 변경만 ('예약 취소', '이용 기한 단축'). 요청서에는 이것만 쓴다."""
+    return _scan_impact(body)[0]
+
+
 def suspension_impact(body: str) -> SuspensionImpact:
     """휴업 공지의 영향을 읽는다. 잘못된 SILENT가 가장 나쁜 오류라 확정 영향 → 모름 → 없음 순서.
 
@@ -269,15 +294,9 @@ def suspension_impact(body: str) -> SuspensionImpact:
     '예약 취소 여부는 미정'·'기한이 단축될 수 있습니다'·질문 → UNKNOWN (확정 아님, 그래도 묻는다)
     '예약 취소는 없습니다' → 그 낱말은 영향이 아님
     """
-    maybe = False
-    for m in _CLAUSE.finditer(body):
-        for part in _CONNECTIVE.split(m.group(0)):  # '예약은 취소되고 기한은 그대로'를 나눠 본다
-            for hit in _IMPACT_HIT.finditer(part):
-                tail = part[hit.end() :]
-                if m.group(1) or _IMPACT_MAYBE.search(tail):
-                    maybe = True
-                elif not _IMPACT_NOT.search(tail):
-                    return SuspensionImpact.AFFECTED
+    confirmed, maybe = _scan_impact(body)
+    if confirmed:
+        return SuspensionImpact.AFFECTED
     if maybe or _IMPACT_UNKNOWN.search(body):
         return SuspensionImpact.UNKNOWN
     if _IMPACT_NONE.search(body):
