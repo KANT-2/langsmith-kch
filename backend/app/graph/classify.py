@@ -230,6 +230,61 @@ def negated(body: str, notice_type: NoticeType = NoticeType.CLOSURE) -> bool:
     return False
 
 
+class SuspensionImpact(StrEnum):
+    """휴업 공지가 내 예약·이용 기한·횟수에 미치는 영향 (S09-A/B/C, PM 기대값 v1.4)."""
+
+    AFFECTED = "affected"  # 예약 취소·기한 단축 등이 확정됨 → ACTION (대응 요청서)
+    UNKNOWN = "unknown"  # 영향이 있는지 아직 모름 → HOLD (확인 질문)
+    NONE = "none"  # 영향 없다고 적혀 있음 → SILENT
+    UNSTATED = "unstated"  # 영향 언급 없음 → 계약 조건으로 판단 (그래프)
+
+
+# 확정된 영향: 예약·기한·횟수가 취소·단축·소멸됨. 뒤에 부정·불확실 말이 붙으면 확정이 아니다
+_IMPACT_HIT = re.compile(
+    r"(?:예약|수업|이용\s*기한|이용\s*기간|유효\s*기간|기한|기간|횟수|회차)"
+    r"(?:은|는|이|가|을|를|과|와|도)?\s*(?:모두\s*|일괄\s*|전부\s*|일부\s*)?"
+    r"(?:취소|단축|축소|소멸|차감|만료)"
+)
+# 영향 낱말 뒤: 불확실(→ 모름)을 부정(→ 영향 아님)보다 먼저 본다 ('정해지지 않'은 불확실)
+_IMPACT_MAYBE = re.compile(
+    r"여부|미정|정해지|결정되지|확정되지|검토|논의|예정인지|[될할]\s*수\s*(?:있|도)|가능성|\?"
+)
+_IMPACT_NOT = re.compile(r"없|않|아니")
+_IMPACT_UNKNOWN = re.compile(
+    r"(?:정해지|결정되|확정되|확인되)지\s*않|미정|추후\s*(?:안내|공지|알려)|아직\s*(?:모르|미정)"
+    r"|확인\s*중|검토\s*중|논의\s*중|영향이\s*있는지"
+)
+_IMPACT_NONE = re.compile(
+    r"영향(?:이|은|을)?\s*(?:없|주지\s*않|가지\s*않)|변동(?:이|은)?\s*없"
+    r"|(?:예약|기한|기간|횟수|회차)(?:은|는|이|가|도)?\s*(?:모두\s*)?(?:그대로|유지)"
+)
+
+
+def suspension_impact(body: str) -> SuspensionImpact:
+    """휴업 공지의 영향을 읽는다. 잘못된 SILENT가 가장 나쁜 오류라 확정 영향 → 모름 → 없음 순서.
+
+    '예약 취소와 이용 기한 단축이 확정되었습니다' → AFFECTED
+    '영향이 있는지는 아직 정해지지 않았습니다' → UNKNOWN
+    '예약과 이용 기한에 영향 없습니다' → NONE
+    '예약 취소 여부는 미정'·'기한이 단축될 수 있습니다'·질문 → UNKNOWN (확정 아님, 그래도 묻는다)
+    '예약 취소는 없습니다' → 그 낱말은 영향이 아님
+    """
+    maybe = False
+    for m in _CLAUSE.finditer(body):
+        for part in _CONNECTIVE.split(m.group(0)):  # '예약은 취소되고 기한은 그대로'를 나눠 본다
+            for hit in _IMPACT_HIT.finditer(part):
+                tail = part[hit.end() :]
+                if m.group(1) or _IMPACT_MAYBE.search(tail):
+                    maybe = True
+                elif not _IMPACT_NOT.search(tail):
+                    return SuspensionImpact.AFFECTED
+    if maybe or _IMPACT_UNKNOWN.search(body):
+        return SuspensionImpact.UNKNOWN
+    if _IMPACT_NONE.search(body):
+        return SuspensionImpact.NONE
+    return SuspensionImpact.UNSTATED
+
+
 def quote_supports(cls: NoticeClassification) -> bool:
     """근거 문장이 그 종류의 표현을 담는가. 원문에 있는 아무 짧은 낱말('공지')로는 통과 못 한다."""
     hits = TYPE_PATTERNS.get(cls.notice_type)
