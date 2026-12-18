@@ -3,7 +3,16 @@ import os
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.api import approvals, cases, loans, notices, notifications, session, stream
+from app.api import (
+    approvals,
+    cases,
+    loans,
+    notices,
+    notifications,
+    profile,
+    session,
+    stream,
+)
 from app.config import get_settings
 from app.graph.classify import make_classifier
 from app.graph.drafting import make_writer
@@ -50,6 +59,7 @@ for r in (
     stream.router,
     loans.router,
     notifications.router,
+    profile.router,
 ):
     app.include_router(r)
 
