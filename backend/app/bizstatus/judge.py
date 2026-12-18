@@ -1,0 +1,68 @@
+"""조회 결과 → 판정. 규칙만 쓴다 (LLM 없음). 규칙 표는 __init__.py 참고."""
+
+from datetime import date
+
+from app.schemas.common import Decision, ReasonCode, Schema
+
+from .lookup import BizStatus, StatusLookup
+
+
+class StatusVerdict(Schema):
+    # None = 조회가 공지와 어긋나지 않음 → 공지 쪽 판단을 그대로 따른다 (조회가 덧붙일 말 없음)
+    decision: Decision | None
+    reason: ReasonCode | None
+    message: str  # 화면·기록용 한 줄
+
+
+def judge_status(lookup: StatusLookup, notice_end_on: date | None, as_of: date) -> StatusVerdict:
+    """notice_end_on: 운영 종료 공지의 종료일. 공지가 없으면 None. as_of: 판단 기준 날짜."""
+    if not lookup.ok or lookup.status is None:
+        return StatusVerdict(
+            decision=Decision.HOLD,
+            reason=ReasonCode.EXECUTION_FAILED,
+            message="사업자 상태를 조회하지 못했어요. 확인이 더 필요해요.",
+        )
+    s = lookup.status
+    if s is BizStatus.UNREGISTERED:
+        return StatusVerdict(
+            decision=Decision.HOLD,
+            reason=ReasonCode.IMPACT_UNKNOWN,
+            message="국세청에 없는 사업자번호예요. 번호를 다시 확인해 주세요.",
+        )
+
+    if notice_end_on is None:  # 공지 없이 조회만 한 경우
+        if s is BizStatus.CLOSED:
+            when = f" ({lookup.closed_on:%m/%d} 폐업)" if lookup.closed_on else ""
+            return StatusVerdict(
+                decision=Decision.ACTION,
+                reason=ReasonCode.STATUS_CLOSED_NO_NOTICE,
+                message=f"공지 없이 폐업한 것으로 조회돼요{when}. 먼저 알려 드려요.",
+            )
+        if s is BizStatus.ACTIVE:
+            return StatusVerdict(
+                decision=Decision.SILENT,
+                reason=ReasonCode.NO_IMPACT,
+                message="정상 영업 중이에요. 알릴 일이 없어요.",
+            )
+        return StatusVerdict(  # 휴업
+            decision=Decision.HOLD,
+            reason=ReasonCode.IMPACT_UNKNOWN,
+            message="휴업 중으로 조회돼요. 이용에 영향이 있는지 확인이 필요해요.",
+        )
+
+    # 운영 종료 공지가 있는 경우: 조회는 공지와 맞는지만 본다
+    if s is BizStatus.ACTIVE and as_of > notice_end_on:
+        return StatusVerdict(
+            decision=Decision.HOLD,
+            reason=ReasonCode.STATUS_CONFLICT,
+            message="종료일이 지났는데 아직 영업 중으로 조회돼요. 확인이 더 필요해요.",
+        )
+    if s is BizStatus.SUSPENDED:
+        return StatusVerdict(
+            decision=Decision.HOLD,
+            reason=ReasonCode.STATUS_CONFLICT,
+            message="종료 공지와 달리 휴업으로 조회돼요. 확인이 더 필요해요.",
+        )
+    return StatusVerdict(
+        decision=None, reason=None, message="조회 결과가 공지와 맞아요. 공지 판단을 따라요."
+    )

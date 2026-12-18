@@ -22,6 +22,9 @@ class Settings(BaseSettings):
     langsmith_tracing: bool = False
     langsmith_project: str = "langsmith-kch"
 
+    # 국세청 사업자 상태조회 (공공데이터포털, 무료). 비우면 가짜 명부로 돈다 (app/bizstatus)
+    nts_service_key: str = ""
+
     database_url: str = ""
 
     # 이용권 데이터 폴더 (Pass 모양 *.json). 비어 있으면 backend/tests/fixtures로 지정해 쓸 수 있다
