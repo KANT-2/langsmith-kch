@@ -62,6 +62,7 @@ from .classify import (
     negated,
     rule_classifier,
     suspension_changes,
+    suspension_conflicts,
     suspension_impact,
 )
 from .evidence import (
@@ -339,11 +340,31 @@ async def order(st: State, config: RunnableConfig) -> State:
     return {"superseded": superseded, "correction": correction}
 
 
+def _notice_body(d: Deps, st: State) -> str:
+    with d.store.lock:
+        return _notice(d.store, st["notice_id"]).body
+
+
 def _triage_suspension(d: Deps, st: State) -> State:
     """휴업 공지 (S09). 잘못된 SILENT가 가장 나쁘므로, 줄어들 수 있는 게 있으면 HOLD로 묻는다."""
     impact, correction = st.get("impact"), st["correction"]
     if impact == SuspensionImpact.AFFECTED:
         return {}  # 계약 확인 → 근거(계약서 휴업 조항) → 요청서
+    if impact == SuspensionImpact.CONFLICT:
+        items = "·".join(suspension_conflicts(_notice_body(d, st)))
+        return _finish(
+            d,
+            st,
+            Decision.HOLD,
+            [ReasonCode.IMPACT_UNKNOWN, *correction],
+            f"공지에 {items} 내용이 서로 다르게 적혀 있어요 (유지·변경·미정이 함께 있음)",
+            checklist=[
+                f"센터에 {items}이 실제로 어떻게 되는지 서면으로 물어봐 주세요",
+                "공지 원문(캡처)을 남겨 두세요",
+                "답을 받으면 그 내용을 새 공지로 넣어 주세요. 다시 판단할게요",
+            ],
+            **_common(st),
+        )
     with d.store.lock:
         p = _pass(d.store, st["pass_id"])
     if impact == SuspensionImpact.UNKNOWN or (
