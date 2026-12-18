@@ -44,7 +44,12 @@ _CLOSURE = re.compile(
     r"|(?:운영|영업)(?:을|를)? ?(?:마치|마칩|마감|접)"
     r"|더 ?이상 [^.!?\n]{0,10}?(?:운영|영업|수업)[^.!?\n]{0,8}?(?:않|없|못|불가)"
     r"|더 ?이상 이용[^.!?\n]{0,8}?(?:않|없|못|불가)"
+    r"|까지만 ?(?:운영|영업)"
+    r"|이후[^.!?\n]{0,10}?(?:운영|영업|수업)[^.!?\n]{0,8}?(?:않|없|못|불가)"
 )
+# 종료일 수도, 일정 변경일 수도 있는 표현 ('31일까지만 운영합니다', '31일 이후 수업은 진행되지
+# 않습니다'). SILENT로 놓치지 않되 확정하지도 않는다 → 대상 '불명확'(HOLD). 자체 검증 12/18
+_SOFT = re.compile(r"까지만|이후")
 # 무엇이 끝나는가 (재리뷰 4·5). '종료·마감'은 끝나는 대상을 문장에서 찾는다:
 # 표현 바로 앞 낱말부터 거꾸로 보며 날짜·시점(숫자, '…에/로/부터/까지/후/전')은 건너뛰고
 # 처음 만난 낱말(조사 뗌)이 대상이다.
@@ -63,19 +68,22 @@ _NOT_BUSINESS = re.compile(
     r"이벤트|할인|프로모션|행사|세일|쿠폰|혜택|캠페인|모집|접수|신청|예약|공사|점검|특강|방학|체험"
 )
 _WHEN = re.compile(r"\d|(?:에|에서|로|부로|부터|까지|후|전|중|간|동안|날|일자)$")
+_GENERIC = re.compile(r"기간|기한|일정|시간")
 _PARTICLE = re.compile(r"(?:을|를|이|가|은|는|의|도|만)$")
 
 
 def _closure_target(text: str, m: re.Match[str]) -> str:
     """'business' | 'other' | 'unclear'. 강한 표현(폐업 등)은 늘 business."""
+    if _SOFT.match(m.group(0)):
+        return "unclear"
     if not _ENDABLE.search(m.group(0)):
         return "business"
     clause = re.split(r"[.!?\n,;]", text[: m.start()])[-1]
     clause = _CONNECTIVE.split(clause)[-1]
     for word in reversed(clause.split()):
-        if _WHEN.search(word):
-            continue
         noun = _PARTICLE.sub("", word)
+        if _WHEN.search(word) or _GENERIC.fullmatch(noun):
+            continue  # 날짜·시점, '기간·일정'은 앞 낱말이 대상 ('이벤트 기간이 종료')
         if _NOT_BUSINESS.search(noun):
             return "other"
         return "business" if _BUSINESS.search(noun) else "unclear"
@@ -138,6 +146,7 @@ _DOUBT = re.compile(
     r"않|없|아니|아닙|아님|못|(?<![가-힣])말(?!씀)|결코|절대"
     r"|검토|논의|미정|가능성|여부|소문|루머|오보|사실무근"
     r"|허위|거짓|낭설|보류|연기|유보"
+    r"|(?:었|였)(?:으나|지만|는데)"  # '폐업 예정이었으나 …' 지난 계획 (자체 검증 12/18)
     r"|(?:정상|계속) ?운영(?:합니다|됩니다|중입니다|하고 있|할 예정)|운영을 계속"
 )
 # 문장 어디에 있어도 확정하지 않음. 철회·번복은 앞서 낸 종료 결정이 더는 유효하지 않다는 뜻
