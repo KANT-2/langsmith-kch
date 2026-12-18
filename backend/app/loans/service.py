@@ -1,0 +1,670 @@
+"""개인 간 차용 (S10–S15) 호스트. 판단은 #20 Personal 정책, 저장·버전·중복 키는 여기서 한다.
+
+- 세션 하나 = 사용자 한 명(OWNER). 상대 B는 모의: 상대 응답·확인은 시연용 API로 넣는다
+- 저장은 store 범용 문서(docs). 잔액은 저장하지 않고 코드가 계산한다 (LLM 숫자 사용 금지)
+- 판단: 조건 입력·변경 → personal_policy.evaluate, 기한 → evaluate_deadline_graph(#19 이벤트),
+  상환·확인 → evaluate_repayment_snapshot, 상대 응답 → derive_history_flags + evaluate
+- 상대에게 실제로 보내지 않는다. 승인하면 모의 발송함에 결과물당 1건
+"""
+
+import hashlib
+import json
+from datetime import date, datetime
+from typing import Any
+
+from app.agents.personal_completion import evaluate_repayment_snapshot
+from app.agents.personal_graph import evaluate_deadline_graph
+from app.agents.personal_history import VerifiedEvent, derive_history_flags
+from app.agents.personal_policy import TONES, Plan, cycle_key, evaluate
+from app.approval.store import KeepWrites, new_id, now
+from app.events.deadline import KST, check_deadlines, deadline_key
+from app.schemas import Decision, RecordKind
+from app.schemas.case import DraftStatus
+from app.schemas.loan import (
+    ActorRole,
+    ArtifactKind,
+    ConfirmChoice,
+    ConfirmTargetKind,
+    FundedStatus,
+    InterestKind,
+    InterestTerms,
+    LoanAgreement,
+    LoanArtifact,
+    LoanCase,
+    LoanConfirmation,
+    LoanOutboxItem,
+    LoanReasonCode,
+    LoanRole,
+    LoanSnapshot,
+    LoanStatus,
+    Repayment,
+    RepaymentStatus,
+    ResponseChoice,
+)
+from app.schemas.personal import AgreementKind, AgreementRef, PersonalProfile, Preference, Tone
+
+OWNER = "me"  # 세션 하나 = 사용자 한 명. 요청 본문의 owner는 받지 않는다
+
+LOAN, PREF, CASE, STATE, SEEN, ART, OUTBOX = (
+    "loan",
+    "loan_pref",
+    "loan_case",
+    "loan_state",
+    "loan_seen",
+    "loan_artifact",
+    "loan_outbox",
+)
+
+SUMMARY = {
+    "missing_terms": "원금이나 상환일이 비어 있어 약속을 확정하지 않았어요",
+    "interest_unknown": "이자 약정 근거가 없어 잔액을 확정하지 않았어요",
+    "evidence_conflict": "상환 증빙이 맞지 않아 확인이 필요해요",
+    "paid_claim_unverified": "갚았다는 말만 있고 증빙이 없어 잔액은 그대로예요",
+    "waiting_other_confirmation": "양측 확인이 끝나야 약속 완료로 바뀌어요",
+    "payment_check_required": "오늘 상환일이에요. 입금 여부를 먼저 확인해 주세요",
+    "event_order_uncertain": "소식의 순서가 분명하지 않아 확인이 필요해요",
+    "agreement_unconfirmed": "어떤 약속인지 확인이 필요해요",
+    "new_agreement_candidate": "약속을 저장했어요",
+    "reschedule_requested": "상환일 변경 요청이 왔어요. 합의 전까지 기존 상환일을 유지해요",
+    "deadline_reminder_due": "상환일이 다가왔어요. 보낼 문구를 골라 주세요",
+    "partial_repayment": "일부 상환을 반영했어요",
+    "fully_repaid": "양측 확인이 끝나 약속을 완료했어요",
+    "correction_received": "정정된 내용으로 다시 판단했어요. 이전 결과물은 무효예요",
+}
+
+
+class LoanError(Exception):
+    """의도한 거절. status = HTTP 코드, code = 화면이 분기할 이름."""
+
+    def __init__(self, status: int, code: str, detail: str) -> None:
+        super().__init__(detail)
+        self.status, self.code, self.detail = status, code, detail
+
+
+class StaleLoan(LoanError, KeepWrites):
+    """결과물이 최신 약속 상태와 다름 (409). 무효 표시는 남긴다."""
+
+
+# ---------------- 읽기 ----------------
+def _j(model: Any) -> dict:
+    return model.model_dump(mode="json")
+
+
+def get_loan(store, loan_id: str) -> LoanAgreement:
+    hit = store.get_doc(LOAN, loan_id)
+    if hit is None:
+        raise LoanError(404, "not_found", f"약속 없음: {loan_id}")
+    return LoanAgreement.model_validate(hit[1])
+
+
+def list_loans(store) -> list[LoanAgreement]:
+    return [LoanAgreement.model_validate(b) for _, _, b in store.list_docs(LOAN)]
+
+
+def get_pref(store, loan_id: str) -> Preference | None:
+    hit = store.get_doc(PREF, loan_id)
+    return Preference.model_validate(hit[1]) if hit else None
+
+
+def _state(store, loan_id: str) -> dict:
+    hit = store.get_doc(STATE, loan_id)
+    base = {"declined": [], "responded": [], "sent": [], "history": [], "confirmations": []}
+    return {**base, **(hit[1] if hit else {})}
+
+
+def balance(loan: LoanAgreement) -> int | None:
+    """증빙 확인된 원금 상환만 뺀 잔액. 원금을 모르면 None (추정하지 않음)."""
+    return None if loan.principal is None else loan.principal - loan.confirmed_principal_paid()
+
+
+def snapshot_hash(loan: LoanAgreement) -> str:
+    """양측 확인 대상(조건 + 상환 기록)의 해시. 하나라도 바뀌면 옛 확인은 무효."""
+    body = loan.model_dump(mode="json", include={"principal", "due_on", "interest", "repayments"})
+    body["terms_version"], body["repayment_version"] = loan.terms_version, loan.repayment_version
+    return hashlib.sha256(json.dumps(body, sort_keys=True).encode()).hexdigest()
+
+
+def list_cases(store, loan_id: str | None = None) -> list[dict]:
+    """판단 기록 (최근 것이 먼저). 각 항목 = {case, meta}."""
+    rows = [b for _, _, b in store.list_docs(CASE)]
+    rows = [r for r in rows if loan_id is None or r["case"]["loan_id"] == loan_id]
+    return sorted(rows, key=lambda r: (r["case"]["created_at"], r["meta"]["seq"]), reverse=True)
+
+
+def get_artifact(store, artifact_id: str) -> LoanArtifact:
+    hit = store.get_doc(ART, artifact_id)
+    if hit is None:
+        raise LoanError(404, "not_found", f"결과물 없음: {artifact_id}")
+    return LoanArtifact.model_validate(hit[1])
+
+
+def view(store, loan: LoanAgreement) -> dict:
+    pref = get_pref(store, loan.loan_id)
+    return {
+        "loan": _j(loan),
+        "balance": balance(loan),
+        "repayment_snapshot": {
+            "version": loan.repayment_version,
+            "hash": snapshot_hash(loan),
+        },
+        "preference": _pref_view(pref),
+    }
+
+
+def _pref_view(p: Preference | None) -> dict:
+    if p is None or p.confirmed_at is None:
+        reminder = None  # 미설정
+    elif p.reminder_enabled is True:
+        reminder = f"d{p.reminder_days}"
+    else:
+        reminder = "off"
+    return {"reminder": reminder, "tone": p.tone if p else None, "version": p.version if p else 0}
+
+
+# ---------------- 쓰기 도우미 ----------------
+def _save_loan(store, loan: LoanAgreement) -> None:
+    store.put_doc(LOAN, loan.loan_id, _j(loan))
+
+
+def _next_seq(store) -> int:
+    hit = store.get_doc(STATE, "_seq")
+    n = (hit[1]["n"] if hit else 0) + 1
+    store.put_doc(STATE, "_seq", {"n": n})
+    return n
+
+
+def _decide(
+    store, loan: LoanAgreement, plan: Plan, kind: str, *, meta: dict | None = None, artifact=None
+) -> dict:
+    """판단 하나를 사건으로 남긴다. SILENT도 기록은 남긴다 (알림·카드는 0)."""
+    reason = LoanReasonCode(plan.reason)
+    case_id = new_id("loancase")
+    decision = Decision(plan.decision)
+    case = LoanCase(
+        case_id=case_id,
+        event_id=(meta or {}).get("event_id") or case_id,
+        loan_id=loan.loan_id,
+        decision=decision,
+        reasons=[reason],
+        summary=SUMMARY.get(
+            reason, {"SILENT": "새로 할 일은 없어요"}.get(plan.decision, "확인해 주세요")
+        ),
+        checklist=list(plan.checklist),
+        artifact_ids=[artifact.artifact_id] if artifact is not None else [],
+        created_at=now(),
+    )
+    if artifact is not None:
+        store.put_doc(
+            ART, artifact.artifact_id, _j(artifact.model_copy(update={"case_id": case_id}))
+        )
+    row = {
+        "case": _j(case),
+        "meta": {
+            "seq": _next_seq(store),
+            "kind": kind,
+            "terms_version": loan.terms_version,
+            "due_on": loan.due_on.isoformat() if loan.due_on else None,
+            "recommendation": plan.recommendation,
+            "options": list(plan.options),
+            "tone_reason": plan.tone_reason,
+            "invalidated": False,
+            **(meta or {}),
+        },
+    }
+    if plan.invalidate_previous:
+        _invalidate_open(store, loan.loan_id)
+    store.put_doc(CASE, case_id, row)
+    store.record(RecordKind.DECIDED, f"[차용 {plan.decision}] {case.summary}", case_id=case_id)
+    return row
+
+
+def _invalidate_open(store, loan_id: str) -> None:
+    """대기 중 결과물과 이전 판단을 무효로 (정정·증빙 취소·조건 변경)."""
+    for aid, _, body in store.list_docs(ART):
+        if body["loan_id"] == loan_id and body["status"] == DraftStatus.PENDING_APPROVAL:
+            store.put_doc(ART, aid, {**body, "status": DraftStatus.INVALIDATED})
+    for cid, _, row in store.list_docs(CASE):
+        if row["case"]["loan_id"] == loan_id and not row["meta"]["invalidated"]:
+            store.put_doc(CASE, cid, {**row, "meta": {**row["meta"], "invalidated": True}})
+
+
+def _facts(loan: LoanAgreement, kind: str, **extra) -> dict:
+    return {
+        "owner_id": OWNER,
+        "authorized_owner_id": OWNER,
+        "agreement_id": loan.loan_id,
+        "kind": kind,
+        "principal": loan.principal,
+        "due_on": loan.due_on.isoformat() if loan.due_on else None,
+        "terms_version": loan.terms_version,
+        "interest_kind": str(loan.interest.kind),
+        "interest_basis": loan.interest.basis_ref,
+        "completed": loan.status is LoanStatus.COMPLETED,
+        "inactive": loan.status is LoanStatus.CANCELLED,
+        **extra,
+    }
+
+
+# ---------------- 조건 등록·변경 (S10·S11·S12) ----------------
+def _interest(kind: str | None, basis: str | None, rate: float | None) -> InterestTerms:
+    try:
+        return InterestTerms(
+            kind=InterestKind(kind or "unknown"), basis_ref=basis, annual_rate_pct=rate
+        )
+    except ValueError as e:
+        raise LoanError(422, "invalid_terms", str(e)) from None
+
+
+def _terms_plan(loan: LoanAgreement) -> Plan:
+    plan = evaluate(_facts(loan, "loan_message"))
+    if plan.decision == "ACTION" and loan.funded_status is not FundedStatus.CONFIRMED:
+        # 송금 여부를 모르면 약속은 저장하되 완료 판단에서 막힌다 (임의 확정 금지, S10)
+        return Plan("HOLD", "missing_terms", ("돈을 실제로 보냈는지 확인해 주세요.",))
+    return plan
+
+
+def create_loan(store, req: dict) -> dict:
+    loan_id = new_id("loan")
+    with store.lock:
+        loan = LoanAgreement(
+            loan_id=loan_id,
+            owner_id=OWNER,
+            role=LoanRole(req.get("role") or "lender"),
+            counterparty_ref=req.get("counterparty_ref") or "상대 B",
+            principal=req.get("principal"),
+            due_on=req.get("due_on"),
+            interest=_interest(
+                req.get("interest_kind"), req.get("interest_basis"), req.get("annual_rate_pct")
+            ),
+            funded_status=FundedStatus.CONFIRMED if req.get("funded") else FundedStatus.UNKNOWN,
+            terms_version=1,
+            source_refs=list(req.get("source_refs") or []),
+        )
+        plan = _terms_plan(loan)
+        if plan.decision == "ACTION":
+            loan = loan.model_copy(update={"status": LoanStatus.ACTIVE})
+        _save_loan(store, loan)
+        row = _decide(store, loan, plan, "terms")
+    return {**view(store, loan), "case": row}
+
+
+def update_terms(store, loan_id: str, req: dict) -> dict:
+    """빈 조건 채우기, 또는 양측이 합의한 변경 반영. 기대 terms_version이 다르면 409."""
+    with store.lock:
+        loan = get_loan(store, loan_id)
+        if req.get("expected_terms_version") != loan.terms_version:
+            raise LoanError(409, "stale", "약속 조건이 그새 바뀌었어요. 새로고침해 주세요")
+        if loan.status is LoanStatus.COMPLETED:
+            raise LoanError(409, "completed", "완료된 약속은 바꿀 수 없어요")
+        upd: dict[str, Any] = {}
+        for key in ("principal", "due_on"):
+            if key in req and req[key] is not None:
+                upd[key] = req[key]
+        if req.get("interest_kind") is not None:
+            upd["interest"] = _interest(
+                req["interest_kind"], req.get("interest_basis"), req.get("annual_rate_pct")
+            )
+        if req.get("funded") is not None:
+            upd["funded_status"] = FundedStatus.CONFIRMED if req["funded"] else FundedStatus.UNKNOWN
+        changed = any(getattr(loan, k) != v for k, v in upd.items())
+        if not changed:
+            raise LoanError(422, "no_change", "바뀐 조건이 없어요")
+        was_active = loan.status is LoanStatus.ACTIVE
+        if was_active:
+            upd["terms_version"] = loan.terms_version + 1  # 알림·확인은 새 버전 기준으로 다시
+            _invalidate_open(store, loan_id)
+        loan = LoanAgreement.model_validate({**_j(loan), **_jsonable(upd)})
+        plan = _terms_plan(loan)
+        status = LoanStatus.ACTIVE if plan.decision == "ACTION" else LoanStatus.PENDING_REVIEW
+        loan = loan.model_copy(update={"status": status})
+        _save_loan(store, loan)
+        row = _decide(store, loan, plan, "terms")
+    return {**view(store, loan), "case": row}
+
+
+def _jsonable(upd: dict) -> dict:
+    return {
+        k: (_j(v) if hasattr(v, "model_dump") else v.isoformat() if isinstance(v, date) else v)
+        for k, v in upd.items()
+    }
+
+
+# ---------------- 알림 설정 (D-3 · D0 · 끔 · 미설정) ----------------
+def set_preference(store, loan_id: str, reminder: str | None, tone: str | None) -> dict:
+    """reminder: 'd3' | 'd0' | 'off' | None(미설정). 기존 정책 그대로 (나경 12/18)."""
+    if reminder not in ("d3", "d0", "off", None):
+        raise LoanError(422, "invalid_preference", "알림은 d3·d0·off 중 하나예요")
+    with store.lock:
+        get_loan(store, loan_id)
+        old = get_pref(store, loan_id)
+        at = now()
+        pref = Preference(
+            ref=AgreementRef(kind=AgreementKind.LOAN, ref_id=loan_id, owner_id=OWNER),
+            version=(old.version + 1) if old else 1,
+            reminder_enabled=None if reminder is None else reminder != "off",
+            reminder_days=int(reminder[1]) if reminder in ("d3", "d0") else None,
+            tone=Tone(tone) if tone else None,
+            confirmed_at=at if reminder is not None else None,
+            updated_at=at,
+        )
+        store.put_doc(PREF, loan_id, _j(pref))
+    return _pref_view(pref)
+
+
+# ---------------- 기한 점검 (DEADLINE_TICK, S14) ----------------
+def deadline_tick(store, as_of: datetime | None = None, replay_id: str | None = None) -> list[dict]:
+    """#19 생성기로 지금 시점의 D-3·D0 이벤트를 만들고 Personal 기한 판단까지 한다.
+
+    같은 키(사용자·약속·기한·조건 버전·D-n, 재생이면 재생 ID)는 한 번만. 상시 스케줄러가 아니라
+    화면 접속·시연 재생 시 호출한다. replay_id가 있으면 실제 점검과 키가 섞이지 않는다.
+    """
+    as_of = as_of or datetime.now(KST)
+    if as_of.tzinfo is None:
+        raise LoanError(422, "invalid_as_of", "as_of는 시간대가 있어야 해요")
+    out = []
+    with store.lock:
+        loans = list_loans(store)
+        prefs = [p for p in (get_pref(store, x.loan_id) for x in loans) if p is not None]
+        seen = {doc_id for doc_id, _, _ in store.list_docs(SEEN)}
+        events = check_deadlines(
+            loans, prefs, as_of, seen, lambda: _next_seq(store), replay_id=replay_id, now=now
+        )
+        by_id = {x.loan_id: x for x in loans}
+        for ev in events:
+            loan = by_id[ev.ref.ref_id]
+            offset = int(ev.source_ref.rsplit("D-", 1)[1])
+            pref = get_pref(store, loan.loan_id)
+            profile = PersonalProfile(
+                owner_id=OWNER,
+                profile_version=1,
+                preferences=[pref] if pref else [],
+                updated_at=now(),
+            )
+            st = _state(store, loan.loan_id)
+            # LangGraph Personal 기한 판단 (#20). 반환은 Plan의 dict
+            got = evaluate_deadline_graph(
+                ev,
+                loan,
+                profile,
+                authorized_owner_id=OWNER,
+                declined_cycles=st["declined"],
+                responded_cycles=st["responded"],
+                sent_cycles=st["sent"],
+            )
+            plan = Plan(**got) if isinstance(got, dict) else got
+            artifact = (
+                _reminder(loan, plan, offset, ev.sequence) if plan.decision == "ACTION" else None
+            )
+            meta = {"event_id": ev.event_id, "offset": offset, "as_of": as_of.isoformat()}
+            row = _decide(
+                store,
+                loan,
+                plan,
+                "deadline",
+                meta={**meta, "replay_id": replay_id},
+                artifact=artifact,
+            )
+            store.put_doc(
+                SEEN, deadline_key(loan, offset, replay_id), {"case_id": row["case"]["case_id"]}
+            )
+            out.append(row)
+    return out
+
+
+def _reminder(loan: LoanAgreement, plan: Plan, offset: int, seq: int) -> LoanArtifact:
+    """기한 안내 문구. 금액·날짜는 코드가 넣는다. 상대에게 자동 발송하지 않는다."""
+    tone = next((k for k, v in TONES.items() if v == plan.recommendation), "plain")
+    left = balance(loan) or 0
+    day = f"{loan.due_on.month}월 {loan.due_on.day}일"
+    when = "오늘" if offset == 0 else f"{day}({offset}일 뒤)"
+    body = {
+        "warm": f"잘 지내지? {when}이 이야기했던 날이라 가볍게 남겨. "
+        f"남은 {left:,}원은 편할 때 알려 줘.",
+        "plain": f"{day} 상환일 안내예요. 남은 금액은 {left:,}원이에요.",
+        "coordinating": f"{when}이 상환일이야. 남은 {left:,}원, "
+        "그날 괜찮을지 다른 날이 편할지 알려 줘.",
+    }[tone]
+    digest = hashlib.sha256(body.encode()).hexdigest()
+    return LoanArtifact(
+        artifact_id=new_id("loanart"),
+        case_id="-",
+        loan_id=loan.loan_id,
+        kind=ArtifactKind.REMINDER,
+        title=f"상환일 안내 (D-{offset})",
+        body=body,
+        version=1,
+        snapshot=LoanSnapshot(
+            terms_version=loan.terms_version,
+            repayment_version=loan.repayment_version,
+            latest_event_sequence=seq,
+            artifact_hash=digest,
+            recipient_ref=loan.counterparty_ref,
+        ),
+        created_at=now(),
+    )
+
+
+def _cycle(loan: LoanAgreement) -> list:
+    return list(cycle_key(OWNER, loan.loan_id, loan.terms_version, loan.due_on.isoformat()))
+
+
+def _add_cycle(store, loan: LoanAgreement, which: str) -> None:
+    st = _state(store, loan.loan_id)
+    if _cycle(loan) not in st[which]:
+        st[which].append(_cycle(loan))
+        store.put_doc(STATE, loan.loan_id, st)
+
+
+# ---------------- 결과물 승인·거절 (S14-C) ----------------
+def approve_artifact(store, artifact_id: str) -> dict:
+    """모의 발송함에 1건. 여러 번 눌러도 1건 (S14-C1). 약속이 바뀌었으면 409."""
+    with store.lock:
+        art = get_artifact(store, artifact_id)
+        hit = store.get_doc(OUTBOX, artifact_id)
+        if hit is not None:
+            return hit[1]
+        if art.status is not DraftStatus.PENDING_APPROVAL:
+            raise LoanError(409, "not_pending", f"이미 처리된 결과물이에요 ({art.status})")
+        loan = get_loan(store, art.loan_id)
+        snap = art.snapshot
+        if (snap.terms_version, snap.repayment_version) != (
+            loan.terms_version,
+            loan.repayment_version,
+        ) or loan.status is not LoanStatus.ACTIVE:
+            store.put_doc(ART, artifact_id, {**_j(art), "status": DraftStatus.INVALIDATED})
+            raise StaleLoan(409, "stale", "약속이 그새 바뀌어 이 문구는 무효가 됐어요")
+        item = LoanOutboxItem(
+            outbox_id=new_id("loanout"),
+            artifact_id=artifact_id,
+            recipient_ref=snap.recipient_ref or loan.counterparty_ref,
+            saved_at=now(),
+        )
+        store.put_doc(OUTBOX, artifact_id, _j(item))
+        store.put_doc(ART, artifact_id, {**_j(art), "status": DraftStatus.MOCK_SENT})
+        _add_cycle(store, loan, "sent")
+        store.record(
+            RecordKind.MOCK_SENT,
+            "[차용] 모의 발송함에 저장 (실제로는 보내지 않았어요)",
+            art.case_id,
+        )
+    return _j(item)
+
+
+def decline_artifact(store, artifact_id: str) -> dict:
+    """이번 기한에는 보내지 않기 (S14-C2). 전역 알림 설정은 그대로."""
+    with store.lock:
+        art = get_artifact(store, artifact_id)
+        if art.status is not DraftStatus.PENDING_APPROVAL:
+            raise LoanError(409, "not_pending", f"이미 처리된 결과물이에요 ({art.status})")
+        loan = get_loan(store, art.loan_id)
+        store.put_doc(ART, artifact_id, {**_j(art), "status": DraftStatus.REJECTED})
+        _add_cycle(store, loan, "declined")
+        store.record(RecordKind.REJECTED, "[차용] 이번 기한에는 보내지 않기로 했어요", art.case_id)
+    return {"artifact_id": artifact_id, "status": DraftStatus.REJECTED}
+
+
+def list_outbox(store) -> list[dict]:
+    return [b for _, _, b in store.list_docs(OUTBOX)]
+
+
+# ---------------- 상대 응답 (모의 B, S14-D · S15) ----------------
+def respond(store, loan_id: str, req: dict) -> dict:
+    choice = ResponseChoice(req["choice"])
+    proposed = req.get("proposed_due_on")
+    if (choice is ResponseChoice.RESCHEDULE) != (proposed is not None):
+        raise LoanError(422, "invalid_response", "날짜 조정 응답에만 제안 날짜를 넣어요")
+    with store.lock:
+        loan = get_loan(store, loan_id)
+        st = _state(store, loan_id)
+        facts_v = {"choice": str(choice), "proposed_due_on": proposed and str(proposed)}
+        raw = req.get("text") or json.dumps(facts_v, sort_keys=True)
+        digest = hashlib.sha256(raw.encode()).hexdigest()
+        occurred = req.get("occurred_at") or now()
+        ev = VerifiedEvent(
+            owner_id=OWNER,
+            agreement_id=loan_id,
+            kind="loan_response",
+            terms_version=loan.terms_version,
+            replay_id=req.get("replay_id"),
+            event_id=f"resp-{digest[:16]}",
+            payload_hash=digest,
+            occurred_at=occurred.isoformat() if isinstance(occurred, datetime) else str(occurred),
+            verified_facts=facts_v,
+        )
+        history = [VerifiedEvent(**h) for h in st["history"]]
+        try:
+            flags = derive_history_flags(ev, history, authorized_owner_id=OWNER)
+        except ValueError as e:
+            raise LoanError(422, "invalid_event", str(e)) from None
+        corrects = req.get("corrects_event_id")
+        if corrects is not None:
+            if not any(h.event_id == corrects for h in history):
+                raise LoanError(404, "not_found", f"정정할 응답 없음: {corrects}")
+            flags = {k: v for k, v in flags.items() if k != "older_than_latest"}
+            flags["correction_verified"] = True
+        plan = evaluate(_facts(loan, "loan_response", choice=str(choice), **flags))
+        if not flags.get("exact_duplicate"):
+            st["history"].append(ev.__dict__)
+            if plan.reason == "already_responded" and loan.due_on:
+                if _cycle(loan) not in st["responded"]:
+                    st["responded"].append(_cycle(loan))
+            store.put_doc(STATE, loan_id, st)
+        row = _decide(store, loan, plan, "response", meta={"event_id": ev.event_id})
+    return row
+
+
+# ---------------- 상환·양측 확인 (S12 · S13) ----------------
+def _repayment_plan(store, loan: LoanAgreement, previously_completed: bool) -> Plan:
+    confirmations = [
+        LoanConfirmation.model_validate(c) for c in _state(store, loan.loan_id)["confirmations"]
+    ]
+    interest = 0 if loan.interest.kind is InterestKind.NONE_EXPLICIT else None
+    return evaluate_repayment_snapshot(
+        loan,
+        confirmations,
+        authorized_owner_id=OWNER,
+        target_hash=snapshot_hash(loan),
+        verified_interest_balance=interest,
+        previously_completed=previously_completed,
+    )
+
+
+def _apply_repayment_plan(store, loan: LoanAgreement, plan: Plan, kind: str) -> dict:
+    if plan.reason == "fully_repaid":
+        loan = loan.model_copy(update={"status": LoanStatus.COMPLETED})
+        LoanAgreement.model_validate(_j(loan))  # 완료 최소 조건 다시 확인
+    elif loan.status is LoanStatus.COMPLETED and plan.invalidate_previous:
+        loan = loan.model_copy(update={"status": LoanStatus.ACTIVE})  # 완료 표시 무효 (S13-B3)
+    _save_loan(store, loan)
+    return {**view(store, loan), "case": _decide(store, loan, plan, kind)}
+
+
+def add_repayment(store, loan_id: str, req: dict) -> dict:
+    """증빙이 있는 상환 기록. 증빙 없는 '갚았다'는 상대 응답(paid_claim)으로 HOLD."""
+    with store.lock:
+        loan = get_loan(store, loan_id)
+        if loan.status is not LoanStatus.ACTIVE:
+            raise LoanError(409, "not_active", "진행 중인 약속에만 상환을 기록해요")
+        amount = req["amount"]
+        p, i = req.get("principal_applied"), req.get("interest_applied")
+        if p is None and i is None and loan.interest.kind is InterestKind.NONE_EXPLICIT:
+            p, i = amount, 0  # 무이자 명시면 전액 원금
+        try:
+            row = Repayment(
+                repayment_id=new_id("repay"),
+                amount=amount,
+                on=req["on"],
+                evidence_ref=req["evidence_ref"],
+                principal_applied=p,
+                interest_applied=i,
+                status=RepaymentStatus.CONFIRMED,
+            )
+        except ValueError as e:
+            raise LoanError(422, "invalid_repayment", str(e)) from None
+        loan = loan.model_copy(
+            update={
+                "repayments": [*loan.repayments, row],
+                "repayment_version": loan.repayment_version + 1,
+            }
+        )
+        plan = _repayment_plan(store, loan, previously_completed=False)
+        return _apply_repayment_plan(store, loan, plan, "repayment")
+
+
+def revoke_repayment(store, loan_id: str, repayment_id: str) -> dict:
+    """증빙 취소. 완료였다면 완료 표시를 무효로 하고 이력은 남긴다 (S13-B3)."""
+    with store.lock:
+        loan = get_loan(store, loan_id)
+        if not any(r.repayment_id == repayment_id for r in loan.repayments):
+            raise LoanError(404, "not_found", f"상환 기록 없음: {repayment_id}")
+        rows = [
+            r.model_copy(update={"status": RepaymentStatus.REVERSED})
+            if r.repayment_id == repayment_id
+            else r
+            for r in loan.repayments
+        ]
+        was_completed = loan.status is LoanStatus.COMPLETED
+        loan = LoanAgreement.model_validate(
+            {
+                **_j(loan),
+                "repayments": [_j(r) for r in rows],
+                "repayment_version": loan.repayment_version + 1,
+                "status": LoanStatus.ACTIVE,
+            }
+        )
+        plan = _repayment_plan(store, loan, previously_completed=was_completed)
+        if was_completed and plan.decision != "HOLD":
+            plan = Plan(
+                "HOLD",
+                "evidence_conflict",
+                ("취소된 증빙을 다시 확인해 주세요.",),
+                invalidate_previous=True,
+            )
+        return _apply_repayment_plan(store, loan, plan, "repayment")
+
+
+def confirm(store, loan_id: str, req: dict) -> dict:
+    """한쪽 확인 기록. 화면이 본 버전·해시를 그대로 보낸다. 다르면 확인으로 세지 않는다 (S13)."""
+    with store.lock:
+        loan = get_loan(store, loan_id)
+        if loan.status is LoanStatus.COMPLETED:
+            plan = Plan("SILENT", "already_completed")
+            return {**view(store, loan), "case": _decide(store, loan, plan, "confirmation")}
+        if loan.repayment_version < 1:
+            raise LoanError(409, "nothing_to_confirm", "확인할 상환 기록이 없어요")
+        row = LoanConfirmation(
+            confirmation_id=new_id("conf"),
+            loan_id=loan_id,
+            target_kind=ConfirmTargetKind.REPAYMENT,
+            target_id=loan_id,
+            target_version=req["target_version"],
+            target_hash=req["target_hash"],
+            actor_role=ActorRole(req["actor_role"]),
+            choice=ConfirmChoice(req.get("choice") or "confirm"),
+            confirmed_at=now(),
+        )
+        st = _state(store, loan_id)
+        st["confirmations"].append(_j(row))
+        store.put_doc(STATE, loan_id, st)
+        plan = _repayment_plan(store, loan, previously_completed=False)
+        return _apply_repayment_plan(store, loan, plan, "confirmation")

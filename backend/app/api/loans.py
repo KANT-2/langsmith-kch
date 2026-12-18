@@ -1,0 +1,176 @@
+"""개인 간 차용 API (S10–S15). 판단·잔액 계산은 서버 코드(app/loans/service.py)가 한다.
+
+- 상대 B의 응답·확인은 시연용 모의 입력이다. 실제로 상대에게 전달·발송하지 않는다
+- 409 stale(약속이 그새 바뀜) · completed · not_active · not_pending · nothing_to_confirm
+- 422 invalid_terms · invalid_preference · invalid_repayment · invalid_response · no_change
+"""
+
+from datetime import date
+from typing import Literal
+
+from fastapi import APIRouter
+from fastapi.responses import JSONResponse
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
+
+from app.loans import service as svc
+
+from .deps import Store
+
+router = APIRouter(prefix="/api", tags=["loans"])
+
+
+class _In(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+
+class LoanIn(_In):
+    role: Literal["lender", "borrower"] = "lender"
+    counterparty_ref: str | None = Field(default=None, max_length=40)  # 실명·연락처 넣지 않기
+    principal: int | None = Field(default=None, gt=0)
+    due_on: date | None = None
+    interest_kind: Literal["none_explicit", "agreed", "unknown"] | None = None
+    interest_basis: str | None = Field(default=None, max_length=200)
+    annual_rate_pct: float | None = None
+    funded: bool | None = None  # 돈을 실제로 보냈는지 (모르면 비움)
+    source_refs: list[str] = []
+
+
+class TermsIn(_In):
+    expected_terms_version: int
+    principal: int | None = Field(default=None, gt=0)
+    due_on: date | None = None
+    interest_kind: Literal["none_explicit", "agreed", "unknown"] | None = None
+    interest_basis: str | None = Field(default=None, max_length=200)
+    annual_rate_pct: float | None = None
+    funded: bool | None = None
+
+
+class PreferenceIn(_In):
+    reminder: Literal["d3", "d0", "off"] | None = None  # None = 미설정
+    tone: Literal["warm", "plain", "coordinating"] | None = None
+
+
+class TickIn(_In):
+    as_of: AwareDatetime | None = None  # 비우면 지금. 시연은 가상 시각
+    replay_id: str | None = Field(default=None, max_length=40)  # 시연 재생 (실제 점검과 분리)
+
+
+class ResponseIn(_In):
+    choice: Literal["planned", "paid_claim", "reschedule"]
+    proposed_due_on: date | None = None
+    text: str | None = Field(default=None, max_length=500)  # 원문 (같으면 정확 중복)
+    occurred_at: AwareDatetime | None = None
+    corrects_event_id: str | None = None  # 앞 응답을 정정
+    replay_id: str | None = None
+
+
+class RepaymentIn(_In):
+    amount: int = Field(gt=0)
+    on: date
+    evidence_ref: str = Field(min_length=1, max_length=200)  # 증빙 위치 (필수)
+    principal_applied: int | None = Field(default=None, ge=0)
+    interest_applied: int | None = Field(default=None, ge=0)
+
+
+class ConfirmIn(_In):
+    actor_role: Literal["owner", "counterparty"]
+    choice: Literal["confirm", "request_change", "decline"] = "confirm"
+    target_version: int = Field(ge=1)  # 화면이 본 repayment_snapshot.version
+    target_hash: str  # 화면이 본 repayment_snapshot.hash
+
+
+def _err(e: svc.LoanError) -> JSONResponse:
+    return JSONResponse({"error": e.code, "detail": e.detail}, status_code=e.status)
+
+
+def _run(fn, *args):
+    try:
+        return fn(*args)
+    except svc.LoanError as e:
+        return _err(e)
+
+
+@router.post("/loans", status_code=201)
+def create_loan(body: LoanIn, store: Store):
+    """약속 등록. 원금·상환일·이자 근거·송금 여부가 다 있어야 진행 중(active)이 된다 (S10)."""
+    return _run(svc.create_loan, store, body.model_dump())
+
+
+@router.get("/loans")
+def list_loans(store: Store):
+    return [svc.view(store, x) for x in svc.list_loans(store)]
+
+
+@router.get("/loans/{loan_id}")
+def get_loan(loan_id: str, store: Store):
+    def go():
+        loan = svc.get_loan(store, loan_id)
+        return {**svc.view(store, loan), "cases": svc.list_cases(store, loan_id)}
+
+    return _run(go)
+
+
+@router.patch("/loans/{loan_id}/terms")
+def update_terms(loan_id: str, body: TermsIn, store: Store):
+    """빈 조건 채우기 또는 양측이 합의한 변경. 진행 중 약속이면 조건 버전 +1, 대기 결과물 무효."""
+    return _run(svc.update_terms, store, loan_id, body.model_dump(exclude_unset=True))
+
+
+@router.put("/loans/{loan_id}/preference")
+def set_preference(loan_id: str, body: PreferenceIn, store: Store):
+    return _run(svc.set_preference, store, loan_id, body.reminder, body.tone)
+
+
+@router.post("/loans/deadline-tick")
+def deadline_tick(body: TickIn, store: Store):
+    """기한 점검 (DEADLINE_TICK). 새 D-3·D0 이벤트만 판단한다. 같은 시점은 다시 만들지 않는다."""
+    return _run(svc.deadline_tick, store, body.as_of, body.replay_id)
+
+
+@router.post("/loans/{loan_id}/responses")
+def respond(loan_id: str, body: ResponseIn, store: Store):
+    """상대 B의 응답 (모의). 예정·갚았다는 말·날짜 조정. 원장은 응답만으로 바뀌지 않는다."""
+    return _run(svc.respond, store, loan_id, body.model_dump())
+
+
+@router.post("/loans/{loan_id}/repayments")
+def add_repayment(loan_id: str, body: RepaymentIn, store: Store):
+    return _run(svc.add_repayment, store, loan_id, body.model_dump())
+
+
+@router.post("/loans/{loan_id}/repayments/{repayment_id}/revoke")
+def revoke_repayment(loan_id: str, repayment_id: str, store: Store):
+    return _run(svc.revoke_repayment, store, loan_id, repayment_id)
+
+
+@router.post("/loans/{loan_id}/confirmations")
+def confirm(loan_id: str, body: ConfirmIn, store: Store):
+    """양측 확인. 같은 상환 버전·해시에 두 쪽 모두 confirm이면 약속 완료 (S13)."""
+    return _run(svc.confirm, store, loan_id, body.model_dump())
+
+
+@router.get("/loan-cases")
+def loan_cases(store: Store, loan_id: str | None = None):
+    return svc.list_cases(store, loan_id)
+
+
+@router.get("/loan-artifacts/{artifact_id}")
+def get_artifact(artifact_id: str, store: Store):
+    return _run(lambda: svc._j(svc.get_artifact(store, artifact_id)))
+
+
+@router.post("/loan-artifacts/{artifact_id}/approve")
+def approve(artifact_id: str, store: Store):
+    """모의 발송함에 1건 (실제로는 보내지 않음). 여러 번 눌러도 1건."""
+    return _run(svc.approve_artifact, store, artifact_id)
+
+
+@router.post("/loan-artifacts/{artifact_id}/decline")
+def decline(artifact_id: str, store: Store):
+    """이번 기한에는 보내지 않기. 같은 기한의 다음 점검은 조용히 넘어간다."""
+    return _run(svc.decline_artifact, store, artifact_id)
+
+
+@router.get("/loan-outbox")
+def loan_outbox(store: Store):
+    return svc.list_outbox(store)
