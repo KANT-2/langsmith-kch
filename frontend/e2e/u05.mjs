@@ -64,12 +64,28 @@ async function run(browser){
   assert.match(await p.locator("body").innerText(),/160만 원/);
   await box(p,0);
   await drafts(p);
+  const wrongPass=await p.request.post(API+"/api/notices",{
+    data:{pass_id:"pass-b",body:"정정합니다.",corrects_notice_id:c.notice_id}
+  });
+  assert.equal(wrongPass.status(),404);
+  const beforeEdit=await p.context().newPage();
+  await beforeEdit.goto(p.url());
+  await drafts(beforeEdit);
+  await review(beforeEdit);
   await button(p,"본문 수정").click();
   const field=p.getByRole("textbox",{name:/요청서 본문 수정/});
   await field.fill(await field.inputValue()+"\n확인 부탁드립니다.");
   await button(p,"새 버전 저장").click();
   await p.getByText(/새 버전으로 저장했어요/).first().waitFor();
+  const superseded=beforeEdit.waitForResponse(r=>r.url().endsWith("/approve")&&r.request().method()==="POST");
+  await approve(beforeEdit);
+  const obsolete=await superseded;
+  assert.equal(obsolete.status(),409);
+  assert.ok((await obsolete.json()).new_draft_id);
+  await beforeEdit.locator(".product-draft-body").filter({hasText:"확인 부탁드립니다."}).first().waitFor();
+  await beforeEdit.close();
   await box(p,0);
+  console.log("cross-pass correction 404, pre-edit approval 409, updated body visible, outbox 0");
   const other=await p.context().newPage();
   await other.goto(p.url());
   await drafts(other);
