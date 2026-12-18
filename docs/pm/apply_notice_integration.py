@@ -1,7 +1,7 @@
 """Proposed S09 graph patch for the pinned integration checkout only.
 
 No changes to upstream branches. Unspecified or contradictory impact is HOLD.
-The impact decision calls #20 verify_suspension_impact (verified facts only).
+The candidate calls #20 verify_suspension_impact and evaluate_notice_candidate.
 The ACTION here is a review task, not a legally grounded request or send.
 """
 from pathlib import Path
@@ -22,23 +22,42 @@ replace(
         return _finish(d, st, Decision.SILENT, reasons, msg, **_common(st))''',
     '''        with d.store.lock:
             body = d.store.notices[st["notice_id"]].body
-        # S09 (PM 12/17): impact comes only from verified facts (#20 personal_impact):
-        # the official notice's own statement, contract, reservation and usage records
-        # and the user's confirmation. #25 has no records or confirmation yet, so they
-        # are passed as unknown; a model-extracted value is never used.
+            agreement = d.store.passes[st["pass_id"]]
+        from app.agents.personal_classifier import Candidate
         from app.agents.personal_impact import verify_suspension_impact
+        from app.agents.personal_notice import evaluate_notice_candidate
 
-        facts = verify_suspension_impact(
-            notice_text=body, notice_is_official=st["cls"].is_official is True
+        # The current graph has a session-scoped agreement, not a verified document
+        # ingest path. Never infer its relevance solely from a guest-selected ID.
+        related = _norm(agreement.business.name) in _norm(body) and (
+            not agreement.business.branch or _norm(agreement.business.branch) in _norm(body)
         )
-        if not st["cls"].is_official:
-            decision, reason = Decision.HOLD, ReasonCode.MISSING_NOTICE_SOURCE
-        elif facts.verified_impact is None:
-            decision, reason = Decision.HOLD, ReasonCode.IMPACT_UNKNOWN
-        elif facts.verified_impact:
-            decision, reason = Decision.ACTION, ReasonCode.SUSPENSION_AFFECTS_AGREEMENT
-        else:
-            decision, reason = Decision.SILENT, ReasonCode.SHORT_SUSPENSION_NO_IMPACT
+        if not related:
+            return _finish(
+                d, st, Decision.HOLD, [ReasonCode.IMPACT_UNKNOWN, *correction],
+                "휴업 공지가 이 이용권에 해당하는지 먼저 확인해 주세요",
+                checklist=["업체·지점과 예약 및 이용 기한 확인"], **_common(st),
+            )
+        source = st["cls"].is_official is True
+        facts = verify_suspension_impact(notice_text=body, notice_is_official=source)
+        remaining = (
+            agreement.contract.total_sessions - agreement.usage.used_sessions
+            if agreement.contract.total_sessions is not None
+            and agreement.usage.used_sessions is not None
+            else None
+        )
+        plan = evaluate_notice_candidate(
+            Candidate(category="temporary_closure", rationale="notice graph suspension",
+                      evidence_excerpt=body[:500]),
+            owner_id=agreement.member.member_id,
+            authorized_owner_id=agreement.member.member_id,
+            agreement_id=agreement.pass_id,
+            verified_related=True,
+            verified_source=source,
+            verified_impact=facts.verified_impact,
+            remaining_sessions=remaining if remaining is not None and remaining >= 0 else None,
+        )
+        decision, reason = Decision(plan.decision), ReasonCode(plan.reason)
         return _finish(
             d, st, decision, [reason, *correction], "휴업 영향 확인",
             checklist=[] if decision == Decision.SILENT else ["예약 및 이용 기한 확인"],
