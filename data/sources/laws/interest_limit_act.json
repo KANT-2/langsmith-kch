@@ -1,0 +1,121 @@
+{
+  "source_id": "interest_limit_act",
+  "title": "이자제한법",
+  "kind": "law",
+  "issuer": "법무부 (소관부처)",
+  "url": "https://www.law.go.kr/LSW/lsInfoP.do?lsiSeq=268667&efYd=20250722",
+  "version": "2025-07-22",
+  "effective_from": "2025-07-22",
+  "effective_until": null,
+  "repealed": false,
+  "retrieved_at": "2026-12-18",
+  "license": "저작권법 제7조 제1호(헌법ㆍ법률ㆍ조약ㆍ명령ㆍ조례 및 규칙)에 따른 비보호 저작물. 국가법령정보센터 게시 원문을 그대로 옮김",
+  "articles": [
+    {
+      "article_id": "interest_limit_act:art2-p1",
+      "article": "제2조 제1항",
+      "heading": "이자의 최고한도",
+      "text": "금전대차에 관한 계약상의 최고이자율은 연 25퍼센트를 초과하지 아니하는 범위 안에서 대통령령으로 정한다.",
+      "applies_to": [
+        "loan"
+      ],
+      "claims": [
+        "loan_interest_cap"
+      ]
+    },
+    {
+      "article_id": "interest_limit_act:art2-p2",
+      "article": "제2조 제2항",
+      "heading": "이자의 최고한도",
+      "text": "제1항에 따른 최고이자율은 약정한 때의 이자율을 말한다.",
+      "applies_to": [
+        "loan"
+      ],
+      "claims": [
+        "loan_interest_cap"
+      ]
+    },
+    {
+      "article_id": "interest_limit_act:art2-p3",
+      "article": "제2조 제3항",
+      "heading": "이자의 최고한도",
+      "text": "계약상의 이자로서 제1항에서 정한 최고이자율을 초과하는 부분은 무효로 한다.",
+      "applies_to": [
+        "loan"
+      ],
+      "claims": [
+        "loan_interest_cap"
+      ]
+    },
+    {
+      "article_id": "interest_limit_act:art2-p4",
+      "article": "제2조 제4항",
+      "heading": "이자의 최고한도",
+      "text": "채무자가 최고이자율을 초과하는 이자를 임의로 지급한 경우에는 초과 지급된 이자 상당금액은 원본에 충당되고, 원본이 소멸한 때에는 그 반환을 청구할 수 있다.",
+      "applies_to": [
+        "loan"
+      ],
+      "claims": [
+        "loan_interest_cap"
+      ]
+    },
+    {
+      "article_id": "interest_limit_act:art2-p5",
+      "article": "제2조 제5항",
+      "heading": "이자의 최고한도",
+      "text": "대차원금이 10만원 미만인 대차의 이자에 관하여는 제1항을 적용하지 아니한다.",
+      "applies_to": [
+        "loan"
+      ],
+      "claims": [
+        "loan_interest_cap"
+      ]
+    },
+    {
+      "article_id": "interest_limit_act:art3",
+      "article": "제3조",
+      "heading": "이자의 사전공제",
+      "text": "선이자를 사전공제한 경우에는 그 공제액이 채무자가 실제 수령한 금액을 원본으로 하여 제2조제1항에서 정한 최고이자율에 따라 계산한 금액을 초과하는 때에는 그 초과부분은 원본에 충당한 것으로 본다.",
+      "applies_to": [
+        "loan"
+      ],
+      "claims": [
+        "loan_interest_cap"
+      ]
+    },
+    {
+      "article_id": "interest_limit_act:art4-p1",
+      "article": "제4조 제1항",
+      "heading": "간주이자",
+      "text": "예금(禮金), 할인금, 수수료, 공제금, 체당금(替當金), 그 밖의 명칭에도 불구하고 금전의 대차와 관련하여 채권자가 받은 것은 이를 이자로 본다.",
+      "applies_to": [
+        "loan"
+      ],
+      "claims": [
+        "loan_interest_cap"
+      ]
+    },
+    {
+      "article_id": "interest_limit_act:art4-p2",
+      "article": "제4조 제2항",
+      "heading": "간주이자",
+      "text": "채무자가 금전대차와 관련하여 금전지급의무를 부담하기로 약정하는 경우 의무 발생의 원인 및 근거법령, 의무의 내용, 거래상 일반원칙 등에 비추어 그 의무가 원래 채권자가 부담하여야 할 성질인 때에는 이를 이자로 본다.",
+      "applies_to": [
+        "loan"
+      ],
+      "claims": [
+        "loan_interest_cap"
+      ]
+    },
+    {
+      "article_id": "interest_limit_act:art7",
+      "article": "제7조",
+      "heading": "적용범위",
+      "text": "다른 법률에 따라 인가ㆍ허가ㆍ등록을 마친 금융업 및 대부업과 「대부업 등의 등록 및 금융이용자 보호에 관한 법률」 제2조제7호에 따른 불법사금융업자에 대하여는 이 법을 적용하지 아니한다.",
+      "applies_to": [
+        "loan"
+      ],
+      "claims": []
+    }
+  ]
+}

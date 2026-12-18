@@ -1,0 +1,111 @@
+{
+  "source_id": "civil_code",
+  "title": "민법",
+  "kind": "law",
+  "issuer": "법무부 (소관부처)",
+  "url": "https://www.law.go.kr/LSW/lsInfoP.do?lsiSeq=284415&efYd=20260317",
+  "version": "2026-03-17",
+  "effective_from": "2026-03-17",
+  "effective_until": null,
+  "repealed": false,
+  "retrieved_at": "2026-12-18",
+  "license": "저작권법 제7조 제1호(헌법ㆍ법률ㆍ조약ㆍ명령ㆍ조례 및 규칙)에 따른 비보호 저작물. 국가법령정보센터 게시 원문을 그대로 옮김",
+  "articles": [
+    {
+      "article_id": "civil_code:art598",
+      "article": "제598조",
+      "heading": "소비대차의 의의",
+      "text": "소비대차는 당사자 일방이 금전 기타 대체물의 소유권을 상대방에게 이전할 것을 약정하고 상대방은 그와 같은 종류, 품질 및 수량으로 반환할 것을 약정함으로써 그 효력이 생긴다.",
+      "applies_to": [
+        "loan"
+      ],
+      "claims": [
+        "loan_repayment"
+      ]
+    },
+    {
+      "article_id": "civil_code:art603-p1",
+      "article": "제603조 제1항",
+      "heading": "반환시기",
+      "text": "차주는 약정시기에 차용물과 같은 종류, 품질 및 수량의 물건을 반환하여야 한다.",
+      "applies_to": [
+        "loan"
+      ],
+      "claims": [
+        "loan_repayment"
+      ]
+    },
+    {
+      "article_id": "civil_code:art603-p2",
+      "article": "제603조 제2항",
+      "heading": "반환시기",
+      "text": "반환시기의 약정이 없는 때에는 대주는 상당한 기간을 정하여 반환을 최고하여야 한다. 그러나 차주는 언제든지 반환할 수 있다.",
+      "applies_to": [
+        "loan"
+      ],
+      "claims": [
+        "loan_repayment"
+      ]
+    },
+    {
+      "article_id": "civil_code:art600",
+      "article": "제600조",
+      "heading": "이자계산의 시기",
+      "text": "이자있는 소비대차는 차주가 목적물의 인도를 받은 때로부터 이자를 계산하여야 하며 차주가 그 책임있는 사유로 수령을 지체할 때에는 대주가 이행을 제공한 때로부터 이자를 계산하여야 한다.",
+      "applies_to": [
+        "loan"
+      ],
+      "claims": [
+        "loan_interest"
+      ]
+    },
+    {
+      "article_id": "civil_code:art379",
+      "article": "제379조",
+      "heading": "법정이율",
+      "text": "이자있는 채권의 이율은 다른 법률의 규정이나 당사자의 약정이 없으면 연 5푼으로 한다.",
+      "applies_to": [
+        "loan"
+      ],
+      "claims": [
+        "loan_interest"
+      ]
+    },
+    {
+      "article_id": "civil_code:art397-p1",
+      "article": "제397조 제1항",
+      "heading": "금전채무불이행에 대한 특칙",
+      "text": "금전채무불이행의 손해배상액은 법정이율에 의한다. 그러나 법령의 제한에 위반하지 아니한 약정이율이 있으면 그 이율에 의한다.",
+      "applies_to": [
+        "loan"
+      ],
+      "claims": [
+        "loan_late_damages"
+      ]
+    },
+    {
+      "article_id": "civil_code:art397-p2",
+      "article": "제397조 제2항",
+      "heading": "금전채무불이행에 대한 특칙",
+      "text": "전항의 손해배상에 관하여는 채권자는 손해의 증명을 요하지 아니하고 채무자는 과실없음을 항변하지 못한다.",
+      "applies_to": [
+        "loan"
+      ],
+      "claims": [
+        "loan_late_damages"
+      ]
+    },
+    {
+      "article_id": "civil_code:art162-p1",
+      "article": "제162조 제1항",
+      "heading": "채권, 재산권의 소멸시효",
+      "text": "채권은 10년간 행사하지 아니하면 소멸시효가 완성한다.",
+      "applies_to": [
+        "loan"
+      ],
+      "claims": [
+        "loan_limitation"
+      ]
+    }
+  ]
+}
