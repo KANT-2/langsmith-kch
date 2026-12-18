@@ -56,7 +56,6 @@ from .models import (
     OwnerLedger,
     PendingTerms,
     ReceiptIn,
-    ReverseReceiptIn,
     RefundDetail,
     RefundView,
     ReplyIn,
@@ -148,11 +147,79 @@ def add_receipt(
     )
 
 
-def reverse_receipt(repo, owner, refund_id, receipt_id, body, *, now=system_clock,
-                    idempotency_key=None):
+def correct_pending_conversation(
+    repo, owner, refund_id, body, *, now=system_clock, idempotency_key=None
+):
     return _run(
-        repo, owner, idempotency_key, ("reverse_receipt", refund_id + "/" + receipt_id, body),
-        RefundView, lambda led: _reverse_receipt(led, refund_id, receipt_id, body, now()),
+        repo,
+        owner,
+        idempotency_key,
+        ("conversation_correction", refund_id, body),
+        RefundView,
+        lambda led: _correct_pending_conversation(led, refund_id, body, now()),
+    )
+
+
+def _correct_pending_conversation(led, refund_id, body, at):
+    p = _get(led, refund_id)
+    if p.status is not RefundStatus.PENDING_REVIEW:
+        raise RefundError(
+            "not_pending_review", "확인 대기 중인 환불만 이 방법으로 정정할 수 있어요"
+        )
+    _require_version(p, body.expected_terms_version)
+    old = led.replies.get(body.corrects_reply_id)
+    if old is None or old.refund_id != refund_id:
+        raise RefundError("not_found", "정정할 대화를 찾지 못했어요")
+    latest = next(
+        (
+            led.replies[ref]
+            for ref in reversed(p.source_refs)
+            if ref in led.replies and led.replies[ref].refund_id == refund_id
+        ),
+        None,
+    )
+    if latest is None or latest.reply_id != old.reply_id:
+        raise RefundError("stale_reply", "최신 대화를 확인한 뒤 다시 정정해 주세요")
+    reply_id = _new_id("correction")
+    from app.schemas.refund import RefundReplyCandidate
+
+    candidate = RefundReplyCandidate(
+        reply_id=reply_id, message_date=body.message_date, corrects_reply_id=body.corrects_reply_id
+    )
+    led.replies[reply_id] = StoredReply(
+        reply_id=reply_id,
+        refund_id=refund_id,
+        payload_hash=_hash(body.model_dump(mode="json")),
+        reply_text=body.text,
+        candidate=candidate,
+        received_at=at,
+    )
+    p = _apply_terms(
+        led, p, due_on=None, due_basis=DueBasis.UNRESOLVED, amount=None, source_ref=reply_id, at=at
+    )
+    ev = _event(led, p, EventKind.REFUND_REPLY, reply_id, body, at)
+    _record(
+        led,
+        p,
+        ev.event_id,
+        Decision.HOLD,
+        R.AMOUNT_UNKNOWN,
+        at,
+        summary="정정 내용을 기록했어요. 금액과 날짜를 다시 확인해 주세요",
+    )
+    return _view(led, p)
+
+
+def reverse_receipt(
+    repo, owner, refund_id, receipt_id, body, *, now=system_clock, idempotency_key=None
+):
+    return _run(
+        repo,
+        owner,
+        idempotency_key,
+        ("reverse_receipt", refund_id + "/" + receipt_id, body),
+        RefundView,
+        lambda led: _reverse_receipt(led, refund_id, receipt_id, body, now()),
     )
 
 
@@ -161,29 +228,42 @@ def _reverse_receipt(led, refund_id, receipt_id, body, at):
     if p.status not in (RefundStatus.ACTIVE, RefundStatus.COMPLETED):
         raise RefundError("not_active", "진행 중이거나 완료된 약속만 정정할 수 있어요")
     if p.receipt_version != body.expected_receipt_version:
-        raise RefundError("stale_receipts", "수령 내역이 바뀌었어요", receipt_version=p.receipt_version)
+        raise RefundError(
+            "stale_receipts", "수령 내역이 바뀌었어요", receipt_version=p.receipt_version
+        )
     old = next((r for r in p.receipts if r.receipt_id == receipt_id), None)
     if old is None:
         raise RefundError("not_found", "수령 내역이 없어요")
     if old.status is ReceiptStatus.REVERSED:
         raise RefundError("already_reversed", "이미 취소된 수령 내역이에요")
-    receipts = [r.model_copy(update={"status": ReceiptStatus.REVERSED})
-                if r.receipt_id == receipt_id else r for r in p.receipts]
-    active = _replace(p, receipts=receipts, receipt_version=p.receipt_version + 1,
-                      status=RefundStatus.ACTIVE)
-    if (active.amount is not None and active.confirmed_received() >= active.amount
-            and not any(r.status is ReceiptStatus.PENDING for r in receipts)):
+    receipts = [
+        r.model_copy(update={"status": ReceiptStatus.REVERSED}) if r.receipt_id == receipt_id else r
+        for r in p.receipts
+    ]
+    active = _replace(
+        p, receipts=receipts, receipt_version=p.receipt_version + 1, status=RefundStatus.ACTIVE
+    )
+    if (
+        active.amount is not None
+        and active.confirmed_received() >= active.amount
+        and not any(r.status is ReceiptStatus.PENDING for r in receipts)
+    ):
         active = _replace(active, status=RefundStatus.COMPLETED)
     led.promises[refund_id] = active
     _invalidate_followups(led, refund_id)
     if p.status is RefundStatus.COMPLETED and active.status is RefundStatus.ACTIVE:
         led.seen_keys.discard(refund_check_key(active))
         led.asked_cycles.discard(_cycle(active))
-    led.receipt_corrections.append({
-        "refund_id": refund_id, "receipt_id": receipt_id, "reason": body.reason,
-        "before": old.model_dump(mode="json"), "at": at.isoformat(),
-        "receipt_version": active.receipt_version,
-    })
+    led.receipt_corrections.append(
+        {
+            "refund_id": refund_id,
+            "receipt_id": receipt_id,
+            "reason": body.reason,
+            "before": old.model_dump(mode="json"),
+            "at": at.isoformat(),
+            "receipt_version": active.receipt_version,
+        }
+    )
     return _view(led, active)
 
 
@@ -287,6 +367,11 @@ def _view(led: OwnerLedger, p: RefundPromise) -> RefundView:
     rid = p.refund_id
     cases = [c for c in led.cases if c.refund_id == rid and c.reasons != [R.DUPLICATE_EVENT]]
     pref = led.preferences.get(rid)
+    ordered_replies = [led.replies[ref] for ref in p.source_refs if ref in led.replies]
+    ordered_replies += sorted(
+        (r for r in led.replies.values() if r.refund_id == rid and r.reply_id not in p.source_refs),
+        key=lambda r: (r.received_at, r.reply_id),
+    )
     return RefundView(
         refund=p,
         confirmed_received=p.confirmed_received(),
@@ -305,7 +390,7 @@ def _view(led: OwnerLedger, p: RefundPromise) -> RefundView:
                 received_at=r.received_at,
                 conversation_context=r.conversation_context,
             )
-            for r in led.replies.values()
+            for r in ordered_replies
             if r.refund_id == rid
         ],
         terms_history=led.terms_history.get(rid, []),

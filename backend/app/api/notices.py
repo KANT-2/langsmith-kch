@@ -6,7 +6,7 @@ from fastapi import APIRouter, BackgroundTasks, HTTPException, Request
 from pydantic import BaseModel
 
 from app.approval.store import new_id, now
-from app.graph import stub_pipeline
+from app.graph import notice_graph
 from app.schemas import Notice, NoticeChannel
 
 from .deps import Store
@@ -39,7 +39,7 @@ def post_notice(
     store: Store,
 ) -> NoticeAccepted:
     with store.lock:
-        p = store.passes.get(data.pass_id)
+        p = store.get_pass(data.pass_id)
         if p is None:
             raise HTTPException(404, f"이용권 없음: {data.pass_id}")
         notice = Notice(
@@ -53,12 +53,14 @@ def post_notice(
         )
         case_id = store.accept_notice(notice, data.pass_id)
     background.add_task(
-        stub_pipeline.run,
+        notice_graph.run,
         store,
         case_id,
         notice.notice_id,
         data.pass_id,
         request.app.state.step_delay,
+        getattr(request.app.state, "classifier", None),
+        getattr(request.app.state, "writer", None),  # #15 작성기 머지 후 main.py에서 설정
     )
     return NoticeAccepted(
         notice_id=notice.notice_id,

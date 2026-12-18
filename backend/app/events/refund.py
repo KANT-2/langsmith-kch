@@ -116,7 +116,9 @@ def check_refund_deadlines(
             EventEnvelope(
                 event_id=f"refund-tick-{digest[:16]}",
                 owner_id=p.owner_id,
-                ref=AgreementRef(kind=AgreementKind.REFUND, ref_id=p.refund_id, owner_id=p.owner_id),
+                ref=AgreementRef(
+                    kind=AgreementKind.REFUND, ref_id=p.refund_id, owner_id=p.owner_id
+                ),
                 kind=EventKind.DEADLINE,
                 source_kind=SourceKind.REPLAY if replay_id else SourceKind.INTERNAL,
                 source_ref=f"refund-deadline:{p.refund_id}:{p.due_on}:t{p.terms_version}",

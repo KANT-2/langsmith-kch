@@ -12,7 +12,7 @@ router = APIRouter(prefix="/api", tags=["cases"])
 
 @router.get("/passes", response_model=list[Pass])
 def list_passes(store: Store) -> list[Pass]:
-    return list(store.passes.values())
+    return store.list_passes()
 
 
 @router.get(
@@ -22,9 +22,9 @@ def list_passes(store: Store) -> list[Pass]:
 )
 def get_case(case_id: str, store: Store):
     """처리 중이면 202 {"status":"running"}. 폴링은 2초마다, 200이 오면 멈춘다."""
-    if case_id in store.cases:
-        return store.cases[case_id]
-    status, detail = store.runs.get(case_id, (None, ""))
+    if (case := store.get_case(case_id)) is not None:
+        return case
+    status, detail = store.run_status(case_id) or (None, "")
     if status == "running":
         return JSONResponse({"status": "running", "case_id": case_id}, status_code=202)
     if status == "error":
@@ -34,16 +34,17 @@ def get_case(case_id: str, store: Store):
 
 @router.get("/cases/{case_id}/drafts", response_model=list[Draft])
 def case_drafts(case_id: str, store: Store) -> list[Draft]:
-    if case_id not in store.cases:
+    case = store.get_case(case_id)
+    if case is None:
         raise HTTPException(404, f"사건 없음: {case_id}")
-    return [store.drafts[i] for i in store.cases[case_id].draft_ids]
+    return store.drafts_of(case)
 
 
 @router.get("/records", response_model=list[Record])
 def records(store: Store, case_id: str | None = None):
-    return [r for r in store.records if case_id is None or r.case_id == case_id]
+    return store.list_records(case_id)
 
 
 @router.get("/outbox", response_model=list[OutboxItem])
 def outbox(store: Store) -> list[OutboxItem]:
-    return list(store.outbox.values())
+    return store.list_outbox()

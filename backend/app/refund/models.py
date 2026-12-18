@@ -22,6 +22,7 @@ from app.schemas.refund import (
     RefundReplyCandidate,
 )
 
+
 class ConversationContext(Schema):
     amount_scope: Literal["total", "partial", "unknown"] = "unknown"
     agreed_total: Won | None = Field(default=None, gt=0)
@@ -34,6 +35,13 @@ class ConversationIn(Schema):
     text: str = Field(min_length=1, max_length=5_000)
     message_date: date
     context: ConversationContext | None = None
+
+
+class ConversationCorrectionIn(Schema):
+    text: str = Field(min_length=1, max_length=5_000)
+    message_date: date
+    corrects_reply_id: str = Field(min_length=1, max_length=128)
+    expected_terms_version: int = Field(ge=1)
 
 
 # ── 입력 ────────────────────────────────────────────────────

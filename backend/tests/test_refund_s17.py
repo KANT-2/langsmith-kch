@@ -22,9 +22,16 @@ MSG = date(2026, 12, 18)  # 금요일
 
 def promise(**kw):
     base = dict(
-        refund_id="rf-1", owner_id="user_a", origin_case_id="case-s01", pass_id="pass_a",
-        counterparty_ref="biz_a_pilates", request_confirmed=True, amount=1_920_000,
-        due_on=date(2026, 12, 25), due_basis=DueBasis.RELATIVE_RESOLVED, terms_version=1,
+        refund_id="rf-1",
+        owner_id="user_a",
+        origin_case_id="case-s01",
+        pass_id="pass_a",
+        counterparty_ref="biz_a_pilates",
+        request_confirmed=True,
+        amount=1_920_000,
+        due_on=date(2026, 12, 25),
+        due_basis=DueBasis.RELATIVE_RESOLVED,
+        terms_version=1,
         status=RefundStatus.ACTIVE,
     )
     return RefundPromise(**{**base, **kw})
@@ -39,13 +46,16 @@ def facts(**kw):
 
 
 # ── 날짜 해석 (여름: 표현 목록 확장 대상) ──
-@pytest.mark.parametrize("quote,expected,basis", [
-    ("다음 주 금요일까지 환불해 드리겠습니다", date(2026, 12, 25), DueBasis.RELATIVE_RESOLVED),
-    ("12월 25일까지 입금 예정입니다", date(2026, 12, 25), DueBasis.EXPLICIT_DATE),
-    ("1월 8일로 변경되었습니다", date(2027, 1, 8), DueBasis.EXPLICIT_DATE),
-    ("곧 처리해 드릴게요", None, DueBasis.UNRESOLVED),
-    ("영업일 기준 7일 이내", None, DueBasis.UNRESOLVED),
-])
+@pytest.mark.parametrize(
+    "quote,expected,basis",
+    [
+        ("다음 주 금요일까지 환불해 드리겠습니다", date(2026, 12, 25), DueBasis.RELATIVE_RESOLVED),
+        ("12월 25일까지 입금 예정입니다", date(2026, 12, 25), DueBasis.EXPLICIT_DATE),
+        ("1월 8일로 변경되었습니다", date(2027, 1, 8), DueBasis.EXPLICIT_DATE),
+        ("곧 처리해 드릴게요", None, DueBasis.UNRESOLVED),
+        ("영업일 기준 7일 이내", None, DueBasis.UNRESOLVED),
+    ],
+)
 def test_resolve_due(quote, expected, basis):
     assert resolve_due(quote, MSG) == (expected, basis)
 
@@ -54,9 +64,19 @@ def test_resolve_due(quote, expected, basis):
 def test_pass_still_notice_only():
     ref = AgreementRef(kind=AgreementKind.PASS, ref_id="pass_a", owner_id="user_a")
     with pytest.raises(ValidationError):
-        EventEnvelope(event_id="e", owner_id="user_a", ref=ref, kind=EventKind.DEADLINE,
-                      source_kind=SourceKind.INTERNAL, source_ref="x", payload_hash="h",
-                      occurred_at=at(12, 26), received_at=at(12, 26), as_of=at(12, 26), sequence=1)
+        EventEnvelope(
+            event_id="e",
+            owner_id="user_a",
+            ref=ref,
+            kind=EventKind.DEADLINE,
+            source_kind=SourceKind.INTERNAL,
+            source_ref="x",
+            payload_hash="h",
+            occurred_at=at(12, 26),
+            received_at=at(12, 26),
+            as_of=at(12, 26),
+            sequence=1,
+        )
 
 
 def test_mock_send_alone_cannot_activate():
@@ -65,8 +85,14 @@ def test_mock_send_alone_cannot_activate():
 
 
 def test_partial_is_not_completed():
-    r = RefundReceipt(receipt_id="r1", amount=900_000, on=date(2026, 12, 26),
-                      evidence_ref="transfer.png", evidence_hash="h1", status=ReceiptStatus.CONFIRMED)
+    r = RefundReceipt(
+        receipt_id="r1",
+        amount=900_000,
+        on=date(2026, 12, 26),
+        evidence_ref="transfer.png",
+        evidence_hash="h1",
+        status=ReceiptStatus.CONFIRMED,
+    )
     with pytest.raises(ValidationError):
         promise(receipts=[r], receipt_version=1, status=RefundStatus.COMPLETED)
     p = promise(receipts=[r], receipt_version=1)
@@ -74,11 +100,18 @@ def test_partial_is_not_completed():
 
 
 def test_same_evidence_twice_rejected():
-    r = dict(amount=900_000, on=date(2026, 12, 26), evidence_ref="t.png", evidence_hash="same",
-             status=ReceiptStatus.CONFIRMED)
+    r = dict(
+        amount=900_000,
+        on=date(2026, 12, 26),
+        evidence_ref="t.png",
+        evidence_hash="same",
+        status=ReceiptStatus.CONFIRMED,
+    )
     with pytest.raises(ValidationError):
-        promise(receipts=[RefundReceipt(receipt_id="r1", **r), RefundReceipt(receipt_id="r2", **r)],
-                receipt_version=2)
+        promise(
+            receipts=[RefundReceipt(receipt_id="r1", **r), RefundReceipt(receipt_id="r2", **r)],
+            receipt_version=2,
+        )
 
 
 def test_unknown_amount_cannot_complete():
@@ -104,33 +137,96 @@ def test_correction_makes_old_tick_dead_and_new_one_fires():
 
 # ── 판정: 09-3 S17-A~F + 개인화 paired ──
 CASES = {
-    "S17-A 확인된 예정일 지남": (facts(kind="deadline", terms_version=1, tick_terms_version=1,
-                                     status="active"), "ACTION", "receipt_check_due"),
-    "S17-B 완료 뒤 같은 tick": (facts(kind="deadline", terms_version=1, tick_terms_version=1,
-                                     status=RefundStatus.COMPLETED), "SILENT", "already_completed"),
-    "S17-C 모호한 날짜": (facts(kind="refund_reply", request_confirmed=True,
-                               due_basis=DueBasis.UNRESOLVED), "HOLD", "due_unresolved"),
-    "S17-D 부분 수령": (facts(kind="refund_receipt", evidence_verified=True, amount=1_920_000,
-                             confirmed_received=900_000), "ACTION", "partial_receipt"),
-    "S17-E 기한 정정": (facts(kind="refund_reply", corrects_previous=True,
-                             due_basis=DueBasis.EXPLICIT_DATE), "ACTION", "correction_received"),
-    "S17-E' 정정 전 tick": (facts(kind="deadline", terms_version=2, tick_terms_version=1,
-                                 status="active"), "SILENT", "stale_terms"),
-    "S17-F 같은 증빙 재등록": (facts(kind="refund_receipt", duplicate_evidence=True),
-                              "SILENT", "duplicate_event"),
-    "S17-F' 사용자 미응답": (facts(kind="deadline", terms_version=1, tick_terms_version=1,
-                                 status="active", asked_this_cycle=True),
-                            "SILENT", "already_asked_this_cycle"),
-    "S17-P 알림 끔 (A와 이 값만 다름)": (facts(kind="deadline", terms_version=1, tick_terms_version=1,
-                                           status="active", reminder_enabled=False),
-                                     "SILENT", "reminder_off"),
-    "S17-G 요청 미확인 답변": (facts(kind="refund_reply", request_confirmed=False,
-                                  due_basis=DueBasis.RELATIVE_RESOLVED), "HOLD", "request_unconfirmed"),
-    "S17-H 금액 > 미사용 금액": (facts(kind="refund_reply", request_confirmed=True,
-                                   due_basis=DueBasis.EXPLICIT_DATE, amount=3_000_000,
-                                   unused_value=1_920_000), "HOLD", "amount_conflict"),
-    "S17-I 전액 수령": (facts(kind="refund_receipt", evidence_verified=True, amount=1_920_000,
-                             confirmed_received=1_920_000), "ACTION", "fully_received"),
+    "S17-A 확인된 예정일 지남": (
+        facts(kind="deadline", terms_version=1, tick_terms_version=1, status="active"),
+        "ACTION",
+        "receipt_check_due",
+    ),
+    "S17-B 완료 뒤 같은 tick": (
+        facts(
+            kind="deadline", terms_version=1, tick_terms_version=1, status=RefundStatus.COMPLETED
+        ),
+        "SILENT",
+        "already_completed",
+    ),
+    "S17-C 모호한 날짜": (
+        facts(kind="refund_reply", request_confirmed=True, due_basis=DueBasis.UNRESOLVED),
+        "HOLD",
+        "due_unresolved",
+    ),
+    "S17-D 부분 수령": (
+        facts(
+            kind="refund_receipt",
+            evidence_verified=True,
+            amount=1_920_000,
+            confirmed_received=900_000,
+        ),
+        "ACTION",
+        "partial_receipt",
+    ),
+    "S17-E 기한 정정": (
+        facts(kind="refund_reply", corrects_previous=True, due_basis=DueBasis.EXPLICIT_DATE),
+        "ACTION",
+        "correction_received",
+    ),
+    "S17-E' 정정 전 tick": (
+        facts(kind="deadline", terms_version=2, tick_terms_version=1, status="active"),
+        "SILENT",
+        "stale_terms",
+    ),
+    "S17-F 같은 증빙 재등록": (
+        facts(kind="refund_receipt", duplicate_evidence=True),
+        "SILENT",
+        "duplicate_event",
+    ),
+    "S17-F' 사용자 미응답": (
+        facts(
+            kind="deadline",
+            terms_version=1,
+            tick_terms_version=1,
+            status="active",
+            asked_this_cycle=True,
+        ),
+        "SILENT",
+        "already_asked_this_cycle",
+    ),
+    "S17-P 알림 끔 (A와 이 값만 다름)": (
+        facts(
+            kind="deadline",
+            terms_version=1,
+            tick_terms_version=1,
+            status="active",
+            reminder_enabled=False,
+        ),
+        "SILENT",
+        "reminder_off",
+    ),
+    "S17-G 요청 미확인 답변": (
+        facts(kind="refund_reply", request_confirmed=False, due_basis=DueBasis.RELATIVE_RESOLVED),
+        "HOLD",
+        "request_unconfirmed",
+    ),
+    "S17-H 금액 > 미사용 금액": (
+        facts(
+            kind="refund_reply",
+            request_confirmed=True,
+            due_basis=DueBasis.EXPLICIT_DATE,
+            amount=3_000_000,
+            unused_value=1_920_000,
+        ),
+        "HOLD",
+        "amount_conflict",
+    ),
+    "S17-I 전액 수령": (
+        facts(
+            kind="refund_receipt",
+            evidence_verified=True,
+            amount=1_920_000,
+            confirmed_received=1_920_000,
+        ),
+        "ACTION",
+        "fully_received",
+    ),
 }
 
 

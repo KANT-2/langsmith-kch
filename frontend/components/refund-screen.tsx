@@ -5,11 +5,11 @@ import { useEffect, useRef, useState } from "react";
 import { Banner, Button, Callout, Chip, DataTable, Icon, SectionHeader, Stat, Stats, Timeline } from "@/components/ui";
 import { ProductShell } from "./product-shell";
 import { QuotedReply, RefundSheet } from "./refund-sheet";
-import { refundApi, refundErrorMessage, refundSource } from "@/lib/api";
+import { refundApi, refundErrorMessage, refundSource, request } from "@/lib/api";
 import { formatDate, formatMoney } from "@/lib/copy";
 import {
   amountLabel, dueLabel, holdReasons, isCorrected, PHASE_CHIP, primaryAction, RECEIPT_LABEL, refundHeadline,
-  refundPhase, refundTimeline, toRefund, type Refund, type RefundContext, type RefundReceipt, type RefundView, type SheetStep,
+  refundPhase, refundTimeline, toRefund, todayIso, type Refund, type RefundContext, type RefundReceipt, type RefundView, type SheetStep,
 } from "@/lib/refunds";
 
 export function RefundScreen({ id }: { id: string }) {
@@ -20,6 +20,9 @@ export function RefundScreen({ id }: { id: string }) {
   const [ctx, setCtx] = useState<RefundContext>({});
   const [notice, setNotice] = useState<{ tone: "done" | "warn"; text: string } | null>(null);
   const [reload, setReload] = useState(0);
+  const [correction, setCorrection] = useState("");
+  const [correctionDate, setCorrectionDate] = useState("");
+  const [correcting, setCorrecting] = useState(false);
   const noticeRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -54,6 +57,22 @@ export function RefundScreen({ id }: { id: string }) {
   const canChangeDue = (phase === "scheduled" || phase === "awaiting" || phase === "no_response") && !refund.pending_terms;
   const open = (next: SheetStep, receipt: RefundReceipt | null = null) => { setNotice(null); setAttach(receipt); setStep(next); };
   const drafts = refund.followups.filter((f) => f.status === "pending_approval");
+  async function correctConversation() {
+    const latest = refund?.replies[refund.replies.length - 1];
+    if (!refund || !latest || !correction.trim() || !correctionDate || correcting) return;
+    setCorrecting(true); setNotice(null);
+    try {
+      await request(`/api/refunds/${encodeURIComponent(refund.refund_id)}/conversation-corrections`, {
+        method: "POST", body: JSON.stringify({ text: correction, message_date: correctionDate,
+          corrects_reply_id: latest.reply_id, expected_terms_version: refund.terms_version }),
+      });
+      setCorrection(""); setCorrectionDate("");
+      setNotice({ tone: "done", text: "정정 내용을 기록했어요. 금액과 날짜를 다시 확인해 주세요." });
+      setReload((n) => n + 1);
+    } catch {
+      setNotice({ tone: "warn", text: "정정을 저장하지 못했어요. 최신 내용을 다시 확인해 주세요." });
+    } finally { setCorrecting(false); }
+  }
 
   return <ProductShell current="/">
     <Link href="/" className="sj-btn sj-btn--text">← 홈으로</Link>
@@ -105,7 +124,19 @@ export function RefundScreen({ id }: { id: string }) {
     <SectionHeader title={refund.replies.some((r) => r.conversation_context) ? "사용자가 입력한 대화" : "업체 답변 원문"}
       lead="입력한 내용을 다시 확인할 수 있어요. 추출된 내용은 사용자 확인 전 후보예요." />
     {refund.replies.slice().reverse().map((reply) =>
-      <QuotedReply key={reply.reply_id} reply={reply} label={<>{`업체 답변 · ${formatDate(reply.message_date)}`}{reply.corrects_reply_id && <> · <Chip tone="due">정정 안내</Chip></>}</>} />)}
+      <QuotedReply key={reply.reply_id} reply={reply} label={<>{`기록된 내용 · ${formatDate(reply.message_date)}`}{reply.corrects_reply_id && <> · <Chip tone="due">정정 내용</Chip></>}</>} />)}
+    {candidate && refund.replies.length > 0 && <details className="product-section">
+      <summary>제가 말한 내용을 정정할게요</summary>
+      <label htmlFor="refund-correction">어떤 내용이 달라졌나요?</label>
+      <textarea id="refund-correction" rows={3} maxLength={5000} value={correction}
+        onChange={(e) => setCorrection(e.target.value)} />
+      <label htmlFor="refund-correction-date">정정한 날짜</label>
+      <input id="refund-correction-date" type="date" max={todayIso()} value={correctionDate}
+        onChange={(e) => setCorrectionDate(e.target.value)} />
+      <p>이전 내용은 이력에 남고, 금액과 날짜는 다시 확인해요.</p>
+      <Button disabled={correcting || !correction.trim() || !correctionDate}
+        onClick={correctConversation}>정정 내용 기록</Button>
+    </details>}
 
     <SectionHeader title="받은 기록" />
     <DataTable<RefundReceipt> rows={refund.receipts} rowKey={(r) => r.receipt_id} empty="아직 받은 기록이 없어요." columns={[

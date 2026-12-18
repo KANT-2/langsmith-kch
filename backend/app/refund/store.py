@@ -10,10 +10,14 @@ Postgres 구현은 같은 인터페이스로: unit() = 트랜잭션 + 사용자 
 """
 
 import copy
+import hmac
 import threading
 from collections.abc import Iterator
 from contextlib import AbstractContextManager, contextmanager
 from typing import Protocol
+
+from psycopg.types.json import Jsonb
+from pydantic import TypeAdapter
 
 from .models import OwnerLedger
 
@@ -60,3 +64,63 @@ class InMemoryRefundRepository:
         # lock은 남긴다: 지우는 순간 lock을 기다리던 요청과 새 요청이 서로 다른 lock을 잡지 않게
         with self._lock(owner_id):
             self._ledgers.pop(owner_id, None)
+
+
+class PgRefundRepository:
+    """세션별 원장을 한 행에 저장한다. 행 잠금과 DB 트랜잭션이 변경을 직렬화한다."""
+
+    _adapter = TypeAdapter(OwnerLedger)
+
+    def __init__(self, pool) -> None:
+        self.pool = pool
+        with self.pool.connection() as conn:
+            conn.execute("""
+                CREATE TABLE IF NOT EXISTS refund_ledgers (
+                    owner_id text PRIMARY KEY,
+                    session_id text NOT NULL UNIQUE
+                        REFERENCES sessions(session_id) ON DELETE CASCADE,
+                    body jsonb NOT NULL
+                )
+            """)
+
+    def bind(self, owner_id: str, session_id: str) -> None:
+        from app.session import owner_for
+
+        if not hmac.compare_digest(owner_id, owner_for(session_id)):
+            raise ValueError("owner and session do not match")
+        empty = self._adapter.dump_python(OwnerLedger(owner_id=owner_id), mode="json")
+        with self.pool.connection() as conn:
+            conn.execute(
+                "INSERT INTO refund_ledgers (owner_id, session_id, body) "
+                "SELECT %s, session_id, %s FROM sessions WHERE session_id = %s "
+                "ON CONFLICT (owner_id) DO NOTHING",
+                (owner_id, Jsonb(empty), session_id),
+            )
+
+    @contextmanager
+    def unit(self, owner_id: str) -> Iterator[OwnerLedger]:
+        with self.pool.connection() as conn:
+            row = conn.execute(
+                "SELECT body FROM refund_ledgers WHERE owner_id = %s FOR UPDATE", (owner_id,)
+            ).fetchone()
+            if row is None:
+                raise KeyError("환불 세션이 없거나 만료됐어요")
+            ledger = self._adapter.validate_python(row[0])
+            if ledger.owner_id != owner_id:
+                raise ValueError("원장 소유자가 일치하지 않아요")
+            yield ledger
+            conn.execute(
+                "UPDATE refund_ledgers SET body = %s WHERE owner_id = %s",
+                (Jsonb(self._adapter.dump_python(ledger, mode="json")), owner_id),
+            )
+
+    def read(self, owner_id: str) -> OwnerLedger:
+        with self.pool.connection() as conn:
+            row = conn.execute(
+                "SELECT body FROM refund_ledgers WHERE owner_id = %s", (owner_id,)
+            ).fetchone()
+        return self._adapter.validate_python(row[0]) if row else OwnerLedger(owner_id=owner_id)
+
+    def drop(self, owner_id: str) -> None:
+        with self.pool.connection() as conn:
+            conn.execute("DELETE FROM refund_ledgers WHERE owner_id = %s", (owner_id,))

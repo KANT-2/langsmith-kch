@@ -8,16 +8,16 @@
 - 오류 본문: {"error": 코드, "message": 설명, ...추가 필드}
 """
 
+import re
 from typing import Annotated
+from uuid import uuid4
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Request
 from fastapi.responses import JSONResponse
 
-from app.session import COOKIE, owner_for
-from app.api.deps import Store
 from app.agents.refund_extract import extract_refund_reply
-from uuid import uuid4
-import re
+from app.api.deps import Store
+from app.session import COOKIE, owner_for
 
 from . import service
 from .models import (
@@ -25,15 +25,16 @@ from .models import (
     CheckIn,
     CheckOut,
     ConfirmIn,
+    ConversationCorrectionIn,
     ConversationIn,
     Outcome,
     ReceiptIn,
-    ReverseReceiptIn,
     RefundDetail,
     RefundView,
     ReplyIn,
+    ReverseReceiptIn,
 )
-from .store import RefundRepository
+from .store import PgRefundRepository, RefundRepository
 
 NO_SESSION = "세션이 없거나 만료됐어요. POST /api/session으로 다시 시작해 주세요"
 STATUS = {"not_found": 404, "quote_not_in_reply": 422, "invalid_override": 422}  # 나머지 409
@@ -56,7 +57,11 @@ def get_owner(request: Request) -> str:
     session_id = request.cookies.get(COOKIE)
     if request.app.state.sessions.get(session_id) is None:
         raise HTTPException(401, NO_SESSION)
-    return owner_for(session_id)
+    owner = owner_for(session_id)
+    repo = request.app.state.refund_repo
+    if isinstance(repo, PgRefundRepository):
+        repo.bind(owner, session_id)
+    return owner
 
 
 Owner = Annotated[str, Depends(get_owner)]
@@ -68,15 +73,17 @@ router = APIRouter(prefix="/api", tags=["refunds"])
 
 
 def _conversation_candidate(case_id: str, body: ConversationIn, store: Store):
-    case = store.cases.get(case_id)
+    case = store.get_case(case_id)
     if case is None:
         raise HTTPException(404, "사건을 찾을 수 없어요")
-    agreement = store.passes.get(case.pass_id)
+    agreement = store.get_pass(case.pass_id)
     if agreement is None:
         raise HTTPException(404, "이용권을 찾을 수 없어요")
     result = extract_refund_reply(
-        body.text, reply_id="conversation-" + uuid4().hex,
-        message_date=body.message_date, mode="mock",
+        body.text,
+        reply_id="conversation-" + uuid4().hex,
+        message_date=body.message_date,
+        mode="mock",
     )
     return case, agreement, result
 
@@ -87,8 +94,10 @@ def preview_conversation(case_id: str, body: ConversationIn, store: Store):
     _, _, result = _conversation_candidate(case_id, body, store)
     c = result.candidate
     return {
-        "amount": c.amount, "amount_quote": c.amount_quote,
-        "due_on": result.due_on, "due_quote": c.due_quote,
+        "amount": c.amount,
+        "amount_quote": c.amount_quote,
+        "due_on": result.due_on,
+        "due_quote": c.due_quote,
         "partial": bool(re.search(r"먼저|일부|나머지|분할", body.text)),
         "needs_review": True,
         "found": bool(c.amount_quote or c.due_quote),
@@ -97,7 +106,11 @@ def preview_conversation(case_id: str, body: ConversationIn, store: Store):
 
 @router.post("/cases/{case_id}/refund-conversation", status_code=202, response_model=Outcome)
 def save_conversation(
-    case_id: str, body: ConversationIn, store: Store, owner: Owner, repo: Repo,
+    case_id: str,
+    body: ConversationIn,
+    store: Store,
+    owner: Owner,
+    repo: Repo,
     clock: ClockDep,
 ):
     """후보를 다시 추출해 검토 대기로 저장한다. 사용자 확인 전 활성화하지 않는다."""
@@ -108,11 +121,13 @@ def save_conversation(
     if (body.context and body.context.amount_scope != "total") or (
         body.context is None and re.search(r"먼저|일부|나머지|분할", body.text)
     ):
-        c = c.model_copy(update={"amount": None, "amount_quote": None,
-                                 "due_quote": None})
+        c = c.model_copy(update={"amount": None, "amount_quote": None, "due_quote": None})
     reply = ReplyIn(
-        reply_text=body.text, candidate=c, pass_id=agreement.pass_id,
-        counterparty_ref=agreement.business.business_id, request_confirmed=False,
+        reply_text=body.text,
+        candidate=c,
+        pass_id=agreement.pass_id,
+        counterparty_ref=agreement.business.business_id,
+        request_confirmed=False,
         conversation_context=body.context,
     )
     return _call(service.submit_reply, repo, owner, case_id, reply, now=clock, status_code=202)
@@ -204,11 +219,44 @@ def add_receipt(
 
 @router.post("/refunds/{refund_id}/receipts/{receipt_id}/reverse", response_model=RefundView)
 def reverse_receipt(
-    refund_id: str, receipt_id: str, body: ReverseReceiptIn,
-    owner: Owner, repo: Repo, clock: ClockDep, idempotency_key: IdemKey = None,
+    refund_id: str,
+    receipt_id: str,
+    body: ReverseReceiptIn,
+    owner: Owner,
+    repo: Repo,
+    clock: ClockDep,
+    idempotency_key: IdemKey = None,
 ):
-    return _call(service.reverse_receipt, repo, owner, refund_id, receipt_id, body,
-                 now=clock, idempotency_key=idempotency_key)
+    return _call(
+        service.reverse_receipt,
+        repo,
+        owner,
+        refund_id,
+        receipt_id,
+        body,
+        now=clock,
+        idempotency_key=idempotency_key,
+    )
+
+
+@router.post("/refunds/{refund_id}/conversation-corrections", response_model=RefundView)
+def correct_pending_conversation(
+    refund_id: str,
+    body: ConversationCorrectionIn,
+    owner: Owner,
+    repo: Repo,
+    clock: ClockDep,
+    idempotency_key: IdemKey = None,
+):
+    return _call(
+        service.correct_pending_conversation,
+        repo,
+        owner,
+        refund_id,
+        body,
+        now=clock,
+        idempotency_key=idempotency_key,
+    )
 
 
 @router.post("/refunds/{refund_id}/answer", response_model=Outcome)

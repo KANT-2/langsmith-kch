@@ -44,7 +44,9 @@ class RefundReceipt(Schema):
 
     @model_validator(mode="after")
     def _check(self) -> "RefundReceipt":
-        if self.status is ReceiptStatus.CONFIRMED and not (self.evidence_ref and self.evidence_hash):
+        if self.status is ReceiptStatus.CONFIRMED and not (
+            self.evidence_ref and self.evidence_hash
+        ):
             raise ValueError("증빙 없이 확인된 수령은 없음")
         return self
 
@@ -76,8 +78,11 @@ class RefundPromise(Schema):
         ids = [r.receipt_id for r in self.receipts]
         if len(ids) != len(set(ids)):
             raise ValueError("같은 수령 ID가 두 번 있음")
-        hashes = [r.evidence_hash for r in self.receipts
-                  if r.evidence_hash and r.status is not ReceiptStatus.REVERSED]
+        hashes = [
+            r.evidence_hash
+            for r in self.receipts
+            if r.evidence_hash and r.status is not ReceiptStatus.REVERSED
+        ]
         if len(hashes) != len(set(hashes)):
             raise ValueError("같은 증빙이 두 번 반영됨")
         if self.receipts and self.receipt_version == 0:

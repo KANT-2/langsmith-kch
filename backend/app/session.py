@@ -4,7 +4,7 @@
 - 쿠키인 이유: SSE(EventSource)는 헤더를 붙일 수 없지만 쿠키는 보낸다
 - 세션마다 InMemoryStore를 하나씩 두고, 만들 때 예제 이용권(fixtures)을 넣는다
 - 세션 ID는 나중에 PersonalProfile·EventEnvelope의 owner_id가 된다
-- 서버를 다시 켜면 사라진다 (재시작 복원은 Postgres 단계, 12/18)
+- DATABASE_URL이 없으면 서버를 다시 켜면 사라진다. 있으면 Postgres에 남는다 (PgSessionRegistry)
 
 남의 세션을 지우지 않는다 (리뷰 006)
 - 상한에 닿아도 쓰고 있는 세션을 밀어내지 않는다. 만료된 것만 정리하고,
@@ -19,6 +19,7 @@
 """
 
 import hashlib
+import logging
 import secrets
 import threading
 import time
@@ -26,10 +27,18 @@ from collections import deque
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
+from typing import TYPE_CHECKING
 
+from app.approval.pg_store import PgStore, init_db, open_pool
 from app.approval.store import InMemoryStore
 
+if TYPE_CHECKING:
+    from psycopg_pool import ConnectionPool
+
+    from app.config import Settings
+
 COOKIE = "kch_session"
+log = logging.getLogger(__name__)
 
 
 def owner_for(session_id: str) -> str:
@@ -124,6 +133,118 @@ class SessionRegistry:
         for sid in dead:
             self._sessions.pop(sid).store.close()
         return dead
+
+
+class PgSessionRegistry:
+    """SessionRegistry와 같은 규칙을 Postgres sessions 테이블로 (DATABASE_URL이 있을 때).
+
+    - 서버를 다시 켜도 쿠키의 세션 ID로 같은 데이터를 이어 쓴다
+    - 시각은 벽시계(time.time)로 저장한다 (monotonic은 재시작하면 0부터라 못 씀)
+    - 세션을 지우거나 만료되면 그 세션의 행을 모두 지운다 (ON DELETE CASCADE)
+    - PgStore 객체는 이 프로세스에 캐시한다 (진행 이벤트·lock이 객체에 있음)
+    """
+
+    def __init__(
+        self,
+        pool: "ConnectionPool",
+        fixtures_dir: Path,
+        ttl_s: float,
+        max_sessions: int,
+        fresh_ttl_s: float = 600,
+        clock: Callable[[], float] = time.time,
+    ) -> None:
+        self.pool = pool
+        self.fixtures_dir = fixtures_dir
+        self.ttl_s = ttl_s
+        self.fresh_ttl_s = min(fresh_ttl_s, ttl_s)
+        self.max_sessions = max_sessions
+        self.clock = clock
+        self.lock = threading.Lock()
+        self._stores: dict[str, PgStore] = {}
+
+    def __len__(self) -> int:
+        with self.pool.connection() as conn:
+            row = conn.execute("SELECT count(*) FROM sessions").fetchone()
+        return int(row[0]) if row else 0
+
+    def create(self) -> tuple[str, "PgStore"]:
+        with self.lock:
+            self._expire()
+            if len(self) >= self.max_sessions:
+                raise CapacityFull
+            session_id = secrets.token_urlsafe(32)
+            t = self.clock()
+            with self.pool.connection() as conn:
+                conn.execute(
+                    "INSERT INTO sessions (session_id, created_at, last_seen) VALUES (%s, %s, %s)",
+                    (session_id, t, t),
+                )
+            store = self._stores[session_id] = PgStore(self.pool, session_id)
+        store.load_passes(self.fixtures_dir)
+        return session_id, store
+
+    def get(self, session_id: str | None) -> "PgStore | None":
+        """있고 만료 전이면 저장소를 돌려주고 사용 시각을 갱신한다."""
+        if not session_id:
+            return None
+        t = self.clock()
+        with self.pool.connection() as conn:
+            row = conn.execute(
+                "UPDATE sessions SET last_seen = %s, used = true WHERE session_id = %s"
+                " AND %s - last_seen < CASE WHEN used THEN %s ELSE %s END RETURNING session_id",
+                (t, session_id, t, self.ttl_s, self.fresh_ttl_s),
+            ).fetchone()
+        with self.lock:
+            if row is None:
+                self._expire()
+                if (gone := self._stores.pop(session_id, None)) is not None:
+                    gone.close()
+                return None
+            store = self._stores.get(session_id)
+            if store is None:  # 재시작 뒤 첫 요청, 또는 다른 프로세스가 만든 세션
+                store = self._stores[session_id] = PgStore(self.pool, session_id)
+            return store
+
+    def drop(self, session_id: str | None) -> bool:
+        with self.lock:
+            with self.pool.connection() as conn:
+                row = conn.execute(
+                    "DELETE FROM sessions WHERE session_id = %s RETURNING session_id",
+                    (session_id or "",),
+                ).fetchone()
+            store = self._stores.pop(session_id or "", None)
+        if store is not None:
+            store.close()
+        return row is not None
+
+    def _expire(self) -> None:
+        """lock 안에서 호출. 만료된 세션의 행을 지우고 캐시한 저장소를 닫는다."""
+        t = self.clock()
+        with self.pool.connection() as conn:
+            rows = conn.execute(
+                "DELETE FROM sessions WHERE %s - last_seen >= CASE WHEN used THEN %s ELSE %s END"
+                " RETURNING session_id",
+                (t, self.ttl_s, self.fresh_ttl_s),
+            ).fetchall()
+        for (sid,) in rows:
+            if (store := self._stores.pop(sid, None)) is not None:
+                store.close()
+
+
+def make_registry(settings: "Settings") -> SessionRegistry | PgSessionRegistry:
+    """DATABASE_URL이 있으면 Postgres(재시작해도 남음), 없으면 메모리 (테스트·키 없는 시연)."""
+    kw = {
+        "fixtures_dir": settings.fixtures_dir,
+        "ttl_s": settings.session_ttl_s,
+        "max_sessions": settings.max_sessions,
+        "fresh_ttl_s": settings.session_fresh_ttl_s,
+    }
+    if not settings.database_url:
+        return SessionRegistry(**kw)
+    pool = open_pool(settings.database_url)
+    if cleaned := init_db(pool):
+        log.warning("재시작 전 처리 중이던 사건 %d건을 오류로 정리했습니다", cleaned)
+    return PgSessionRegistry(pool, **kw)
 
 
 class SessionCreateLimiter:

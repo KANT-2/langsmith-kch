@@ -40,7 +40,7 @@ def repo():
     st.session_limiter = SessionCreateLimiter(limit=1000, window_s=600)
     st.refund_repo = r
     st.sessions.add_drop_listener(r.drop)
-    app.dependency_overrides[get_clock] = lambda: (lambda: NOW)
+    app.dependency_overrides[get_clock] = lambda: lambda: NOW
     yield r
     app.dependency_overrides.clear()
     st.sessions, st.session_limiter, st.refund_repo = old
@@ -60,12 +60,18 @@ def test_conversation_preview_then_user_confirmation(repo):
     store = app.state.sessions.get(c.cookies[COOKIE])
     pass_id = next(iter(store.passes))
     store.cases["conversation-case"] = Case(
-        case_id="conversation-case", pass_id=pass_id, notice_id="n1",
-        decision=Decision.HOLD, reasons=[ReasonCode.MISSING_CONTRACT_INFO],
-        summary="확인 필요", created_at=NOW,
+        case_id="conversation-case",
+        pass_id=pass_id,
+        notice_id="n1",
+        decision=Decision.HOLD,
+        reasons=[ReasonCode.MISSING_CONTRACT_INFO],
+        summary="확인 필요",
+        created_at=NOW,
     )
-    body = {"text": "센터에서 12월 25일까지 90만 원 먼저 보내준대. 나머지는 모르겠어.",
-            "message_date": "2026-12-18"}
+    body = {
+        "text": "센터에서 12월 25일까지 90만 원 먼저 보내준대. 나머지는 모르겠어.",
+        "message_date": "2026-12-18",
+    }
     url = "/api/cases/conversation-case/refund-conversation"
     preview = c.post(url + "/preview", json=body)
     assert preview.status_code == 200
@@ -81,10 +87,15 @@ def test_conversation_preview_then_user_confirmation(repo):
     rid = view["refund_id"]
     denied = c.post(f"/api/refunds/{rid}/confirm", json={"expected_terms_version": 1})
     assert denied.status_code == 409
-    confirmed = c.post(f"/api/refunds/{rid}/confirm", json={
-        "expected_terms_version": 1, "request_confirmed": True,
-        "due_on": "2026-12-25", "amount": 1_920_000,
-    })
+    confirmed = c.post(
+        f"/api/refunds/{rid}/confirm",
+        json={
+            "expected_terms_version": 1,
+            "request_confirmed": True,
+            "due_on": "2026-12-25",
+            "amount": 1_920_000,
+        },
+    )
     assert confirmed.status_code == 200, confirmed.text
     assert confirmed.json()["refund"]["status"] == "active"
     other = client()
@@ -97,9 +108,13 @@ def test_conversation_without_refund_does_not_create_candidate(repo):
     c = client()
     store = app.state.sessions.get(c.cookies[COOKIE])
     store.cases["c"] = Case(
-        case_id="c", pass_id=next(iter(store.passes)), notice_id="n",
-        decision=Decision.HOLD, reasons=[ReasonCode.MISSING_CONTRACT_INFO],
-        summary="확인 필요", created_at=NOW,
+        case_id="c",
+        pass_id=next(iter(store.passes)),
+        notice_id="n",
+        decision=Decision.HOLD,
+        reasons=[ReasonCode.MISSING_CONTRACT_INFO],
+        summary="확인 필요",
+        created_at=NOW,
     )
     body = {"text": "오늘은 날씨가 좋아요.", "message_date": "2026-12-18"}
     url = "/api/cases/c/refund-conversation"
@@ -114,16 +129,30 @@ def test_conversation_context_is_review_only_until_confirmation(repo):
     c = client()
     store = app.state.sessions.get(c.cookies[COOKIE])
     store.cases["ctx"] = Case(
-        case_id="ctx", pass_id=next(iter(store.passes)), notice_id="n",
-        decision=Decision.HOLD, reasons=[ReasonCode.MISSING_CONTRACT_INFO],
-        summary="확인 필요", created_at=NOW,
+        case_id="ctx",
+        pass_id=next(iter(store.passes)),
+        notice_id="n",
+        decision=Decision.HOLD,
+        reasons=[ReasonCode.MISSING_CONTRACT_INFO],
+        summary="확인 필요",
+        created_at=NOW,
     )
-    context = {"amount_scope": "partial", "agreed_total": 1_920_000,
-               "due_on": "2026-12-30", "payment_status": "received",
-               "request_status": "requested"}
+    context = {
+        "amount_scope": "partial",
+        "agreed_total": 1_920_000,
+        "due_on": "2026-12-30",
+        "payment_status": "received",
+        "request_status": "requested",
+    }
     url = "/api/cases/ctx/refund-conversation"
-    result = c.post(url, json={"text": "센터가 12월 25일에 90만 원 먼저 준대요.",
-                              "message_date": "2026-12-18", "context": context})
+    result = c.post(
+        url,
+        json={
+            "text": "센터가 12월 25일에 90만 원 먼저 준대요.",
+            "message_date": "2026-12-18",
+            "context": context,
+        },
+    )
     assert result.status_code == 202, result.text
     view = result.json()["refund"]
     assert view["refund"]["amount"] is None
@@ -133,10 +162,15 @@ def test_conversation_context_is_review_only_until_confirmation(repo):
     assert view["replies"][0]["conversation_context"] == context
     rid = view["refund"]["refund_id"]
     assert c.get(f"/api/refunds/{rid}").json()["replies"][0]["conversation_context"] == context
-    ok = c.post(f"/api/refunds/{rid}/confirm", json={
-        "expected_terms_version": 1, "request_confirmed": True,
-        "due_on": context["due_on"], "amount": context["agreed_total"],
-    })
+    ok = c.post(
+        f"/api/refunds/{rid}/confirm",
+        json={
+            "expected_terms_version": 1,
+            "request_confirmed": True,
+            "due_on": context["due_on"],
+            "amount": context["agreed_total"],
+        },
+    )
     assert ok.status_code == 200
     assert ok.json()["refund"]["amount"] == 1_920_000
     assert ok.json()["confirmed_received"] == 0
@@ -144,18 +178,30 @@ def test_conversation_context_is_review_only_until_confirmation(repo):
 
 def test_unresolved_conversation_can_be_saved_without_inventing_facts(repo):
     from app.schemas import Case, Decision, ReasonCode
+
     c = client()
     store = app.state.sessions.get(c.cookies[COOKIE])
     store.cases["unclear"] = Case(
-        case_id="unclear", pass_id=next(iter(store.passes)), notice_id="n",
-        decision=Decision.HOLD, reasons=[ReasonCode.MISSING_CONTRACT_INFO],
-        summary="확인 필요", created_at=NOW,
+        case_id="unclear",
+        pass_id=next(iter(store.passes)),
+        notice_id="n",
+        decision=Decision.HOLD,
+        reasons=[ReasonCode.MISSING_CONTRACT_INFO],
+        summary="확인 필요",
+        created_at=NOW,
     )
-    result = c.post("/api/cases/unclear/refund-conversation", json={
-        "text": "환불을 어떻게 해야 할지 모르겠어요.", "message_date": "2026-12-18",
-        "context": {"amount_scope": "unknown", "payment_status": "unknown",
-                    "request_status": "unknown"},
-    })
+    result = c.post(
+        "/api/cases/unclear/refund-conversation",
+        json={
+            "text": "환불을 어떻게 해야 할지 모르겠어요.",
+            "message_date": "2026-12-18",
+            "context": {
+                "amount_scope": "unknown",
+                "payment_status": "unknown",
+                "request_status": "unknown",
+            },
+        },
+    )
     assert result.status_code == 202
     p = result.json()["refund"]["refund"]
     assert p["amount"] is None and p["due_on"] is None
@@ -166,16 +212,30 @@ def owner(c: TestClient) -> str:
     return owner_for(c.cookies[COOKIE])
 
 
-def reply(reply_id="rp-1", text=TEXT, due_quote="다음 주 금요일까지", amount_quote="192만 원",
-          amount=1_920_000, corrects=None, request_confirmed=True, unused_value=1_920_000):
+def reply(
+    reply_id="rp-1",
+    text=TEXT,
+    due_quote="다음 주 금요일까지",
+    amount_quote="192만 원",
+    amount=1_920_000,
+    corrects=None,
+    request_confirmed=True,
+    unused_value=1_920_000,
+):
     return {
         "reply_text": text,
         "candidate": {
-            "reply_id": reply_id, "message_date": "2026-12-18", "due_quote": due_quote,
-            "amount_quote": amount_quote, "amount": amount, "corrects_reply_id": corrects,
+            "reply_id": reply_id,
+            "message_date": "2026-12-18",
+            "due_quote": due_quote,
+            "amount_quote": amount_quote,
+            "amount": amount,
+            "corrects_reply_id": corrects,
         },
-        "pass_id": "pass_a", "counterparty_ref": "biz_a_pilates",
-        "request_confirmed": request_confirmed, "unused_value": unused_value,
+        "pass_id": "pass_a",
+        "counterparty_ref": "biz_a_pilates",
+        "request_confirmed": request_confirmed,
+        "unused_value": unused_value,
     }
 
 
@@ -187,8 +247,7 @@ def active(c, **confirm_extra) -> str:
     r = submit(c)
     assert r.status_code == 202, r.text
     rid = r.json()["refund"]["refund"]["refund_id"]
-    ok = c.post(f"/api/refunds/{rid}/confirm",
-                json={"expected_terms_version": 1, **confirm_extra})
+    ok = c.post(f"/api/refunds/{rid}/confirm", json={"expected_terms_version": 1, **confirm_extra})
     assert ok.status_code == 200 and ok.json()["refund"]["status"] == "active", ok.text
     return rid
 
@@ -240,8 +299,9 @@ def test_s17g_request_unconfirmed():
     rid = r.json()["refund"]["refund"]["refund_id"]
     no = c.post(f"/api/refunds/{rid}/confirm", json={"expected_terms_version": 1})
     assert no.status_code == 409 and no.json()["error"] == "request_unconfirmed"
-    ok = c.post(f"/api/refunds/{rid}/confirm",
-                json={"expected_terms_version": 1, "request_confirmed": True})
+    ok = c.post(
+        f"/api/refunds/{rid}/confirm", json={"expected_terms_version": 1, "request_confirmed": True}
+    )
     assert ok.json()["refund"]["status"] == "active"
 
 
@@ -254,16 +314,19 @@ def test_s17c_ambiguous_due_hold():
     assert r.json()["refund"]["refund"]["due_on"] is None
     no = c.post(f"/api/refunds/{rid}/confirm", json={"expected_terms_version": 1})
     assert no.status_code == 409 and no.json()["error"] == "due_required"
-    ok = c.post(f"/api/refunds/{rid}/confirm",
-                json={"expected_terms_version": 1, "due_on": "2026-12-31"})
+    ok = c.post(
+        f"/api/refunds/{rid}/confirm", json={"expected_terms_version": 1, "due_on": "2026-12-31"}
+    )
     assert ok.json()["refund"]["due_on"] == "2026-12-31"
     assert ok.json()["refund"]["due_basis"] == "explicit_date"
 
 
 def test_s17h_amount_over_unused():
     text = "환불금 300만 원은 12월 25일까지 입금 예정입니다."
-    r = submit(client(), reply(text=text, due_quote="12월 25일까지", amount_quote="300만 원",
-                               amount=3_000_000))
+    r = submit(
+        client(),
+        reply(text=text, due_quote="12월 25일까지", amount_quote="300만 원", amount=3_000_000),
+    )
     assert verdict(r) == ("HOLD", "amount_conflict")
 
 
@@ -354,8 +417,9 @@ def test_s17b_after_completion_silent():
     rid = active(c)
     receipt(c, rid, "r1", 1_920_000, "h1")
     assert check(c, "2026-12-26")["events"] == []  # 완료된 약속은 tick을 만들지 않는다
-    r = c.post(f"/api/refunds/{rid}/answer",
-               json={"answer": "not_received", "expected_terms_version": 1})
+    r = c.post(
+        f"/api/refunds/{rid}/answer", json={"answer": "not_received", "expected_terms_version": 1}
+    )
     assert verdict(r) == ("SILENT", "already_completed")
     assert verdict(receipt(c, rid, "r9", 10_000, "h9")) == ("SILENT", "already_completed")
 
@@ -406,15 +470,22 @@ def test_receipt_requires_active():
 # ── 정정 ─────────────────────────────────────────────────────
 def correction(due_quote="1월 8일로 변경되었습니다", text=None):
     text = text or f"안내드린 환불 일정이 {due_quote}."
-    return reply(reply_id="rp-2", text=text, due_quote=due_quote, amount_quote=None,
-                 amount=None, corrects="rp-1")
+    return reply(
+        reply_id="rp-2",
+        text=text,
+        due_quote=due_quote,
+        amount_quote=None,
+        amount=None,
+        corrects="rp-1",
+    )
 
 
 def test_s17e_correction_kills_old_tick():
     c = client()
     rid = active(c)
-    c.post(f"/api/refunds/{rid}/answer",
-           json={"answer": "not_received", "expected_terms_version": 1})
+    c.post(
+        f"/api/refunds/{rid}/answer", json={"answer": "not_received", "expected_terms_version": 1}
+    )
     r = submit(c, correction())
     assert verdict(r) == ("ACTION", "correction_received")
     v = r.json()["refund"]
@@ -468,8 +539,10 @@ def test_correction_on_candidate_applies_immediately_with_version_bump():
 
 # ── 받았어요 / 아직이에요 / 기한 바뀜 ───────────────────────────
 def answer(c, rid, choice, version=1, **extra):
-    return c.post(f"/api/refunds/{rid}/answer",
-                  json={"answer": choice, "expected_terms_version": version, **extra})
+    return c.post(
+        f"/api/refunds/{rid}/answer",
+        json={"answer": choice, "expected_terms_version": version, **extra},
+    )
 
 
 def test_not_received_makes_one_followup_draft():
@@ -510,8 +583,13 @@ def test_received_without_evidence_holds_with_evidence_counts():
     c = client()
     rid = active(c)
     assert verdict(answer(c, rid, "received")) == ("HOLD", "receipt_unverified")
-    rcp = {"receipt_id": "r1", "amount": 900_000, "on": "2026-12-26",
-           "evidence_ref": "t.png", "evidence_hash": "h1"}
+    rcp = {
+        "receipt_id": "r1",
+        "amount": 900_000,
+        "on": "2026-12-26",
+        "evidence_ref": "t.png",
+        "evidence_hash": "h1",
+    }
     assert verdict(answer(c, rid, "received", receipt=rcp)) == ("ACTION", "partial_receipt")
 
 
@@ -521,8 +599,9 @@ def test_cross_user_access_is_404_everywhere():
     rid = active(a)
     assert b.get(f"/api/refunds/{rid}").status_code == 404
     assert b.get("/api/refunds").json() == []
-    assert b.post(f"/api/refunds/{rid}/confirm",
-                  json={"expected_terms_version": 1}).status_code == 404
+    assert (
+        b.post(f"/api/refunds/{rid}/confirm", json={"expected_terms_version": 1}).status_code == 404
+    )
     assert receipt(b, rid, "r1", 900_000).status_code == 404
     assert answer(b, rid, "not_received").status_code == 404
     assert check(b, "2026-12-26")["events"] == []  # B의 점검은 A의 약속을 건드리지 않는다
@@ -556,8 +635,10 @@ def test_same_reply_resent_is_silent_and_single_promise():
     first = submit(c)
     again = submit(c)
     assert again.status_code == 202 and verdict(again) == ("SILENT", "duplicate_event")
-    assert again.json()["refund"]["refund"]["refund_id"] == first.json()["refund"]["refund"][
-        "refund_id"]
+    assert (
+        again.json()["refund"]["refund"]["refund_id"]
+        == first.json()["refund"]["refund"]["refund_id"]
+    )
     assert len(c.get("/api/refunds").json()) == 1
 
 
@@ -572,8 +653,13 @@ def test_idempotency_key_returns_first_response_without_new_case():
     c = client()
     rid = active(c)
     h = {"Idempotency-Key": "k-1"}
-    body = {"receipt_id": "r1", "amount": 900_000, "on": "2026-12-26",
-            "evidence_ref": "t.png", "evidence_hash": "h1"}
+    body = {
+        "receipt_id": "r1",
+        "amount": 900_000,
+        "on": "2026-12-26",
+        "evidence_ref": "t.png",
+        "evidence_hash": "h1",
+    }
     r1 = c.post(f"/api/refunds/{rid}/receipts", json=body, headers=h)
     r2 = c.post(f"/api/refunds/{rid}/receipts", json=body, headers=h)
     assert r1.status_code == r2.status_code == 200 and r1.json() == r2.json()
@@ -658,11 +744,18 @@ def test_restarting_session_starts_empty():
 def test_view_has_reply_text_quotes_and_request_time():
     c = client()
     v = submit(c).json()["refund"]
-    assert v["replies"] == [{
-        "reply_id": "rp-1", "message_date": "2026-12-18", "reply_text": TEXT,
-        "due_quote": "다음 주 금요일까지", "amount_quote": "192만 원", "corrects_reply_id": None,
-        "received_at": NOW.isoformat(), "conversation_context": None,
-    }]
+    assert v["replies"] == [
+        {
+            "reply_id": "rp-1",
+            "message_date": "2026-12-18",
+            "reply_text": TEXT,
+            "due_quote": "다음 주 금요일까지",
+            "amount_quote": "192만 원",
+            "corrects_reply_id": None,
+            "received_at": NOW.isoformat(),
+            "conversation_context": None,
+        }
+    ]
     assert v["unused_value"] == 1_920_000
     assert v["request_confirmed_at"] == NOW.isoformat()
     assert v["latest_case"]["reasons"] == ["promise_candidate"]
@@ -682,10 +775,16 @@ def test_terms_history_after_correction():
     submit(c, correction())
     v = c.post(f"/api/refunds/{rid}/confirm", json={"expected_terms_version": 1}).json()
     assert [r["reply_id"] for r in v["replies"]] == ["rp-1", "rp-2"]
-    assert v["terms_history"] == [{
-        "terms_version": 1, "due_on": "2026-12-25", "due_basis": "relative_resolved",
-        "amount": 1_920_000, "reply_id": "rp-1", "replaced_at": NOW.isoformat(),
-    }]
+    assert v["terms_history"] == [
+        {
+            "terms_version": 1,
+            "due_on": "2026-12-25",
+            "due_basis": "relative_resolved",
+            "amount": 1_920_000,
+            "reply_id": "rp-1",
+            "replaced_at": NOW.isoformat(),
+        }
+    ]
 
 
 def test_user_due_change_history_has_no_reply():
@@ -709,6 +808,7 @@ def test_last_asked_and_reminder_flags():
 def test_confirm_with_same_due_keeps_basis():
     c = client()
     rid = submit(c).json()["refund"]["refund"]["refund_id"]
-    v = c.post(f"/api/refunds/{rid}/confirm",
-               json={"expected_terms_version": 1, "due_on": "2026-12-25"}).json()
+    v = c.post(
+        f"/api/refunds/{rid}/confirm", json={"expected_terms_version": 1, "due_on": "2026-12-25"}
+    ).json()
     assert v["refund"]["due_basis"] == "relative_resolved"
