@@ -42,9 +42,10 @@ def _call(fn, store, draft_id: str, *args):
 
 @router.get("/{draft_id}", response_model=Draft)
 def get_draft(draft_id: str, store: Store) -> Draft:
-    if draft_id not in store.drafts:
+    d = store.get_draft(draft_id)
+    if d is None:
         raise HTTPException(404, f"요청서 없음: {draft_id}")
-    return store.drafts[draft_id]
+    return d
 
 
 @router.post("/{draft_id}/approve", response_model=Draft)
