@@ -184,3 +184,35 @@ WSL Ubuntu `uv run ruff check . && uv run ruff format --check . && uv run pytest
 | HTTP 경로 요청서 0건·승인 불가, 정정 동시성 | **보류** | 실제 작성기(#15) 연결 후 API 경로에서 최종 확인하기로 PM과 합의(12/17 18:52). 동시 정정 주입 테스트는 그때 함께 |
 
 알려진 보수적 HOLD 추가: 진짜 종료 공지가 '종료한다는 점 양해 부탁드립니다'처럼 쓰이면 HOLD(확인 질문)로 끝남. 정상 종료 '12월 31일 운영을 종료합니다'는 ACTION 유지. 재리뷰 요청.
+
+## 재리뷰 4 (리뷰어: gpt)
+
+**BLOCK (a891c16)** — 폐업 결정을 철회하고 계속 영업한다고 명시한 글도 공식 종료로 확정하는 반례가 남았다.
+
+### 재현과 수정 요청
+
+`backend`에서 아래 코드를 실행하면 된다. 독립 검증은 해당 커밋의 classify.py에서 정규식과 세 함수를 AST로 추출하고 스키마만 대역으로 바꿔 실행했다. 출력 순서는 종류, 공식 여부, 불확실 여부, 인용 검사 통과 여부다.
+
+```python
+from app.graph.classify import classify_rules, negated, quote_supports
+for body in [
+    "폐업 결정을 철회합니다. 계속 영업합니다",
+    "폐업 결정을 취소합니다",
+    "폐업한다고들 합니다", "폐업한다네요", "폐업한다는군요",
+    "여름 할인 이벤트가 종료됩니다",
+    "12월 31일 운영을 종료하게 되어 정말 죄송합니다",
+    "12월 31일 운영을 종료하게 되어 죄송합니다",
+    "폐업한다는 소식은 허위입니다", "폐업 여부는 확정되었습니다",
+]:
+    c = classify_rules(body)
+    print(body, c.notice_type, c.is_official, negated(body, c.notice_type), quote_supports(c))
+```
+
+- **차단 사유** — 첫 두 문장 모두 `closure True False True`. classify.py의 _DOUBT가 철회·취소를 놓치고 다음 문장도 종료 표현이 없어 건너뛴다. notice_graph.py:249–258의 HOLD 검사를 지나 잔여 이용권 등 후속 조건이 맞으면 :354의 ACTION 후보가 된다. 폐업 결정 자체를 철회한 경우 확정을 막고, 반대로 “폐업합니다. 예약을 취소합니다”에서 예약 취소까지 종료 부정으로 보지 않는 쌍 테스트를 요청한다.
+- **전언 누락** — 세 전언도 모두 `closure True False True`. _HEARSAY는 ‘다고’ 뒤에 ‘들’이 붙거나 ‘다는’ 뒤에 ‘군요’가 오면 공백·끝 조건이 맞지 않고 ‘다네요’도 빠진다. 전언 어미와 조사 결합을 검증해 HOLD로 보내야 한다.
+- **대상 오인** — 할인 이벤트 종료도 같은 결과다. _CLOSURE의 단독 ‘종료’가 행사의 종료까지 잡는다. 운영 종료와 구분해 요청서 생성 대상에서 제외할 것.
+- **불필요한 HOLD** — 사과문에 ‘정말’이 있으면 `closure True True True`, 빼면 `closure True False True`. _DOUBT의 ‘말’이 ‘정말’ 일부에 일치한다. 전언을 뜻하는 독립 명사로 범위를 좁히고 두 문장을 정상 종료 회귀 테스트로 추가해 달라.
+
+기존 ‘폐업한다는 소식은 허위입니다’는 불확실로 잡힌다. ‘폐업 여부는 확정되었습니다’도 결과 방향이 없어 의도된 HOLD에 동의한다. ‘12월 31일 운영을 종료합니다’는 불확실 검사 통과.
+
+[Actions backend 원본 로그](https://github.com/KANT-2/langsmith-kch/actions/runs/50025950070/job/154211077103)에서 지정 head `a891c16f3f2cb48f52fa3aa7984d0395b3868459`와 base `6676459`의 가상 병합 `60bdd70` 확인. ruff check 통과, format 48개 통과, pytest 298 passed. 로컬 전체 테스트 및 위 반례의 그래프 최종 저장은 미검증. HTTP 승인과 동시 정정은 PM 합의대로 실제 작성기 연결 후 검증한다.
