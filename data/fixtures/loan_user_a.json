@@ -1,0 +1,31 @@
+{
+  "loan_id": "loan-a-b",
+  "owner_id": "user-a",
+  "role": "lender",
+  "counterparty_ref": "friend-b",
+  "principal": 1000000,
+  "due_on": "2027-01-25",
+  "interest": {
+    "kind": "none_explicit",
+    "basis_ref": "chat-a-b#m3"
+  },
+  "funded_status": "confirmed",
+  "terms_version": 1,
+  "repayment_version": 1,
+  "status": "active",
+  "repayments": [
+    {
+      "repayment_id": "rp-1",
+      "amount": 300000,
+      "on": "2026-12-10",
+      "evidence_ref": "transfer-capture-1",
+      "principal_applied": 300000,
+      "interest_applied": 0,
+      "status": "confirmed"
+    }
+  ],
+  "source_refs": [
+    "chat-a-b#m1",
+    "chat-a-b#m3"
+  ]
+}

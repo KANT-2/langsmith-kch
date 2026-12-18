@@ -1,0 +1,100 @@
+{
+  "replay_id": "replay-s12-interest",
+  "case_ids": [
+    "S12-interest"
+  ],
+  "title": "S12 일부 상환 · 이자 불명: 40만 원 입금, 이자 약정 근거 없음 → 잔액 확정 보류",
+  "expected_source": "team/feat/pm-personal-policy:docs/pm/expected_cases_v1_4.json",
+  "pm_expected": {
+    "S12-interest": {
+      "decision": "HOLD",
+      "reason": "interest_unknown"
+    }
+  },
+  "agreement_fixture": "data/fixtures/loan_user_a_s12_interest_unknown.json",
+  "sources": {
+    "messages": [
+      {
+        "message_id": "chat-a-b-s12#m2",
+        "speaker": "counterparty",
+        "at": "2027-01-15T20:05:00+09:00",
+        "text": "일단 40만 원 먼저 보냈어. 이자는 얼마로 할지 다시 얘기하자."
+      }
+    ],
+    "repayments": [
+      {
+        "repayment_id": "rp-2",
+        "amount": 400000,
+        "on": "2027-01-15",
+        "evidence_ref": "transfer-capture-2",
+        "status": "pending"
+      }
+    ],
+    "deadlines": [
+      {
+        "deadline_id": "dl-loan-a-b-2027-01-25-d3",
+        "loan_id": "loan-a-b",
+        "due_on": "2027-01-25",
+        "reminder_days": 3,
+        "tick_at": "2027-01-22T09:00:00+09:00"
+      }
+    ]
+  },
+  "events": [
+    {
+      "event_id": "replay-s12-interest-e1",
+      "owner_id": "user-a",
+      "ref": {
+        "kind": "loan",
+        "ref_id": "loan-a-b",
+        "owner_id": "user-a"
+      },
+      "kind": "loan_message",
+      "source_kind": "replay",
+      "source_ref": "chat-a-b-s12#m2",
+      "payload_hash": "sha256:fe3accae630dc9696ca0984963cd81cb6ff5973570bb5401ffad13a9aeba70de",
+      "occurred_at": "2027-01-15T20:05:00+09:00",
+      "received_at": "2027-01-15T20:05:00+09:00",
+      "as_of": "2027-01-15T20:05:00+09:00",
+      "sequence": 1,
+      "replay_id": "replay-s12-interest"
+    },
+    {
+      "event_id": "replay-s12-interest-e2",
+      "owner_id": "user-a",
+      "ref": {
+        "kind": "loan",
+        "ref_id": "loan-a-b",
+        "owner_id": "user-a"
+      },
+      "kind": "repayment",
+      "source_kind": "replay",
+      "source_ref": "rp-2",
+      "payload_hash": "sha256:b5148ce5e4217fc431818f0a59e96f54a7f30062486848089e04beac74cbdb13",
+      "occurred_at": "2027-01-15T20:06:00+09:00",
+      "received_at": "2027-01-15T20:06:00+09:00",
+      "as_of": "2027-01-15T20:06:00+09:00",
+      "sequence": 2,
+      "replay_id": "replay-s12-interest"
+    },
+    {
+      "event_id": "replay-s12-interest-e3",
+      "owner_id": "user-a",
+      "ref": {
+        "kind": "loan",
+        "ref_id": "loan-a-b",
+        "owner_id": "user-a"
+      },
+      "kind": "deadline",
+      "source_kind": "replay",
+      "source_ref": "dl-loan-a-b-2027-01-25-d3",
+      "payload_hash": "sha256:97d799ec6d2eb087b0b582c2ccaa774eecdf692c6f722cf9bbb6b30fa1e608f5",
+      "occurred_at": "2027-01-22T09:00:00+09:00",
+      "received_at": "2027-01-22T09:00:00+09:00",
+      "as_of": "2027-01-22T09:00:00+09:00",
+      "sequence": 3,
+      "replay_id": "replay-s12-interest"
+    }
+  ],
+  "note": "e1·e2가 PM S12-interest(40만 원 상환, 이자 미확정)에 해당. e3(D-3 기한 tick)은 데이터 쪽 추가 단계로 PM 기대값 없음 — 이자 미확정이면 잔액을 단정하는 알림을 만들지 않는 것을 확인하려는 용도"
+}

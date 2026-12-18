@@ -1,0 +1,7 @@
+{
+  "_note": "평가 문항의 가정 source_id → 코퍼스 실제 source_id (team/docs/data-sources a610208 기준).",
+  "aliases": {
+    "civil_act": "civil_code",
+    "interest_cap_rule": "interest_limit_rate_decree"
+  }
+}
