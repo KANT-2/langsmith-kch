@@ -12,7 +12,7 @@
       "reason": "missing_contract_info"
     }
   },
-  "agreement_fixture": "data/fixtures/pass_user_a_s04_missing_sessions.json",
+  "agreement_fixture": "data/fixtures/scenarios/pass_user_a_s04_missing_sessions.json",
   "sources": {
     "notices": [
       {

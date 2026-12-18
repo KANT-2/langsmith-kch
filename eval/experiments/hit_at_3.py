@@ -73,6 +73,7 @@ def load_corpus(root: Path = CORPUS) -> dict[str, dict]:
                 "document_id": doc.get("source_id"),
                 "effective_from": doc.get("effective_from"),
                 "effective_until": doc.get("effective_until"),
+                "repealed": doc.get("repealed", False),
             }
     return out
 
@@ -119,11 +120,13 @@ def _as_date(v: Any) -> date | None:
 
 def effective_violation(row: dict, as_of: str | None) -> bool:
     """as_of 시점에 시행 중이 아닌 판본을 돌려줬는가."""
+    if row.get("repealed") is True:
+        return True
     if not as_of:
         return False
     ref = _as_date(as_of)
     start, end = _as_date(row.get("effective_from")), _as_date(row.get("effective_until"))
-    return (start is not None and start > ref) or (end is not None and end < ref)
+    return (start is not None and start > ref) or (end is not None and end <= ref)
 
 
 def normalize_row(row: Any) -> dict:

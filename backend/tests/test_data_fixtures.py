@@ -90,8 +90,23 @@ def test_users_differ_only_where_s05_says():
 
 
 def test_s04_fixture_is_missing_sessions():
-    p = Pass.model_validate(_load(FIX / "pass_user_a_s04_missing_sessions.json"))
+    p = Pass.model_validate(_load(FIX / "scenarios" / "pass_user_a_s04_missing_sessions.json"))
     assert p.missing_amount_inputs() == ["contract.total_sessions"]
+
+
+def test_default_pass_fixtures_have_unique_ids():
+    ids = [Pass.model_validate(_load(path)).pass_id for path in PASSES]
+    assert len(ids) == len(set(ids))
+
+
+def test_effective_end_is_exclusive():
+    spec = importlib.util.spec_from_file_location("hit_at_3_boundary", ROOT / "eval/experiments/hit_at_3.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    row = {"effective_from": "2026-01-01", "effective_until": "2026-12-18"}
+    assert not module.effective_violation(row, "2026-12-17")
+    assert module.effective_violation(row, "2026-12-18")
+    assert module.effective_violation({"repealed": True}, "2026-12-17")
 
 
 @pytest.mark.parametrize("path", sorted((FIX / "payments").glob("*.json")), ids=lambda p: p.name)
