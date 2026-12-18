@@ -13,6 +13,7 @@ from datetime import date, datetime
 from typing import Any
 
 from app.agents.personal_completion import evaluate_repayment_snapshot
+from app.agents.personal_contract import deadline_facts
 from app.agents.personal_graph import evaluate_deadline_graph
 from app.agents.personal_history import VerifiedEvent, derive_history_flags
 from app.agents.personal_policy import TONES, Plan, cycle_key, evaluate
@@ -256,7 +257,7 @@ def _interest(kind: str | None, basis: str | None, rate: float | None) -> Intere
 
 
 def _terms_plan(loan: LoanAgreement) -> Plan:
-    plan = evaluate(_facts(loan, "loan_message"))
+    plan = evaluate(_facts(loan, "loan_message"))  # 송금 미확인 HOLD는 정책 밖이라 설명 대상 아님
     if plan.decision == "ACTION" and loan.funded_status is not FundedStatus.CONFIRMED:
         # 송금 여부를 모르면 약속은 저장하되 완료 판단에서 막힌다 (임의 확정 금지, S10)
         return Plan("HOLD", "missing_terms", ("돈을 실제로 보냈는지 확인해 주세요.",))
@@ -381,21 +382,25 @@ def deadline_tick(store, as_of: datetime | None = None, replay_id: str | None = 
                 updated_at=now(),
             )
             st = _state(store, loan.loan_id)
-            # LangGraph Personal 기한 판단 (#20). 반환은 Plan의 dict
-            got = evaluate_deadline_graph(
-                ev,
-                loan,
-                profile,
+            ctx = dict(
                 authorized_owner_id=OWNER,
                 declined_cycles=st["declined"],
                 responded_cycles=st["responded"],
                 sent_cycles=st["sent"],
             )
+            # LangGraph Personal 기한 판단 (#20). 반환은 Plan의 dict
+            got = evaluate_deadline_graph(ev, loan, profile, **ctx)
+            facts = deadline_facts(ev, loan, profile, **ctx)  # 설명(Deep Agents)이 다시 볼 사실
             plan = Plan(**got) if isinstance(got, dict) else got
             artifact = (
                 _reminder(loan, plan, offset, ev.sequence) if plan.decision == "ACTION" else None
             )
-            meta = {"event_id": ev.event_id, "offset": offset, "as_of": as_of.isoformat()}
+            meta = {
+                "event_id": ev.event_id,
+                "offset": offset,
+                "as_of": as_of.isoformat(),
+                "facts": facts,
+            }
             row = _decide(
                 store,
                 loan,
@@ -542,14 +547,15 @@ def respond(store, loan_id: str, req: dict) -> dict:
                 raise LoanError(404, "not_found", f"정정할 응답 없음: {corrects}")
             flags = {k: v for k, v in flags.items() if k != "older_than_latest"}
             flags["correction_verified"] = True
-        plan = evaluate(_facts(loan, "loan_response", choice=str(choice), **flags))
+        facts = _facts(loan, "loan_response", choice=str(choice), **flags)
+        plan = evaluate(facts)
         if not flags.get("exact_duplicate"):
             st["history"].append(ev.__dict__)
             if plan.reason == "already_responded" and loan.due_on:
                 if _cycle(loan) not in st["responded"]:
                     st["responded"].append(_cycle(loan))
             store.put_doc(STATE, loan_id, st)
-        row = _decide(store, loan, plan, "response", meta={"event_id": ev.event_id})
+        row = _decide(store, loan, plan, "response", meta={"event_id": ev.event_id, "facts": facts})
     return row
 
 

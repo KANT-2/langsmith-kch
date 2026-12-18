@@ -8,10 +8,11 @@
 from datetime import date
 from typing import Literal
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
 
+from app.loans import explain
 from app.loans import service as svc
 
 from .deps import Store
@@ -152,6 +153,13 @@ def confirm(loan_id: str, body: ConfirmIn, store: Store):
 @router.get("/loan-cases")
 def loan_cases(store: Store, loan_id: str | None = None):
     return svc.list_cases(store, loan_id)
+
+
+@router.post("/loan-cases/{case_id}/explain")
+def explain_case(case_id: str, request: Request, store: Store):
+    """왜 이 판단인지 (Deep Agents). 판단은 바뀌지 않는다. 키가 없으면 status=not_run."""
+    model = getattr(request.app.state, "personal_model", None)
+    return _run(explain.explain_case, store, model, case_id)
 
 
 @router.get("/loan-artifacts/{artifact_id}")
