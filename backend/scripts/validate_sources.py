@@ -39,6 +39,7 @@ CLAIMS = {
     "loan_interest_cap",
     "loan_late_damages",
     "loan_limitation",
+    "loan_payment_allocation",
 }
 FACT_CLAIMS = {"closure_fact", "suspension_fact"}
 

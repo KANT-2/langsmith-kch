@@ -106,6 +106,138 @@
       "claims": [
         "loan_limitation"
       ]
+    },
+    {
+      "article_id": "civil_code:art387-p1",
+      "article": "제387조 제1항",
+      "heading": "이행기와 이행지체",
+      "text": "채무이행의 확정한 기한이 있는 경우에는 채무자는 기한이 도래한 때로부터 지체책임이 있다. 채무이행의 불확정한 기한이 있는 경우에는 채무자는 기한이 도래함을 안 때로부터 지체책임이 있다.",
+      "applies_to": [
+        "loan"
+      ],
+      "claims": [
+        "loan_late_damages"
+      ]
+    },
+    {
+      "article_id": "civil_code:art387-p2",
+      "article": "제387조 제2항",
+      "heading": "이행기와 이행지체",
+      "text": "채무이행의 기한이 없는 경우에는 채무자는 이행청구를 받은 때로부터 지체책임이 있다.",
+      "applies_to": [
+        "loan"
+      ],
+      "claims": [
+        "loan_late_damages"
+      ]
+    },
+    {
+      "article_id": "civil_code:art468",
+      "article": "제468조",
+      "heading": "변제기전의 변제",
+      "text": "당사자의 특별한 의사표시가 없으면 변제기전이라도 채무자는 변제할 수 있다. 그러나 상대방의 손해는 배상하여야 한다.",
+      "applies_to": [
+        "loan"
+      ],
+      "claims": [
+        "loan_repayment"
+      ]
+    },
+    {
+      "article_id": "civil_code:art474",
+      "article": "제474조",
+      "heading": "영수증청구권",
+      "text": "변제자는 변제를 받는 자에게 영수증을 청구할 수 있다.",
+      "applies_to": [
+        "loan"
+      ],
+      "claims": [
+        "loan_repayment"
+      ]
+    },
+    {
+      "article_id": "civil_code:art475",
+      "article": "제475조",
+      "heading": "채권증서반환청구권",
+      "text": "채권증서가 있는 경우에 변제자가 채무전부를 변제한 때에는 채권증서의 반환을 청구할 수 있다. 채권이 변제 이외의 사유로 전부 소멸한 때에도 같다.",
+      "applies_to": [
+        "loan"
+      ],
+      "claims": [
+        "loan_repayment"
+      ]
+    },
+    {
+      "article_id": "civil_code:art476-p1",
+      "article": "제476조 제1항",
+      "heading": "지정변제충당",
+      "text": "채무자가 동일한 채권자에 대하여 같은 종류를 목적으로 한 수개의 채무를 부담한 경우에 변제의 제공이 그 채무전부를 소멸하게 하지 못하는 때에는 변제자는 그 당시 어느 채무를 지정하여 그 변제에 충당할 수 있다.",
+      "applies_to": [
+        "loan"
+      ],
+      "claims": [
+        "loan_payment_allocation"
+      ]
+    },
+    {
+      "article_id": "civil_code:art476-p2",
+      "article": "제476조 제2항",
+      "heading": "지정변제충당",
+      "text": "변제자가 전항의 지정을 하지 아니할 때에는 변제받는 자는 그 당시 어느 채무를 지정하여 변제에 충당할 수 있다. 그러나 변제자가 그 충당에 대하여 즉시 이의를 한 때에는 그러하지 아니하다.",
+      "applies_to": [
+        "loan"
+      ],
+      "claims": [
+        "loan_payment_allocation"
+      ]
+    },
+    {
+      "article_id": "civil_code:art476-p3",
+      "article": "제476조 제3항",
+      "heading": "지정변제충당",
+      "text": "전2항의 변제충당은 상대방에 대한 의사표시로써 한다.",
+      "applies_to": [
+        "loan"
+      ],
+      "claims": [
+        "loan_payment_allocation"
+      ]
+    },
+    {
+      "article_id": "civil_code:art477",
+      "article": "제477조",
+      "heading": "법정변제충당",
+      "text": "당사자가 변제에 충당할 채무를 지정하지 아니한 때에는 다음 각호의 규정에 의한다.\n1. 채무중에 이행기가 도래한 것과 도래하지 아니한 것이 있으면 이행기가 도래한 채무의 변제에 충당한다.\n2. 채무전부의 이행기가 도래하였거나 도래하지 아니한 때에는 채무자에게 변제이익이 많은 채무의 변제에 충당한다.\n3. 채무자에게 변제이익이 같으면 이행기가 먼저 도래한 채무나 먼저 도래할 채무의 변제에 충당한다.\n4. 전2호의 사항이 같은 때에는 그 채무액에 비례하여 각 채무의 변제에 충당한다.",
+      "applies_to": [
+        "loan"
+      ],
+      "claims": [
+        "loan_payment_allocation"
+      ]
+    },
+    {
+      "article_id": "civil_code:art479-p1",
+      "article": "제479조 제1항",
+      "heading": "비용, 이자, 원본에 대한 변제충당의 순서",
+      "text": "채무자가 1개 또는 수개의 채무의 비용 및 이자를 지급할 경우에 변제자가 그 전부를 소멸하게 하지 못한 급여를 한 때에는 비용, 이자, 원본의 순서로 변제에 충당하여야 한다.",
+      "applies_to": [
+        "loan"
+      ],
+      "claims": [
+        "loan_payment_allocation"
+      ]
+    },
+    {
+      "article_id": "civil_code:art479-p2",
+      "article": "제479조 제2항",
+      "heading": "비용, 이자, 원본에 대한 변제충당의 순서",
+      "text": "전항의 경우에 제477조의 규정을 준용한다.",
+      "applies_to": [
+        "loan"
+      ],
+      "claims": [
+        "loan_payment_allocation"
+      ]
     }
   ]
 }
