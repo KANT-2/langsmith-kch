@@ -1,0 +1,9 @@
+{
+  "candidate": "5bf6b0e5799400a67ed2de45d68e4eec2eaa3e0b",
+  "personal_pr": "a98bc53840ba29bc2e9f733af4f61ae354810666",
+  "tier": "actual application ASGI with call recording, not LIVE or a public deployed service",
+  "scenario": "S01 POST notice 202, polling returns 200 ACTION",
+  "call_counts": {"personal_entry.decide_notice": 0, "personal_graph.evaluate_deadline_graph": 0, "personal_graph.evaluate_repayment_graph": 0},
+  "openapi_has_personal_loan_profile_deadline_repayment": false,
+  "verified_host_integration": false
+}

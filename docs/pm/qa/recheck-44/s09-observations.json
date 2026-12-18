@@ -1,0 +1,184 @@
+{
+  "reservation_only": {
+    "decision": "ACTION",
+    "routes": [
+      "business"
+    ],
+    "reasons": [
+      "suspension_affects_agreement"
+    ],
+    "outbox_delta": 0,
+    "drafts": [
+      {
+        "title": "휴업 중 남은 횟수 유지 확인 요청",
+        "route": "business",
+        "citation": [
+          "c9"
+        ],
+        "body": "A필라테스 연남점 휴업 공지를 받았습니다. 공지에 예약 취소 내용이 있어 문의드립니다. 남은 수업 횟수가 그대로 유지되는지 서면으로 확인해 주시기를 요청드립니다. 취소된 예약을 다른 날로 옮길 수 있는지도 알려 주시기를 요청드립니다."
+      }
+    ],
+    "money": {
+      "unused_value": 1920000,
+      "remaining_installment_principal": 1600000,
+      "next_billing_on": "2026-12-25",
+      "remaining_sessions": 32,
+      "basis": "240만 원 ÷ 40회 × 남은 32회 (단순 환산) / 할부 240만 원 ÷ 6개월 × 남은 4개월"
+    }
+  },
+  "deadline_only": {
+    "decision": "ACTION",
+    "routes": [
+      "business"
+    ],
+    "reasons": [
+      "suspension_affects_agreement"
+    ],
+    "outbox_delta": 0,
+    "drafts": [
+      {
+        "title": "휴업 중 남은 횟수 유지 확인 요청",
+        "route": "business",
+        "citation": [
+          "c9"
+        ],
+        "body": "A필라테스 연남점 휴업 공지를 받았습니다. 공지에 이용 기한 단축 내용이 있어 문의드립니다. 남은 수업 횟수가 그대로 유지되는지 서면으로 확인해 주시기를 요청드립니다. 이용 기한을 줄이는 내용은 다시 검토해 주시기를 요청드립니다."
+      }
+    ],
+    "money": {
+      "unused_value": 1920000,
+      "remaining_installment_principal": 1600000,
+      "next_billing_on": "2026-12-25",
+      "remaining_sessions": 32,
+      "basis": "240만 원 ÷ 40회 × 남은 32회 (단순 환산) / 할부 240만 원 ÷ 6개월 × 남은 4개월"
+    }
+  },
+  "sessions_only": {
+    "decision": "ACTION",
+    "routes": [
+      "business"
+    ],
+    "reasons": [
+      "suspension_affects_agreement"
+    ],
+    "outbox_delta": 0,
+    "drafts": [
+      {
+        "title": "휴업 중 남은 횟수 유지 확인 요청",
+        "route": "business",
+        "citation": [
+          "c9"
+        ],
+        "body": "A필라테스 연남점 휴업 공지를 받았습니다. 공지에 남은 횟수 차감 내용이 있어 문의드립니다. 남은 수업 횟수가 그대로 유지되는지 서면으로 확인해 주시기를 요청드립니다."
+      }
+    ],
+    "money": {
+      "unused_value": 1920000,
+      "remaining_installment_principal": 1600000,
+      "next_billing_on": "2026-12-25",
+      "remaining_sessions": 32,
+      "basis": "240만 원 ÷ 40회 × 남은 32회 (단순 환산) / 할부 240만 원 ÷ 6개월 × 남은 4개월"
+    }
+  },
+  "possibility": {
+    "decision": "HOLD",
+    "routes": [],
+    "reasons": [
+      "impact_unknown"
+    ],
+    "outbox_delta": 0,
+    "drafts": [],
+    "money": null
+  },
+  "no_impact": {
+    "decision": "SILENT",
+    "routes": [],
+    "reasons": [
+      "short_suspension_no_impact"
+    ],
+    "outbox_delta": 0,
+    "drafts": [],
+    "money": null
+  },
+  "contradiction": {
+    "decision": "ACTION",
+    "routes": [
+      "business"
+    ],
+    "reasons": [
+      "suspension_affects_agreement"
+    ],
+    "outbox_delta": 0,
+    "drafts": [
+      {
+        "title": "휴업 중 남은 횟수 유지 확인 요청",
+        "route": "business",
+        "citation": [
+          "c9"
+        ],
+        "body": "A필라테스 연남점 휴업 공지를 받았습니다. 공지에 예약 취소 내용이 있어 문의드립니다. 남은 수업 횟수가 그대로 유지되는지 서면으로 확인해 주시기를 요청드립니다. 취소된 예약을 다른 날로 옮길 수 있는지도 알려 주시기를 요청드립니다."
+      }
+    ],
+    "money": {
+      "unused_value": 1920000,
+      "remaining_installment_principal": 1600000,
+      "next_billing_on": "2026-12-25",
+      "remaining_sessions": 32,
+      "basis": "240만 원 ÷ 40회 × 남은 32회 (단순 환산) / 할부 240만 원 ÷ 6개월 × 남은 4개월"
+    }
+  },
+  "missing_c9": {
+    "decision": "HOLD",
+    "routes": [],
+    "reasons": [
+      "citation_not_verified"
+    ],
+    "outbox_delta": 0,
+    "drafts": [],
+    "money": {
+      "unused_value": 1920000,
+      "remaining_installment_principal": 1600000,
+      "next_billing_on": "2026-12-25",
+      "remaining_sessions": 32,
+      "basis": "240만 원 ÷ 40회 × 남은 32회 (단순 환산) / 할부 240만 원 ÷ 6개월 × 남은 4개월"
+    }
+  },
+  "first_correction": {
+    "decision": "ACTION",
+    "routes": [
+      "successor"
+    ],
+    "reasons": [
+      "succession_notice",
+      "correction_received"
+    ],
+    "outbox_delta": 0,
+    "drafts": [
+      {
+        "title": "회원권 승계 조건 확인 요청",
+        "route": "successor",
+        "citation": [
+          "c3"
+        ],
+        "body": "A필라테스 연남점 회원권 승계 안내를 받았습니다. 남은 수업을 같은 조건으로 이용할 수 있는지 서면으로 확인을 요청드립니다. 계속 이용과 남은 이용료 환급 가운데 고를 수 있는지도 함께 알려 주시기를 요청드립니다."
+      }
+    ],
+    "money": {
+      "unused_value": 1920000,
+      "remaining_installment_principal": 1600000,
+      "next_billing_on": "2026-12-25",
+      "remaining_sessions": 32,
+      "basis": "240만 원 ÷ 40회 × 남은 32회 (단순 환산) / 할부 240만 원 ÷ 6개월 × 남은 4개월"
+    }
+  },
+  "same_correction_replay": {
+    "decision": "SILENT",
+    "routes": [],
+    "reasons": [
+      "duplicate_notice"
+    ],
+    "outbox_delta": 0,
+    "drafts": [],
+    "money": null
+  }
+}
