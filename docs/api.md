@@ -1,7 +1,7 @@
 # 백엔드 API (화면 연결용)
 
 담당: 테크 리드. 데이터 모양은 [`docs/schemas/`](schemas/) (필드 snake_case, 돈은 원, 날짜 `YYYY-MM-DD`).
-지금 판단은 **가짜 파이프라인**(AI 없이 고정 규칙)이고, 저장은 **메모리**라 서버를 다시 켜면 사라집니다. 주소와 응답 모양은 진짜 그래프·DB로 바꿔도 그대로입니다.
+지금 판단은 **LangGraph 공지 그래프**(`app/graph/notice_graph.py`)입니다. `OPENAI_API_KEY`가 있으면 공지 종류를 AI가 읽고(구조화 출력, 근거 문장이 원문에 없으면 버림), 없거나 실패하면 단어 규칙으로 읽습니다(처리 기록에 어느 쪽인지 남김). 판정·금액·경로는 코드 규칙이고, 근거 검색(RAG)은 연결 전입니다. 저장은 **메모리**라 서버를 다시 켜면 사라집니다. 주소와 응답 모양은 근거 검색·DB를 붙여도 그대로입니다.
 
 ## 로컬 실행
 
@@ -72,6 +72,7 @@ GET  /api/outbox · /api/records?case_id= · /api/passes
 `event.received → precheck.done → contract.read → rules.search → verify.done → draft.ready → case.done`
 
 - 사전 확인에서 멈추면 `precheck.done` 다음 바로 `case.done`, 분류에서 멈추면 중간 단계가 빠집니다
+- 요청서 작성기가 검사·재작성 한도까지 통과하지 못하면 요청서 없이 `HOLD` `execution_failed` (승인·발송 불가, S01-V06)
 - `case.done`의 `detail` = 판정(`ACTION`/`SILENT`/`HOLD`). 받으면 `GET /api/cases/{id}`로 사건을 불러옵니다
 - `case.error`: 실패. `detail`에 안내 문구. 다시 시도 버튼
 - 늦게 연결해도 지나간 단계부터 다시 보냅니다. **끊기면** `GET /api/cases/{id}`를 2초마다 → 200이면 멈춤 (202 처리 중, 500 실패)

@@ -10,7 +10,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app.approval.store import new_id
-from app.graph import stub_pipeline
+from app.graph import notice_graph
 from app.main import app
 from app.session import COOKIE, CapacityFull, SessionCreateLimiter, SessionRegistry
 
@@ -279,7 +279,7 @@ def test_deleted_session_stops_running_pipeline(registry):
         )
         with store.lock:
             store.accept_notice(n, "pass-a")
-        task = asyncio.create_task(stub_pipeline.run(store, case_id, n.notice_id, "pass-a", 0.05))
+        task = asyncio.create_task(notice_graph.run(store, case_id, n.notice_id, "pass-a", 0.05))
         await asyncio.sleep(0.07)
         reg.drop(sid)
         await task
