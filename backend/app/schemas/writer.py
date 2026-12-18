@@ -16,6 +16,8 @@ class RequestWriterInput(Schema):
     excluded_routes: list[ExcludedRoute] = []  # 뺀 경로와 이유 (요청서에 쓰지 않음)
     citations: list[Citation] = []  # 쓸 수 있는 인용 전체
     checklist: list[str] = []  # 사용자가 확인할 것 (요청서에 "확인 필요"로 반영 가능)
+    # 공지에 확정으로 적힌 변경 (예: "예약 취소"). 요청서에는 이 목록에 있는 것만 사실로 쓴다
+    facts: list[str] = []
 
 
 class WriterDraft(Schema):

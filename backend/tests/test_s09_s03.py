@@ -8,7 +8,7 @@ S03 정정(승계) ACTION: 승계 확인 요청서 1건, 옛 요청서는 무효
 
 import pytest
 
-from app.graph.classify import SuspensionImpact, suspension_impact
+from app.graph.classify import SuspensionImpact, suspension_changes, suspension_impact
 from app.main import app
 from tests.test_flow import CLOSURE, CORRECTION, drafts, notice, user
 
@@ -42,6 +42,31 @@ def test_suspension_impact(body, impact):
     assert suspension_impact(body) == impact
 
 
+@pytest.mark.parametrize(
+    ("body", "changes"),
+    [
+        (S09_B, ["예약 취소", "이용 기한 단축"]),
+        ("휴업합니다. 기존 예약은 모두 취소됩니다.", ["예약 취소"]),
+        ("휴업합니다. 이용 기간이 단축됩니다. 예약 취소 여부는 미정입니다.", ["이용 기한 단축"]),
+        (S09_C, []),
+    ],
+)
+def test_suspension_changes_only_confirmed(body, changes):
+    assert suspension_changes(body) == changes
+
+
+def test_s09_b_partial_notice_writes_only_confirmed_change(client):
+    """예약 취소만 확정된 공지 → 요청서에 기한 단축을 쓰지 않는다 (PM 12/18)."""
+    app.state.allow_incomplete = False
+    case = notice(client, body="A필라테스 연남점 공지: 휴업합니다. 기존 예약은 모두 취소됩니다.")[
+        "case"
+    ]
+    assert case["decision"] == "ACTION" and "예약 취소" in case["summary"]
+    d = drafts(client, case["case_id"])["business"]
+    assert "예약 취소" in d["body"] and "기한" not in d["body"]
+    assert client.post(f"/api/drafts/{d['draft_id']}/approve").status_code == 200
+
+
 def test_s09_a_no_impact_is_silent(client):
     case = notice(client, body=S09_A)["case"]
     assert (case["decision"], case["reasons"]) == ("SILENT", ["short_suspension_no_impact"])
@@ -72,6 +97,7 @@ def test_s09_b_affected_is_action_with_one_sessions_kept_request(client):
     d = ds["business"]
     assert "횟수" in d["title"] and "해지" not in d["title"]
     assert "환급" not in d["body"]  # 남은 횟수 유지 확인이지 환급 요청이 아님
+    assert "예약 취소" in d["body"] and "이용 기한 단축" in d["body"]  # 공지에 둘 다 확정
     assert [(c["source_id"], c["article"]) for c in d["citations"]] == [("contract:pass-a", "c9")]
     assert d["missing_info"] == []
     assert d["evidence"][0]["label"] == "휴업 공지"
@@ -107,6 +133,10 @@ def test_s03_succession_correction_makes_one_confirmation_request(client):
     assert "운영 종료" not in fix["summary"] and "승계" in fix["summary"]
     assert {e["route"] for e in fix["excluded_routes"]} == {"card_company", "business"}
     assert any("14일 전까지" in x for x in fix["checklist"])
+    # 승계 조건이 확인되기 전에는 계속 이용할 수 있다고 단정하지 않는다 (PM 12/18)
+    said = [fix["summary"], *fix["checklist"], *(e["reason"] for e in fix["excluded_routes"])]
+    assert not any("이용할 수 있어" in x or "이용 가능" in x for x in said)
+    assert any("아직 확인되지" in x for x in fix["checklist"])
 
     ds = drafts(client, fix["case_id"])
     assert set(ds) == {"successor"}

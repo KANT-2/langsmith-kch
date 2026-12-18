@@ -49,9 +49,8 @@ DRAFT_TEXT = {
 SUSPENSION_TEXT = {
     Route.BUSINESS: (
         "휴업 중 남은 횟수 유지 확인 요청",
-        "{biz} 휴업 공지를 받았습니다. 공지에 기존 예약 취소와 이용 기한 단축 내용이 있어 "
-        "문의드립니다. 남은 수업 {remaining}회가 그대로 유지되는지 서면으로 확인해 주시고, "
-        "이용 기한을 줄이는 내용은 다시 검토해 주시기를 요청드립니다.",
+        "{biz} 휴업 공지를 받았습니다. 공지에 {changes} 내용이 있어 문의드립니다. "
+        "남은 수업 {remaining}회가 그대로 유지되는지 서면으로 확인해 주시기를 요청드립니다.{extra}",
     ),
 }
 NOTICE_LABEL = {
@@ -63,6 +62,16 @@ NOTICE_LABEL = {
 def notice_label(reasons: list[ReasonCode]) -> str:
     """요청서 증빙에 붙일 공지 이름 (판정 이유로 고름)."""
     return next((NOTICE_LABEL[r] for r in reasons if r in NOTICE_LABEL), "운영 종료 공지")
+
+
+def suspension_fill(facts: list[str]) -> dict[str, str]:
+    """휴업 요청서 빈자리: 공지에 확정으로 적힌 변경(facts)만 쓴다 (PM 12/18)."""
+    extra = ""
+    if any("이용 기한" in f for f in facts):
+        extra += " 이용 기한을 줄이는 내용은 다시 검토해 주시기를 요청드립니다."
+    if any(f.startswith("예약") for f in facts):
+        extra += " 취소된 예약을 다른 날로 옮길 수 있는지도 알려 주시기를 요청드립니다."
+    return {"changes": ", ".join(facts) or "이용 조건이 바뀐다는", "extra": extra}
 
 
 def texts_for(reasons: list[ReasonCode], base: dict, suspension: dict) -> dict:
@@ -95,6 +104,7 @@ def template_writer(inp: RequestWriterInput) -> WriterOutcome:
         "remaining": money.remaining_sessions,
         "unused": _won(money.unused_value),
         "principal": _won(money.remaining_installment_principal),
+        **suspension_fill(inp.facts),
     }
     text = texts_for(inp.case.reasons, DRAFT_TEXT, SUSPENSION_TEXT)
     label = notice_label(inp.case.reasons)

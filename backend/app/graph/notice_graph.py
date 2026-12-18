@@ -61,6 +61,7 @@ from .classify import (
     SuspensionImpact,
     negated,
     rule_classifier,
+    suspension_changes,
     suspension_impact,
 )
 from .evidence import (
@@ -180,6 +181,7 @@ class State(TypedDict, total=False):
     unclear: bool  # 본문에 다른 지점 같은 낱말 → HOLD
     cls: NoticeClassification
     impact: SuspensionImpact | None  # 휴업 공지일 때만 (S09)
+    changes: list[str]  # 휴업 공지에 확정으로 적힌 변경 ('예약 취소' 등)
     correction: list[ReasonCode]
     superseded: str | None
     evidence: RouteEvidence  # 경로마다 검증을 통과한 인용 (근거 검색을 했을 때만)
@@ -299,8 +301,9 @@ async def classify(st: State, config: RunnableConfig) -> State:
             classification=cls,
         )
     # 휴업 영향은 모델이 아니라 본문 규칙으로 읽는다 (AI 분류여도 같음)
-    impact = suspension_impact(body) if cls.notice_type == NoticeType.SUSPENSION else None
-    return {"cls": cls, "impact": impact}
+    if cls.notice_type == NoticeType.SUSPENSION:
+        return {"cls": cls, "impact": suspension_impact(body), "changes": suspension_changes(body)}
+    return {"cls": cls, "impact": None, "changes": []}
 
 
 async def order(st: State, config: RunnableConfig) -> State:
@@ -417,7 +420,7 @@ class Plan:
 
 
 _NOT_NOW = {
-    Kind.SUCCESSION: "승계 업체에서 계속 이용할 수 있어 지금은 이 요청서를 만들지 않아요",
+    Kind.SUCCESSION: "승계 조건을 아직 확인하지 못해 지금은 이 요청서를 만들지 않아요",
     Kind.SUSPENSION: "휴업이라 운영이 끝난 것은 아니어서 지금은 이 요청서를 만들지 않아요",
 }
 _DEADLINE = re.compile(r"(\d+)\s*일\s*전까지")
@@ -442,8 +445,8 @@ def _plan(p: Pass, cls: NoticeClassification, impact: SuspensionImpact | None) -
         clause, name = SUCCESSION_CLAUSE, "양도·승계"
         checklist = [
             *_clause_checks(p, clause, "양도일"),
-            "승계 업체 이름과 승계 조건(남은 횟수·이용 기한)을 서면으로 받아 두세요",
-            "계속 이용할지, 남은 이용료 환급을 받을지 정해 주세요",
+            "승계 조건(남은 횟수·이용 기한)은 아직 확인되지 않았어요. 서면으로 받아 두세요",
+            "조건을 받은 뒤 계속 이용과 남은 이용료 환급 가운데 고를 수 있는지 확인해 주세요",
         ]
     elif cls.notice_type == NoticeType.SUSPENSION and impact == SuspensionImpact.AFFECTED:
         kind, reason, routes = (
@@ -455,7 +458,7 @@ def _plan(p: Pass, cls: NoticeClassification, impact: SuspensionImpact | None) -
         checklist = [
             *_clause_checks(p, clause, "휴업"),
             "휴업 공지 원문(캡처)을 남겨 두세요",
-            "취소된 예약 날짜와 바뀐 이용 기한을 적어 두세요",
+            "공지에 적힌 변경 내용과 날짜를 적어 두세요",
         ]
     else:
         return Plan(
@@ -474,7 +477,7 @@ def _plan(p: Pass, cls: NoticeClassification, impact: SuspensionImpact | None) -
 _SUMMARY = {
     Kind.CLOSURE: "{biz} 운영 종료, 요청서 {n}건 준비",
     Kind.SUCCESSION: "{biz} 회원권 승계 안내, 승계 조건 확인 요청서 {n}건 준비",
-    Kind.SUSPENSION: "{biz} 휴업으로 예약·이용 기한이 바뀜, 남은 횟수 유지 확인 요청서 {n}건 준비",
+    Kind.SUSPENSION: "{biz} 휴업 ({changes}), 남은 횟수 유지 확인 요청서 {n}건 준비",
 }
 
 
@@ -538,7 +541,8 @@ async def draft(st: State, config: RunnableConfig) -> State:
 
     biz = f"{p.business.name} {p.business.branch or ''}".strip()
     reasons = [plan.reason, *st["correction"]]
-    summary = _SUMMARY[plan.kind].format(biz=biz, n=len(routes))
+    facts = st.get("changes", []) if plan.kind == Kind.SUSPENSION else []
+    summary = _SUMMARY[plan.kind].format(biz=biz, n=len(routes), changes=", ".join(facts))
     planned = Case(
         case_id=case_id,
         pass_id=pass_id,
@@ -560,6 +564,7 @@ async def draft(st: State, config: RunnableConfig) -> State:
         excluded_routes=plan.excluded,
         checklist=plan.checklist,
         citations=ev.all() if ev else [],
+        facts=facts,
     )
     # 작성기(검사·재작성 포함)는 lock 밖에서. 실패하면 요청서 없이 HOLD → 승인·발송 불가 (S01-V06)
     res = await write(d.writer, inp)
