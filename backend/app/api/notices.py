@@ -68,6 +68,7 @@ def post_notice(
         getattr(request.app.state, "classifier", None),
         getattr(request.app.state, "writer", None),  # main.py: 키가 있으면 AI, 없으면 규칙 문장
         getattr(request.app.state, "evidence", None),  # main.py: 근거 검색·인용 검증
+        getattr(request.app.state, "personal_model", None),  # main.py: #20 Personal 판단 보조
     )
     return NoticeAccepted(
         notice_id=notice.notice_id,
