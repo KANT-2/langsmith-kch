@@ -14,6 +14,10 @@ from fastapi import APIRouter, Depends, Header, HTTPException, Request
 from fastapi.responses import JSONResponse
 
 from app.session import COOKIE, owner_for
+from app.api.deps import Store
+from app.agents.refund_extract import extract_refund_reply
+from uuid import uuid4
+import re
 
 from . import service
 from .models import (
@@ -21,6 +25,7 @@ from .models import (
     CheckIn,
     CheckOut,
     ConfirmIn,
+    ConversationIn,
     Outcome,
     ReceiptIn,
     ReverseReceiptIn,
@@ -60,6 +65,53 @@ ClockDep = Annotated[service.Clock, Depends(get_clock)]
 IdemKey = Annotated[str | None, Header(alias="Idempotency-Key", max_length=128)]
 
 router = APIRouter(prefix="/api", tags=["refunds"])
+
+
+def _conversation_candidate(case_id: str, body: ConversationIn, store: Store):
+    case = store.cases.get(case_id)
+    if case is None:
+        raise HTTPException(404, "사건을 찾을 수 없어요")
+    agreement = store.passes.get(case.pass_id)
+    if agreement is None:
+        raise HTTPException(404, "이용권을 찾을 수 없어요")
+    result = extract_refund_reply(
+        body.text, reply_id="conversation-" + uuid4().hex,
+        message_date=body.message_date, mode="mock",
+    )
+    return case, agreement, result
+
+
+@router.post("/cases/{case_id}/refund-conversation/preview")
+def preview_conversation(case_id: str, body: ConversationIn, store: Store):
+    """사용자가 제공한 글만 읽고 저장하지 않는다."""
+    _, _, result = _conversation_candidate(case_id, body, store)
+    c = result.candidate
+    return {
+        "amount": c.amount, "amount_quote": c.amount_quote,
+        "due_on": result.due_on, "due_quote": c.due_quote,
+        "partial": bool(re.search(r"먼저|일부|나머지|분할", body.text)),
+        "needs_review": True,
+        "found": bool(c.amount_quote or c.due_quote),
+    }
+
+
+@router.post("/cases/{case_id}/refund-conversation", status_code=202, response_model=Outcome)
+def save_conversation(
+    case_id: str, body: ConversationIn, store: Store, owner: Owner, repo: Repo,
+    clock: ClockDep,
+):
+    """후보를 다시 추출해 검토 대기로 저장한다. 사용자 확인 전 활성화하지 않는다."""
+    _, agreement, result = _conversation_candidate(case_id, body, store)
+    c = result.candidate
+    if not (c.amount_quote or c.due_quote):
+        raise HTTPException(422, "확인할 환불 금액이나 날짜를 찾지 못했어요")
+    if re.search(r"먼저|일부|나머지|분할", body.text):
+        c = c.model_copy(update={"amount": None, "amount_quote": None})
+    reply = ReplyIn(
+        reply_text=body.text, candidate=c, pass_id=agreement.pass_id,
+        counterparty_ref=agreement.business.business_id, request_confirmed=False,
+    )
+    return _call(service.submit_reply, repo, owner, case_id, reply, now=clock, status_code=202)
 
 
 def _call(fn, *args, status_code: int = 200, **kw):

@@ -21,6 +21,10 @@ from app.schemas.refund import (
     RefundReplyCandidate,
 )
 
+class ConversationIn(Schema):
+    text: str = Field(min_length=1, max_length=5_000)
+    message_date: date
+
 
 # ── 입력 ────────────────────────────────────────────────────
 class ReplyIn(Schema):

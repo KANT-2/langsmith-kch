@@ -304,8 +304,8 @@ def verify_quotes(
 
 
 # ── mock: 결정적 규칙 추출기 ────────────────────────────────────
-_REFUND_VERB = re.compile(r"환불|환급|입금|반환|송금|이체|지급|돌려|보내\s?드")
-_AMOUNT_CONTEXT = re.compile(r"환불|환급|입금|반환|송금|이체|지급|돌려|보내\s?드|금액|잔액")
+_REFUND_VERB = re.compile(r"환불|환급|입금|반환|송금|이체|지급|돌려|보내\s?(?:드|준)")
+_AMOUNT_CONTEXT = re.compile(r"환불|환급|입금|반환|송금|이체|지급|돌려|보내\s?(?:드|준)|금액|잔액")
 _NEGATION = re.compile(r"어렵|불가|못\s|않|없습니다|아닙니다|거절|안\s?됩니다")
 _HEDGE = re.compile(r"쯤|무렵|아마|것\s*같|이나\s|또는|혹은|\d일\s*경|요일\s*경")
 _CORRECTION = re.compile(r"정정|변경|수정되|연기|바뀌|늦어지|앞당|아니라")

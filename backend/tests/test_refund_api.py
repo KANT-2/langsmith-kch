@@ -53,6 +53,61 @@ def client() -> TestClient:
     return c
 
 
+def test_conversation_preview_then_user_confirmation(repo):
+    from app.schemas import Case, Decision, ReasonCode
+
+    c = client()
+    store = app.state.sessions.get(c.cookies[COOKIE])
+    pass_id = next(iter(store.passes))
+    store.cases["conversation-case"] = Case(
+        case_id="conversation-case", pass_id=pass_id, notice_id="n1",
+        decision=Decision.HOLD, reasons=[ReasonCode.MISSING_CONTRACT_INFO],
+        summary="확인 필요", created_at=NOW,
+    )
+    body = {"text": "센터에서 12월 25일까지 90만 원 먼저 보내준대. 나머지는 모르겠어.",
+            "message_date": "2026-12-18"}
+    url = "/api/cases/conversation-case/refund-conversation"
+    preview = c.post(url + "/preview", json=body)
+    assert preview.status_code == 200
+    assert preview.json()["amount"] == 900_000
+    assert preview.json()["partial"] is True
+    assert c.get("/api/refunds").json() == []
+    saved = c.post(url, json=body)
+    assert saved.status_code == 202, saved.text
+    view = saved.json()["refund"]["refund"]
+    assert view["status"] == "pending_review"
+    assert view["request_confirmed"] is False
+    assert view["amount"] is None
+    rid = view["refund_id"]
+    denied = c.post(f"/api/refunds/{rid}/confirm", json={"expected_terms_version": 1})
+    assert denied.status_code == 409
+    confirmed = c.post(f"/api/refunds/{rid}/confirm", json={
+        "expected_terms_version": 1, "request_confirmed": True,
+        "due_on": "2026-12-25", "amount": 1_920_000,
+    })
+    assert confirmed.status_code == 200, confirmed.text
+    assert confirmed.json()["refund"]["status"] == "active"
+    other = client()
+    assert other.post(url + "/preview", json=body).status_code == 404
+
+
+def test_conversation_without_refund_does_not_create_candidate(repo):
+    from app.schemas import Case, Decision, ReasonCode
+
+    c = client()
+    store = app.state.sessions.get(c.cookies[COOKIE])
+    store.cases["c"] = Case(
+        case_id="c", pass_id=next(iter(store.passes)), notice_id="n",
+        decision=Decision.HOLD, reasons=[ReasonCode.MISSING_CONTRACT_INFO],
+        summary="확인 필요", created_at=NOW,
+    )
+    body = {"text": "오늘은 날씨가 좋아요.", "message_date": "2026-12-18"}
+    url = "/api/cases/c/refund-conversation"
+    assert c.post(url + "/preview", json=body).json()["found"] is False
+    assert c.post(url, json=body).status_code == 422
+    assert c.get("/api/refunds").json() == []
+
+
 def owner(c: TestClient) -> str:
     return owner_for(c.cookies[COOKIE])
 

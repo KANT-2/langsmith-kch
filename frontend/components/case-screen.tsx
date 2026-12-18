@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { Banner, Button, TextArea, Callout, Checklist, Chip, ConsultTable, DecisionChip, ProgressSteps, SectionHeader, Sheet, Stat, Stats, Tabs, TabPanel } from "@/components/ui";
 import { ProductShell } from "./product-shell";
 import { NoticeForm } from "./notice-form";
+import { RefundConversation } from "./refund-conversation";
 import { api, API_BASE, ApiError, errorMessage, getCase, refundApi } from "@/lib/api";
 import { refundForCase, toRefund } from "@/lib/refunds";
 import { monitorCase, STEPS } from "@/lib/case-monitor";
@@ -147,6 +148,7 @@ export function CaseScreen({ id }: { id: string }) {
           </>}
         </div></TabPanel>
       </>}
+      <RefundConversation caseId={id} />
       <details className="product-section"><summary>정정 공지가 왔나요?</summary><NoticeForm correctsNoticeId={data.notice_id} passId={data.pass_id} /></details>
     </>}
     <Sheet open={!!selected} onClose={() => { if (!pending) setSelected(null); }} title="모의 발송함에 저장할까요?" footer={<><Button variant="outline" disabled={pending} onClick={() => setSelected(null)}>돌아가기</Button><Button disabled={pending || !selected || !isPending(selected)} onClick={() => selected && act(selected, "approve")}>{pending ? "저장 중…" : "승인하고 모의 발송함에 저장"}</Button></>}>
