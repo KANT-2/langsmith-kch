@@ -10,9 +10,31 @@ from datetime import date
 
 SOURCES = (
     {
+        "id": "door_to_door_act:art32-p1",
+        "title": "방문판매 등에 관한 법률 제32조 제1항",
+        "url": "https://www.law.go.kr/lsLinkCommonInfo.do?lsJoLnkSeq=1033985843",
+        "kind": "law",
+        "issuer": "대한민국 국회",
+        "license": "법령 원문, 저작권법 제7조 제1호 검토",
+        "version": "법률 제22044호",
+        "effective_from": "2026-10-02",
+        "effective_until": None,
+        "checked_through": "2026-12-18",
+        "topics": ("refund_calculation",),
+        "terms": ("환급", "환불", "해지", "위약금", "공제"),
+        "text": (
+            "계속거래업자등은 자신의 책임이 없는 사유로 계속거래등의 계약이 해지 또는 해제된 경우 "
+            "소비자에게 해지 또는 해제로 발생하는 손실을 현저하게 초과하는 위약금을 "
+            "청구하여서는 아니 되고, 가입비나 그 밖에 명칭에 상관없이 실제 공급된 "
+            "재화등의 대가를 초과하여 수령한 대금의 환급을 부당하게 거부하여서는 아니 된다."
+        ),
+        "quote": "소비자에게 해지 또는 해제로 발생하는 손실을 현저하게 초과하는 위약금을 청구하여서는 아니 되고",  # noqa: E501
+        "condition": "계속거래 해당 여부와 사업자의 책임이 없는 해지·해제인지, 실제 공급 내역을 확인",  # noqa: E501
+    },
+    {
         "id": "civil_code:art466",
         "title": "민법 제466조 대물변제",
-        "url": "https://www.law.go.kr/LSW/lsSideInfoP.do?docCls=jo&joBrNo=00&joNo=0466&lsiSeq=284415&urlMode=lsScJoRltInfoR",
+        "url": "https://www.law.go.kr/LSW/lsSideInfoP.do?docCls=jo&joBrNo=00&joNo=0466&lsiSeq=284415&urlMode=lsScJoRltInfoR",  # noqa: E501
         "kind": "law",
         "issuer": "대한민국 국회",
         "license": "법령 원문, 저작권법 제7조 제1호 검토",
@@ -58,6 +80,46 @@ SOURCES = (
         "condition": "계속거래 해당 여부와 제32조 제3항의 적용 요건, 해지 사유와 지연을 확인",
     },
     {
+        "id": "civil_code:art387-p1",
+        "title": "민법 제387조 제1항 이행기와 이행지체",
+        "url": "https://www.law.go.kr/LSW/lsLinkProc.do?joNo=038700&lsClsCd=L&lsId=001706&mode=4",
+        "kind": "law",
+        "issuer": "대한민국 국회",
+        "license": "법령 원문, 저작권법 제7조 제1호 검토",
+        "version": "법률 제21454호",
+        "effective_from": "2026-03-17",
+        "effective_until": None,
+        "checked_through": "2026-12-18",
+        "topics": ("installments",),
+        "terms": ("분할", "나눠", "기한", "지급일", "지연"),
+        "text": "채무이행의 확정한 기한이 있는 경우에는 채무자는 기한이 도래한 때로부터 지체책임이 있다.",  # noqa: E501
+        "quote": "채무이행의 확정한 기한이 있는 경우에는 채무자는 기한이 도래한 때로부터 지체책임이 있다.",  # noqa: E501
+        "condition": "회차별 확정 기한, 실제 지급 사실 및 적용되는 특별 규정을 확인",
+    },
+    {
+        "id": "civil_code:art479-p1",
+        "title": "민법 제479조 제1항 비용·이자·원본에 대한 변제충당",
+        "url": "https://www.law.go.kr/lsLinkCommonInfo.do?lsJoLnkSeq=1026932443",
+        "kind": "law",
+        "issuer": "대한민국 국회",
+        "license": "법령 원문, 저작권법 제7조 제1호 검토",
+        "version": "법률 제21454호",
+        "effective_from": "2026-03-17",
+        "effective_until": None,
+        "checked_through": "2026-12-18",
+        "topics": ("additional",),
+        "terms": ("이자", "비용", "원금", "충당", "추가"),
+        "text": (
+            "채무자가 1개 또는 수개의 채무의 비용 및 이자를 지급할 경우에 변제자가 "
+            "그 전부를 소멸하게 하지 못한 급여를 한 때에는 비용, 이자, 원본의 순서로 변제에 충당하여야 한다."  # noqa: E501
+        ),
+        "quote": (
+            "채무자가 1개 또는 수개의 채무의 비용 및 이자를 지급할 경우에 변제자가 "
+            "그 전부를 소멸하게 하지 못한 급여를 한 때에는 비용, 이자, 원본의 순서로 변제에 충당하여야 한다."  # noqa: E501
+        ),
+        "condition": "비용·이자가 실제로 발생했고 해당 충당 규칙이 적용되는지 별도로 검토",
+    },
+    {
         "id": "door_to_door_rule:art22",
         "title": "방문판매법 시행규칙 제22조",
         "url": "https://law.go.kr/LSW/lsLinkCommonInfo.do?lspttninfSeq=58608",
@@ -81,6 +143,42 @@ SOURCES = (
         "condition": "법 제32조 제3항 후단에 해당하는 지연인지와 기산점을 별도로 확인",
     },
 )
+
+# 사례는 해당 사건의 판단이며, 공공기관 원문의 재사용 조건을 확인하지 못해 링크와 자체 요약만 둔다.
+CASES = (
+    {
+        "id": "kca:fitness-2025-02-13",
+        "title": "헬스장 이용 계약의 중도해지 및 잔여대금 환급 요구",
+        "url": "https://www.kca.go.kr/odr/bj/br/osBjDecisionExamDetW.do?brdId=00000007&dataStts=Y&seq=1003817065",  # noqa: E501
+        "listed_updated_at": "2025-02-13",
+        "topics": ("refund_calculation",),
+        "summary": "헬스장 계약 해지에서 운영 시간 변경과 환급 산정 기준을 다룬 개별 조정 사례예요.",  # noqa: E501
+        "condition": "당시 계약·이용기간·해지 사유와 현재 사건의 차이를 확인해요.",
+        "license": "원문 재사용 조건 미확인, 링크와 자체 요약만 제공",
+    },
+    {
+        "id": "kca:pt-2025-07-03",
+        "title": "PT 강습 계약 해지에 따른 잔여 대금 환급 요구",
+        "url": "https://www.kca.go.kr/odr/bj/br/osBjDecisionExamDetW.do?brdId=00000007&dataStts=Y&seq=1003892039",  # noqa: E501
+        "listed_updated_at": "2025-07-03",
+        "topics": ("additional", "refund_calculation"),
+        "summary": "PT 계약 환급과 지연손해금 주장을 다룬 개별 조정 사례예요.",
+        "condition": "지연 사유·기산점·적용 이율은 이 사례와 별도로 확인해요.",
+        "license": "원문 재사용 조건 미확인, 링크와 자체 요약만 제공",
+    },
+)
+
+
+def retrieve_cases(topics, as_of, cases=CASES):
+    checked = date(2026, 12, 18)
+    if as_of > checked:
+        return []
+    return [
+        {**case, "checked_through": checked.isoformat(), "applicability": "analogy_only"}
+        for case in cases
+        if date.fromisoformat(case["listed_updated_at"]) <= as_of
+        and set(case["topics"]).intersection(topics)
+    ]
 
 
 def retrieve(question, topics, as_of, sources=SOURCES):
@@ -142,7 +240,10 @@ def review_plan(body):
         w in q for w in ("현물", "상품권", "다른방식", "대물", "물건")
     ):
         topics.add("noncash")
+    if any(w in q for w in ("환급액산정", "환불액계산", "환급금계산", "위약금공제", "환급산정")):
+        topics.add("refund_calculation")
     citations = retrieve(body.question, topics, body.as_of)
+    cases = retrieve_cases(topics, body.as_of)
     warnings = []
     if body.installments and body.offered_total is not None:
         difference = body.offered_total - sum(body.installments)
@@ -167,6 +268,7 @@ def review_plan(body):
     return {
         "topics": sorted(topics),
         "citations": citations,
+        "cases": cases,
         "warnings": warnings,
         "decision": "HOLD",
         "as_of": body.as_of.isoformat(),
@@ -184,10 +286,5 @@ def review_plan(body):
             "title": "한국소비자원 피해구제 절차",
             "url": "https://www.kca.go.kr/odr/pg/ma/pgProcssInfo.do",
             "note": "일반 절차 링크. 해당 사건의 접수 가능 여부는 별도 확인이 필요해요.",
-        },
-        "case_reference": {
-            "title": "한국소비자원 헬스장 이용 계약 중도해지 조정 사례",
-            "url": "https://www.kca.go.kr/odr/bj/br/osBjDecisionExamDetW.do?brdId=00000007&dataStts=Y&seq=1003817065",
-            "note": "사실관계가 다른 개별 사례예요. 현재 환불 방식의 적법성을 보장하지 않아요.",
         },
     }

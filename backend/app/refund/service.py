@@ -47,6 +47,7 @@ from app.schemas.refund import RefundReasonCode as R
 
 from .amount import parse_amount
 from .models import (
+    AllocateReceiptIn,
     AnswerChoice,
     AnswerIn,
     CheckIn,
@@ -61,6 +62,8 @@ from .models import (
     RefundView,
     ReplyIn,
     ReplyView,
+    SavedSchedule,
+    SaveScheduleIn,
     StoredReply,
     TermsRecord,
 )
@@ -454,6 +457,185 @@ def get_refund(repo: RefundRepository, owner: str, refund_id: str) -> RefundDeta
     )
 
 
+def save_schedule(repo, owner, refund_id, body, *, now=system_clock, idempotency_key=None):
+    return _run(
+        repo,
+        owner,
+        idempotency_key,
+        ("save_schedule", refund_id, body),
+        RefundView,
+        lambda led: _save_schedule(led, refund_id, body, now()),
+    )
+
+
+def _save_schedule(led, refund_id, body: SaveScheduleIn, at):
+    p = _get(led, refund_id)
+    if p.status not in (RefundStatus.ACTIVE, RefundStatus.COMPLETED):
+        raise RefundError("not_active", "확인된 환불 약속에서 분할 일정을 등록해 주세요")
+    _require_version(p, body.expected_terms_version)
+    if body.expected_original_amount is not None and body.expected_original_amount != p.amount:
+        raise RefundError("original_amount_conflict", "기록된 환불액과 입력한 기존 금액이 달라요")
+    if refund_id in led.pending_terms:
+        raise RefundError("correction_pending", "정정 조건부터 확인해 주세요")
+    old = led.schedules.get(refund_id)
+    if old and old.allocations and not body.allow_unlink_allocations:
+        raise RefundError("schedule_has_receipts", "기존 회차 연결 해제를 확인해 주세요")
+    if old:
+        led.schedule_history.setdefault(refund_id, []).append(old)
+    original_amount = p.amount
+    p = _apply_terms(
+        led,
+        p,
+        due_on=body.installments[-1].due_on,
+        due_basis=DueBasis.EXPLICIT_DATE,
+        amount=body.agreed_total,
+        source_ref=None,
+        at=at,
+    )
+    if (
+        p.amount is not None
+        and p.confirmed_received() >= p.amount
+        and any(r.status is ReceiptStatus.CONFIRMED for r in p.receipts)
+        and not any(r.status is ReceiptStatus.PENDING for r in p.receipts)
+    ):
+        p = _replace(p, status=RefundStatus.COMPLETED)
+        led.promises[refund_id] = p
+    led.schedules[refund_id] = SavedSchedule(
+        refund_id=refund_id,
+        original_amount=original_amount,
+        agreed_total=body.agreed_total,
+        terms_version=p.terms_version,
+        installments=body.installments,
+        confirmed_at=at,
+    )
+    return _view(led, p)
+
+
+def allocate_receipt(
+    repo, owner, refund_id, installment_id, body, *, now=system_clock, idempotency_key=None
+):
+    return _run(
+        repo,
+        owner,
+        idempotency_key,
+        ("allocate_receipt", refund_id + "/" + installment_id, body),
+        RefundView,
+        lambda led: _allocate_receipt(led, refund_id, installment_id, body, now()),
+    )
+
+
+def _allocate_receipt(led, refund_id, installment_id, body: AllocateReceiptIn, at):
+    p = _get(led, refund_id)
+    _require_version(p, body.expected_terms_version)
+    if p.receipt_version != body.expected_receipt_version:
+        raise RefundError("stale_receipts", "수령 내역이 바뀌었어요")
+    plan = led.schedules.get(refund_id)
+    if not plan or plan.terms_version != p.terms_version or refund_id in led.pending_terms:
+        raise RefundError("stale_schedule", "최신 분할 일정을 확인해 주세요")
+    item = next((i for i in plan.installments if i.installment_id == installment_id), None)
+    receipt = next((r for r in p.receipts if r.receipt_id == body.receipt_id), None)
+    if not item or not receipt:
+        raise RefundError("not_found", "회차 또는 수령 내역을 찾지 못했어요")
+    if receipt.status is not ReceiptStatus.CONFIRMED:
+        raise RefundError("receipt_unverified", "확인된 수령만 회차에 연결해요")
+    if body.receipt_id in plan.allocations:
+        raise RefundError("receipt_already_allocated", "이미 회차에 연결된 수령이에요")
+    reserved = sum(
+        r.amount
+        for r in p.receipts
+        if r.status is not ReceiptStatus.REVERSED
+        and plan.allocations.get(r.receipt_id) == installment_id
+    )
+    if reserved + receipt.amount > item.amount:
+        raise RefundError("allocation_exceeds_installment", "이 수령액은 회차 잔액보다 커요")
+    plan.allocations[body.receipt_id] = installment_id
+    led.schedule_adjustments.append(
+        {
+            "refund_id": refund_id,
+            "receipt_id": body.receipt_id,
+            "installment_id": installment_id,
+            "action": "linked",
+            "at": at.isoformat(),
+        }
+    )
+    return _view(led, p)
+
+
+def unlink_receipt(
+    repo, owner, refund_id, installment_id, body, *, now=system_clock, idempotency_key=None
+):
+    return _run(
+        repo,
+        owner,
+        idempotency_key,
+        ("unlink_receipt", refund_id + "/" + installment_id, body),
+        RefundView,
+        lambda led: _unlink_receipt(led, refund_id, installment_id, body, now()),
+    )
+
+
+def _unlink_receipt(led, refund_id, installment_id, body, at):
+    p = _get(led, refund_id)
+    _require_version(p, body.expected_terms_version)
+    if p.receipt_version != body.expected_receipt_version:
+        raise RefundError("stale_receipts", "수령 내역이 바뀌었어요")
+    plan = led.schedules.get(refund_id)
+    if not plan or plan.terms_version != p.terms_version or refund_id in led.pending_terms:
+        raise RefundError("stale_schedule", "최신 분할 일정을 확인해 주세요")
+    if plan.allocations.get(body.receipt_id) != installment_id:
+        raise RefundError("not_found", "이 회차에 연결된 수령 기록이 없어요")
+    del plan.allocations[body.receipt_id]
+    led.schedule_adjustments.append(
+        {
+            "refund_id": refund_id,
+            "receipt_id": body.receipt_id,
+            "installment_id": installment_id,
+            "action": "unlinked",
+            "at": at.isoformat(),
+        }
+    )
+    return _view(led, p)
+
+
+def _schedule_view(led, p):
+    plan = led.schedules.get(p.refund_id)
+    if not plan:
+        return None
+    stale = plan.terms_version != p.terms_version or p.refund_id in led.pending_terms
+    today = system_clock().date()
+    rows = []
+    for item in plan.installments:
+        assigned = [
+            r for r in p.receipts if plan.allocations.get(r.receipt_id) == item.installment_id
+        ]
+        received = sum(r.amount for r in assigned if r.status is ReceiptStatus.CONFIRMED)
+        if stale:
+            status = "review_required"
+        elif received >= item.amount:
+            status = "paid"
+        elif received:
+            status = "partial_overdue" if item.due_on < today else "partial"
+        elif item.due_on < today:
+            status = "overdue"
+        else:
+            status = "scheduled"
+        rows.append(
+            {
+                **item.model_dump(mode="json"),
+                "received": received,
+                "remaining": max(item.amount - received, 0),
+                "status": status,
+                "receipt_ids": [r.receipt_id for r in assigned],
+            }
+        )
+    return {
+        **plan.model_dump(mode="json"),
+        "stale": stale,
+        "as_of": today.isoformat(),
+        "installments": rows,
+    }
+
+
 # ── 멱등 · 공통 ─────────────────────────────────────────────
 def _hash(obj) -> str:
     return hashlib.sha256(
@@ -532,6 +714,9 @@ def _view(led: OwnerLedger, p: RefundPromise) -> RefundView:
         ],
         terms_history=led.terms_history.get(rid, []),
         receipt_corrections=[c for c in led.receipt_corrections if c["refund_id"] == rid],
+        schedule=_schedule_view(led, p),
+        schedule_history=led.schedule_history.get(rid, []),
+        schedule_adjustments=[a for a in led.schedule_adjustments if a["refund_id"] == rid],
         reminder_enabled=pref.reminder_enabled if pref else None,
         last_asked_at=led.last_asked.get(rid),
         unused_value=led.unused_values.get(rid),

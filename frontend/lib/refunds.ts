@@ -73,6 +73,14 @@ export type ConversationContext = {
 export type TermsRecord = { terms_version: number; due_on: string | null; due_basis: DueBasis; amount: number | null; reply_id: string | null; replaced_at: string };
 export type PendingTerms = { reply_id: string; due_on: string | null; due_basis: DueBasis; amount: number | null; received_at: string };
 export type FollowupDraft = { draft_id: string; refund_id?: string; terms_version: number; body: string; status: DraftStatus; created_at: string };
+export type SavedSchedule = {
+  original_amount: number | null; agreed_total: number; terms_version: number;
+  stale: boolean; as_of: string;
+  installments: { installment_id: string; amount: number; due_on: string; received: number;
+    remaining: number; status: "paid" | "partial" | "partial_overdue" | "overdue" | "scheduled" | "review_required";
+    receipt_ids: string[] }[];
+  allocations: Record<string, string>;
+};
 export type RefundView = {
   refund: RefundPromise;
   confirmed_received: number;
@@ -86,6 +94,7 @@ export type RefundView = {
   last_asked_at?: string | null;
   unused_value?: number | null;
   request_confirmed_at?: string | null;
+  schedule?: SavedSchedule | null;
 };
 export type RefundDetail = RefundView & { cases?: RefundCase[] };
 export type Outcome = { decision: Decision; reasons: RefundReasonCode[]; case: RefundCase; refund: RefundView };
@@ -134,6 +143,7 @@ export type Refund = RefundPromise & {
   candidate?: RefundCandidate | null;
   pending_terms?: PendingTerms | null;
   followups: RefundFollowup[];
+  schedule?: SavedSchedule | null;
 };
 
 /** 시각(ISO, 시간대 포함) → 한국 날짜 "YYYY-MM-DD". 날짜만 오면 그대로. */
@@ -171,6 +181,7 @@ export function toRefund(v: RefundView, ctx: RefundContext = {}): Refund {
     candidate: p.status === "pending_review" ? { reply_id: last?.reply_id ?? "", due_on: p.due_on, due_basis: p.due_basis, amount: p.amount } : null,
     pending_terms: v.pending_terms ?? null,
     followups: (v.followups ?? []).map((f) => ({ draft_id: f.draft_id, body: f.body, status: f.status, created_on: seoulDate(f.created_at) })),
+    schedule: v.schedule ?? null,
   };
 }
 

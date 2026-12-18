@@ -1,6 +1,6 @@
 from datetime import date
 
-from app.refund.legal_retrieval import SOURCES, retrieve, review_plan
+from app.refund.legal_retrieval import SOURCES, retrieve, retrieve_cases, review_plan
 from app.refund.models import PaymentPlanIn
 
 
@@ -45,7 +45,17 @@ def test_unsupported_question_old_version_and_tampered_quote_abstain():
     assert retrieve("운동 자세를 알려줘", set(), date(2026, 12, 18)) == []
     assert retrieve("상품권", {"noncash"}, date(2025, 1, 1)) == []
     assert retrieve("상품권", {"noncash"}, date(2027, 1, 1)) == []
-    expired = dict(SOURCES[0], effective_until="2026-12-18")
+    source = next(s for s in SOURCES if s["id"] == "civil_code:art466")
+    expired = dict(source, effective_until="2026-12-18")
     assert retrieve("상품권", {"noncash"}, date(2026, 12, 18), [expired]) == []
-    broken = dict(SOURCES[0], quote="없는 인용문")
+    broken = dict(source, quote="없는 인용문")
     assert retrieve("상품권", {"noncash"}, date(2026, 12, 18), [broken]) == []
+
+
+def test_cases_are_retrieved_only_for_relevant_topics_and_dates():
+    assert retrieve_cases({"noncash"}, date(2026, 12, 18)) == []
+    assert retrieve_cases({"additional"}, date(2025, 1, 1)) == []
+    cases = retrieve_cases({"additional"}, date(2026, 12, 18))
+    assert [c["id"] for c in cases] == ["kca:pt-2025-07-03"]
+    assert cases[0]["applicability"] == "analogy_only"
+    assert "미확인" in cases[0]["license"]

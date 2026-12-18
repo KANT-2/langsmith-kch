@@ -127,6 +127,52 @@ class PaymentPlanIn(Schema):
         return self
 
 
+class InstallmentInput(Schema):
+    installment_id: str = Field(min_length=1, max_length=128)
+    due_on: date
+    amount: Won = Field(gt=0)
+
+
+class SaveScheduleIn(Schema):
+    expected_terms_version: int = Field(ge=1)
+    expected_original_amount: Won | None = Field(default=None, gt=0)
+    agreed_total: Won = Field(gt=0)
+    installments: list[InstallmentInput] = Field(min_length=1, max_length=120)
+    confirmed_by_user: bool
+    allow_unlink_allocations: bool = False
+
+    @model_validator(mode="after")
+    def _check(self):
+        if not self.confirmed_by_user:
+            raise ValueError("분할 약속을 사용자가 확인해야 합니다")
+        if sum(item.amount for item in self.installments) != self.agreed_total:
+            raise ValueError("회차 합계가 전체 약속액과 달라요")
+        if len({item.installment_id for item in self.installments}) != len(self.installments):
+            raise ValueError("회차 ID가 중복됐어요")
+        if any(
+            a.due_on > b.due_on
+            for a, b in zip(self.installments, self.installments[1:], strict=False)
+        ):
+            raise ValueError("지급일을 날짜 순서로 입력해 주세요")
+        return self
+
+
+class AllocateReceiptIn(Schema):
+    receipt_id: str = Field(min_length=1, max_length=128)
+    expected_terms_version: int = Field(ge=1)
+    expected_receipt_version: int = Field(ge=1)
+
+
+class SavedSchedule(Schema):
+    refund_id: str
+    original_amount: Won | None
+    agreed_total: Won
+    terms_version: int
+    installments: list[InstallmentInput]
+    confirmed_at: AwareDatetime
+    allocations: dict[str, str] = Field(default_factory=dict)
+
+
 class AnswerChoice(StrEnum):
     RECEIVED = "received"  # 받았어요
     NOT_RECEIVED = "not_received"  # 아직이에요
@@ -231,6 +277,9 @@ class OwnerLedger:
     )  # refund_id → 마지막으로 물은 as_of
     terms_history: dict[str, list[TermsRecord]] = field(default_factory=dict)  # refund_id →
     receipt_corrections: list[dict] = field(default_factory=list)
+    schedules: dict[str, SavedSchedule] = field(default_factory=dict)
+    schedule_history: dict[str, list[SavedSchedule]] = field(default_factory=dict)
+    schedule_adjustments: list[dict] = field(default_factory=list)
     unused_values: dict[str, int] = field(default_factory=dict)  # refund_id → 답변 접수 때 받은 값
     request_confirmed_at: dict[str, datetime] = field(default_factory=dict)  # refund_id →
     idempotency: dict[str, tuple[str, dict]] = field(default_factory=dict)  # 키 → (지문, 응답)
@@ -255,6 +304,9 @@ class RefundView(Schema):
     replies: list[ReplyView] = []  # 받은 순서
     terms_history: list[TermsRecord] = []  # 바뀌기 전 조건들, 오래된 것부터. 비면 정정 없음
     receipt_corrections: list[dict] = []
+    schedule: dict | None = None
+    schedule_history: list[SavedSchedule] = []
+    schedule_adjustments: list[dict] = []
     reminder_enabled: bool | None = None  # None = 안 고름(D+1에 물어봄), False = 끔
     last_asked_at: AwareDatetime | None = None  # D+1 수령 확인을 마지막으로 물은 기준 시각(as_of)
     unused_value: Won | None = None  # 출발 사건의 미사용 금액 (답변 접수 때 받은 값)

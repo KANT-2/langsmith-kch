@@ -7,6 +7,7 @@ import { ProductShell } from "./product-shell";
 import { QuotedReply, RefundSheet } from "./refund-sheet";
 import { RefundPlanReview } from "./refund-plan-review";
 import { RefundEvidence } from "./refund-evidence";
+import { RefundSchedule } from "./refund-schedule";
 import { refundApi, refundErrorMessage, refundSource, request } from "@/lib/api";
 import { formatDate, formatMoney } from "@/lib/copy";
 import {
@@ -127,7 +128,12 @@ export function RefundScreen({ id }: { id: string }) {
 
     <SectionHeader title="환불 진행" lead="요청서 준비부터 수령까지 지금 어디에 있는지 보여 드려요." />
     <Timeline points={refundTimeline(refund)} />
-    <RefundPlanReview refundId={refund.refund_id} />
+    <RefundPlanReview refundId={refund.refund_id} termsVersion={refund.terms_version}
+      currentAmount={refund.amount} hasLinked={!!refund.schedule && Object.keys(refund.schedule.allocations).length > 0}
+      onChanged={() => setReload((n) => n + 1)} />
+    {refund.schedule && <RefundSchedule refundId={refund.refund_id} schedule={refund.schedule}
+      receipts={refund.receipts} receiptVersion={refund.receipt_version}
+      onChanged={() => setReload((n) => n + 1)} />}
 
     <SectionHeader title={refund.replies.some((r) => r.conversation_context) ? "사용자가 입력한 대화" : "업체 답변 원문"}
       lead="입력한 내용을 다시 확인할 수 있어요. 추출된 내용은 사용자 확인 전 후보예요." />

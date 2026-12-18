@@ -171,6 +171,47 @@ def test_multiple_evidence_and_confirmed_correction_survive_reload(pg_pool):
     assert view.terms_history[0].amount == 1_920_000
 
 
+def test_schedule_and_receipt_allocation_survive_restart_and_delete(pg_pool):
+    from app.refund.models import AllocateReceiptIn
+    from tests.test_refund_schedule import schedule
+
+    owner, repo = bind(pg_pool, "pg-schedule")
+    other, second = bind(pg_pool, "pg-other-schedule")
+    rid = make_active(repo, owner)
+    service.save_schedule(repo, owner, rid, schedule(), now=clock)
+    service.add_receipt(
+        repo,
+        owner,
+        rid,
+        ReceiptIn(
+            receipt_id="r1",
+            amount=330_000,
+            on=date(2026, 12, 28),
+            evidence_ref="bank",
+            evidence_hash="h1",
+        ),
+        now=clock,
+    )
+    service.allocate_receipt(
+        repo,
+        owner,
+        rid,
+        "i1",
+        AllocateReceiptIn(receipt_id="r1", expected_terms_version=2, expected_receipt_version=1),
+        now=clock,
+    )
+    fresh = PgRefundRepository(pg_pool)
+    v = service.get_refund(fresh, owner, rid)
+    assert v.schedule["installments"][0]["status"] == "paid"
+    assert v.schedule["installments"][0]["received"] == 330_000
+    assert v.schedule["installments"][1]["received"] == 0
+    with pytest.raises(service.RefundError):
+        service.get_refund(second, other, rid)
+    with pg_pool.connection() as conn:
+        conn.execute("DELETE FROM sessions WHERE session_id = %s", ("pg-schedule",))
+    assert fresh.read(owner).schedules == {}
+
+
 def test_api_session_restart_isolation_and_delete(pg_pool):
     from pathlib import Path
 

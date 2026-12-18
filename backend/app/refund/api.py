@@ -21,6 +21,7 @@ from app.session import COOKIE, owner_for
 
 from . import service
 from .models import (
+    AllocateReceiptIn,
     AnswerIn,
     CheckIn,
     CheckOut,
@@ -35,6 +36,7 @@ from .models import (
     RefundView,
     ReplyIn,
     ReverseReceiptIn,
+    SaveScheduleIn,
     WithdrawEvidenceIn,
 )
 from .store import PgRefundRepository, RefundRepository
@@ -198,6 +200,72 @@ def payment_plan_review(refund_id: str, body: PaymentPlanIn, owner: Owner, repo:
             {"error": e.code, "message": e.message}, status_code=STATUS.get(e.code, 409)
         )
     return review_plan(body)
+
+
+@router.post("/refunds/{refund_id}/schedule", response_model=RefundView)
+def save_schedule(
+    refund_id: str,
+    body: SaveScheduleIn,
+    owner: Owner,
+    repo: Repo,
+    clock: ClockDep,
+    idempotency_key: IdemKey = None,
+):
+    return _call(
+        service.save_schedule,
+        repo,
+        owner,
+        refund_id,
+        body,
+        now=clock,
+        idempotency_key=idempotency_key,
+    )
+
+
+@router.post("/refunds/{refund_id}/schedule/{installment_id}/receipts", response_model=RefundView)
+def allocate_receipt(
+    refund_id: str,
+    installment_id: str,
+    body: AllocateReceiptIn,
+    owner: Owner,
+    repo: Repo,
+    clock: ClockDep,
+    idempotency_key: IdemKey = None,
+):
+    return _call(
+        service.allocate_receipt,
+        repo,
+        owner,
+        refund_id,
+        installment_id,
+        body,
+        now=clock,
+        idempotency_key=idempotency_key,
+    )
+
+
+@router.post(
+    "/refunds/{refund_id}/schedule/{installment_id}/receipts/unlink", response_model=RefundView
+)
+def unlink_receipt(
+    refund_id: str,
+    installment_id: str,
+    body: AllocateReceiptIn,
+    owner: Owner,
+    repo: Repo,
+    clock: ClockDep,
+    idempotency_key: IdemKey = None,
+):
+    return _call(
+        service.unlink_receipt,
+        repo,
+        owner,
+        refund_id,
+        installment_id,
+        body,
+        now=clock,
+        idempotency_key=idempotency_key,
+    )
 
 
 @router.post("/refunds/{refund_id}/confirm", response_model=RefundView)
