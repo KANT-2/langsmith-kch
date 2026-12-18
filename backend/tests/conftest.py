@@ -1,8 +1,48 @@
+import os
+
 import pytest
 
 from app.graph.classify import rule_classifier
 from app.main import app
 from tests.test_flow import client  # noqa: F401 — test_graph.py도 같은 client fixture를 쓴다
+
+
+@pytest.fixture(scope="session")
+def _pg_pool_once():
+    """TEST_DATABASE_URL이 있을 때만. 그 DB의 저장소 테이블은 테스트마다 비운다 (운영 DB 금지)."""
+    url = os.environ.get("TEST_DATABASE_URL")
+    if not url:
+        pytest.skip("TEST_DATABASE_URL 없음: Postgres 테스트 건너뜀")
+    from app.approval.pg_store import init_db, open_pool
+
+    pool = open_pool(url, max_size=20)
+    init_db(pool)
+    yield pool
+    pool.close()
+
+
+@pytest.fixture
+def pg_pool(_pg_pool_once):
+    with _pg_pool_once.connection() as conn:
+        conn.execute("TRUNCATE sessions CASCADE")
+    return _pg_pool_once
+
+
+@pytest.fixture
+def new_pg_store(pg_pool):
+    """세션 행을 만들고 그 세션의 PgStore를 돌려주는 함수. 같은 ID면 '재시작 뒤' 새 객체."""
+    from app.approval.pg_store import PgStore
+
+    def make(session_id: str = "s-test") -> PgStore:
+        with pg_pool.connection() as conn:
+            conn.execute(
+                "INSERT INTO sessions (session_id, created_at, last_seen) VALUES (%s, 0, 0)"
+                " ON CONFLICT DO NOTHING",
+                (session_id,),
+            )
+        return PgStore(pg_pool, session_id)
+
+    return make
 
 
 @pytest.fixture(autouse=True)
