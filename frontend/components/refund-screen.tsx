@@ -102,7 +102,8 @@ export function RefundScreen({ id }: { id: string }) {
     <SectionHeader title="환불 진행" lead="요청서 준비부터 수령까지 지금 어디에 있는지 보여 드려요." />
     <Timeline points={refundTimeline(refund)} />
 
-    <SectionHeader title="업체 답변 원문" lead="날짜와 금액은 형광펜으로 칠한 글자에서만 가져왔어요." />
+    <SectionHeader title={refund.replies.some((r) => r.conversation_context) ? "사용자가 입력한 대화" : "업체 답변 원문"}
+      lead="입력한 내용을 다시 확인할 수 있어요. 추출된 내용은 사용자 확인 전 후보예요." />
     {refund.replies.slice().reverse().map((reply) =>
       <QuotedReply key={reply.reply_id} reply={reply} label={<>{`업체 답변 · ${formatDate(reply.message_date)}`}{reply.corrects_reply_id && <> · <Chip tone="due">정정 안내</Chip></>}</>} />)}
 

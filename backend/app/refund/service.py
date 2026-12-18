@@ -303,6 +303,7 @@ def _view(led: OwnerLedger, p: RefundPromise) -> RefundView:
                 amount_quote=r.candidate.amount_quote,
                 corrects_reply_id=r.candidate.corrects_reply_id,
                 received_at=r.received_at,
+                conversation_context=r.conversation_context,
             )
             for r in led.replies.values()
             if r.refund_id == rid
@@ -514,6 +515,7 @@ def _submit_reply(led: OwnerLedger, case_id: str, body: ReplyIn, at: datetime) -
         reply_text=body.reply_text,
         candidate=c,
         received_at=at,
+        conversation_context=body.conversation_context,
     )
     ev = _event(led, p, EventKind.REFUND_REPLY, c.reply_id, body, at)
     facts = {
@@ -559,6 +561,7 @@ def _submit_correction(led, body, payload_hash, due_on, basis, amount, mismatch,
         reply_text=body.reply_text,
         candidate=c,
         received_at=at,
+        conversation_context=body.conversation_context,
     )
     ev = _event(led, p, EventKind.REFUND_REPLY, c.reply_id, body, at)
     facts = {

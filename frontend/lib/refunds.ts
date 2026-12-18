@@ -59,6 +59,14 @@ export type ReplyView = {
   amount_quote: string | null;
   corrects_reply_id: string | null;
   received_at: string;
+  conversation_context?: ConversationContext | null;
+};
+export type ConversationContext = {
+  amount_scope: "total" | "partial" | "unknown";
+  agreed_total: number | null;
+  due_on: string | null;
+  payment_status: "received" | "not_received" | "unknown";
+  request_status: "requested" | "not_requested" | "unknown";
 };
 export type TermsRecord = { terms_version: number; due_on: string | null; due_basis: DueBasis; amount: number | null; reply_id: string | null; replaced_at: string };
 export type PendingTerms = { reply_id: string; due_on: string | null; due_basis: DueBasis; amount: number | null; received_at: string };
@@ -95,6 +103,7 @@ export type RefundReply = {
   due_quote?: string | null;
   amount_quote?: string | null;
   corrects_reply_id?: string | null;
+  conversation_context?: ConversationContext | null;
 };
 export type RefundTerms = { version: number; due_on: string | null; amount: number | null; reply_id?: string | null; replaced_on: string };
 /** 검토 대기 약속의 조건은 아직 확인 전 후보(N6)입니다. 서버가 원문으로 계산한 날짜이고, 없으면 모호한 것입니다. */
@@ -136,7 +145,8 @@ export const todayIso = () => seoulDate(new Date().toISOString());
 export function toRefund(v: RefundView, ctx: RefundContext = {}): Refund {
   const p = v.refund;
   const replies = (v.replies ?? []).map((r) => ({ reply_id: r.reply_id, message_date: r.message_date, body: r.reply_text,
-    due_quote: r.due_quote, amount_quote: r.amount_quote, corrects_reply_id: r.corrects_reply_id }));
+    due_quote: r.due_quote, amount_quote: r.amount_quote, corrects_reply_id: r.corrects_reply_id,
+    conversation_context: r.conversation_context }));
   const last = replies[replies.length - 1];
   const kase = v.latest_case;
   return {

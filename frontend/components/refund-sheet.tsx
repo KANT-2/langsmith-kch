@@ -75,10 +75,12 @@ export function RefundSheet({ refund, step, attach, toModel, onStep, onClose, on
   const [error, setError] = useState("");
   const [cameFromCheck, setCameFromCheck] = useState(false);
   const cand = refund.candidate;
+  const context = refund.replies[refund.replies.length - 1]?.conversation_context;
   const conflict = refund.reasons.includes("amount_conflict");
   // N6
-  const [due, setDue] = useState(cand?.due_on ?? "");
-  const [amount, setAmount] = useState(cand?.amount && !conflict ? String(cand.amount) : "");
+  const [due, setDue] = useState(context?.due_on ?? cand?.due_on ?? "");
+  const [amount, setAmount] = useState(context?.agreed_total != null
+    ? String(context.agreed_total) : cand?.amount && !conflict ? String(cand.amount) : "");
   const [requested, setRequested] = useState(refund.request_confirmed);
   const [remind, setRemind] = useState(true);
   // A13

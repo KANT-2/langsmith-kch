@@ -108,6 +108,60 @@ def test_conversation_without_refund_does_not_create_candidate(repo):
     assert c.get("/api/refunds").json() == []
 
 
+def test_conversation_context_is_review_only_until_confirmation(repo):
+    from app.schemas import Case, Decision, ReasonCode
+
+    c = client()
+    store = app.state.sessions.get(c.cookies[COOKIE])
+    store.cases["ctx"] = Case(
+        case_id="ctx", pass_id=next(iter(store.passes)), notice_id="n",
+        decision=Decision.HOLD, reasons=[ReasonCode.MISSING_CONTRACT_INFO],
+        summary="확인 필요", created_at=NOW,
+    )
+    context = {"amount_scope": "partial", "agreed_total": 1_920_000,
+               "due_on": "2026-12-30", "payment_status": "received",
+               "request_status": "requested"}
+    url = "/api/cases/ctx/refund-conversation"
+    result = c.post(url, json={"text": "센터가 12월 25일에 90만 원 먼저 준대요.",
+                              "message_date": "2026-12-18", "context": context})
+    assert result.status_code == 202, result.text
+    view = result.json()["refund"]
+    assert view["refund"]["amount"] is None
+    assert view["refund"]["due_on"] is None
+    assert view["refund"]["request_confirmed"] is False
+    assert view["confirmed_received"] == 0
+    assert view["replies"][0]["conversation_context"] == context
+    rid = view["refund"]["refund_id"]
+    assert c.get(f"/api/refunds/{rid}").json()["replies"][0]["conversation_context"] == context
+    ok = c.post(f"/api/refunds/{rid}/confirm", json={
+        "expected_terms_version": 1, "request_confirmed": True,
+        "due_on": context["due_on"], "amount": context["agreed_total"],
+    })
+    assert ok.status_code == 200
+    assert ok.json()["refund"]["amount"] == 1_920_000
+    assert ok.json()["confirmed_received"] == 0
+
+
+def test_unresolved_conversation_can_be_saved_without_inventing_facts(repo):
+    from app.schemas import Case, Decision, ReasonCode
+    c = client()
+    store = app.state.sessions.get(c.cookies[COOKIE])
+    store.cases["unclear"] = Case(
+        case_id="unclear", pass_id=next(iter(store.passes)), notice_id="n",
+        decision=Decision.HOLD, reasons=[ReasonCode.MISSING_CONTRACT_INFO],
+        summary="확인 필요", created_at=NOW,
+    )
+    result = c.post("/api/cases/unclear/refund-conversation", json={
+        "text": "환불을 어떻게 해야 할지 모르겠어요.", "message_date": "2026-12-18",
+        "context": {"amount_scope": "unknown", "payment_status": "unknown",
+                    "request_status": "unknown"},
+    })
+    assert result.status_code == 202
+    p = result.json()["refund"]["refund"]
+    assert p["amount"] is None and p["due_on"] is None
+    assert p["status"] == "pending_review"
+
+
 def owner(c: TestClient) -> str:
     return owner_for(c.cookies[COOKIE])
 
@@ -607,7 +661,7 @@ def test_view_has_reply_text_quotes_and_request_time():
     assert v["replies"] == [{
         "reply_id": "rp-1", "message_date": "2026-12-18", "reply_text": TEXT,
         "due_quote": "다음 주 금요일까지", "amount_quote": "192만 원", "corrects_reply_id": None,
-        "received_at": NOW.isoformat(),
+        "received_at": NOW.isoformat(), "conversation_context": None,
     }]
     assert v["unused_value"] == 1_920_000
     assert v["request_confirmed_at"] == NOW.isoformat()

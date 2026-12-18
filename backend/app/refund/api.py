@@ -103,13 +103,17 @@ def save_conversation(
     """후보를 다시 추출해 검토 대기로 저장한다. 사용자 확인 전 활성화하지 않는다."""
     _, agreement, result = _conversation_candidate(case_id, body, store)
     c = result.candidate
-    if not (c.amount_quote or c.due_quote):
+    if not (c.amount_quote or c.due_quote or body.context is not None):
         raise HTTPException(422, "확인할 환불 금액이나 날짜를 찾지 못했어요")
-    if re.search(r"먼저|일부|나머지|분할", body.text):
-        c = c.model_copy(update={"amount": None, "amount_quote": None})
+    if (body.context and body.context.amount_scope != "total") or (
+        body.context is None and re.search(r"먼저|일부|나머지|분할", body.text)
+    ):
+        c = c.model_copy(update={"amount": None, "amount_quote": None,
+                                 "due_quote": None})
     reply = ReplyIn(
         reply_text=body.text, candidate=c, pass_id=agreement.pass_id,
         counterparty_ref=agreement.business.business_id, request_confirmed=False,
+        conversation_context=body.context,
     )
     return _call(service.submit_reply, repo, owner, case_id, reply, now=clock, status_code=202)
 

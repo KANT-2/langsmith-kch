@@ -130,13 +130,17 @@ test("toRefund reads the server's RefundView as is", () => {
     latest_case: { case_id: "c1", event_id: "e1", refund_id: "rf-1", decision: "ACTION", reasons: ["receipt_check_due"], summary: "s",
       checklist: [], artifact_ids: [], supersedes_case_id: null, created_at: "2026-12-25T15:30:00Z" },
     replies: [{ reply_id: "rp-1", message_date: "2026-12-18", reply_text: "다음 주 금요일까지 환불해 드리겠습니다.", due_quote: "다음 주 금요일까지",
-      amount_quote: null, corrects_reply_id: null, received_at: "2026-12-18T01:00:00Z" }],
+      amount_quote: null, corrects_reply_id: null, received_at: "2026-12-18T01:00:00Z",
+      conversation_context: { amount_scope: "partial", agreed_total: 1920000, due_on: "2026-12-30",
+        payment_status: "received", request_status: "requested" } }],
     terms_history: [], reminder_enabled: null, last_asked_at: null, unused_value: 1920000, request_confirmed_at: "2026-12-16T03:00:00Z",
   };
   const r = toRefund(view, { business_name: "A필라테스 연남점", request_drafted_on: "2026-12-15T02:00:00Z" });
   assert.equal(r.as_of, "2026-12-26", "case time is read as a Seoul date");
   assert.equal(r.remind_on_due, true, "null reminder means we still ask");
   assert.equal(r.replies[0].body, view.replies![0].reply_text);
+  assert.deepEqual(r.replies[0].conversation_context, view.replies![0].conversation_context);
+  assert.equal(r.confirmed_received, 0, "받았다는 답변만으로 입금이 확정되지 않는다");
   assert.equal(r.request_confirmed_on, "2026-12-16");
   assert.equal(r.request_drafted_on, "2026-12-15");
   assert.equal(refundPhase(r), "awaiting");

@@ -8,6 +8,7 @@ owner_id는 어떤 입력 모델에도 없다. 서버가 세션(쿠키)에서 �
 from dataclasses import dataclass, field
 from datetime import date, datetime
 from enum import StrEnum
+from typing import Literal
 
 from pydantic import AwareDatetime, Field, model_validator
 
@@ -21,9 +22,18 @@ from app.schemas.refund import (
     RefundReplyCandidate,
 )
 
+class ConversationContext(Schema):
+    amount_scope: Literal["total", "partial", "unknown"] = "unknown"
+    agreed_total: Won | None = Field(default=None, gt=0)
+    due_on: date | None = None
+    payment_status: Literal["received", "not_received", "unknown"] = "unknown"
+    request_status: Literal["requested", "not_requested", "unknown"] = "unknown"
+
+
 class ConversationIn(Schema):
     text: str = Field(min_length=1, max_length=5_000)
     message_date: date
+    context: ConversationContext | None = None
 
 
 # ── 입력 ────────────────────────────────────────────────────
@@ -37,6 +47,7 @@ class ReplyIn(Schema):
     request_confirmed: bool = False  # 사용자가 "실제로 업체에 요청했어요"를 눌렀는지
     # S01 Case.money.unused_value. 사건 저장소와 연결되면 서버가 조회한다 (지금은 임시 입력)
     unused_value: Won | None = Field(default=None, gt=0)
+    conversation_context: ConversationContext | None = None
 
 
 class ConfirmIn(Schema):
@@ -128,6 +139,7 @@ class StoredReply(Schema):
     reply_text: str
     candidate: RefundReplyCandidate
     received_at: AwareDatetime
+    conversation_context: ConversationContext | None = None
 
 
 class TermsRecord(Schema):
@@ -151,6 +163,7 @@ class ReplyView(Schema):
     amount_quote: str | None
     corrects_reply_id: str | None
     received_at: AwareDatetime
+    conversation_context: ConversationContext | None = None
 
 
 @dataclass
