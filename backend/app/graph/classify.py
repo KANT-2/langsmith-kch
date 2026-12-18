@@ -45,25 +45,52 @@ _CLOSURE = re.compile(
     r"|더 ?이상 [^.!?\n]{0,10}?(?:운영|영업|수업)[^.!?\n]{0,8}?(?:않|없|못|불가)"
     r"|더 ?이상 이용[^.!?\n]{0,8}?(?:않|없|못|불가)"
 )
-# 무엇이 끝나는가 (재리뷰 4). '종료·마감' 바로 앞이 업체 운영이 아닌 것이면 종료 공지가 아니다
-# ('여름 할인 이벤트가 종료됩니다'). 폐업·폐점·문을 닫 등은 그 자체로 업체 종료라 보지 않는다.
-# 대상이 안 보이는 '종료'는 종료로 둔다: 진짜 종료를 놓치면(SILENT) 돈을 잃으므로.
+# 무엇이 끝나는가 (재리뷰 4·5). '종료·마감'은 끝나는 대상을 문장에서 찾는다:
+# 표현 바로 앞 낱말부터 거꾸로 보며 날짜·시점(숫자, '…에/로/부터/까지/후/전')은 건너뛰고
+# 처음 만난 낱말(조사 뗌)이 대상이다.
+# '센터 운영을 종료' → 운영, '이벤트가 12월 31일에 종료' → 이벤트.
+# - 대상이 업체 운영이면 종료 확정 후보
+# - 대상이 이벤트·할인·모집 등 다른 것이면 종료 표현이 아님
+# - 대상을 못 찾거나 어느 쪽도 아니면 '불명확' → 분류는 종료로 두되 확정하지 않는다(HOLD).
+#   진짜 종료를 SILENT로 놓치면 돈을 잃고, 잘못 확정하면 요청서가 나가므로 둘 다 피한다.
+# 폐업·폐점·폐관·문을 닫·'운영을 마칩니다'·'더 이상 운영하지 않습니다'는 그 자체로 업체 종료.
 _ENDABLE = re.compile(r"종료|마감")
+_BUSINESS = re.compile(
+    r"운영|영업|센터|매장|지점|본점|점포|가게|학원|스튜디오|헬스장|체육관|시설|업체|사업|서비스"
+    r"|수업|레슨|강습"
+)
 _NOT_BUSINESS = re.compile(
     r"이벤트|할인|프로모션|행사|세일|쿠폰|혜택|캠페인|모집|접수|신청|예약|공사|점검|특강|방학|체험"
 )
+_WHEN = re.compile(r"\d|(?:에|에서|로|부로|부터|까지|후|전|중|간|동안|날|일자)$")
+_PARTICLE = re.compile(r"(?:을|를|이|가|은|는|의|도|만)$")
+
+
+def _closure_target(text: str, m: re.Match[str]) -> str:
+    """'business' | 'other' | 'unclear'. 강한 표현(폐업 등)은 늘 business."""
+    if not _ENDABLE.search(m.group(0)):
+        return "business"
+    clause = re.split(r"[.!?\n,;]", text[: m.start()])[-1]
+    clause = _CONNECTIVE.split(clause)[-1]
+    for word in reversed(clause.split()):
+        if _WHEN.search(word):
+            continue
+        noun = _PARTICLE.sub("", word)
+        if _NOT_BUSINESS.search(noun):
+            return "other"
+        return "business" if _BUSINESS.search(noun) else "unclear"
+    return "unclear"
 
 
 def closure_hits(text: str) -> list[re.Match[str]]:
-    """종료 표현 위치. 다른 대상(이벤트·할인·접수 등)의 종료는 뺀다."""
-    hits = []
-    for m in _CLOSURE.finditer(text):
-        if _ENDABLE.search(m.group(0)):
-            before = re.split(r"[.!?\n,;]", text[: m.start()])[-1][-12:]
-            if _NOT_BUSINESS.search(before):
-                continue
-        hits.append(m)
-    return hits
+    """종료 표현 위치 (대상이 업체 운영이거나 불명확한 것). 다른 대상의 종료는 뺀다."""
+    return [m for m in _CLOSURE.finditer(text) if _closure_target(text, m) != "other"]
+
+
+def closure_unclear(text: str) -> bool:
+    """종료 표현은 있는데 끝나는 대상이 업체 운영으로 확인된 것이 하나도 없다."""
+    hits = closure_hits(text)
+    return bool(hits) and all(_closure_target(text, m) == "unclear" for m in hits)
 
 
 def classify_rules(body: str) -> NoticeClassification:
@@ -108,15 +135,21 @@ _SUBJECT: dict[NoticeType, Hits] = {
 _CLAUSE = re.compile(r"[^.!?\n,;]+(\?)?")
 _CONNECTIVE = re.compile(r"(?<=며) |(?<=고) |(?<=지만) |(?<=는데) |(?<=으나) ")
 _DOUBT = re.compile(
-    r"않|없|아니|아닙|아님|못|(?<![가-힣])말(?!씀)|결코|절대|검토|논의|미정|가능성|여부|소문|루머|오보|사실무근"
+    r"않|없|아니|아닙|아님|못|(?<![가-힣])말(?!씀)|결코|절대"
+    r"|검토|논의|미정|가능성|여부|소문|루머|오보|사실무근"
     r"|허위|거짓|낭설|보류|연기|유보"
     r"|(?:정상|계속) ?운영(?:합니다|됩니다|중입니다|하고 있|할 예정)|운영을 계속"
 )
 # 문장 어디에 있어도 확정하지 않음. 철회·번복은 앞서 낸 종료 결정이 더는 유효하지 않다는 뜻
 # ('폐업 결정을 철회합니다. 계속 영업합니다', 재리뷰 4)
+# 결정이 아직 유효한가 (재리뷰 4·5). 종료 표현이나 '결정·계획·일정' 바로 뒤의 취소·철회 등.
+# 낱말 '철회' 하나로는 보지 않는다: '청약 철회 절차를 안내합니다'는 종료 공지의 일부다.
+_RETRACT = r"(?:취소|보류|연기|유보|철회|번복)"
 _ANYWHERE = re.compile(
-    r"사실무근|오보|철회|번복"
-    r"|(?:폐업|종료|폐점|폐관)(?:을|를|은|는|이|가)? ?(?:취소|보류|연기|유보)"
+    r"사실무근|오보|번복"
+    rf"|(?:폐업|종료|폐점|폐관|결정|계획|일정|방침)(?:을|를|은|는|이|가|도)? ?{_RETRACT}"
+    r"|(?:폐업|종료|폐점|폐관) ?(?:결정|계획|일정|방침|예정|공지|안내)"
+    rf"(?:을|를|은|는|이|가|도)? ?{_RETRACT}"
 )
 # 표현 바로 뒤가 '…한다는/…했다고/…이란' 같은 전해 들은 말이면 공지 자체의 선언이 아니다
 # ('폐업한다는 소식은 허위입니다'). 진짜 종료 공지가 이렇게 쓰여도 HOLD(확인 질문)로 끝난다.
@@ -134,6 +167,8 @@ def negated(body: str, notice_type: NoticeType = NoticeType.CLOSURE) -> bool:
         return False
     if _ANYWHERE.search(body):
         return True
+    if notice_type == NoticeType.CLOSURE and closure_unclear(body):
+        return True  # 끝나는 대상이 업체 운영인지 모름 (재리뷰 5)
     for m in _CLAUSE.finditer(body):
         for part in _CONNECTIVE.split(m.group(0)):
             hits = subject(part)
