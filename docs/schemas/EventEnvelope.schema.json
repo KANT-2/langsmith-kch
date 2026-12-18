@@ -4,7 +4,8 @@
     "AgreementKind": {
       "enum": [
         "pass",
-        "loan"
+        "loan",
+        "refund"
       ],
       "title": "AgreementKind",
       "type": "string"
@@ -39,7 +40,9 @@
         "loan_message",
         "loan_response",
         "deadline",
-        "repayment"
+        "repayment",
+        "refund_reply",
+        "refund_receipt"
       ],
       "title": "EventKind",
       "type": "string"

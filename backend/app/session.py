@@ -12,8 +12,13 @@
 - 만들고 한 번도 안 쓴 세션은 짧게(fresh_ttl_s) 두어, 반복 생성으로 자리를 오래 차지하지 못하게 한다
 - 같은 곳(IP)에서 짧은 시간에 너무 많이 만들면 429 (SessionCreateLimiter)
 - 세션을 지우면 저장소를 닫는다(closed). 진행 중인 파이프라인과 SSE는 다음 단계에서 멈춘다
+
+다른 기능의 사용자별 데이터 (S17 환불 후속 추적)
+- owner_id = owner_for(세션 ID). 세션 ID의 해시라 기록·응답에 세션 ID가 남지 않는다
+- 세션이 삭제·만료되면 add_drop_listener로 등록한 함수를 owner_id로 부른다 (lock 밖에서)
 """
 
+import hashlib
 import secrets
 import threading
 import time
@@ -25,6 +30,11 @@ from pathlib import Path
 from app.approval.store import InMemoryStore
 
 COOKIE = "kch_session"
+
+
+def owner_for(session_id: str) -> str:
+    """세션 ID → owner_id. 되돌릴 수 없으므로 owner_id가 노출돼도 세션을 가로챌 수 없다."""
+    return "guest-" + hashlib.sha256(session_id.encode()).hexdigest()[:24]
 
 
 class CapacityFull(Exception):
@@ -54,18 +64,31 @@ class SessionRegistry:
         self.clock = clock
         self.lock = threading.Lock()
         self._sessions: dict[str, _Entry] = {}
+        self._drop_listeners: list[Callable[[str], None]] = []
+
+    def add_drop_listener(self, fn: Callable[[str], None]) -> None:
+        """세션이 삭제·만료되면 fn(owner_id)을 부른다 (lock 밖에서)."""
+        self._drop_listeners.append(fn)
+
+    def _notify(self, session_ids: list[str]) -> None:
+        for sid in session_ids:
+            for fn in self._drop_listeners:
+                fn(owner_for(sid))
 
     def __len__(self) -> int:
         return len(self._sessions)
 
     def create(self) -> tuple[str, InMemoryStore]:
         with self.lock:
-            self._expire()
-            if len(self._sessions) >= self.max_sessions:
-                raise CapacityFull
-            session_id = secrets.token_urlsafe(32)
-            store = InMemoryStore()
-            self._sessions[session_id] = _Entry(store, self.clock())
+            dead = self._expire()
+            full = len(self._sessions) >= self.max_sessions
+            if not full:
+                session_id = secrets.token_urlsafe(32)
+                store = InMemoryStore()
+                self._sessions[session_id] = _Entry(store, self.clock())
+        self._notify(dead)
+        if full:
+            raise CapacityFull
         store.load_passes(self.fixtures_dir)
         return session_id, store
 
@@ -74,12 +97,12 @@ class SessionRegistry:
         if not session_id:
             return None
         with self.lock:
-            self._expire()
+            dead = self._expire()
             entry = self._sessions.get(session_id)
-            if entry is None:
-                return None
-            entry.last_seen, entry.used = self.clock(), True
-            return entry.store
+            if entry is not None:
+                entry.last_seen, entry.used = self.clock(), True
+        self._notify(dead)
+        return None if entry is None else entry.store
 
     def drop(self, session_id: str | None) -> bool:
         with self.lock:
@@ -87,9 +110,11 @@ class SessionRegistry:
         if entry is None:
             return False
         entry.store.close()
+        self._notify([session_id])
         return True
 
-    def _expire(self) -> None:
+    def _expire(self) -> list[str]:
+        """만료된 세션을 지우고 그 ID들을 돌려준다 (알림은 호출자가 lock 밖에서)."""
         now = self.clock()
         dead = [
             sid
@@ -98,6 +123,7 @@ class SessionRegistry:
         ]
         for sid in dead:
             self._sessions.pop(sid).store.close()
+        return dead
 
 
 class SessionCreateLimiter:
