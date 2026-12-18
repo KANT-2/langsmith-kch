@@ -152,27 +152,44 @@ def _inject_model_fault(app,kind):
 
 
 class _record_outbound_connections:
-    """Record every socket connection the service opens (TestClient opens none)."""
+    """Observe service connections, excluding Python's internal socketpair construction."""
 
     def __enter__(self):
         import socket
 
         self.calls=[]
         self.original=socket.socket.connect
+        self.original_ex = socket.socket.connect_ex
         calls=self.calls
         original=self.original
+        pair_code = getattr(getattr(socket, "_fallback_socketpair", None), "__code__", None)
 
         def connect(sock,address):
-            calls.append(str(address))
+            # Windows asyncio creates a loopback pair for its wakeup pipe. Keep
+            # ordinary localhost traffic visible, including calls from the app.
+            internal_pair = (
+                pair_code is not None
+                and sys._getframe(1).f_code is pair_code
+                and isinstance(address, tuple)
+                and address[0] in ("127.0.0.1", "::1")
+            )
+            if not internal_pair:
+                calls.append(str(address))
             return original(sock,address)
 
+        def connect_ex(sock, address):
+            calls.append(str(address))
+            return self.original_ex(sock, address)
+
         socket.socket.connect=connect
+        socket.socket.connect_ex = connect_ex
         return calls
 
     def __exit__(self,*exc):
         import socket
 
         socket.socket.connect=self.original
+        socket.socket.connect_ex = self.original_ex
         return False
 
 
