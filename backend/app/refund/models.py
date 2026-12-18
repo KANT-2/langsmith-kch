@@ -64,6 +64,11 @@ class ReceiptIn(Schema):
         return self
 
 
+class ReverseReceiptIn(Schema):
+    expected_receipt_version: int = Field(ge=1)
+    reason: str = Field(min_length=1, max_length=500)
+
+
 class AnswerChoice(StrEnum):
     RECEIVED = "received"  # 받았어요
     NOT_RECEIVED = "not_received"  # 아직이에요
@@ -165,6 +170,7 @@ class OwnerLedger:
         default_factory=dict
     )  # refund_id → 마지막으로 물은 as_of
     terms_history: dict[str, list[TermsRecord]] = field(default_factory=dict)  # refund_id →
+    receipt_corrections: list[dict] = field(default_factory=list)
     unused_values: dict[str, int] = field(default_factory=dict)  # refund_id → 답변 접수 때 받은 값
     request_confirmed_at: dict[str, datetime] = field(default_factory=dict)  # refund_id →
     idempotency: dict[str, tuple[str, dict]] = field(default_factory=dict)  # 키 → (지문, 응답)
@@ -188,6 +194,7 @@ class RefundView(Schema):
     latest_case: RefundCase | None = None
     replies: list[ReplyView] = []  # 받은 순서
     terms_history: list[TermsRecord] = []  # 바뀌기 전 조건들, 오래된 것부터. 비면 정정 없음
+    receipt_corrections: list[dict] = []
     reminder_enabled: bool | None = None  # None = 안 고름(D+1에 물어봄), False = 끔
     last_asked_at: AwareDatetime | None = None  # D+1 수령 확인을 마지막으로 물은 기준 시각(as_of)
     unused_value: Won | None = None  # 출발 사건의 미사용 금액 (답변 접수 때 받은 값)

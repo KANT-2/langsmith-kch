@@ -39,6 +39,30 @@ def at(m, d):
     return datetime(2026 if m == 12 else 2027, m, d, 9, tzinfo=KST)
 
 
+def test_reverse_confirmed_receipt_restores_balance_and_is_idempotent():
+    from app.refund.models import ReverseReceiptIn
+
+    repo = InMemoryRefundRepository()
+    rid = make_active(repo)
+    for receipt_id, amount in (("r1", 1_020_000), ("r2", 900_000)):
+        service.add_receipt(repo, "user_a", rid, ReceiptIn(
+            receipt_id=receipt_id, amount=amount, on=date(2026, 12, 26),
+            evidence_ref=receipt_id, evidence_hash=receipt_id), now=clock)
+    assert service.get_refund(repo, "user_a", rid).refund.status == RefundStatus.COMPLETED
+    body = ReverseReceiptIn(expected_receipt_version=2, reason="잘못된 증빙")
+    view = service.reverse_receipt(repo, "user_a", rid, "r2", body,
+                                   now=clock, idempotency_key="reverse-r2")
+    assert (view.confirmed_received, view.remaining, view.refund.status) == (
+        1_020_000, 900_000, RefundStatus.ACTIVE)
+    assert len(view.receipt_corrections) == 1
+    assert service.reverse_receipt(repo, "user_a", rid, "r2", body,
+                                   now=clock, idempotency_key="reverse-r2") == view
+    with pytest.raises(RefundError, match="바뀌었어요"):
+        service.reverse_receipt(repo, "user_a", rid, "r1", body, now=clock)
+    with pytest.raises(RefundError):
+        service.reverse_receipt(repo, "other", rid, "r2", body, now=clock)
+
+
 # ── 금액 해석 (모델 숫자 대신 서버가 원문을 읽는다) ──
 @pytest.mark.parametrize("quote,expected", [
     ("192만 원", 1_920_000),

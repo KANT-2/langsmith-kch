@@ -22,7 +22,7 @@ from collections.abc import Callable
 from datetime import datetime
 
 from app.events.deadline import KST
-from app.events.refund import check_refund_deadlines, evaluate_refund, resolve_due
+from app.events.refund import check_refund_deadlines, evaluate_refund, refund_check_key, resolve_due
 from app.schemas import (
     AgreementKind,
     AgreementRef,
@@ -56,6 +56,7 @@ from .models import (
     OwnerLedger,
     PendingTerms,
     ReceiptIn,
+    ReverseReceiptIn,
     RefundDetail,
     RefundView,
     ReplyIn,
@@ -145,6 +146,45 @@ def add_receipt(
         Outcome,
         lambda led: _add_receipt(led, _get(led, refund_id), body, now()),
     )
+
+
+def reverse_receipt(repo, owner, refund_id, receipt_id, body, *, now=system_clock,
+                    idempotency_key=None):
+    return _run(
+        repo, owner, idempotency_key, ("reverse_receipt", refund_id + "/" + receipt_id, body),
+        RefundView, lambda led: _reverse_receipt(led, refund_id, receipt_id, body, now()),
+    )
+
+
+def _reverse_receipt(led, refund_id, receipt_id, body, at):
+    p = _get(led, refund_id)
+    if p.status not in (RefundStatus.ACTIVE, RefundStatus.COMPLETED):
+        raise RefundError("not_active", "진행 중이거나 완료된 약속만 정정할 수 있어요")
+    if p.receipt_version != body.expected_receipt_version:
+        raise RefundError("stale_receipts", "수령 내역이 바뀌었어요", receipt_version=p.receipt_version)
+    old = next((r for r in p.receipts if r.receipt_id == receipt_id), None)
+    if old is None:
+        raise RefundError("not_found", "수령 내역이 없어요")
+    if old.status is ReceiptStatus.REVERSED:
+        raise RefundError("already_reversed", "이미 취소된 수령 내역이에요")
+    receipts = [r.model_copy(update={"status": ReceiptStatus.REVERSED})
+                if r.receipt_id == receipt_id else r for r in p.receipts]
+    active = _replace(p, receipts=receipts, receipt_version=p.receipt_version + 1,
+                      status=RefundStatus.ACTIVE)
+    if (active.amount is not None and active.confirmed_received() >= active.amount
+            and not any(r.status is ReceiptStatus.PENDING for r in receipts)):
+        active = _replace(active, status=RefundStatus.COMPLETED)
+    led.promises[refund_id] = active
+    _invalidate_followups(led, refund_id)
+    if p.status is RefundStatus.COMPLETED and active.status is RefundStatus.ACTIVE:
+        led.seen_keys.discard(refund_check_key(active))
+        led.asked_cycles.discard(_cycle(active))
+    led.receipt_corrections.append({
+        "refund_id": refund_id, "receipt_id": receipt_id, "reason": body.reason,
+        "before": old.model_dump(mode="json"), "at": at.isoformat(),
+        "receipt_version": active.receipt_version,
+    })
+    return _view(led, active)
 
 
 def answer(
@@ -268,6 +308,7 @@ def _view(led: OwnerLedger, p: RefundPromise) -> RefundView:
             if r.refund_id == rid
         ],
         terms_history=led.terms_history.get(rid, []),
+        receipt_corrections=[c for c in led.receipt_corrections if c["refund_id"] == rid],
         reminder_enabled=pref.reminder_enabled if pref else None,
         last_asked_at=led.last_asked.get(rid),
         unused_value=led.unused_values.get(rid),
@@ -638,6 +679,8 @@ def _add_receipt(led: OwnerLedger, p: RefundPromise, body: ReceiptIn, at: dateti
     )
 
     if existing is not None:
+        if existing.status is ReceiptStatus.REVERSED:
+            raise RefundError("receipt_reversed", "취소된 수령 ID는 다시 사용할 수 없어요")
         if (existing.amount, existing.on) != (body.amount, body.on) or (
             existing.status is ReceiptStatus.CONFIRMED
             and has_evidence

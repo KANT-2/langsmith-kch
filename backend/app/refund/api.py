@@ -23,6 +23,7 @@ from .models import (
     ConfirmIn,
     Outcome,
     ReceiptIn,
+    ReverseReceiptIn,
     RefundDetail,
     RefundView,
     ReplyIn,
@@ -143,6 +144,15 @@ def add_receipt(
         now=clock,
         idempotency_key=idempotency_key,
     )
+
+
+@router.post("/refunds/{refund_id}/receipts/{receipt_id}/reverse", response_model=RefundView)
+def reverse_receipt(
+    refund_id: str, receipt_id: str, body: ReverseReceiptIn,
+    owner: Owner, repo: Repo, clock: ClockDep, idempotency_key: IdemKey = None,
+):
+    return _call(service.reverse_receipt, repo, owner, refund_id, receipt_id, body,
+                 now=clock, idempotency_key=idempotency_key)
 
 
 @router.post("/refunds/{refund_id}/answer", response_model=Outcome)
