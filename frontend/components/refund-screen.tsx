@@ -5,6 +5,8 @@ import { useEffect, useRef, useState } from "react";
 import { Banner, Button, Callout, Chip, DataTable, Icon, SectionHeader, Stat, Stats, Timeline } from "@/components/ui";
 import { ProductShell } from "./product-shell";
 import { QuotedReply, RefundSheet } from "./refund-sheet";
+import { RefundPlanReview } from "./refund-plan-review";
+import { RefundEvidence } from "./refund-evidence";
 import { refundApi, refundErrorMessage, refundSource, request } from "@/lib/api";
 import { formatDate, formatMoney } from "@/lib/copy";
 import {
@@ -23,6 +25,8 @@ export function RefundScreen({ id }: { id: string }) {
   const [correction, setCorrection] = useState("");
   const [correctionDate, setCorrectionDate] = useState("");
   const [correcting, setCorrecting] = useState(false);
+  const [correctionAmount, setCorrectionAmount] = useState("");
+  const [correctionDue, setCorrectionDue] = useState("");
   const noticeRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -64,9 +68,11 @@ export function RefundScreen({ id }: { id: string }) {
     try {
       await request(`/api/refunds/${encodeURIComponent(refund.refund_id)}/conversation-corrections`, {
         method: "POST", body: JSON.stringify({ text: correction, message_date: correctionDate,
-          corrects_reply_id: latest.reply_id, expected_terms_version: refund.terms_version }),
+          corrects_reply_id: latest.reply_id, expected_terms_version: refund.terms_version,
+          ...(correctionAmount ? { proposed_amount: Number(correctionAmount) } : {}),
+          ...(correctionDue ? { proposed_due_on: correctionDue } : {}) }),
       });
-      setCorrection(""); setCorrectionDate("");
+      setCorrection(""); setCorrectionDate(""); setCorrectionAmount(""); setCorrectionDue("");
       setNotice({ tone: "done", text: "정정 내용을 기록했어요. 금액과 날짜를 다시 확인해 주세요." });
       setReload((n) => n + 1);
     } catch {
@@ -78,7 +84,7 @@ export function RefundScreen({ id }: { id: string }) {
     <Link href="/" className="sj-btn sj-btn--text">← 홈으로</Link>
     <SectionHeader level="display" eyebrow={`환불 진행 · ${refund.business_name}`} title={head.title} lead={head.lead} />
     <div className="refund-status">
-      {phase === "completed"
+      {refund.pending_terms ? <Chip tone="due">조건 확인 대기</Chip> : phase === "completed"
         ? <span className="refund-stamp"><Icon name="check" />약속 완료</span>
         : <Chip tone={chip.tone}>{chip.label}</Chip>}
       <span className="sj-caption">{formatDate(refund.as_of)} 기준{refundSource() === "fixture" ? " · 연습용 자료로 보여 드려요. 서버에 저장되지 않아요." : ""}</span>
@@ -96,14 +102,15 @@ export function RefundScreen({ id }: { id: string }) {
       <span className="refund-change"><del><span className="sj-sr">이전 기한 </span>{dueLabel(previous.due_on)}</del> → <b><span className="sj-sr">새 기한 </span>{dueLabel(refund.due_on)}</b> · 조건 버전 {refund.terms_version}</span>
       <br />이전 기한으로 잡혀 있던 알림은 쓰지 않아요.
     </Banner></div>}
-    {refund.pending_terms && refund.status === "active" && <div className="product-section"><Banner title="업체가 조건을 바꾼다고 알려 왔어요">
-      {dueLabel(refund.due_on)} → {dueLabel(refund.pending_terms.due_on ?? refund.due_on)}. 확인하고 반영하기 전까지는 지금 조건으로 챙겨요.
+    {refund.pending_terms && <div className="product-section"><Banner title="바뀐 조건을 확인해 주세요">
+      {dueLabel(refund.due_on)} → {dueLabel(refund.pending_terms.due_on ?? refund.due_on)}. 확인 전까지 기존 조건을 보관해요.
+      <Button variant="text" onClick={() => open("terms")}>정정 조건 확인하기</Button>
     </Banner></div>}
     {refund.reasons.includes("receipt_unverified") && <div className="product-section"><Banner title="증빙을 올려 주세요">
       증빙을 확인하기 전 기록은 받은 금액에 더하지 않아요. 입금·취소 내역을 함께 기록해 주세요.
     </Banner></div>}
 
-    {(action || canChangeDue) && <div className="product-actions">
+    {!refund.pending_terms && (action || canChangeDue) && <div className="product-actions">
       {action && <Button onClick={() => open(action.step)}>{action.label}</Button>}
       {canChangeDue && <Button variant="outline" onClick={() => open("changed")}>기한이 바뀌었어요</Button>}
     </div>}
@@ -120,12 +127,13 @@ export function RefundScreen({ id }: { id: string }) {
 
     <SectionHeader title="환불 진행" lead="요청서 준비부터 수령까지 지금 어디에 있는지 보여 드려요." />
     <Timeline points={refundTimeline(refund)} />
+    <RefundPlanReview refundId={refund.refund_id} />
 
     <SectionHeader title={refund.replies.some((r) => r.conversation_context) ? "사용자가 입력한 대화" : "업체 답변 원문"}
       lead="입력한 내용을 다시 확인할 수 있어요. 추출된 내용은 사용자 확인 전 후보예요." />
     {refund.replies.slice().reverse().map((reply) =>
       <QuotedReply key={reply.reply_id} reply={reply} label={<>{`기록된 내용 · ${formatDate(reply.message_date)}`}{reply.corrects_reply_id && <> · <Chip tone="due">정정 내용</Chip></>}</>} />)}
-    {candidate && refund.replies.length > 0 && <details className="product-section">
+    {refund.status !== "cancelled" && !refund.pending_terms && refund.replies.length > 0 && <details className="product-section">
       <summary>제가 말한 내용을 정정할게요</summary>
       <label htmlFor="refund-correction">어떤 내용이 달라졌나요?</label>
       <textarea id="refund-correction" rows={3} maxLength={5000} value={correction}
@@ -133,8 +141,19 @@ export function RefundScreen({ id }: { id: string }) {
       <label htmlFor="refund-correction-date">정정한 날짜</label>
       <input id="refund-correction-date" type="date" max={todayIso()} value={correctionDate}
         onChange={(e) => setCorrectionDate(e.target.value)} />
+      {!candidate && <>
+        <label htmlFor="refund-correction-amount">바뀐 전체 환불 약속액</label>
+        <input id="refund-correction-amount" type="number" min="1" step="1" value={correctionAmount}
+          onChange={(e) => setCorrectionAmount(e.target.value)} />
+        <label htmlFor="refund-correction-due">바뀐 전체 지급일</label>
+        <input id="refund-correction-due" type="date" value={correctionDue}
+          onChange={(e) => setCorrectionDue(e.target.value)} />
+        <p>바꾸지 않는 항목은 비워 두세요.</p>
+      </>}
       <p>이전 내용은 이력에 남고, 금액과 날짜는 다시 확인해요.</p>
-      <Button disabled={correcting || !correction.trim() || !correctionDate}
+      <Button disabled={correcting || !correction.trim() || !correctionDate ||
+        (!candidate && !correctionAmount && !correctionDue) ||
+        (!!correctionAmount && (!Number.isSafeInteger(Number(correctionAmount)) || Number(correctionAmount) < 1))}
         onClick={correctConversation}>정정 내용 기록</Button>
     </details>}
 
@@ -142,7 +161,9 @@ export function RefundScreen({ id }: { id: string }) {
     <DataTable<RefundReceipt> rows={refund.receipts} rowKey={(r) => r.receipt_id} empty="아직 받은 기록이 없어요." columns={[
       { key: "on", header: "받은 날짜", render: (r) => formatDate(r.on) },
       { key: "amount", header: "금액", render: (r) => formatMoney(r.amount) },
-      { key: "evidence", header: "증빙", render: (r) => r.evidence_ref || "없음" },
+      { key: "evidence", header: "증빙", render: (r) => <>{r.evidence_ref || "없음"}
+        {r.status !== "reversed" && <RefundEvidence refundId={refund.refund_id} receipt={r}
+          version={refund.receipt_version} onChanged={() => setReload((n) => n + 1)} />}</> },
       { key: "status", header: "반영", render: (r) => r.status === "pending" && refund.status === "active"
         ? <>{RECEIPT_LABEL[r.status]} <Button variant="text" size="sm" onClick={() => open("receipt", r)}>증빙 붙이기</Button></> : RECEIPT_LABEL[r.status] },
     ]} />

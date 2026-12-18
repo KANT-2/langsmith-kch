@@ -22,6 +22,8 @@ export type RefundReceipt = {
   evidence_ref?: string | null;
   evidence_hash?: string | null;
   status: ReceiptStatus;
+  evidence_items?: { evidence_id: string; evidence_ref: string; evidence_hash: string;
+    withdrawn: boolean }[];
 };
 export type RefundPromise = {
   refund_id: string;

@@ -106,6 +106,71 @@ def test_postgres_rollback_and_concurrent_idempotency(pg_pool):
     assert repo.read(owner).promises[rid].confirmed_received() == 900_000
 
 
+def test_multiple_evidence_and_confirmed_correction_survive_reload(pg_pool):
+    from app.refund.models import (
+        ConfirmIn,
+        ConversationCorrectionIn,
+        EvidenceIn,
+        WithdrawEvidenceIn,
+    )
+
+    owner, repo = bind(pg_pool, "pg-multi-evidence")
+    rid = make_active(repo, owner)
+    service.add_receipt(
+        repo,
+        owner,
+        rid,
+        ReceiptIn(
+            receipt_id="payment",
+            amount=1_920_000,
+            on=date(2026, 12, 26),
+            evidence_ref="bank",
+            evidence_hash="bank-hash",
+        ),
+        now=clock,
+    )
+    service.update_receipt_evidence(
+        repo,
+        owner,
+        rid,
+        "payment",
+        EvidenceIn(
+            evidence_id="sms",
+            evidence_ref="sms",
+            evidence_hash="sms-hash",
+            expected_receipt_version=1,
+        ),
+        now=clock,
+    )
+    v = service.update_receipt_evidence(
+        repo,
+        owner,
+        rid,
+        "payment",
+        WithdrawEvidenceIn(expected_receipt_version=2, reason="오류"),
+        evidence_id="sms",
+        now=clock,
+        idempotency_key="withdraw",
+    )
+    assert v.confirmed_received == 1_920_000 and v.refund.status == RefundStatus.COMPLETED
+    fresh = PgRefundRepository(pg_pool)
+    v = service.get_refund(fresh, owner, rid)
+    assert v.refund.receipts[0].evidence_items[1].withdrawn is True
+    correction = ConversationCorrectionIn(
+        text="전체 약속액은 200만 원이에요.",
+        message_date=date(2026, 12, 27),
+        corrects_reply_id=v.replies[-1].reply_id,
+        expected_terms_version=1,
+        proposed_amount=2_000_000,
+    )
+    service.correct_pending_conversation(fresh, owner, rid, correction, now=clock)
+    view = service.confirm(
+        PgRefundRepository(pg_pool), owner, rid, ConfirmIn(expected_terms_version=1), now=clock
+    )
+    assert (view.refund.status, view.remaining) == (RefundStatus.ACTIVE, 80_000)
+    assert view.terms_history[0].amount == 1_920_000
+
+
 def test_api_session_restart_isolation_and_delete(pg_pool):
     from pathlib import Path
 
@@ -158,6 +223,19 @@ def test_api_session_restart_isolation_and_delete(pg_pool):
         assert created.status_code == 202, created.text
         rid = created.json()["refund"]["refund"]["refund_id"]
         assert b.get(f"/api/refunds/{rid}").status_code == 404
+        review_body = {
+            "as_of": "2026-12-18",
+            "question": "90만원을 3개월에 분할 환불",
+            "original_amount": 900000,
+            "offered_total": 1000000,
+            "installments": [330000, 330000, 330000],
+        }
+        url = f"/api/refunds/{rid}/payment-plan-review"
+        assert b.post(url, json=review_body).status_code == 404
+        legal = a.post(url, json=review_body)
+        assert legal.status_code == 200
+        assert legal.json()["installment_sum"] == 990000
+        assert legal.json()["decision"] == "HOLD"
         app.state.sessions = registry()
         app.state.refund_repo = PgRefundRepository(pg_pool)
         reloaded = a.get(f"/api/refunds/{rid}")

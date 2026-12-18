@@ -208,6 +208,50 @@ def test_unresolved_conversation_can_be_saved_without_inventing_facts(repo):
     assert p["status"] == "pending_review"
 
 
+def test_evidence_api_withdraws_only_selected_file(repo):
+    c = client()
+    rid = active(c)
+    base = f"/api/refunds/{rid}/receipts/r1"
+    assert (
+        c.post(
+            f"/api/refunds/{rid}/receipts",
+            json={
+                "receipt_id": "r1",
+                "amount": 1_920_000,
+                "on": "2026-12-26",
+                "evidence_ref": "bank",
+                "evidence_hash": "bank-hash",
+            },
+        ).status_code
+        == 200
+    )
+    attached = c.post(
+        base + "/evidence",
+        json={
+            "evidence_id": "sms",
+            "evidence_ref": "sms",
+            "evidence_hash": "sms-hash",
+            "expected_receipt_version": 1,
+        },
+    )
+    assert attached.status_code == 200, attached.text
+    other = client()
+    body = {"expected_receipt_version": 2, "reason": "잘못 올린 문자"}
+    assert other.post(base + "/evidence/sms/withdraw", json=body).status_code == 404
+    removed = c.post(
+        base + "/evidence/sms/withdraw", json=body, headers={"Idempotency-Key": "only-sms"}
+    )
+    assert removed.status_code == 200, removed.text
+    assert removed.json()["confirmed_received"] == 1_920_000
+    assert removed.json()["refund"]["status"] == "completed"
+    assert (
+        c.post(
+            base + "/evidence/sms/withdraw", json=body, headers={"Idempotency-Key": "only-sms"}
+        ).json()
+        == removed.json()
+    )
+
+
 def owner(c: TestClient) -> str:
     return owner_for(c.cookies[COOKIE])
 

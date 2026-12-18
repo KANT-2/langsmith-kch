@@ -34,6 +34,13 @@ class ReceiptStatus(StrEnum):
     REVERSED = "reversed"  # 정정·취소 → 완료였다면 재판단
 
 
+class ReceiptEvidence(Schema):
+    evidence_id: str = Field(min_length=1, max_length=128)
+    evidence_ref: str = Field(min_length=1, max_length=512)
+    evidence_hash: str = Field(min_length=1, max_length=256)
+    withdrawn: bool = False
+
+
 class RefundReceipt(Schema):
     receipt_id: str
     amount: Won = Field(gt=0)
@@ -41,6 +48,7 @@ class RefundReceipt(Schema):
     evidence_ref: str | None = None
     evidence_hash: str | None = None  # 같은 이체 내역 두 번 등록 차단 (S17-F)
     status: ReceiptStatus = ReceiptStatus.PENDING
+    evidence_items: list[ReceiptEvidence] = []
 
     @model_validator(mode="after")
     def _check(self) -> "RefundReceipt":
@@ -48,6 +56,17 @@ class RefundReceipt(Schema):
             self.evidence_ref and self.evidence_hash
         ):
             raise ValueError("증빙 없이 확인된 수령은 없음")
+        ids = [e.evidence_id for e in self.evidence_items]
+        if len(ids) != len(set(ids)):
+            raise ValueError("같은 증빙 ID가 두 번 있음")
+        if self.evidence_items and self.status is ReceiptStatus.CONFIRMED:
+            if not any(
+                not e.withdrawn
+                and e.evidence_ref == self.evidence_ref
+                and e.evidence_hash == self.evidence_hash
+                for e in self.evidence_items
+            ):
+                raise ValueError("확인된 수령에는 유효한 대표 증빙이 필요해요")
         return self
 
 
@@ -79,9 +98,14 @@ class RefundPromise(Schema):
         if len(ids) != len(set(ids)):
             raise ValueError("같은 수령 ID가 두 번 있음")
         hashes = [
-            r.evidence_hash
+            h
             for r in self.receipts
-            if r.evidence_hash and r.status is not ReceiptStatus.REVERSED
+            if r.status is not ReceiptStatus.REVERSED
+            for h in (
+                [e.evidence_hash for e in r.evidence_items if not e.withdrawn]
+                if r.evidence_items
+                else ([r.evidence_hash] if r.evidence_hash else [])
+            )
         ]
         if len(hashes) != len(set(hashes)):
             raise ValueError("같은 증빙이 두 번 반영됨")

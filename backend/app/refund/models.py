@@ -42,6 +42,8 @@ class ConversationCorrectionIn(Schema):
     message_date: date
     corrects_reply_id: str = Field(min_length=1, max_length=128)
     expected_terms_version: int = Field(ge=1)
+    proposed_amount: Won | None = Field(default=None, gt=0)
+    proposed_due_on: date | None = None
 
 
 # ── 입력 ────────────────────────────────────────────────────
@@ -90,6 +92,39 @@ class ReceiptIn(Schema):
 class ReverseReceiptIn(Schema):
     expected_receipt_version: int = Field(ge=1)
     reason: str = Field(min_length=1, max_length=500)
+
+
+class EvidenceIn(Schema):
+    evidence_id: str = Field(min_length=1, max_length=128)
+    evidence_ref: str = Field(min_length=1, max_length=512)
+    evidence_hash: str = Field(min_length=1, max_length=256)
+    expected_receipt_version: int = Field(ge=1)
+
+
+class WithdrawEvidenceIn(Schema):
+    expected_receipt_version: int = Field(ge=1)
+    reason: str = Field(min_length=1, max_length=500)
+
+
+class PaymentPlanIn(Schema):
+    as_of: date
+    question: str = Field(min_length=1, max_length=1_000)
+    original_amount: Won | None = Field(default=None, gt=0)
+    offered_total: Won | None = Field(default=None, gt=0)
+    installments: list[Won] = Field(default_factory=list, max_length=120)
+    installment_dates: list[date] = Field(default_factory=list, max_length=120)
+    cash_amount: Won | None = Field(default=None, ge=0)
+    noncash_value: Won | None = Field(default=None, ge=0)
+    acceptance: Literal["accepted", "rejected", "unknown"] = "unknown"
+    noncash_received: Literal["received", "not_received", "unknown"] = "unknown"
+
+    @model_validator(mode="after")
+    def positive_installments(self):
+        if any(value <= 0 for value in self.installments):
+            raise ValueError("회차 금액은 양수여야 합니다")
+        if self.installment_dates and len(self.installment_dates) != len(self.installments):
+            raise ValueError("회차별 날짜 수가 금액 수와 달라요")
+        return self
 
 
 class AnswerChoice(StrEnum):

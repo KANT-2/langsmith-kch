@@ -263,7 +263,7 @@ export function RefundSheet({ refund, step, attach, toModel, onStep, onClose, on
 
       {step === "terms" && refund.pending_terms && <div className="refund-form">
         {(() => { const reply = refund.replies.find((r) => r.reply_id === refund.pending_terms!.reply_id); return reply ? <QuotedReply reply={reply} /> : null; })()}
-        <p>업체가 조건을 바꾼다고 알려 왔어요. 반영하기 전까지는 지금 조건으로 챙겨요.</p>
+        <p>정정된 조건을 확인해 주세요. 반영하기 전까지 기존 기록을 보관해요.</p>
         <p className="refund-change">
           <span className="sj-caption">날짜</span> <del><span className="sj-sr">지금 </span>{dueLabel(refund.due_on)}</del> → <b><span className="sj-sr">바뀔 날짜 </span>{dueLabel(refund.pending_terms.due_on ?? refund.due_on)}</b><br />
           <span className="sj-caption">금액</span> {refund.pending_terms.amount != null && refund.pending_terms.amount !== refund.amount

@@ -27,12 +27,15 @@ from .models import (
     ConfirmIn,
     ConversationCorrectionIn,
     ConversationIn,
+    EvidenceIn,
     Outcome,
+    PaymentPlanIn,
     ReceiptIn,
     RefundDetail,
     RefundView,
     ReplyIn,
     ReverseReceiptIn,
+    WithdrawEvidenceIn,
 )
 from .store import PgRefundRepository, RefundRepository
 
@@ -183,6 +186,20 @@ def get_refund(refund_id: str, owner: Owner, repo: Repo):
     return _call(service.get_refund, repo, owner, refund_id)
 
 
+@router.post("/refunds/{refund_id}/payment-plan-review")
+def payment_plan_review(refund_id: str, body: PaymentPlanIn, owner: Owner, repo: Repo):
+    """제안을 검토할 근거 후보와 산술 차이를 표시한다. 원장은 바꾸지 않는다."""
+    from .legal_retrieval import review_plan
+
+    try:
+        service.get_refund(repo, owner, refund_id)
+    except service.RefundError as e:
+        return JSONResponse(
+            {"error": e.code, "message": e.message}, status_code=STATUS.get(e.code, 409)
+        )
+    return review_plan(body)
+
+
 @router.post("/refunds/{refund_id}/confirm", response_model=RefundView)
 def confirm(
     refund_id: str,
@@ -234,6 +251,55 @@ def reverse_receipt(
         refund_id,
         receipt_id,
         body,
+        now=clock,
+        idempotency_key=idempotency_key,
+    )
+
+
+@router.post("/refunds/{refund_id}/receipts/{receipt_id}/evidence", response_model=RefundView)
+def attach_evidence(
+    refund_id: str,
+    receipt_id: str,
+    body: EvidenceIn,
+    owner: Owner,
+    repo: Repo,
+    clock: ClockDep,
+    idempotency_key: IdemKey = None,
+):
+    return _call(
+        service.update_receipt_evidence,
+        repo,
+        owner,
+        refund_id,
+        receipt_id,
+        body,
+        now=clock,
+        idempotency_key=idempotency_key,
+    )
+
+
+@router.post(
+    "/refunds/{refund_id}/receipts/{receipt_id}/evidence/{evidence_id}/withdraw",
+    response_model=RefundView,
+)
+def withdraw_evidence(
+    refund_id: str,
+    receipt_id: str,
+    evidence_id: str,
+    body: WithdrawEvidenceIn,
+    owner: Owner,
+    repo: Repo,
+    clock: ClockDep,
+    idempotency_key: IdemKey = None,
+):
+    return _call(
+        service.update_receipt_evidence,
+        repo,
+        owner,
+        refund_id,
+        receipt_id,
+        body,
+        evidence_id=evidence_id,
         now=clock,
         idempotency_key=idempotency_key,
     )

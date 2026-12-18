@@ -92,6 +92,135 @@ def test_reverse_confirmed_receipt_restores_balance_and_is_idempotent():
         service.reverse_receipt(repo, "other", rid, "r2", body, now=clock)
 
 
+def test_withdraw_one_of_two_evidence_files_preserves_transaction():
+    from app.refund.models import EvidenceIn, WithdrawEvidenceIn
+
+    repo = InMemoryRefundRepository()
+    rid = make_active(repo)
+    service.add_receipt(
+        repo,
+        "user_a",
+        rid,
+        ReceiptIn(
+            receipt_id="r1",
+            amount=1_920_000,
+            on=date(2026, 12, 26),
+            evidence_ref="bank",
+            evidence_hash="bank-hash",
+        ),
+        now=clock,
+    )
+    add = EvidenceIn(
+        evidence_id="sms", evidence_ref="sms", evidence_hash="sms-hash", expected_receipt_version=1
+    )
+    a = service.update_receipt_evidence(repo, "user_a", rid, "r1", add, now=clock)
+    assert a.refund.status == RefundStatus.COMPLETED
+    body = WithdrawEvidenceIn(expected_receipt_version=2, reason="문자 캡처 오류")
+    v = service.update_receipt_evidence(
+        repo, "user_a", rid, "r1", body, evidence_id="sms", idempotency_key="withdraw", now=clock
+    )
+    assert (v.confirmed_received, v.remaining, v.refund.status) == (
+        1_920_000,
+        0,
+        RefundStatus.COMPLETED,
+    )
+    assert (
+        service.update_receipt_evidence(
+            repo,
+            "user_a",
+            rid,
+            "r1",
+            body,
+            evidence_id="sms",
+            idempotency_key="withdraw",
+            now=clock,
+        )
+        == v
+    )
+    last = WithdrawEvidenceIn(expected_receipt_version=3, reason="은행 캡처 철회")
+    v = service.update_receipt_evidence(
+        repo, "user_a", rid, "r1", last, evidence_id="legacy-r1", now=clock
+    )
+    assert (v.confirmed_received, v.remaining, v.refund.status) == (
+        0,
+        1_920_000,
+        RefundStatus.ACTIVE,
+    )
+    assert v.refund.receipts[0].status == "pending"
+
+
+def test_confirm_correction_of_completed_promise_restores_active():
+    from app.refund.models import ConversationCorrectionIn
+
+    repo = InMemoryRefundRepository()
+    rid = make_active(repo)
+    service.add_receipt(
+        repo,
+        "user_a",
+        rid,
+        ReceiptIn(
+            receipt_id="paid",
+            amount=1_920_000,
+            on=date(2026, 12, 26),
+            evidence_ref="bank",
+            evidence_hash="hash",
+        ),
+        now=clock,
+    )
+    previous = service.get_refund(repo, "user_a", rid)
+    assert previous.refund.status == RefundStatus.COMPLETED
+    body = ConversationCorrectionIn(
+        text="총액은 200만 원이었어요",
+        message_date=date(2026, 12, 27),
+        corrects_reply_id=previous.replies[-1].reply_id,
+        expected_terms_version=1,
+        proposed_amount=2_000_000,
+    )
+    staged = service.correct_pending_conversation(repo, "user_a", rid, body, now=clock)
+    assert staged.refund.status == RefundStatus.COMPLETED
+    assert staged.refund.amount == 1_920_000
+    assert staged.pending_terms.amount == 2_000_000
+    confirmed = service.confirm(repo, "user_a", rid, ConfirmIn(expected_terms_version=1), now=clock)
+    assert confirmed.refund.status == RefundStatus.ACTIVE
+    assert confirmed.refund.amount == 2_000_000
+    assert confirmed.remaining == 80_000
+    assert confirmed.refund.terms_version == 2
+    assert confirmed.terms_history[0].amount == 1_920_000
+
+
+def test_correct_active_amount_completes_only_after_confirmation():
+    from app.refund.models import ConversationCorrectionIn
+
+    repo = InMemoryRefundRepository()
+    rid = make_active(repo)
+    service.add_receipt(
+        repo,
+        "user_a",
+        rid,
+        ReceiptIn(
+            receipt_id="paid",
+            amount=900_000,
+            on=date(2026, 12, 26),
+            evidence_ref="bank",
+            evidence_hash="hash",
+        ),
+        now=clock,
+    )
+    old = service.get_refund(repo, "user_a", rid)
+    correction = ConversationCorrectionIn(
+        text="총액을 90만 원으로 정정해요",
+        message_date=date(2026, 12, 27),
+        corrects_reply_id=old.replies[-1].reply_id,
+        expected_terms_version=1,
+        proposed_amount=900_000,
+    )
+    draft = service.correct_pending_conversation(repo, "user_a", rid, correction, now=clock)
+    assert draft.refund.status == RefundStatus.ACTIVE and draft.remaining == 1_020_000
+    assert draft.pending_terms.amount == 900_000
+    confirmed = service.confirm(repo, "user_a", rid, ConfirmIn(expected_terms_version=1), now=clock)
+    assert confirmed.refund.status == RefundStatus.COMPLETED and confirmed.remaining == 0
+
+
 # ── 금액 해석 (모델 숫자 대신 서버가 원문을 읽는다) ──
 @pytest.mark.parametrize(
     "quote,expected",
