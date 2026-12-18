@@ -85,13 +85,38 @@ class RouteEvidence:
 # 내 계약서 조항이 직접 근거다 (PR #35 코멘트: S03 → c3, S09-B → c9)
 SUCCESSION_CLAUSE = re.compile(r"양도|승계|인수")
 SUSPENSION_CLAUSE = re.compile(r"휴업|휴관")
+# 운영 종료(S01) 센터 요청서: 계약서 환불 조항 중 '센터 사정으로 수업을 못 하면 환급' 문장만.
+# 회원 사정 해지 공제 문장은 인용하지 않는다 (종료와 무관)
+REFUND_CLAUSE = re.compile(r"환급|환불")
+REFUND_SENTENCE = re.compile(
+    r"(?:센터|사업자)\s*(?:의\s*)?사정|제공할\s*수\s*없|운영을?\s*(?:종료|중단)"
+)
+_SENTENCE = re.compile(r"[^.!?]*?(?:다\.|[.!?])|[^.!?]+$")
 _LEADING_NOTE = re.compile(r"^\s*\([^)]*\)\s*")  # "(가상 계약서) " 같은 앞 머리표
 
 
+def _contract_quote(text: str, sentence: re.Pattern[str] | None) -> str | None:
+    """조항 인용문. sentence가 있으면 그 말이 든 첫 문장만, 없으면 조항 첫 줄 전체."""
+    body = _LEADING_NOTE.sub("", text)
+    if sentence is None:
+        return quote_of(body)
+    for m in _SENTENCE.finditer(body):
+        if sentence.search(s := m.group(0).strip()):
+            return s
+    return None
+
+
 def contract_citations(
-    p: Pass, route: Route, clause: re.Pattern[str], as_of: date | None = None
+    p: Pass,
+    route: Route,
+    clause: re.Pattern[str],
+    as_of: date | None = None,
+    sentence: re.Pattern[str] | None = None,
 ) -> RouteEvidence:
-    """계약서에서 그 말이 든 조항을 인용으로 만들고 계약서 원문과 대조한다 (검색기 없이)."""
+    """계약서에서 그 말이 든 조항을 인용으로 만들고 계약서 원문과 대조한다 (검색기 없이).
+
+    sentence를 주면 그 말이 든 문장이 있는 조항만, 그 문장만 인용한다.
+    """
     ev, day = RouteEvidence(), as_of or today_kst()
     sid = contract_source_id(p.pass_id)
     cands = [
@@ -99,11 +124,11 @@ def contract_citations(
             citation_id=f"{route.value}/{sid}:{c.clause_id}",
             source_id=sid,
             article=c.clause_id,
-            quote=quote_of(_LEADING_NOTE.sub("", c.text)),
+            quote=quote,
             source_version=str(p.contract.version),
         )
         for c in p.contract.clauses
-        if clause.search(f"{c.title} {c.text}")
+        if clause.search(f"{c.title} {c.text}") and (quote := _contract_quote(c.text, sentence))
     ][:PER_ROUTE]
     if not cands:
         ev.notes.append(f"{route.value}: 계약서에 맞는 조항이 없음")
