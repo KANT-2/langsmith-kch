@@ -53,6 +53,14 @@ class KeepWrites:
     """
 
 
+class VersionConflict(Exception):
+    """저장된 version이 기대와 다름 (409). current = 지금 저장된 version."""
+
+    def __init__(self, current: int) -> None:
+        super().__init__(current)
+        self.current = current
+
+
 class SessionClosed(Exception):
     """세션이 지워져 저장소가 닫힘. 진행 중인 작업은 조용히 멈춘다."""
 
@@ -73,6 +81,8 @@ class InMemoryStore:
         self.relevant_notice: dict[str, str] = {}  # pass_id → 기준 공지 (종료·승계·정정)
         self.run_pass: dict[str, str] = {}  # case_id → pass_id (처리 중 확인용)
         self.seen_hashes: dict[tuple[str, str], str] = {}  # (pass_id, notice_hash) → case_id
+        # v1.5 범용 문서 (차용·이름·알림 상태 등): (kind, doc_id) → (version, body). 넣은 순서 유지
+        self.docs: dict[tuple[str, str], tuple[int, dict]] = {}
 
     # --- 읽기 ---
     def get_pass(self, pass_id: str) -> Pass | None:
@@ -102,6 +112,38 @@ class InMemoryStore:
 
     def list_records(self, case_id: str | None = None) -> list[Record]:
         return [r for r in self.records if case_id is None or r.case_id == case_id]
+
+    def list_cases(self, pass_id: str | None = None) -> list[Case]:
+        """판단이 끝난 사건. 최근 것이 먼저."""
+        cases = [c for c in self.cases.values() if pass_id is None or c.pass_id == pass_id]
+        order = {cid: i for i, cid in enumerate(self.cases)}
+        return sorted(cases, key=lambda c: (c.created_at, order[c.case_id]), reverse=True)
+
+    # --- v1.5 범용 문서 ---
+    def get_doc(self, kind: str, doc_id: str) -> tuple[int, dict] | None:
+        """(version, body). 없으면 None."""
+        hit = self.docs.get((kind, doc_id))
+        return (hit[0], dict(hit[1])) if hit else None
+
+    def list_docs(self, kind: str) -> list[tuple[str, int, dict]]:
+        """(doc_id, version, body), 넣은 순서."""
+        return [(i, v, dict(b)) for (k, i), (v, b) in self.docs.items() if k == kind]
+
+    def put_doc(
+        self, kind: str, doc_id: str, body: dict, expected_version: int | None = None
+    ) -> int:
+        """저장하고 새 version을 돌려준다. expected_version이 다르면 VersionConflict.
+
+        expected_version=None은 버전을 보지 않는다(서버 내부 갱신). 0은 '아직 없어야 함'.
+        """
+        cur = self.docs.get((kind, doc_id))
+        version = cur[0] if cur else 0
+        if expected_version is not None and expected_version != version:
+            raise VersionConflict(version)
+        if self.closed:
+            return version
+        self.docs[(kind, doc_id)] = (version + 1, dict(body))
+        return version + 1
 
     def list_outbox(self) -> list[OutboxItem]:
         return list(self.outbox.values())

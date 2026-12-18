@@ -15,6 +15,12 @@ def list_passes(store: Store) -> list[Pass]:
     return store.list_passes()
 
 
+@router.get("/cases", response_model=list[Case])
+def list_cases(store: Store, pass_id: str | None = None) -> list[Case]:
+    """판단이 끝난 사건 목록 (최근 것이 먼저). 처리 중인 사건은 GET /api/cases/{id}가 202."""
+    return store.list_cases(pass_id)
+
+
 @router.get(
     "/cases/{case_id}",
     response_model=Case,

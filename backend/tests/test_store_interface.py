@@ -10,7 +10,7 @@ from pathlib import Path
 
 import pytest
 
-from app.approval.store import InMemoryStore, KeepWrites, new_id, now
+from app.approval.store import InMemoryStore, KeepWrites, VersionConflict, new_id, now
 from app.schemas import (
     Case,
     Decision,
@@ -29,7 +29,7 @@ from tests.test_flow import user
 APP = Path(__file__).resolve().parents[1] / "app"
 FIELDS = (
     "passes|notices|cases|drafts|records|outbox|events|runs"
-    "|notice_seq|relevant_notice|run_pass|seen_hashes"
+    "|notice_seq|relevant_notice|run_pass|seen_hashes|docs"
 )
 DIRECT = re.compile(rf"\bstore\.(?:{FIELDS})\b")
 SNAP = VersionSnapshot(notice_hash="h", latest_notice_id="n", contract_version=1, pass_hash="p")
@@ -215,3 +215,31 @@ def test_events_and_close(store):
 def test_load_passes_reads_only_pass_files(store):
     assert store.load_passes(Path(__file__).parent / "fixtures") >= 1
     assert store.get_pass("pass-a") is not None
+
+
+def test_list_cases_newest_first_and_by_pass(store):
+    c1 = _case("c1", pass_id="pass-a")
+    with store.lock:
+        store.save_case(c1)
+        store.save_case(_case("c2", pass_id="pass-b"))
+        store.save_case(_case("c3", pass_id="pass-a"))
+        store.save_case(c1.model_copy(update={"summary": "고침"}))  # 다시 저장해도 1건
+    assert [c.case_id for c in store.list_cases()] == ["c3", "c2", "c1"]
+    assert [c.case_id for c in store.list_cases("pass-a")] == ["c3", "c1"]
+    assert store.list_cases("none") == []
+
+
+def test_docs_version_and_order(store):
+    """v1.5 범용 문서: 저장마다 version +1, 기대 version이 다르면 VersionConflict."""
+    assert store.get_doc("loan", "x") is None and store.list_docs("loan") == []
+    assert store.put_doc("loan", "l1", {"a": 1}, expected_version=0) == 1
+    assert store.put_doc("loan", "l2", {"b": 2}) == 1
+    assert store.put_doc("loan", "l1", {"a": 3}, expected_version=1) == 2
+    with pytest.raises(VersionConflict) as e:
+        store.put_doc("loan", "l1", {"a": 4}, expected_version=1)
+    assert e.value.current == 2
+    with pytest.raises(VersionConflict):
+        store.put_doc("loan", "l3", {"c": 1}, expected_version=1)  # 없는 문서는 0
+    assert store.get_doc("loan", "l1") == (2, {"a": 3})
+    assert [(i, v) for i, v, _ in store.list_docs("loan")] == [("l1", 2), ("l2", 1)]
+    assert store.list_docs("profile") == []
