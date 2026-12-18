@@ -306,6 +306,7 @@ def test_r004_3_same_branch_named_or_unnamed_is_action(client):
 
 
 def test_r004_4_draft_without_citations_cannot_be_approved_by_default(client):
+    app.state.evidence = None  # 근거 검색 없이 만든 요청서 (인용 없음)
     d = drafts(client, notice(client)["case"]["case_id"])["business"]
     app.state.allow_incomplete = False
     r = client.post(f"/api/drafts/{d['draft_id']}/approve")

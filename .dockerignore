@@ -1,0 +1,8 @@
+# 빌드 컨텍스트 = 레포 루트 (render.yaml dockerContext). 백엔드와 법·규정 원문만 보낸다
+*
+!backend
+!data/sources
+backend/.venv
+**/__pycache__
+**/.pytest_cache
+**/.ruff_cache

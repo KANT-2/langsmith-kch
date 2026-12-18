@@ -1,6 +1,7 @@
 """승인 · 거절 · 본문 수정. 모든 판단은 lock 안에서 (연속 클릭 S06).
 
-- 승인: 같은 이용권의 공지가 처리 중이면 409 busy (끝난 뒤 다시). 근거가 비었으면 409 incomplete
+- 승인: 같은 이용권의 공지가 처리 중이면 409 busy (끝난 뒤 다시). 근거가 비었거나, 인용을 원문과
+  다시 대조해(verifier, 오늘 기준) 통과하지 못하면 409 incomplete
   (allow_incomplete=True면 허용: 가짜 파이프라인으로 화면 만들 때만). 스냅샷을 다시 만들어 비교
   → 다르면 무효(S03). 같으면 모의 발송함 1건 (실제 발송 없음)
 - 이미 모의 발송된 요청서를 다시 승인하면 같은 결과를 돌려준다 (두 번 눌러도 1건)
@@ -8,13 +9,22 @@
 - 본문 수정: 대기 중일 때만. 문구 검사를 통과하면 새 요청서, 옛 것은 superseded
 """
 
-from app.schemas import Draft, DraftOrigin, DraftStatus, OutboxItem, RecordKind
+from collections.abc import Iterable
+from typing import Protocol
+
+from app.schemas import Citation, Draft, DraftOrigin, DraftStatus, OutboxItem, RecordKind
 from app.verify.wording import find_banned_words
 
 from . import snapshot
 from .store import InMemoryStore, new_id, now
 
 MAX_BODY = 5000
+
+
+class CitationVerifier(Protocol):
+    """인용 원문 대조 (app/graph/evidence.py EvidenceFinder). 문제 목록, 비면 통과."""
+
+    def verify(self, citations: Iterable[Citation]) -> list[str]: ...
 
 
 class DraftError(Exception):
@@ -60,7 +70,23 @@ def _check_fresh(store: InMemoryStore, d: Draft) -> None:
         raise _stale(store, d)
 
 
-def approve(store: InMemoryStore, draft_id: str, allow_incomplete: bool = False) -> Draft:
+def _citation_issues(d: Draft, verifier: CitationVerifier | None) -> list[str]:
+    if not d.citations:
+        return ["근거 인용이 없어요"]
+    if verifier is None:  # 대조할 수 없으면 통과로 치지 않는다
+        return ["인용을 원문과 대조할 수 없어요"]
+    try:
+        return verifier.verify(d.citations)
+    except Exception as e:
+        return [f"인용 검증 실행 실패: {type(e).__name__}"]
+
+
+def approve(
+    store: InMemoryStore,
+    draft_id: str,
+    allow_incomplete: bool = False,
+    verifier: CitationVerifier | None = None,
+) -> Draft:
     with store.lock:
         d = _get(store, draft_id)
         if d.status == DraftStatus.MOCK_SENT:
@@ -70,8 +96,12 @@ def approve(store: InMemoryStore, draft_id: str, allow_incomplete: bool = False)
         if store.running_for_pass(store.cases[d.case_id].pass_id):
             raise DraftError("busy", d, retry_after_s=2)
         _check_fresh(store, d)
-        if not allow_incomplete and (not d.citations or d.missing_info):
-            raise DraftError("incomplete", d, missing_info=d.missing_info)
+        if not allow_incomplete:
+            issues = _citation_issues(d, verifier)
+            if issues or d.missing_info:
+                raise DraftError(
+                    "incomplete", d, missing_info=d.missing_info, citation_issues=issues
+                )
         d.status = DraftStatus.APPROVED
         store.record(RecordKind.APPROVED, f"{d.draft_id} 승인", d.case_id)
         if d.draft_id not in store.outbox:

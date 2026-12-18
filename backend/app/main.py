@@ -6,6 +6,8 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.api import approvals, cases, notices, session, stream
 from app.config import get_settings
 from app.graph.classify import make_classifier
+from app.graph.drafting import make_writer
+from app.graph.evidence import EvidenceFinder
 from app.session import SessionCreateLimiter, SessionRegistry
 
 settings = get_settings()
@@ -36,6 +38,10 @@ app.state.session_limiter = SessionCreateLimiter(
 app.state.step_delay = settings.stub_step_delay_s
 # 공지 분류기: OPENAI_API_KEY가 있으면 LLM, 없으면 단어 규칙 (app/graph/classify.py)
 app.state.classifier = make_classifier(settings.openai_api_key, settings.openai_model)
+# 요청서 작성기: 키가 있으면 요청서 작성 AI(#15), 없으면 같은 검사를 거치는 규칙 문장
+app.state.writer = make_writer(settings.openai_api_key)
+# 근거 조항 검색(#30) + 인용 검증(#29). 처음 쓸 때 색인을 만든다. 승인 직전 확인에도 쓴다
+app.state.evidence = EvidenceFinder(settings.rag_sources_dir)
 app.state.allow_incomplete = settings.allow_incomplete_approval
 for r in (session.router, notices.router, cases.router, approvals.router, stream.router):
     app.include_router(r)

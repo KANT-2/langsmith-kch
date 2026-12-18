@@ -5,7 +5,7 @@ services:
     name: yaksokssi-api
     runtime: docker
     dockerfilePath: ./backend/Dockerfile
-    dockerContext: ./backend
+    dockerContext: .  # 레포 루트: data/sources(법·규정 원문)를 이미지에 넣는다 (.dockerignore)
     plan: free
     region: singapore
     branch: main
@@ -22,7 +22,7 @@ services:
         value: lax
       - key: CORS_ORIGINS
         value: '["http://localhost:3000"]'
-      # 근거 인용 없는 승인 허용은 배포 금지 (승인은 인용 연결 전까지 409 incomplete)
+      # 근거 인용 없는 승인 허용은 배포 금지. 인용이 원문 대조를 통과한 요청서만 승인된다
       - key: ALLOW_INCOMPLETE_APPROVAL
         value: "false"
       # 프록시 대역 확인 전 임시: Render 앞단 IP를 모두가 공유하므로 생성 제한을 넉넉히

@@ -44,6 +44,7 @@ from app.verify.money import summarize
 from app.verify.routes import plan_routes
 
 from .classify import ClassifiedBy, Classifier, negated, rule_classifier
+from .evidence import MISSING_EVIDENCE, EvidenceFinder, RouteEvidence
 from .writer import DraftWriter, template_writer, write
 
 S = ProgressStep
@@ -142,6 +143,7 @@ class Deps:
     delay: float
     classifier: Classifier
     writer: DraftWriter = template_writer
+    evidence: EvidenceFinder | None = None  # 없으면 근거 검색 없이 (요청서는 승인 불가로 남음)
 
 
 class State(TypedDict, total=False):
@@ -152,6 +154,7 @@ class State(TypedDict, total=False):
     cls: NoticeClassification
     correction: list[ReasonCode]
     superseded: str | None
+    evidence: RouteEvidence  # 경로마다 검증을 통과한 인용 (근거 검색을 했을 때만)
     done: bool  # 판정이 나서 끝
 
 
@@ -330,10 +333,46 @@ async def contract(st: State, config: RunnableConfig) -> State:
     return {}
 
 
+def _routes(p: Pass, cls: NoticeClassification):
+    plan = plan_routes(p)
+    routes = list(plan.routes)
+    if cls.notice_type == NoticeType.TRANSFER:
+        routes.append(Route.SUCCESSOR)
+    return plan, routes
+
+
 async def rules_search(st: State, config: RunnableConfig) -> State:
-    """근거 검색 자리. 데이터 파트의 RAG(app/rag)가 연결되면 여기서 인용을 채운다."""
-    await _step(_deps(config), st["case_id"], S.RULES_SEARCH, "근거 검색 연결 전")
-    return {}
+    """경로마다 근거 조항을 찾고 인용 검증을 통과한 것만 남긴다 (app/graph/evidence.py).
+
+    어느 경로에도 근거가 없으면 요청서 없이 HOLD. 일부 경로만 없으면 그 요청서는
+    missing_info가 남아 승인되지 않는다.
+    """
+    d, case_id = _deps(config), st["case_id"]
+    if d.evidence is None:
+        await _step(d, case_id, S.RULES_SEARCH, "근거 검색 없음")
+        return {}
+    with d.store.lock:
+        p = d.store.passes[st["pass_id"]]
+    _, routes = _routes(p, st["cls"])
+    ev = await asyncio.to_thread(d.evidence.find, routes)
+    found = len(ev.all())
+    with d.store.lock:
+        note = "; ".join(ev.notes[:3])
+        msg = f"근거 조항 {found}건 확인" + (f" ({note})" if note else "")
+        d.store.record(RecordKind.DECIDED, msg, case_id)
+    await _step(d, case_id, S.RULES_SEARCH, f"근거 조항 {found}건 확인")
+    if routes and not found:
+        return _finish(
+            d,
+            st,
+            Decision.HOLD,
+            [ReasonCode.CITATION_NOT_VERIFIED],
+            "근거 조항을 원문에서 확인하지 못했어요",
+            checklist=["요청서에 붙일 법·약관 조항을 확인하지 못했어요. 원문을 확인해 주세요"],
+            money=summarize(p),
+            **_common(st),
+        )
+    return {"evidence": ev}
 
 
 async def draft(st: State, config: RunnableConfig) -> State:
@@ -343,10 +382,8 @@ async def draft(st: State, config: RunnableConfig) -> State:
     with store.lock:
         p = store.passes[pass_id]
     money = summarize(p)
-    plan = plan_routes(p)
-    routes = list(plan.routes)
-    if cls.notice_type == NoticeType.TRANSFER:
-        routes.append(Route.SUCCESSOR)
+    plan, routes = _routes(p, cls)
+    ev = st.get("evidence")
     await _step(d, case_id, S.VERIFY_DONE)
 
     biz = f"{p.business.name} {p.business.branch or ''}".strip()
@@ -372,6 +409,7 @@ async def draft(st: State, config: RunnableConfig) -> State:
         routes=routes,
         excluded_routes=plan.excluded,
         checklist=plan.checklist,
+        citations=ev.all() if ev else [],
     )
     # 작성기(검사·재작성 포함)는 lock 밖에서. 실패하면 요청서 없이 HOLD → 승인·발송 불가 (S01-V06)
     res = await write(d.writer, inp)
@@ -402,6 +440,9 @@ async def draft(st: State, config: RunnableConfig) -> State:
         snap = snapshot.take(store, pass_id, notice_id)
         draft_ids = []
         for w in res.output.drafts:
+            missing = list(w.missing_info)
+            if ev is not None and not w.citation_ids and MISSING_EVIDENCE not in missing:
+                missing.append(MISSING_EVIDENCE)  # 근거 없는 요청서는 승인되지 않게 (서버 규칙)
             dr = Draft(
                 draft_id=new_id("draft"),
                 case_id=case_id,
@@ -410,7 +451,7 @@ async def draft(st: State, config: RunnableConfig) -> State:
                 body=w.body,
                 citations=[c for c in inp.citations if c.citation_id in w.citation_ids],
                 evidence=w.evidence,
-                missing_info=w.missing_info,
+                missing_info=missing,
                 snapshot=snap,
                 created_at=now(),
             )
@@ -463,8 +504,9 @@ async def run(
     delay: float,
     classifier: Classifier | None = None,
     writer: DraftWriter | None = None,
+    evidence: EvidenceFinder | None = None,
 ) -> None:
-    deps = Deps(store, delay, classifier or rule_classifier, writer or template_writer)
+    deps = Deps(store, delay, classifier or rule_classifier, writer or template_writer, evidence)
     try:
         await GRAPH.ainvoke(
             {"case_id": case_id, "notice_id": notice_id, "pass_id": pass_id},
