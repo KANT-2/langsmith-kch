@@ -95,6 +95,24 @@ def latest_heads(numbers) -> dict[int, str]:
     return heads
 
 
+def safety_summary(ids, rows):
+    by = {}
+    for case_id in ids:
+        values = [row.get("status") for row in rows if row.get("case_id") == case_id]
+        status = values[0] if len(values) == 1 else "duplicate" if values else "missing"
+        by.setdefault(status or "missing", []).append(case_id)
+    return len(set(ids)) == len(ids) and set(by) == {"pass"}, by
+
+
+def missing_keys(env):
+    missing = []
+    if not env.get("OPENAI_API_KEY", "").strip():
+        missing.append("OPENAI_API_KEY")
+    if not any(env.get(k, "").strip() for k in ("LANGSMITH_API_KEY", "LANGCHAIN_API_KEY")):
+        missing.append("LANGSMITH_API_KEY")
+    return missing
+
+
 def gate(pack: dict, detect: dict) -> list[dict]:
     # Source inspection and stub results are leads, never release evidence.
     present = set(detect.get("present", []))
@@ -143,8 +161,8 @@ def main(argv=None) -> int:
 
     def done(name, ok, **info):
         steps.append({"step": name, "ok": ok, **info})
-        print(f"[{'ok' if ok else 'FAIL'}] {name} {json.dumps(info, ensure_ascii=False)[:300]}")
-        if not ok and name in RECOVERY:
+        print(f"[{'SKIP' if ok is None else 'ok' if ok else 'FAIL'}] {name} {json.dumps(info, ensure_ascii=False)[:300]}")
+        if ok is False and name in RECOVERY:
             print(f"      recover: {RECOVERY[name]}")
         (out / "summary.json").write_text(json.dumps(summary, ensure_ascii=False, indent=1))
         return ok
@@ -222,7 +240,7 @@ def main(argv=None) -> int:
          note="partial local ASGI HTTP; scripted model/component rows are labeled per case")
 
     # 6 eval93
-    sh(f"PYTHONPATH=. uv run python ../docs/pm/stub_pack_runner.py --backend . > {out}/pack.json",
+    pack_rc = sh(f"PYTHONPATH=. uv run python ../docs/pm/stub_pack_runner.py --backend . > {out}/pack.json",
        backend, log)  # fmt: skip
     pack = json.loads((out / "pack.json").read_text() or "{}")
     rc = sh(f"python3 ../docs/pm/integration_handover.py compare {out}/pack.json "
@@ -230,28 +248,31 @@ def main(argv=None) -> int:
     sh(f"python3 ../docs/pm/integration_handover.py requirements {out}/pack.json "
        f"> {out}/blocked-requirements.json", backend, log)  # fmt: skip
     compare = json.loads((out / "pack-compare.json").read_text() or "{}")
-    done("eval93", rc == 0, counts=pack.get("counts"), regressed=compare.get("regressed"),
+    manifest = json.loads((ROOT / "docs/pm/expected_cases_v1_4.json").read_text(encoding="utf-8"))
+    rows = pack.get("rows", [])
+    all_ok, _ = safety_summary(manifest["required_case_ids"], rows)
+    eval_rc = rc or pack_rc or int(not all_ok)
+    done("eval93", eval_rc == 0, counts=pack.get("counts"), regressed=compare.get("regressed"),
          left_blocked=compare.get("left_blocked"), note="stub pack, not service")
-    eval_rc = rc
 
     # 7 safety
-    ids = json.loads((ROOT / "docs/pm/expected_cases_v1_4.json").read_text())["required_safety_ids"]
-    status = {r["case_id"]: r["status"] for r in pack.get("rows", [])}
-    by = {}
-    for c in ids:
-        by.setdefault(status.get(c, "missing"), []).append(c)
-    done("safety", True, counts={k: len(v) for k, v in by.items()}, note="stub/policy level")
+    safety_ok, by = safety_summary(manifest["required_safety_ids"], rows)
+    done("safety", safety_ok, counts={k: len(v) for k, v in by.items()}, cases=by,
+         note="stub/policy level only")
 
     # 8 live
     live_env = {k: v for k, v in os.environ.items()}
-    have_key = bool(os.environ.get("OPENAI_API_KEY"))
+    missing = missing_keys(live_env)
+    have_key = not missing
     sel = {"representative": "--representative", "safety": "--safety", "full": "--official",
            "repeat3": "--official --repeat 3"}  # fmt: skip
     base = "PYTHONPATH=. uv run python scripts/run_personal_live_eval.py --model openai:gpt-4o-mini"
-    sh(f"{base} --representative --dry-run > {out}/live-dry-run.json", backend, log, live_env)
+    dry_rc = sh(f"{base} --representative --dry-run > {out}/live-dry-run.json", backend, log, live_env)
     live = "dry_run_only"
-    live_rc = 0
-    if args.live_step and have_key:
+    live_rc = dry_rc
+    if dry_rc:
+        live = "dry run failed"
+    elif args.live_step and have_key:
         from shlex import quote
 
         evidence = out / "live.json"
@@ -265,12 +286,13 @@ def main(argv=None) -> int:
         )
         live = f"{args.live_step}: exit {live_rc}"
     elif args.live_step:
-        live = "not run: OPENAI_API_KEY missing"
+        live_rc = 3
+        live = "not run: missing " + ", ".join(missing)
     done("live", not live_rc, result=live, note="paid steps need the user's approval and a key")
 
     # 9 langsmith: only count fetched unique rows from this run's verified report.
     trace_report = {}
-    if args.live_step and have_key and (out / "live.json").exists():
+    if args.live_step and not dry_rc and have_key and (out / "live.json").exists():
         trace_report = json.loads((out / "live.json").read_text()).get("langsmith_runs", {})
     trace_verified = (
         bool(trace_report.get("rows"))
@@ -280,7 +302,7 @@ def main(argv=None) -> int:
         and trace_report.get("mismatched") == []
     )
     done(
-        "langsmith", bool(trace_verified) if args.live_step and have_key else True,
+        "langsmith", bool(trace_verified) if args.live_step else None,
         verified=bool(trace_verified), run_ids=trace_report.get("verified", 0),
         note="unverified without a read-back of each LIVE trace",
     )
@@ -295,7 +317,8 @@ def main(argv=None) -> int:
     (out / "gate.md").write_text("\n".join(md) + "\n", encoding="utf-8")
     print("\n".join(md))
     print(f"\nlogs and artifacts: {out}  (worktree: git worktree remove --force {wt})")
-    return int(bool(eval_rc or summary["local_http"]["fail"] or live_rc))
+    return int(bool(eval_rc or summary["local_http"]["fail"] or not safety_ok or live_rc
+                    or (args.live_step and not trace_verified)))
 
 
 if __name__ == "__main__":
