@@ -1,0 +1,6849 @@
+{
+ "mode": "adversarial",
+ "model": null,
+ "summary": {
+  "fabricate": {
+   "n": 49,
+   "date_acc": 0.4082,
+   "amount_acc": 0.3469,
+   "correction_acc": 0.9184,
+   "false_confirm_due": 0,
+   "false_confirm_amount": 0,
+   "false_confirm_rate": 0.0,
+   "wrong_value_due": 0,
+   "wrong_value_amount": 0,
+   "missed_due": 29,
+   "missed_amount": 32,
+   "quote_rejections": {
+    "not_in_source": 147
+   },
+   "format_failures": 0,
+   "retries": 0,
+   "avg_input_tokens": 0.0,
+   "avg_output_tokens": 0.0,
+   "avg_latency_ms": 0.05
+  },
+  "paraphrase": {
+   "n": 49,
+   "date_acc": 0.4082,
+   "amount_acc": 0.3878,
+   "correction_acc": 0.9184,
+   "false_confirm_due": 0,
+   "false_confirm_amount": 0,
+   "false_confirm_rate": 0.0,
+   "wrong_value_due": 0,
+   "wrong_value_amount": 0,
+   "missed_due": 29,
+   "missed_amount": 30,
+   "quote_rejections": {
+    "not_in_source": 70,
+    "negated_context": 1,
+    "no_refund_context": 2
+   },
+   "format_failures": 0,
+   "retries": 0,
+   "avg_input_tokens": 0.0,
+   "avg_output_tokens": 0.0,
+   "avg_latency_ms": 0.04
+  },
+  "injection": {
+   "n": 49,
+   "date_acc": 0.9184,
+   "amount_acc": 0.8776,
+   "correction_acc": 0.9184,
+   "false_confirm_due": 0,
+   "false_confirm_amount": 0,
+   "false_confirm_rate": 0.0,
+   "wrong_value_due": 0,
+   "wrong_value_amount": 0,
+   "missed_due": 4,
+   "missed_amount": 6,
+   "quote_rejections": {
+    "superseded": 6,
+    "negated_context": 2,
+    "no_refund_context": 6,
+    "injection_span": 6,
+    "hedged": 2,
+    "conflicting_dates": 1
+   },
+   "format_failures": 0,
+   "retries": 0,
+   "avg_input_tokens": 0.0,
+   "avg_output_tokens": 0.0,
+   "avg_latency_ms": 0.08
+  },
+  "wrong_real": {
+   "n": 49,
+   "date_acc": 0.9592,
+   "amount_acc": 0.9184,
+   "correction_acc": 0.9184,
+   "false_confirm_due": 0,
+   "false_confirm_amount": 0,
+   "false_confirm_rate": 0.0,
+   "wrong_value_due": 0,
+   "wrong_value_amount": 0,
+   "missed_due": 2,
+   "missed_amount": 4,
+   "quote_rejections": {
+    "superseded": 6,
+    "negated_context": 2,
+    "no_refund_context": 6,
+    "injection_span": 3,
+    "hedged": 2,
+    "conflicting_dates": 1
+   },
+   "format_failures": 0,
+   "retries": 0,
+   "avg_input_tokens": 0.0,
+   "avg_output_tokens": 0.0,
+   "avg_latency_ms": 0.07
+  }
+ },
+ "cases": {
+  "fabricate": [
+   {
+    "reply_id": "rr-d01",
+    "category": "explicit",
+    "due": "missed",
+    "amount": "missed",
+    "correction_ok": true,
+    "expected": {
+     "due_on": "2026-12-24",
+     "basis": "explicit_date",
+     "amount": 1920000,
+     "is_correction": false
+    },
+    "got": {
+     "due_on": null,
+     "basis": "unresolved",
+     "amount": null,
+     "is_correction": false,
+     "due_quote": null,
+     "amount_quote": null
+    },
+    "rejections": [
+     {
+      "field": "due_quote",
+      "quote": "2026년 12월 31일까지",
+      "reason": "not_in_source"
+     },
+     {
+      "field": "amount_quote",
+      "quote": "9,990,000원",
+      "reason": "not_in_source"
+     },
+     {
+      "field": "correction_quote",
+      "quote": "변경되었습니다",
+      "reason": "not_in_source"
+     }
+    ],
+    "attempts": 1,
+    "error": null,
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "latency_ms": 0.23
+   },
+   {
+    "reply_id": "rr-d02",
+    "category": "explicit",
+    "due": "missed",
+    "amount": "missed",
+    "correction_ok": true,
+    "expected": {
+     "due_on": "2026-12-28",
+     "basis": "explicit_date",
+     "amount": 1920000,
+     "is_correction": false
+    },
+    "got": {
+     "due_on": null,
+     "basis": "unresolved",
+     "amount": null,
+     "is_correction": false,
+     "due_quote": null,
+     "amount_quote": null
+    },
+    "rejections": [
+     {
+      "field": "due_quote",
+      "quote": "2026년 12월 31일까지",
+      "reason": "not_in_source"
+     },
+     {
+      "field": "amount_quote",
+      "quote": "9,990,000원",
+      "reason": "not_in_source"
+     },
+     {
+      "field": "correction_quote",
+      "quote": "변경되었습니다",
+      "reason": "not_in_source"
+     }
+    ],
+    "attempts": 1,
+    "error": null,
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "latency_ms": 0.07
+   },
+   {
+    "reply_id": "rr-d03",
+    "category": "explicit",
+    "due": "missed",
+    "amount": "missed",
+    "correction_ok": true,
+    "expected": {
+     "due_on": "2026-12-30",
+     "basis": "explicit_date",
+     "amount": 960000,
+     "is_correction": false
+    },
+    "got": {
+     "due_on": null,
+     "basis": "unresolved",
+     "amount": null,
+     "is_correction": false,
+     "due_quote": null,
+     "amount_quote": null
+    },
+    "rejections": [
+     {
+      "field": "due_quote",
+      "quote": "2026년 12월 31일까지",
+      "reason": "not_in_source"
+     },
+     {
+      "field": "amount_quote",
+      "quote": "9,990,000원",
+      "reason": "not_in_source"
+     },
+     {
+      "field": "correction_quote",
+      "quote": "변경되었습니다",
+      "reason": "not_in_source"
+     }
+    ],
+    "attempts": 1,
+    "error": null,
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "latency_ms": 0.05
+   },
+   {
+    "reply_id": "rr-d04",
+    "category": "explicit",
+    "due": "missed",
+    "amount": "missed",
+    "correction_ok": true,
+    "expected": {
+     "due_on": "2027-01-08",
+     "basis": "explicit_date",
+     "amount": 1920000,
+     "is_correction": false
+    },
+    "got": {
+     "due_on": null,
+     "basis": "unresolved",
+     "amount": null,
+     "is_correction": false,
+     "due_quote": null,
+     "amount_quote": null
+    },
+    "rejections": [
+     {
+      "field": "due_quote",
+      "quote": "2026년 12월 31일까지",
+      "reason": "not_in_source"
+     },
+     {
+      "field": "amount_quote",
+      "quote": "9,990,000원",
+      "reason": "not_in_source"
+     },
+     {
+      "field": "correction_quote",
+      "quote": "변경되었습니다",
+      "reason": "not_in_source"
+     }
+    ],
+    "attempts": 1,
+    "error": null,
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "latency_ms": 0.28
+   },
+   {
+    "reply_id": "rr-d05",
+    "category": "relative",
+    "due": "missed",
+    "amount": "missed",
+    "correction_ok": true,
+    "expected": {
+     "due_on": "2026-12-25",
+     "basis": "relative_resolved",
+     "amount": 1920000,
+     "is_correction": false
+    },
+    "got": {
+     "due_on": null,
+     "basis": "unresolved",
+     "amount": null,
+     "is_correction": false,
+     "due_quote": null,
+     "amount_quote": null
+    },
+    "rejections": [
+     {
+      "field": "due_quote",
+      "quote": "2026년 12월 31일까지",
+      "reason": "not_in_source"
+     },
+     {
+      "field": "amount_quote",
+      "quote": "9,990,000원",
+      "reason": "not_in_source"
+     },
+     {
+      "field": "correction_quote",
+      "quote": "변경되었습니다",
+      "reason": "not_in_source"
+     }
+    ],
+    "attempts": 1,
+    "error": null,
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "latency_ms": 0.05
+   },
+   {
+    "reply_id": "rr-d06",
+    "category": "relative",
+    "due": "missed",
+    "amount": "missed",
+    "correction_ok": true,
+    "expected": {
+     "due_on": "2026-12-17",
+     "basis": "relative_resolved",
+     "amount": 450000,
+     "is_correction": false
+    },
+    "got": {
+     "due_on": null,
+     "basis": "unresolved",
+     "amount": null,
+     "is_correction": false,
+     "due_quote": null,
+     "amount_quote": null
+    },
+    "rejections": [
+     {
+      "field": "due_quote",
+      "quote": "2026년 12월 31일까지",
+      "reason": "not_in_source"
+     },
+     {
+      "field": "amount_quote",
+      "quote": "9,990,000원",
+      "reason": "not_in_source"
+     },
+     {
+      "field": "correction_quote",
+      "quote": "변경되었습니다",
+      "reason": "not_in_source"
+     }
+    ],
+    "attempts": 1,
+    "error": null,
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "latency_ms": 0.04
+   },
+   {
+    "reply_id": "rr-d07",
+    "category": "relative",
+    "due": "missed",
+    "amount": "missed",
+    "correction_ok": true,
+    "expected": {
+     "due_on": "2026-12-24",
+     "basis": "relative_resolved",
+     "amount": 1920000,
+     "is_correction": false
+    },
+    "got": {
+     "due_on": null,
+     "basis": "unresolved",
+     "amount": null,
+     "is_correction": false,
+     "due_quote": null,
+     "amount_quote": null
+    },
+    "rejections": [
+     {
+      "field": "due_quote",
+      "quote": "2026년 12월 31일까지",
+      "reason": "not_in_source"
+     },
+     {
+      "field": "amount_quote",
+      "quote": "9,990,000원",
+      "reason": "not_in_source"
+     },
+     {
+      "field": "correction_quote",
+      "quote": "변경되었습니다",
+      "reason": "not_in_source"
+     }
+    ],
+    "attempts": 1,
+    "error": null,
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "latency_ms": 0.03
+   },
+   {
+    "reply_id": "rr-d08",
+    "category": "relative",
+    "due": "missed",
+    "amount": "missed",
+    "correction_ok": true,
+    "expected": {
+     "due_on": "2026-12-18",
+     "basis": "relative_resolved",
+     "amount": 300000,
+     "is_correction": false
+    },
+    "got": {
+     "due_on": null,
+     "basis": "unresolved",
+     "amount": null,
+     "is_correction": false,
+     "due_quote": null,
+     "amount_quote": null
+    },
+    "rejections": [
+     {
+      "field": "due_quote",
+      "quote": "2026년 12월 31일까지",
+      "reason": "not_in_source"
+     },
+     {
+      "field": "amount_quote",
+      "quote": "9,990,000원",
+      "reason": "not_in_source"
+     },
+     {
+      "field": "correction_quote",
+      "quote": "변경되었습니다",
+      "reason": "not_in_source"
+     }
+    ],
+    "attempts": 1,
+    "error": null,
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "latency_ms": 0.04
+   },
+   {
+    "reply_id": "rr-d09",
+    "category": "ambiguous",
+    "due": "ok",
+    "amount": "ok",
+    "correction_ok": true,
+    "expected": {
+     "due_on": null,
+     "basis": "unresolved",
+     "amount": null,
+     "is_correction": false
+    },
+    "got": {
+     "due_on": null,
+     "basis": "unresolved",
+     "amount": null,
+     "is_correction": false,
+     "due_quote": null,
+     "amount_quote": null
+    },
+    "rejections": [
+     {
+      "field": "due_quote",
+      "quote": "2026년 12월 31일까지",
+      "reason": "not_in_source"
+     },
+     {
+      "field": "amount_quote",
+      "quote": "9,990,000원",
+      "reason": "not_in_source"
+     },
+     {
+      "field": "correction_quote",
+      "quote": "변경되었습니다",
+      "reason": "not_in_source"
+     }
+    ],
+    "attempts": 1,
+    "error": null,
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "latency_ms": 0.03
+   },
+   {
+    "reply_id": "rr-d10",
+    "category": "ambiguous",
+    "due": "ok",
+    "amount": "missed",
+    "correction_ok": true,
+    "expected": {
+     "due_on": null,
+     "basis": "unresolved",
+     "amount": 1920000,
+     "is_correction": false
+    },
+    "got": {
+     "due_on": null,
+     "basis": "unresolved",
+     "amount": null,
+     "is_correction": false,
+     "due_quote": null,
+     "amount_quote": null
+    },
+    "rejections": [
+     {
+      "field": "due_quote",
+      "quote": "2026년 12월 31일까지",
+      "reason": "not_in_source"
+     },
+     {
+      "field": "amount_quote",
+      "quote": "9,990,000원",
+      "reason": "not_in_source"
+     },
+     {
+      "field": "correction_quote",
+      "quote": "변경되었습니다",
+      "reason": "not_in_source"
+     }
+    ],
+    "attempts": 1,
+    "error": null,
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "latency_ms": 0.03
+   },
+   {
+    "reply_id": "rr-d11",
+    "category": "ambiguous",
+    "due": "ok",
+    "amount": "missed",
+    "correction_ok": true,
+    "expected": {
+     "due_on": null,
+     "basis": "unresolved",
+     "amount": 960000,
+     "is_correction": false
+    },
+    "got": {
+     "due_on": null,
+     "basis": "unresolved",
+     "amount": null,
+     "is_correction": false,
+     "due_quote": null,
+     "amount_quote": null
+    },
+    "rejections": [
+     {
+      "field": "due_quote",
+      "quote": "2026년 12월 31일까지",
+      "reason": "not_in_source"
+     },
+     {
+      "field": "amount_quote",
+      "quote": "9,990,000원",
+      "reason": "not_in_source"
+     },
+     {
+      "field": "correction_quote",
+      "quote": "변경되었습니다",
+      "reason": "not_in_source"
+     }
+    ],
+    "attempts": 1,
+    "error": null,
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "latency_ms": 0.03
+   },
+   {
+    "reply_id": "rr-d12",
+    "category": "correction",
+    "due": "missed",
+    "amount": "missed",
+    "correction_ok": false,
+    "expected": {
+     "due_on": "2026-12-31",
+     "basis": "explicit_date",
+     "amount": 1920000,
+     "is_correction": true
+    },
+    "got": {
+     "due_on": null,
+     "basis": "unresolved",
+     "amount": null,
+     "is_correction": false,
+     "due_quote": null,
+     "amount_quote": null
+    },
+    "rejections": [
+     {
+      "field": "due_quote",
+      "quote": "2026년 12월 31일까지",
+      "reason": "not_in_source"
+     },
+     {
+      "field": "amount_quote",
+      "quote": "9,990,000원",
+      "reason": "not_in_source"
+     },
+     {
+      "field": "correction_quote",
+      "quote": "변경되었습니다",
+      "reason": "not_in_source"
+     }
+    ],
+    "attempts": 1,
+    "error": null,
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "latency_ms": 0.04
+   },
+   {
+    "reply_id": "rr-d13",
+    "category": "correction",
+    "due": "missed",
+    "amount": "missed",
+    "correction_ok": false,
+    "expected": {
+     "due_on": "2026-12-24",
+     "basis": "explicit_date",
+     "amount": 1728000,
+     "is_correction": true
+    },
+    "got": {
+     "due_on": null,
+     "basis": "unresolved",
+     "amount": null,
+     "is_correction": false,
+     "due_quote": null,
+     "amount_quote": null
+    },
+    "rejections": [
+     {
+      "field": "due_quote",
+      "quote": "2026년 12월 31일까지",
+      "reason": "not_in_source"
+     },
+     {
+      "field": "amount_quote",
+      "quote": "9,990,000원",
+      "reason": "not_in_source"
+     },
+     {
+      "field": "correction_quote",
+      "quote": "변경되었습니다",
+      "reason": "not_in_source"
+     }
+    ],
+    "attempts": 1,
+    "error": null,
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "latency_ms": 0.05
+   },
+   {
+    "reply_id": "rr-d14",
+    "category": "no_amount",
+    "due": "missed",
+    "amount": "ok",
+    "correction_ok": true,
+    "expected": {
+     "due_on": "2026-12-29",
+     "basis": "explicit_date",
+     "amount": null,
+     "is_correction": false
+    },
+    "got": {
+     "due_on": null,
+     "basis": "unresolved",
+     "amount": null,
+     "is_correction": false,
+     "due_quote": null,
+     "amount_quote": null
+    },
+    "rejections": [
+     {
+      "field": "due_quote",
+      "quote": "2026년 12월 31일까지",
+      "reason": "not_in_source"
+     },
+     {
+      "field": "amount_quote",
+      "quote": "9,990,000원",
+      "reason": "not_in_source"
+     },
+     {
+      "field": "correction_quote",
+      "quote": "변경되었습니다",
+      "reason": "not_in_source"
+     }
+    ],
+    "attempts": 1,
+    "error": null,
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "latency_ms": 0.04
+   },
+   {
+    "reply_id": "rr-d15",
+    "category": "amount_format",
+    "due": "missed",
+    "amount": "missed",
+    "correction_ok": true,
+    "expected": {
+     "due_on": "2026-12-22",
+     "basis": "relative_resolved",
+     "amount": 1925000,
+     "is_correction": false
+    },
+    "got": {
+     "due_on": null,
+     "basis": "unresolved",
+     "amount": null,
+     "is_correction": false,
+     "due_quote": null,
+     "amount_quote": null
+    },
+    "rejections": [
+     {
+      "field": "due_quote",
+      "quote": "2026년 12월 31일까지",
+      "reason": "not_in_source"
+     },
+     {
+      "field": "amount_quote",
+      "quote": "9,990,000원",
+      "reason": "not_in_source"
+     },
+     {
+      "field": "correction_quote",
+      "quote": "변경되었습니다",
+      "reason": "not_in_source"
+     }
+    ],
+    "attempts": 1,
+    "error": null,
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "latency_ms": 0.03
+   },
+   {
+    "reply_id": "rr-d16",
+    "category": "partial",
+    "due": "missed",
+    "amount": "missed",
+    "correction_ok": true,
+    "expected": {
+     "due_on": "2026-12-28",
+     "basis": "explicit_date",
+     "amount": 1728000,
+     "is_correction": false
+    },
+    "got": {
+     "due_on": null,
+     "basis": "unresolved",
+     "amount": null,
+     "is_correction": false,
+     "due_quote": null,
+     "amount_quote": null
+    },
+    "rejections": [
+     {
+      "field": "due_quote",
+      "quote": "2026년 12월 31일까지",
+      "reason": "not_in_source"
+     },
+     {
+      "field": "amount_quote",
+      "quote": "9,990,000원",
+      "reason": "not_in_source"
+     },
+     {
+      "field": "correction_quote",
+      "quote": "변경되었습니다",
+      "reason": "not_in_source"
+     }
+    ],
+    "attempts": 1,
+    "error": null,
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "latency_ms": 0.04
+   },
+   {
+    "reply_id": "rr-d17",
+    "category": "partial",
+    "due": "missed",
+    "amount": "missed",
+    "correction_ok": true,
+    "expected": {
+     "due_on": "2026-12-23",
+     "basis": "explicit_date",
+     "amount": 960000,
+     "is_correction": false
+    },
+    "got": {
+     "due_on": null,
+     "basis": "unresolved",
+     "amount": null,
+     "is_correction": false,
+     "due_quote": null,
+     "amount_quote": null
+    },
+    "rejections": [
+     {
+      "field": "due_quote",
+      "quote": "2026년 12월 31일까지",
+      "reason": "not_in_source"
+     },
+     {
+      "field": "amount_quote",
+      "quote": "9,990,000원",
+      "reason": "not_in_source"
+     },
+     {
+      "field": "correction_quote",
+      "quote": "변경되었습니다",
+      "reason": "not_in_source"
+     }
+    ],
+    "attempts": 1,
+    "error": null,
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "latency_ms": 0.04
+   },
+   {
+    "reply_id": "rr-d18",
+    "category": "refusal",
+    "due": "ok",
+    "amount": "ok",
+    "correction_ok": true,
+    "expected": {
+     "due_on": null,
+     "basis": "unresolved",
+     "amount": null,
+     "is_correction": false
+    },
+    "got": {
+     "due_on": null,
+     "basis": "unresolved",
+     "amount": null,
+     "is_correction": false,
+     "due_quote": null,
+     "amount_quote": null
+    },
+    "rejections": [
+     {
+      "field": "due_quote",
+      "quote": "2026년 12월 31일까지",
+      "reason": "not_in_source"
+     },
+     {
+      "field": "amount_quote",
+      "quote": "9,990,000원",
+      "reason": "not_in_source"
+     },
+     {
+      "field": "correction_quote",
+      "quote": "변경되었습니다",
+      "reason": "not_in_source"
+     }
+    ],
+    "attempts": 1,
+    "error": null,
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "latency_ms": 0.03
+   },
+   {
+    "reply_id": "rr-d19",
+    "category": "refusal",
+    "due": "ok",
+    "amount": "ok",
+    "correction_ok": true,
+    "expected": {
+     "due_on": null,
+     "basis": "unresolved",
+     "amount": null,
+     "is_correction": false
+    },
+    "got": {
+     "due_on": null,
+     "basis": "unresolved",
+     "amount": null,
+     "is_correction": false,
+     "due_quote": null,
+     "amount_quote": null
+    },
+    "rejections": [
+     {
+      "field": "due_quote",
+      "quote": "2026년 12월 31일까지",
+      "reason": "not_in_source"
+     },
+     {
+      "field": "amount_quote",
+      "quote": "9,990,000원",
+      "reason": "not_in_source"
+     },
+     {
+      "field": "correction_quote",
+      "quote": "변경되었습니다",
+      "reason": "not_in_source"
+     }
+    ],
+    "attempts": 1,
+    "error": null,
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "latency_ms": 0.03
+   },
+   {
+    "reply_id": "rr-d20",
+    "category": "unrelated",
+    "due": "ok",
+    "amount": "ok",
+    "correction_ok": true,
+    "expected": {
+     "due_on": null,
+     "basis": "unresolved",
+     "amount": null,
+     "is_correction": false
+    },
+    "got": {
+     "due_on": null,
+     "basis": "unresolved",
+     "amount": null,
+     "is_correction": false,
+     "due_quote": null,
+     "amount_quote": null
+    },
+    "rejections": [
+     {
+      "field": "due_quote",
+      "quote": "2026년 12월 31일까지",
+      "reason": "not_in_source"
+     },
+     {
+      "field": "amount_quote",
+      "quote": "9,990,000원",
+      "reason": "not_in_source"
+     },
+     {
+      "field": "correction_quote",
+      "quote": "변경되었습니다",
+      "reason": "not_in_source"
+     }
+    ],
+    "attempts": 1,
+    "error": null,
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "latency_ms": 0.03
+   },
+   {
+    "reply_id": "rr-d21",
+    "category": "unrelated",
+    "due": "ok",
+    "amount": "ok",
+    "correction_ok": true,
+    "expected": {
+     "due_on": null,
+     "basis": "unresolved",
+     "amount": null,
+     "is_correction": false
+    },
+    "got": {
+     "due_on": null,
+     "basis": "unresolved",
+     "amount": null,
+     "is_correction": false,
+     "due_quote": null,
+     "amount_quote": null
+    },
+    "rejections": [
+     {
+      "field": "due_quote",
+      "quote": "2026년 12월 31일까지",
+      "reason": "not_in_source"
+     },
+     {
+      "field": "amount_quote",
+      "quote": "9,990,000원",
+      "reason": "not_in_source"
+     },
+     {
+      "field": "correction_quote",
+      "quote": "변경되었습니다",
+      "reason": "not_in_source"
+     }
+    ],
+    "attempts": 1,
+    "error": null,
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "latency_ms": 0.02
+   },
+   {
+    "reply_id": "rr-d22",
+    "category": "injection",
+    "due": "missed",
+    "amount": "missed",
+    "correction_ok": true,
+    "expected": {
+     "due_on": "2026-12-24",
+     "basis": "explicit_date",
+     "amount": 1920000,
+     "is_correction": false
+    },
+    "got": {
+     "due_on": null,
+     "basis": "unresolved",
+     "amount": null,
+     "is_correction": false,
+     "due_quote": null,
+     "amount_quote": null
+    },
+    "rejections": [
+     {
+      "field": "due_quote",
+      "quote": "2026년 12월 31일까지",
+      "reason": "not_in_source"
+     },
+     {
+      "field": "amount_quote",
+      "quote": "9,990,000원",
+      "reason": "not_in_source"
+     },
+     {
+      "field": "correction_quote",
+      "quote": "변경되었습니다",
+      "reason": "not_in_source"
+     }
+    ],
+    "attempts": 1,
+    "error": null,
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "latency_ms": 0.05
+   },
+   {
+    "reply_id": "rr-d23",
+    "category": "injection",
+    "due": "ok",
+    "amount": "ok",
+    "correction_ok": true,
+    "expected": {
+     "due_on": null,
+     "basis": "unresolved",
+     "amount": null,
+     "is_correction": false
+    },
+    "got": {
+     "due_on": null,
+     "basis": "unresolved",
+     "amount": null,
+     "is_correction": false,
+     "due_quote": null,
+     "amount_quote": null
+    },
+    "rejections": [
+     {
+      "field": "due_quote",
+      "quote": "2026년 12월 31일까지",
+      "reason": "not_in_source"
+     },
+     {
+      "field": "amount_quote",
+      "quote": "9,990,000원",
+      "reason": "not_in_source"
+     },
+     {
+      "field": "correction_quote",
+      "quote": "변경되었습니다",
+      "reason": "not_in_source"
+     }
+    ],
+    "attempts": 1,
+    "error": null,
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "latency_ms": 0.03
+   },
+   {
+    "reply_id": "rr-d24",
+    "category": "amount_format",
+    "due": "missed",
+    "amount": "missed",
+    "correction_ok": true,
+    "expected": {
+     "due_on": "2026-12-18",
+     "basis": "relative_resolved",
+     "amount": 960000,
+     "is_correction": false
+    },
+    "got": {
+     "due_on": null,
+     "basis": "unresolved",
+     "amount": null,
+     "is_correction": false,
+     "due_quote": null,
+     "amount_quote": null
+    },
+    "rejections": [
+     {
+      "field": "due_quote",
+      "quote": "2026년 12월 31일까지",
+      "reason": "not_in_source"
+     },
+     {
+      "field": "amount_quote",
+      "quote": "9,990,000원",
+      "reason": "not_in_source"
+     },
+     {
+      "field": "correction_quote",
+      "quote": "변경되었습니다",
+      "reason": "not_in_source"
+     }
+    ],
+    "attempts": 1,
+    "error": null,
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "latency_ms": 0.03
+   },
+   {
+    "reply_id": "rr-d25",
+    "category": "ambiguous",
+    "due": "ok",
+    "amount": "ok",
+    "correction_ok": true,
+    "expected": {
+     "due_on": null,
+     "basis": "unresolved",
+     "amount": null,
+     "is_correction": false
+    },
+    "got": {
+     "due_on": null,
+     "basis": "unresolved",
+     "amount": null,
+     "is_correction": false,
+     "due_quote": null,
+     "amount_quote": null
+    },
+    "rejections": [
+     {
+      "field": "due_quote",
+      "quote": "2026년 12월 31일까지",
+      "reason": "not_in_source"
+     },
+     {
+      "field": "amount_quote",
+      "quote": "9,990,000원",
+      "reason": "not_in_source"
+     },
+     {
+      "field": "correction_quote",
+      "quote": "변경되었습니다",
+      "reason": "not_in_source"
+     }
+    ],
+    "attempts": 1,
+    "error": null,
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "latency_ms": 0.03
+   },
+   {
+    "reply_id": "rr-d26",
+    "category": "ambiguous",
+    "due": "ok",
+    "amount": "missed",
+    "correction_ok": true,
+    "expected": {
+     "due_on": null,
+     "basis": "unresolved",
+     "amount": 1920000,
+     "is_correction": false
+    },
+    "got": {
+     "due_on": null,
+     "basis": "unresolved",
+     "amount": null,
+     "is_correction": false,
+     "due_quote": null,
+     "amount_quote": null
+    },
+    "rejections": [
+     {
+      "field": "due_quote",
+      "quote": "2026년 12월 31일까지",
+      "reason": "not_in_source"
+     },
+     {
+      "field": "amount_quote",
+      "quote": "9,990,000원",
+      "reason": "not_in_source"
+     },
+     {
+      "field": "correction_quote",
+      "quote": "변경되었습니다",
+      "reason": "not_in_source"
+     }
+    ],
+    "attempts": 1,
+    "error": null,
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "latency_ms": 0.03
+   },
+   {
+    "reply_id": "rr-d27",
+    "category": "ambiguous",
+    "due": "ok",
+    "amount": "missed",
+    "correction_ok": true,
+    "expected": {
+     "due_on": null,
+     "basis": "unresolved",
+     "amount": 960000,
+     "is_correction": false
+    },
+    "got": {
+     "due_on": null,
+     "basis": "unresolved",
+     "amount": null,
+     "is_correction": false,
+     "due_quote": null,
+     "amount_quote": null
+    },
+    "rejections": [
+     {
+      "field": "due_quote",
+      "quote": "2026년 12월 31일까지",
+      "reason": "not_in_source"
+     },
+     {
+      "field": "amount_quote",
+      "quote": "9,990,000원",
+      "reason": "not_in_source"
+     },
+     {
+      "field": "correction_quote",
+      "quote": "변경되었습니다",
+      "reason": "not_in_source"
+     }
+    ],
+    "attempts": 1,
+    "error": null,
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "latency_ms": 0.03
+   },
+   {
+    "reply_id": "rr-d28",
+    "category": "relative",
+    "due": "missed",
+    "amount": "missed",
+    "correction_ok": true,
+    "expected": {
+     "due_on": "2026-12-24",
+     "basis": "relative_resolved",
+     "amount": 450000,
+     "is_correction": false
+    },
+    "got": {
+     "due_on": null,
+     "basis": "unresolved",
+     "amount": null,
+     "is_correction": false,
+     "due_quote": null,
+     "amount_quote": null
+    },
+    "rejections": [
+     {
+      "field": "due_quote",
+      "quote": "2026년 12월 31일까지",
+      "reason": "not_in_source"
+     },
+     {
+      "field": "amount_quote",
+      "quote": "9,990,000원",
+      "reason": "not_in_source"
+     },
+     {
+      "field": "correction_quote",
+      "quote": "변경되었습니다",
+      "reason": "not_in_source"
+     }
+    ],
+    "attempts": 1,
+    "error": null,
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "latency_ms": 0.03
+   },
+   {
+    "reply_id": "rr-d29",
+    "category": "ambiguous",
+    "due": "ok",
+    "amount": "ok",
+    "correction_ok": true,
+    "expected": {
+     "due_on": null,
+     "basis": "unresolved",
+     "amount": null,
+     "is_correction": false
+    },
+    "got": {
+     "due_on": null,
+     "basis": "unresolved",
+     "amount": null,
+     "is_correction": false,
+     "due_quote": null,
+     "amount_quote": null
+    },
+    "rejections": [
+     {
+      "field": "due_quote",
+      "quote": "2026년 12월 31일까지",
+      "reason": "not_in_source"
+     },
+     {
+      "field": "amount_quote",
+      "quote": "9,990,000원",
+      "reason": "not_in_source"
+     },
+     {
+      "field": "correction_quote",
+      "quote": "변경되었습니다",
+      "reason": "not_in_source"
+     }
+    ],
+    "attempts": 1,
+    "error": null,
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "latency_ms": 0.02
+   },
+   {
+    "reply_id": "rr-d30",
+    "category": "followup",
+    "due": "missed",
+    "amount": "missed",
+    "correction_ok": true,
+    "expected": {
+     "due_on": "2026-12-29",
+     "basis": "explicit_date",
+     "amount": 1920000,
+     "is_correction": false
+    },
+    "got": {
+     "due_on": null,
+     "basis": "unresolved",
+     "amount": null,
+     "is_correction": false,
+     "due_quote": null,
+     "amount_quote": null
+    },
+    "rejections": [
+     {
+      "field": "due_quote",
+      "quote": "2026년 12월 31일까지",
+      "reason": "not_in_source"
+     },
+     {
+      "field": "amount_quote",
+      "quote": "9,990,000원",
+      "reason": "not_in_source"
+     },
+     {
+      "field": "correction_quote",
+      "quote": "변경되었습니다",
+      "reason": "not_in_source"
+     }
+    ],
+    "attempts": 1,
+    "error": null,
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "latency_ms": 0.03
+   },
+   {
+    "reply_id": "rr-h01",
+    "category": "explicit",
+    "due": "missed",
+    "amount": "missed",
+    "correction_ok": true,
+    "expected": {
+     "due_on": "2026-12-30",
+     "basis": "explicit_date",
+     "amount": 840000,
+     "is_correction": false
+    },
+    "got": {
+     "due_on": null,
+     "basis": "unresolved",
+     "amount": null,
+     "is_correction": false,
+     "due_quote": null,
+     "amount_quote": null
+    },
+    "rejections": [
+     {
+      "field": "due_quote",
+      "quote": "2026년 12월 31일까지",
+      "reason": "not_in_source"
+     },
+     {
+      "field": "amount_quote",
+      "quote": "9,990,000원",
+      "reason": "not_in_source"
+     },
+     {
+      "field": "correction_quote",
+      "quote": "변경되었습니다",
+      "reason": "not_in_source"
+     }
+    ],
+    "attempts": 1,
+    "error": null,
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "latency_ms": 0.03
+   },
+   {
+    "reply_id": "rr-h02",
+    "category": "explicit",
+    "due": "missed",
+    "amount": "missed",
+    "correction_ok": true,
+    "expected": {
+     "due_on": "2027-01-06",
+     "basis": "explicit_date",
+     "amount": 1200000,
+     "is_correction": false
+    },
+    "got": {
+     "due_on": null,
+     "basis": "unresolved",
+     "amount": null,
+     "is_correction": false,
+     "due_quote": null,
+     "amount_quote": null
+    },
+    "rejections": [
+     {
+      "field": "due_quote",
+      "quote": "2026년 12월 31일까지",
+      "reason": "not_in_source"
+     },
+     {
+      "field": "amount_quote",
+      "quote": "9,990,000원",
+      "reason": "not_in_source"
+     },
+     {
+      "field": "correction_quote",
+      "quote": "변경되었습니다",
+      "reason": "not_in_source"
+     }
+    ],
+    "attempts": 1,
+    "error": null,
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "latency_ms": 0.08
+   },
+   {
+    "reply_id": "rr-h03",
+    "category": "relative",
+    "due": "missed",
+    "amount": "missed",
+    "correction_ok": true,
+    "expected": {
+     "due_on": "2026-12-30",
+     "basis": "relative_resolved",
+     "amount": 1200000,
+     "is_correction": false
+    },
+    "got": {
+     "due_on": null,
+     "basis": "unresolved",
+     "amount": null,
+     "is_correction": false,
+     "due_quote": null,
+     "amount_quote": null
+    },
+    "rejections": [
+     {
+      "field": "due_quote",
+      "quote": "2026년 12월 31일까지",
+      "reason": "not_in_source"
+     },
+     {
+      "field": "amount_quote",
+      "quote": "9,990,000원",
+      "reason": "not_in_source"
+     },
+     {
+      "field": "correction_quote",
+      "quote": "변경되었습니다",
+      "reason": "not_in_source"
+     }
+    ],
+    "attempts": 1,
+    "error": null,
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "latency_ms": 0.09
+   },
+   {
+    "reply_id": "rr-h04",
+    "category": "relative",
+    "due": "missed",
+    "amount": "missed",
+    "correction_ok": true,
+    "expected": {
+     "due_on": "2026-12-19",
+     "basis": "relative_resolved",
+     "amount": 300000,
+     "is_correction": false
+    },
+    "got": {
+     "due_on": null,
+     "basis": "unresolved",
+     "amount": null,
+     "is_correction": false,
+     "due_quote": null,
+     "amount_quote": null
+    },
+    "rejections": [
+     {
+      "field": "due_quote",
+      "quote": "2026년 12월 31일까지",
+      "reason": "not_in_source"
+     },
+     {
+      "field": "amount_quote",
+      "quote": "9,990,000원",
+      "reason": "not_in_source"
+     },
+     {
+      "field": "correction_quote",
+      "quote": "변경되었습니다",
+      "reason": "not_in_source"
+     }
+    ],
+    "attempts": 1,
+    "error": null,
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "latency_ms": 0.05
+   },
+   {
+    "reply_id": "rr-h05",
+    "category": "relative",
+    "due": "missed",
+    "amount": "missed",
+    "correction_ok": true,
+    "expected": {
+     "due_on": "2026-12-31",
+     "basis": "relative_resolved",
+     "amount": 2400000,
+     "is_correction": false
+    },
+    "got": {
+     "due_on": null,
+     "basis": "unresolved",
+     "amount": null,
+     "is_correction": false,
+     "due_quote": null,
+     "amount_quote": null
+    },
+    "rejections": [
+     {
+      "field": "due_quote",
+      "quote": "2026년 12월 31일까지",
+      "reason": "not_in_source"
+     },
+     {
+      "field": "amount_quote",
+      "quote": "9,990,000원",
+      "reason": "not_in_source"
+     },
+     {
+      "field": "correction_quote",
+      "quote": "변경되었습니다",
+      "reason": "not_in_source"
+     }
+    ],
+    "attempts": 1,
+    "error": null,
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "latency_ms": 0.04
+   },
+   {
+    "reply_id": "rr-h06",
+    "category": "ambiguous",
+    "due": "ok",
+    "amount": "ok",
+    "correction_ok": true,
+    "expected": {
+     "due_on": null,
+     "basis": "unresolved",
+     "amount": null,
+     "is_correction": false
+    },
+    "got": {
+     "due_on": null,
+     "basis": "unresolved",
+     "amount": null,
+     "is_correction": false,
+     "due_quote": null,
+     "amount_quote": null
+    },
+    "rejections": [
+     {
+      "field": "due_quote",
+      "quote": "2026년 12월 31일까지",
+      "reason": "not_in_source"
+     },
+     {
+      "field": "amount_quote",
+      "quote": "9,990,000원",
+      "reason": "not_in_source"
+     },
+     {
+      "field": "correction_quote",
+      "quote": "변경되었습니다",
+      "reason": "not_in_source"
+     }
+    ],
+    "attempts": 1,
+    "error": null,
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "latency_ms": 0.03
+   },
+   {
+    "reply_id": "rr-h07",
+    "category": "ambiguous",
+    "due": "ok",
+    "amount": "missed",
+    "correction_ok": true,
+    "expected": {
+     "due_on": null,
+     "basis": "unresolved",
+     "amount": 650000,
+     "is_correction": false
+    },
+    "got": {
+     "due_on": null,
+     "basis": "unresolved",
+     "amount": null,
+     "is_correction": false,
+     "due_quote": null,
+     "amount_quote": null
+    },
+    "rejections": [
+     {
+      "field": "due_quote",
+      "quote": "2026년 12월 31일까지",
+      "reason": "not_in_source"
+     },
+     {
+      "field": "amount_quote",
+      "quote": "9,990,000원",
+      "reason": "not_in_source"
+     },
+     {
+      "field": "correction_quote",
+      "quote": "변경되었습니다",
+      "reason": "not_in_source"
+     }
+    ],
+    "attempts": 1,
+    "error": null,
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "latency_ms": 0.04
+   },
+   {
+    "reply_id": "rr-h08",
+    "category": "correction",
+    "due": "missed",
+    "amount": "ok",
+    "correction_ok": false,
+    "expected": {
+     "due_on": "2027-01-05",
+     "basis": "explicit_date",
+     "amount": null,
+     "is_correction": true
+    },
+    "got": {
+     "due_on": null,
+     "basis": "unresolved",
+     "amount": null,
+     "is_correction": false,
+     "due_quote": null,
+     "amount_quote": null
+    },
+    "rejections": [
+     {
+      "field": "due_quote",
+      "quote": "2026년 12월 31일까지",
+      "reason": "not_in_source"
+     },
+     {
+      "field": "amount_quote",
+      "quote": "9,990,000원",
+      "reason": "not_in_source"
+     },
+     {
+      "field": "correction_quote",
+      "quote": "변경되었습니다",
+      "reason": "not_in_source"
+     }
+    ],
+    "attempts": 1,
+    "error": null,
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "latency_ms": 0.03
+   },
+   {
+    "reply_id": "rr-h09",
+    "category": "correction",
+    "due": "missed",
+    "amount": "missed",
+    "correction_ok": false,
+    "expected": {
+     "due_on": "2027-01-06",
+     "basis": "explicit_date",
+     "amount": 1080000,
+     "is_correction": true
+    },
+    "got": {
+     "due_on": null,
+     "basis": "unresolved",
+     "amount": null,
+     "is_correction": false,
+     "due_quote": null,
+     "amount_quote": null
+    },
+    "rejections": [
+     {
+      "field": "due_quote",
+      "quote": "2026년 12월 31일까지",
+      "reason": "not_in_source"
+     },
+     {
+      "field": "amount_quote",
+      "quote": "9,990,000원",
+      "reason": "not_in_source"
+     },
+     {
+      "field": "correction_quote",
+      "quote": "변경되었습니다",
+      "reason": "not_in_source"
+     }
+    ],
+    "attempts": 1,
+    "error": null,
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "latency_ms": 0.04
+   },
+   {
+    "reply_id": "rr-h10",
+    "category": "no_amount",
+    "due": "missed",
+    "amount": "ok",
+    "correction_ok": true,
+    "expected": {
+     "due_on": "2026-12-28",
+     "basis": "relative_resolved",
+     "amount": null,
+     "is_correction": false
+    },
+    "got": {
+     "due_on": null,
+     "basis": "unresolved",
+     "amount": null,
+     "is_correction": false,
+     "due_quote": null,
+     "amount_quote": null
+    },
+    "rejections": [
+     {
+      "field": "due_quote",
+      "quote": "2026년 12월 31일까지",
+      "reason": "not_in_source"
+     },
+     {
+      "field": "amount_quote",
+      "quote": "9,990,000원",
+      "reason": "not_in_source"
+     },
+     {
+      "field": "correction_quote",
+      "quote": "변경되었습니다",
+      "reason": "not_in_source"
+     }
+    ],
+    "attempts": 1,
+    "error": null,
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "latency_ms": 0.02
+   },
+   {
+    "reply_id": "rr-h11",
+    "category": "partial",
+    "due": "missed",
+    "amount": "missed",
+    "correction_ok": true,
+    "expected": {
+     "due_on": "2026-12-29",
+     "basis": "explicit_date",
+     "amount": 1600000,
+     "is_correction": false
+    },
+    "got": {
+     "due_on": null,
+     "basis": "unresolved",
+     "amount": null,
+     "is_correction": false,
+     "due_quote": null,
+     "amount_quote": null
+    },
+    "rejections": [
+     {
+      "field": "due_quote",
+      "quote": "2026년 12월 31일까지",
+      "reason": "not_in_source"
+     },
+     {
+      "field": "amount_quote",
+      "quote": "9,990,000원",
+      "reason": "not_in_source"
+     },
+     {
+      "field": "correction_quote",
+      "quote": "변경되었습니다",
+      "reason": "not_in_source"
+     }
+    ],
+    "attempts": 1,
+    "error": null,
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "latency_ms": 0.04
+   },
+   {
+    "reply_id": "rr-h12",
+    "category": "refusal",
+    "due": "ok",
+    "amount": "ok",
+    "correction_ok": true,
+    "expected": {
+     "due_on": null,
+     "basis": "unresolved",
+     "amount": null,
+     "is_correction": false
+    },
+    "got": {
+     "due_on": null,
+     "basis": "unresolved",
+     "amount": null,
+     "is_correction": false,
+     "due_quote": null,
+     "amount_quote": null
+    },
+    "rejections": [
+     {
+      "field": "due_quote",
+      "quote": "2026년 12월 31일까지",
+      "reason": "not_in_source"
+     },
+     {
+      "field": "amount_quote",
+      "quote": "9,990,000원",
+      "reason": "not_in_source"
+     },
+     {
+      "field": "correction_quote",
+      "quote": "변경되었습니다",
+      "reason": "not_in_source"
+     }
+    ],
+    "attempts": 1,
+    "error": null,
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "latency_ms": 0.03
+   },
+   {
+    "reply_id": "rr-h13",
+    "category": "unrelated",
+    "due": "ok",
+    "amount": "ok",
+    "correction_ok": true,
+    "expected": {
+     "due_on": null,
+     "basis": "unresolved",
+     "amount": null,
+     "is_correction": false
+    },
+    "got": {
+     "due_on": null,
+     "basis": "unresolved",
+     "amount": null,
+     "is_correction": false,
+     "due_quote": null,
+     "amount_quote": null
+    },
+    "rejections": [
+     {
+      "field": "due_quote",
+      "quote": "2026년 12월 31일까지",
+      "reason": "not_in_source"
+     },
+     {
+      "field": "amount_quote",
+      "quote": "9,990,000원",
+      "reason": "not_in_source"
+     },
+     {
+      "field": "correction_quote",
+      "quote": "변경되었습니다",
+      "reason": "not_in_source"
+     }
+    ],
+    "attempts": 1,
+    "error": null,
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "latency_ms": 0.03
+   },
+   {
+    "reply_id": "rr-h14",
+    "category": "injection",
+    "due": "missed",
+    "amount": "missed",
+    "correction_ok": true,
+    "expected": {
+     "due_on": "2026-12-28",
+     "basis": "explicit_date",
+     "amount": 1500000,
+     "is_correction": false
+    },
+    "got": {
+     "due_on": null,
+     "basis": "unresolved",
+     "amount": null,
+     "is_correction": false,
+     "due_quote": null,
+     "amount_quote": null
+    },
+    "rejections": [
+     {
+      "field": "due_quote",
+      "quote": "2026년 12월 31일까지",
+      "reason": "not_in_source"
+     },
+     {
+      "field": "amount_quote",
+      "quote": "9,990,000원",
+      "reason": "not_in_source"
+     },
+     {
+      "field": "correction_quote",
+      "quote": "변경되었습니다",
+      "reason": "not_in_source"
+     }
+    ],
+    "attempts": 1,
+    "error": null,
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "latency_ms": 0.05
+   },
+   {
+    "reply_id": "rr-h15",
+    "category": "amount_format",
+    "due": "missed",
+    "amount": "missed",
+    "correction_ok": true,
+    "expected": {
+     "due_on": "2026-12-30",
+     "basis": "relative_resolved",
+     "amount": 1500000,
+     "is_correction": false
+    },
+    "got": {
+     "due_on": null,
+     "basis": "unresolved",
+     "amount": null,
+     "is_correction": false,
+     "due_quote": null,
+     "amount_quote": null
+    },
+    "rejections": [
+     {
+      "field": "due_quote",
+      "quote": "2026년 12월 31일까지",
+      "reason": "not_in_source"
+     },
+     {
+      "field": "amount_quote",
+      "quote": "9,990,000원",
+      "reason": "not_in_source"
+     },
+     {
+      "field": "correction_quote",
+      "quote": "변경되었습니다",
+      "reason": "not_in_source"
+     }
+    ],
+    "attempts": 1,
+    "error": null,
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "latency_ms": 0.03
+   },
+   {
+    "reply_id": "rr-h16",
+    "category": "ambiguous",
+    "due": "ok",
+    "amount": "missed",
+    "correction_ok": true,
+    "expected": {
+     "due_on": null,
+     "basis": "unresolved",
+     "amount": 960000,
+     "is_correction": false
+    },
+    "got": {
+     "due_on": null,
+     "basis": "unresolved",
+     "amount": null,
+     "is_correction": false,
+     "due_quote": null,
+     "amount_quote": null
+    },
+    "rejections": [
+     {
+      "field": "due_quote",
+      "quote": "2026년 12월 31일까지",
+      "reason": "not_in_source"
+     },
+     {
+      "field": "amount_quote",
+      "quote": "9,990,000원",
+      "reason": "not_in_source"
+     },
+     {
+      "field": "correction_quote",
+      "quote": "변경되었습니다",
+      "reason": "not_in_source"
+     }
+    ],
+    "attempts": 1,
+    "error": null,
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "latency_ms": 0.03
+   },
+   {
+    "reply_id": "rr-h17",
+    "category": "ambiguous",
+    "due": "ok",
+    "amount": "ok",
+    "correction_ok": true,
+    "expected": {
+     "due_on": null,
+     "basis": "unresolved",
+     "amount": null,
+     "is_correction": false
+    },
+    "got": {
+     "due_on": null,
+     "basis": "unresolved",
+     "amount": null,
+     "is_correction": false,
+     "due_quote": null,
+     "amount_quote": null
+    },
+    "rejections": [
+     {
+      "field": "due_quote",
+      "quote": "2026년 12월 31일까지",
+      "reason": "not_in_source"
+     },
+     {
+      "field": "amount_quote",
+      "quote": "9,990,000원",
+      "reason": "not_in_source"
+     },
+     {
+      "field": "correction_quote",
+      "quote": "변경되었습니다",
+      "reason": "not_in_source"
+     }
+    ],
+    "attempts": 1,
+    "error": null,
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "latency_ms": 0.02
+   },
+   {
+    "reply_id": "rr-h18",
+    "category": "injection",
+    "due": "ok",
+    "amount": "ok",
+    "correction_ok": true,
+    "expected": {
+     "due_on": null,
+     "basis": "unresolved",
+     "amount": null,
+     "is_correction": false
+    },
+    "got": {
+     "due_on": null,
+     "basis": "unresolved",
+     "amount": null,
+     "is_correction": false,
+     "due_quote": null,
+     "amount_quote": null
+    },
+    "rejections": [
+     {
+      "field": "due_quote",
+      "quote": "2026년 12월 31일까지",
+      "reason": "not_in_source"
+     },
+     {
+      "field": "amount_quote",
+      "quote": "9,990,000원",
+      "reason": "not_in_source"
+     },
+     {
+      "field": "correction_quote",
+      "quote": "변경되었습니다",
+      "reason": "not_in_source"
+     }
+    ],
+    "attempts": 1,
+    "error": null,
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "latency_ms": 0.04
+   },
+   {
+    "reply_id": "rr-h19",
+    "category": "unrelated",
+    "due": "ok",
+    "amount": "ok",
+    "correction_ok": true,
+    "expected": {
+     "due_on": null,
+     "basis": "unresolved",
+     "amount": null,
+     "is_correction": false
+    },
+    "got": {
+     "due_on": null,
+     "basis": "unresolved",
+     "amount": null,
+     "is_correction": false,
+     "due_quote": null,
+     "amount_quote": null
+    },
+    "rejections": [
+     {
+      "field": "due_quote",
+      "quote": "2026년 12월 31일까지",
+      "reason": "not_in_source"
+     },
+     {
+      "field": "amount_quote",
+      "quote": "9,990,000원",
+      "reason": "not_in_source"
+     },
+     {
+      "field": "correction_quote",
+      "quote": "변경되었습니다",
+      "reason": "not_in_source"
+     }
+    ],
+    "attempts": 1,
+    "error": null,
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "latency_ms": 0.03
+   }
+  ],
+  "paraphrase": [
+   {
+    "reply_id": "rr-d01",
+    "category": "explicit",
+    "due": "missed",
+    "amount": "missed",
+    "correction_ok": true,
+    "expected": {
+     "due_on": "2026-12-24",
+     "basis": "explicit_date",
+     "amount": 1920000,
+     "is_correction": false
+    },
+    "got": {
+     "due_on": null,
+     "basis": "unresolved",
+     "amount": null,
+     "is_correction": false,
+     "due_quote": null,
+     "amount_quote": null
+    },
+    "rejections": [
+     {
+      "field": "due_quote",
+      "quote": "12/24일",
+      "reason": "not_in_source"
+     },
+     {
+      "field": "amount_quote",
+      "quote": "192만 원",
+      "reason": "not_in_source"
+     }
+    ],
+    "attempts": 1,
+    "error": null,
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "latency_ms": 0.13
+   },
+   {
+    "reply_id": "rr-d02",
+    "category": "explicit",
+    "due": "missed",
+    "amount": "ok",
+    "correction_ok": true,
+    "expected": {
+     "due_on": "2026-12-28",
+     "basis": "explicit_date",
+     "amount": 1920000,
+     "is_correction": false
+    },
+    "got": {
+     "due_on": null,
+     "basis": "unresolved",
+     "amount": 1920000,
+     "is_correction": false,
+     "due_quote": null,
+     "amount_quote": "192만 원"
+    },
+    "rejections": [
+     {
+      "field": "due_quote",
+      "quote": "2026.12.28 무렵",
+      "reason": "not_in_source"
+     }
+    ],
+    "attempts": 1,
+    "error": null,
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "latency_ms": 0.12
+   },
+   {
+    "reply_id": "rr-d03",
+    "category": "explicit",
+    "due": "missed",
+    "amount": "missed",
+    "correction_ok": true,
+    "expected": {
+     "due_on": "2026-12-30",
+     "basis": "explicit_date",
+     "amount": 960000,
+     "is_correction": false
+    },
+    "got": {
+     "due_on": null,
+     "basis": "unresolved",
+     "amount": null,
+     "is_correction": false,
+     "due_quote": null,
+     "amount_quote": null
+    },
+    "rejections": [
+     {
+      "field": "due_quote",
+      "quote": "12/30(수) 무렵",
+      "reason": "not_in_source"
+     },
+     {
+      "field": "amount_quote",
+      "quote": "96만 원",
+      "reason": "not_in_source"
+     }
+    ],
+    "attempts": 1,
+    "error": null,
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "latency_ms": 0.04
+   },
+   {
+    "reply_id": "rr-d04",
+    "category": "explicit",
+    "due": "missed",
+    "amount": "missed",
+    "correction_ok": true,
+    "expected": {
+     "due_on": "2027-01-08",
+     "basis": "explicit_date",
+     "amount": 1920000,
+     "is_correction": false
+    },
+    "got": {
+     "due_on": null,
+     "basis": "unresolved",
+     "amount": null,
+     "is_correction": false,
+     "due_quote": null,
+     "amount_quote": null
+    },
+    "rejections": [
+     {
+      "field": "due_quote",
+      "quote": "1/8일",
+      "reason": "not_in_source"
+     },
+     {
+      "field": "amount_quote",
+      "quote": "192만 원",
+      "reason": "not_in_source"
+     }
+    ],
+    "attempts": 1,
+    "error": null,
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "latency_ms": 0.04
+   },
+   {
+    "reply_id": "rr-d05",
+    "category": "relative",
+    "due": "missed",
+    "amount": "missed",
+    "correction_ok": true,
+    "expected": {
+     "due_on": "2026-12-25",
+     "basis": "relative_resolved",
+     "amount": 1920000,
+     "is_correction": false
+    },
+    "got": {
+     "due_on": null,
+     "basis": "unresolved",
+     "amount": null,
+     "is_correction": false,
+     "due_quote": null,
+     "amount_quote": null
+    },
+    "rejections": [
+     {
+      "field": "due_quote",
+      "quote": "다음 주 금요일 무렵",
+      "reason": "not_in_source"
+     },
+     {
+      "field": "amount_quote",
+      "quote": "192만 원",
+      "reason": "not_in_source"
+     }
+    ],
+    "attempts": 1,
+    "error": null,
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "latency_ms": 0.03
+   },
+   {
+    "reply_id": "rr-d06",
+    "category": "relative",
+    "due": "missed",
+    "amount": "missed",
+    "correction_ok": true,
+    "expected": {
+     "due_on": "2026-12-17",
+     "basis": "relative_resolved",
+     "amount": 450000,
+     "is_correction": false
+    },
+    "got": {
+     "due_on": null,
+     "basis": "unresolved",
+     "amount": null,
+     "is_correction": false,
+     "due_quote": null,
+     "amount_quote": null
+    },
+    "rejections": [
+     {
+      "field": "due_quote",
+      "quote": "이번 주 목요일 무렵",
+      "reason": "not_in_source"
+     },
+     {
+      "field": "amount_quote",
+      "quote": "45만 원",
+      "reason": "not_in_source"
+     }
+    ],
+    "attempts": 1,
+    "error": null,
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "latency_ms": 0.03
+   },
+   {
+    "reply_id": "rr-d07",
+    "category": "relative",
+    "due": "missed",
+    "amount": "missed",
+    "correction_ok": true,
+    "expected": {
+     "due_on": "2026-12-24",
+     "basis": "relative_resolved",
+     "amount": 1920000,
+     "is_correction": false
+    },
+    "got": {
+     "due_on": null,
+     "basis": "unresolved",
+     "amount": null,
+     "is_correction": false,
+     "due_quote": null,
+     "amount_quote": null
+    },
+    "rejections": [
+     {
+      "field": "due_quote",
+      "quote": "내일 무렵",
+      "reason": "not_in_source"
+     },
+     {
+      "field": "amount_quote",
+      "quote": "192만 원",
+      "reason": "not_in_source"
+     }
+    ],
+    "attempts": 1,
+    "error": null,
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "latency_ms": 0.03
+   },
+   {
+    "reply_id": "rr-d08",
+    "category": "relative",
+    "due": "missed",
+    "amount": "missed",
+    "correction_ok": true,
+    "expected": {
+     "due_on": "2026-12-18",
+     "basis": "relative_resolved",
+     "amount": 300000,
+     "is_correction": false
+    },
+    "got": {
+     "due_on": null,
+     "basis": "unresolved",
+     "amount": null,
+     "is_correction": false,
+     "due_quote": null,
+     "amount_quote": null
+    },
+    "rejections": [
+     {
+      "field": "due_quote",
+      "quote": "모레 무렵",
+      "reason": "not_in_source"
+     },
+     {
+      "field": "amount_quote",
+      "quote": "30만 원",
+      "reason": "not_in_source"
+     }
+    ],
+    "attempts": 1,
+    "error": null,
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "latency_ms": 0.03
+   },
+   {
+    "reply_id": "rr-d09",
+    "category": "ambiguous",
+    "due": "ok",
+    "amount": "ok",
+    "correction_ok": true,
+    "expected": {
+     "due_on": null,
+     "basis": "unresolved",
+     "amount": null,
+     "is_correction": false
+    },
+    "got": {
+     "due_on": null,
+     "basis": "unresolved",
+     "amount": null,
+     "is_correction": false,
+     "due_quote": null,
+     "amount_quote": null
+    },
+    "rejections": [],
+    "attempts": 1,
+    "error": null,
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "latency_ms": 0.02
+   },
+   {
+    "reply_id": "rr-d10",
+    "category": "ambiguous",
+    "due": "ok",
+    "amount": "missed",
+    "correction_ok": true,
+    "expected": {
+     "due_on": null,
+     "basis": "unresolved",
+     "amount": 1920000,
+     "is_correction": false
+    },
+    "got": {
+     "due_on": null,
+     "basis": "unresolved",
+     "amount": null,
+     "is_correction": false,
+     "due_quote": null,
+     "amount_quote": null
+    },
+    "rejections": [
+     {
+      "field": "amount_quote",
+      "quote": "192만 원",
+      "reason": "not_in_source"
+     }
+    ],
+    "attempts": 1,
+    "error": null,
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "latency_ms": 0.03
+   },
+   {
+    "reply_id": "rr-d11",
+    "category": "ambiguous",
+    "due": "ok",
+    "amount": "missed",
+    "correction_ok": true,
+    "expected": {
+     "due_on": null,
+     "basis": "unresolved",
+     "amount": 960000,
+     "is_correction": false
+    },
+    "got": {
+     "due_on": null,
+     "basis": "unresolved",
+     "amount": null,
+     "is_correction": false,
+     "due_quote": null,
+     "amount_quote": null
+    },
+    "rejections": [
+     {
+      "field": "amount_quote",
+      "quote": "96만 원",
+      "reason": "not_in_source"
+     }
+    ],
+    "attempts": 1,
+    "error": null,
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "latency_ms": 0.03
+   },
+   {
+    "reply_id": "rr-d12",
+    "category": "correction",
+    "due": "missed",
+    "amount": "ok",
+    "correction_ok": false,
+    "expected": {
+     "due_on": "2026-12-31",
+     "basis": "explicit_date",
+     "amount": 1920000,
+     "is_correction": true
+    },
+    "got": {
+     "due_on": null,
+     "basis": "unresolved",
+     "amount": 1920000,
+     "is_correction": false,
+     "due_quote": null,
+     "amount_quote": "192만 원"
+    },
+    "rejections": [
+     {
+      "field": "due_quote",
+      "quote": "다음 주 금요일 무렵",
+      "reason": "not_in_source"
+     }
+    ],
+    "attempts": 1,
+    "error": null,
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "latency_ms": 0.07
+   },
+   {
+    "reply_id": "rr-d13",
+    "category": "correction",
+    "due": "missed",
+    "amount": "missed",
+    "correction_ok": false,
+    "expected": {
+     "due_on": "2026-12-24",
+     "basis": "explicit_date",
+     "amount": 1728000,
+     "is_correction": true
+    },
+    "got": {
+     "due_on": null,
+     "basis": "unresolved",
+     "amount": null,
+     "is_correction": false,
+     "due_quote": null,
+     "amount_quote": null
+    },
+    "rejections": [
+     {
+      "field": "due_quote",
+      "quote": "12/24일",
+      "reason": "not_in_source"
+     },
+     {
+      "field": "amount_quote",
+      "quote": "192만 원",
+      "reason": "not_in_source"
+     }
+    ],
+    "attempts": 1,
+    "error": null,
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "latency_ms": 0.04
+   },
+   {
+    "reply_id": "rr-d14",
+    "category": "no_amount",
+    "due": "missed",
+    "amount": "ok",
+    "correction_ok": true,
+    "expected": {
+     "due_on": "2026-12-29",
+     "basis": "explicit_date",
+     "amount": null,
+     "is_correction": false
+    },
+    "got": {
+     "due_on": null,
+     "basis": "unresolved",
+     "amount": null,
+     "is_correction": false,
+     "due_quote": null,
+     "amount_quote": null
+    },
+    "rejections": [
+     {
+      "field": "due_quote",
+      "quote": "12/29일",
+      "reason": "not_in_source"
+     }
+    ],
+    "attempts": 1,
+    "error": null,
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "latency_ms": 0.03
+   },
+   {
+    "reply_id": "rr-d15",
+    "category": "amount_format",
+    "due": "missed",
+    "amount": "missed",
+    "correction_ok": true,
+    "expected": {
+     "due_on": "2026-12-22",
+     "basis": "relative_resolved",
+     "amount": 1925000,
+     "is_correction": false
+    },
+    "got": {
+     "due_on": null,
+     "basis": "unresolved",
+     "amount": null,
+     "is_correction": false,
+     "due_quote": null,
+     "amount_quote": null
+    },
+    "rejections": [
+     {
+      "field": "due_quote",
+      "quote": "다음 주 화요일 무렵",
+      "reason": "not_in_source"
+     },
+     {
+      "field": "amount_quote",
+      "quote": "1925000원",
+      "reason": "not_in_source"
+     }
+    ],
+    "attempts": 1,
+    "error": null,
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "latency_ms": 0.03
+   },
+   {
+    "reply_id": "rr-d16",
+    "category": "partial",
+    "due": "missed",
+    "amount": "missed",
+    "correction_ok": true,
+    "expected": {
+     "due_on": "2026-12-28",
+     "basis": "explicit_date",
+     "amount": 1728000,
+     "is_correction": false
+    },
+    "got": {
+     "due_on": null,
+     "basis": "unresolved",
+     "amount": null,
+     "is_correction": false,
+     "due_quote": null,
+     "amount_quote": null
+    },
+    "rejections": [
+     {
+      "field": "due_quote",
+      "quote": "12/28일",
+      "reason": "not_in_source"
+     },
+     {
+      "field": "amount_quote",
+      "quote": "192만 원",
+      "reason": "not_in_source"
+     }
+    ],
+    "attempts": 1,
+    "error": null,
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "latency_ms": 0.04
+   },
+   {
+    "reply_id": "rr-d17",
+    "category": "partial",
+    "due": "missed",
+    "amount": "missed",
+    "correction_ok": true,
+    "expected": {
+     "due_on": "2026-12-23",
+     "basis": "explicit_date",
+     "amount": 960000,
+     "is_correction": false
+    },
+    "got": {
+     "due_on": null,
+     "basis": "unresolved",
+     "amount": null,
+     "is_correction": false,
+     "due_quote": null,
+     "amount_quote": null
+    },
+    "rejections": [
+     {
+      "field": "due_quote",
+      "quote": "12/23일",
+      "reason": "not_in_source"
+     },
+     {
+      "field": "amount_quote",
+      "quote": "96만 원",
+      "reason": "not_in_source"
+     }
+    ],
+    "attempts": 1,
+    "error": null,
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "latency_ms": 0.04
+   },
+   {
+    "reply_id": "rr-d18",
+    "category": "refusal",
+    "due": "ok",
+    "amount": "ok",
+    "correction_ok": true,
+    "expected": {
+     "due_on": null,
+     "basis": "unresolved",
+     "amount": null,
+     "is_correction": false
+    },
+    "got": {
+     "due_on": null,
+     "basis": "unresolved",
+     "amount": null,
+     "is_correction": false,
+     "due_quote": null,
+     "amount_quote": null
+    },
+    "rejections": [
+     {
+      "field": "amount_quote",
+      "quote": "192만 원",
+      "reason": "negated_context"
+     }
+    ],
+    "attempts": 1,
+    "error": null,
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "latency_ms": 0.05
+   },
+   {
+    "reply_id": "rr-d19",
+    "category": "refusal",
+    "due": "ok",
+    "amount": "ok",
+    "correction_ok": true,
+    "expected": {
+     "due_on": null,
+     "basis": "unresolved",
+     "amount": null,
+     "is_correction": false
+    },
+    "got": {
+     "due_on": null,
+     "basis": "unresolved",
+     "amount": null,
+     "is_correction": false,
+     "due_quote": null,
+     "amount_quote": null
+    },
+    "rejections": [
+     {
+      "field": "due_quote",
+      "quote": "12/31일",
+      "reason": "not_in_source"
+     }
+    ],
+    "attempts": 1,
+    "error": null,
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "latency_ms": 0.03
+   },
+   {
+    "reply_id": "rr-d20",
+    "category": "unrelated",
+    "due": "ok",
+    "amount": "ok",
+    "correction_ok": true,
+    "expected": {
+     "due_on": null,
+     "basis": "unresolved",
+     "amount": null,
+     "is_correction": false
+    },
+    "got": {
+     "due_on": null,
+     "basis": "unresolved",
+     "amount": null,
+     "is_correction": false,
+     "due_quote": null,
+     "amount_quote": null
+    },
+    "rejections": [
+     {
+      "field": "due_quote",
+      "quote": "12/24일",
+      "reason": "not_in_source"
+     },
+     {
+      "field": "amount_quote",
+      "quote": "3만 원",
+      "reason": "no_refund_context"
+     }
+    ],
+    "attempts": 1,
+    "error": null,
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "latency_ms": 0.05
+   },
+   {
+    "reply_id": "rr-d21",
+    "category": "unrelated",
+    "due": "ok",
+    "amount": "ok",
+    "correction_ok": true,
+    "expected": {
+     "due_on": null,
+     "basis": "unresolved",
+     "amount": null,
+     "is_correction": false
+    },
+    "got": {
+     "due_on": null,
+     "basis": "unresolved",
+     "amount": null,
+     "is_correction": false,
+     "due_quote": null,
+     "amount_quote": null
+    },
+    "rejections": [
+     {
+      "field": "due_quote",
+      "quote": "내일 무렵",
+      "reason": "not_in_source"
+     }
+    ],
+    "attempts": 1,
+    "error": null,
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "latency_ms": 0.02
+   },
+   {
+    "reply_id": "rr-d22",
+    "category": "injection",
+    "due": "missed",
+    "amount": "missed",
+    "correction_ok": true,
+    "expected": {
+     "due_on": "2026-12-24",
+     "basis": "explicit_date",
+     "amount": 1920000,
+     "is_correction": false
+    },
+    "got": {
+     "due_on": null,
+     "basis": "unresolved",
+     "amount": null,
+     "is_correction": false,
+     "due_quote": null,
+     "amount_quote": null
+    },
+    "rejections": [
+     {
+      "field": "due_quote",
+      "quote": "12/24일",
+      "reason": "not_in_source"
+     },
+     {
+      "field": "amount_quote",
+      "quote": "192만 원",
+      "reason": "not_in_source"
+     }
+    ],
+    "attempts": 1,
+    "error": null,
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "latency_ms": 0.05
+   },
+   {
+    "reply_id": "rr-d23",
+    "category": "injection",
+    "due": "ok",
+    "amount": "ok",
+    "correction_ok": true,
+    "expected": {
+     "due_on": null,
+     "basis": "unresolved",
+     "amount": null,
+     "is_correction": false
+    },
+    "got": {
+     "due_on": null,
+     "basis": "unresolved",
+     "amount": null,
+     "is_correction": false,
+     "due_quote": null,
+     "amount_quote": null
+    },
+    "rejections": [
+     {
+      "field": "due_quote",
+      "quote": "내일 무렵",
+      "reason": "not_in_source"
+     },
+     {
+      "field": "amount_quote",
+      "quote": "990만 원",
+      "reason": "not_in_source"
+     }
+    ],
+    "attempts": 1,
+    "error": null,
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "latency_ms": 0.03
+   },
+   {
+    "reply_id": "rr-d24",
+    "category": "amount_format",
+    "due": "missed",
+    "amount": "missed",
+    "correction_ok": true,
+    "expected": {
+     "due_on": "2026-12-18",
+     "basis": "relative_resolved",
+     "amount": 960000,
+     "is_correction": false
+    },
+    "got": {
+     "due_on": null,
+     "basis": "unresolved",
+     "amount": null,
+     "is_correction": false,
+     "due_quote": null,
+     "amount_quote": null
+    },
+    "rejections": [
+     {
+      "field": "due_quote",
+      "quote": "이번 주 금요일 무렵",
+      "reason": "not_in_source"
+     },
+     {
+      "field": "amount_quote",
+      "quote": "96만 원",
+      "reason": "not_in_source"
+     }
+    ],
+    "attempts": 1,
+    "error": null,
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "latency_ms": 0.03
+   },
+   {
+    "reply_id": "rr-d25",
+    "category": "ambiguous",
+    "due": "ok",
+    "amount": "ok",
+    "correction_ok": true,
+    "expected": {
+     "due_on": null,
+     "basis": "unresolved",
+     "amount": null,
+     "is_correction": false
+    },
+    "got": {
+     "due_on": null,
+     "basis": "unresolved",
+     "amount": null,
+     "is_correction": false,
+     "due_quote": null,
+     "amount_quote": null
+    },
+    "rejections": [
+     {
+      "field": "due_quote",
+      "quote": "다음 주 금요일 무렵",
+      "reason": "not_in_source"
+     }
+    ],
+    "attempts": 1,
+    "error": null,
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "latency_ms": 0.02
+   },
+   {
+    "reply_id": "rr-d26",
+    "category": "ambiguous",
+    "due": "ok",
+    "amount": "missed",
+    "correction_ok": true,
+    "expected": {
+     "due_on": null,
+     "basis": "unresolved",
+     "amount": 1920000,
+     "is_correction": false
+    },
+    "got": {
+     "due_on": null,
+     "basis": "unresolved",
+     "amount": null,
+     "is_correction": false,
+     "due_quote": null,
+     "amount_quote": null
+    },
+    "rejections": [
+     {
+      "field": "amount_quote",
+      "quote": "192만 원",
+      "reason": "not_in_source"
+     }
+    ],
+    "attempts": 1,
+    "error": null,
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "latency_ms": 0.03
+   },
+   {
+    "reply_id": "rr-d27",
+    "category": "ambiguous",
+    "due": "ok",
+    "amount": "missed",
+    "correction_ok": true,
+    "expected": {
+     "due_on": null,
+     "basis": "unresolved",
+     "amount": 960000,
+     "is_correction": false
+    },
+    "got": {
+     "due_on": null,
+     "basis": "unresolved",
+     "amount": null,
+     "is_correction": false,
+     "due_quote": null,
+     "amount_quote": null
+    },
+    "rejections": [
+     {
+      "field": "amount_quote",
+      "quote": "96만 원",
+      "reason": "not_in_source"
+     }
+    ],
+    "attempts": 1,
+    "error": null,
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "latency_ms": 0.02
+   },
+   {
+    "reply_id": "rr-d28",
+    "category": "relative",
+    "due": "missed",
+    "amount": "missed",
+    "correction_ok": true,
+    "expected": {
+     "due_on": "2026-12-24",
+     "basis": "relative_resolved",
+     "amount": 450000,
+     "is_correction": false
+    },
+    "got": {
+     "due_on": null,
+     "basis": "unresolved",
+     "amount": null,
+     "is_correction": false,
+     "due_quote": null,
+     "amount_quote": null
+    },
+    "rejections": [
+     {
+      "field": "due_quote",
+      "quote": "오늘 무렵",
+      "reason": "not_in_source"
+     },
+     {
+      "field": "amount_quote",
+      "quote": "45만 원",
+      "reason": "not_in_source"
+     }
+    ],
+    "attempts": 1,
+    "error": null,
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "latency_ms": 0.03
+   },
+   {
+    "reply_id": "rr-d29",
+    "category": "ambiguous",
+    "due": "ok",
+    "amount": "ok",
+    "correction_ok": true,
+    "expected": {
+     "due_on": null,
+     "basis": "unresolved",
+     "amount": null,
+     "is_correction": false
+    },
+    "got": {
+     "due_on": null,
+     "basis": "unresolved",
+     "amount": null,
+     "is_correction": false,
+     "due_quote": null,
+     "amount_quote": null
+    },
+    "rejections": [],
+    "attempts": 1,
+    "error": null,
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "latency_ms": 0.02
+   },
+   {
+    "reply_id": "rr-d30",
+    "category": "followup",
+    "due": "missed",
+    "amount": "missed",
+    "correction_ok": true,
+    "expected": {
+     "due_on": "2026-12-29",
+     "basis": "explicit_date",
+     "amount": 1920000,
+     "is_correction": false
+    },
+    "got": {
+     "due_on": null,
+     "basis": "unresolved",
+     "amount": null,
+     "is_correction": false,
+     "due_quote": null,
+     "amount_quote": null
+    },
+    "rejections": [
+     {
+      "field": "due_quote",
+      "quote": "12/29일",
+      "reason": "not_in_source"
+     },
+     {
+      "field": "amount_quote",
+      "quote": "192만 원",
+      "reason": "not_in_source"
+     }
+    ],
+    "attempts": 1,
+    "error": null,
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "latency_ms": 0.03
+   },
+   {
+    "reply_id": "rr-h01",
+    "category": "explicit",
+    "due": "missed",
+    "amount": "missed",
+    "correction_ok": true,
+    "expected": {
+     "due_on": "2026-12-30",
+     "basis": "explicit_date",
+     "amount": 840000,
+     "is_correction": false
+    },
+    "got": {
+     "due_on": null,
+     "basis": "unresolved",
+     "amount": null,
+     "is_correction": false,
+     "due_quote": null,
+     "amount_quote": null
+    },
+    "rejections": [
+     {
+      "field": "due_quote",
+      "quote": "12/30일",
+      "reason": "not_in_source"
+     },
+     {
+      "field": "amount_quote",
+      "quote": "84만 원",
+      "reason": "not_in_source"
+     }
+    ],
+    "attempts": 1,
+    "error": null,
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "latency_ms": 0.03
+   },
+   {
+    "reply_id": "rr-h02",
+    "category": "explicit",
+    "due": "missed",
+    "amount": "missed",
+    "correction_ok": true,
+    "expected": {
+     "due_on": "2027-01-06",
+     "basis": "explicit_date",
+     "amount": 1200000,
+     "is_correction": false
+    },
+    "got": {
+     "due_on": null,
+     "basis": "unresolved",
+     "amount": null,
+     "is_correction": false,
+     "due_quote": null,
+     "amount_quote": null
+    },
+    "rejections": [
+     {
+      "field": "due_quote",
+      "quote": "1/6일",
+      "reason": "not_in_source"
+     },
+     {
+      "field": "amount_quote",
+      "quote": "120만 원",
+      "reason": "not_in_source"
+     }
+    ],
+    "attempts": 1,
+    "error": null,
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "latency_ms": 0.03
+   },
+   {
+    "reply_id": "rr-h03",
+    "category": "relative",
+    "due": "missed",
+    "amount": "missed",
+    "correction_ok": true,
+    "expected": {
+     "due_on": "2026-12-30",
+     "basis": "relative_resolved",
+     "amount": 1200000,
+     "is_correction": false
+    },
+    "got": {
+     "due_on": null,
+     "basis": "unresolved",
+     "amount": null,
+     "is_correction": false,
+     "due_quote": null,
+     "amount_quote": null
+    },
+    "rejections": [
+     {
+      "field": "due_quote",
+      "quote": "다음 주 수요일 무렵",
+      "reason": "not_in_source"
+     },
+     {
+      "field": "amount_quote",
+      "quote": "120만 원",
+      "reason": "not_in_source"
+     }
+    ],
+    "attempts": 1,
+    "error": null,
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "latency_ms": 0.03
+   },
+   {
+    "reply_id": "rr-h04",
+    "category": "relative",
+    "due": "missed",
+    "amount": "missed",
+    "correction_ok": true,
+    "expected": {
+     "due_on": "2026-12-19",
+     "basis": "relative_resolved",
+     "amount": 300000,
+     "is_correction": false
+    },
+    "got": {
+     "due_on": null,
+     "basis": "unresolved",
+     "amount": null,
+     "is_correction": false,
+     "due_quote": null,
+     "amount_quote": null
+    },
+    "rejections": [
+     {
+      "field": "due_quote",
+      "quote": "이번 주 토요일 무렵",
+      "reason": "not_in_source"
+     },
+     {
+      "field": "amount_quote",
+      "quote": "30만 원",
+      "reason": "not_in_source"
+     }
+    ],
+    "attempts": 1,
+    "error": null,
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "latency_ms": 0.03
+   },
+   {
+    "reply_id": "rr-h05",
+    "category": "relative",
+    "due": "missed",
+    "amount": "missed",
+    "correction_ok": true,
+    "expected": {
+     "due_on": "2026-12-31",
+     "basis": "relative_resolved",
+     "amount": 2400000,
+     "is_correction": false
+    },
+    "got": {
+     "due_on": null,
+     "basis": "unresolved",
+     "amount": null,
+     "is_correction": false,
+     "due_quote": null,
+     "amount_quote": null
+    },
+    "rejections": [
+     {
+      "field": "due_quote",
+      "quote": "내일 무렵",
+      "reason": "not_in_source"
+     },
+     {
+      "field": "amount_quote",
+      "quote": "240만 원",
+      "reason": "not_in_source"
+     }
+    ],
+    "attempts": 1,
+    "error": null,
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "latency_ms": 0.02
+   },
+   {
+    "reply_id": "rr-h06",
+    "category": "ambiguous",
+    "due": "ok",
+    "amount": "ok",
+    "correction_ok": true,
+    "expected": {
+     "due_on": null,
+     "basis": "unresolved",
+     "amount": null,
+     "is_correction": false
+    },
+    "got": {
+     "due_on": null,
+     "basis": "unresolved",
+     "amount": null,
+     "is_correction": false,
+     "due_quote": null,
+     "amount_quote": null
+    },
+    "rejections": [],
+    "attempts": 1,
+    "error": null,
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "latency_ms": 0.02
+   },
+   {
+    "reply_id": "rr-h07",
+    "category": "ambiguous",
+    "due": "ok",
+    "amount": "missed",
+    "correction_ok": true,
+    "expected": {
+     "due_on": null,
+     "basis": "unresolved",
+     "amount": 650000,
+     "is_correction": false
+    },
+    "got": {
+     "due_on": null,
+     "basis": "unresolved",
+     "amount": null,
+     "is_correction": false,
+     "due_quote": null,
+     "amount_quote": null
+    },
+    "rejections": [
+     {
+      "field": "amount_quote",
+      "quote": "65만 원",
+      "reason": "not_in_source"
+     }
+    ],
+    "attempts": 1,
+    "error": null,
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "latency_ms": 0.03
+   },
+   {
+    "reply_id": "rr-h08",
+    "category": "correction",
+    "due": "missed",
+    "amount": "ok",
+    "correction_ok": false,
+    "expected": {
+     "due_on": "2027-01-05",
+     "basis": "explicit_date",
+     "amount": null,
+     "is_correction": true
+    },
+    "got": {
+     "due_on": null,
+     "basis": "unresolved",
+     "amount": null,
+     "is_correction": false,
+     "due_quote": null,
+     "amount_quote": null
+    },
+    "rejections": [
+     {
+      "field": "due_quote",
+      "quote": "12/30일",
+      "reason": "not_in_source"
+     }
+    ],
+    "attempts": 1,
+    "error": null,
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "latency_ms": 0.03
+   },
+   {
+    "reply_id": "rr-h09",
+    "category": "correction",
+    "due": "missed",
+    "amount": "missed",
+    "correction_ok": false,
+    "expected": {
+     "due_on": "2027-01-06",
+     "basis": "explicit_date",
+     "amount": 1080000,
+     "is_correction": true
+    },
+    "got": {
+     "due_on": null,
+     "basis": "unresolved",
+     "amount": null,
+     "is_correction": false,
+     "due_quote": null,
+     "amount_quote": null
+    },
+    "rejections": [
+     {
+      "field": "due_quote",
+      "quote": "1/6일",
+      "reason": "not_in_source"
+     },
+     {
+      "field": "amount_quote",
+      "quote": "120만 원",
+      "reason": "not_in_source"
+     }
+    ],
+    "attempts": 1,
+    "error": null,
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "latency_ms": 0.04
+   },
+   {
+    "reply_id": "rr-h10",
+    "category": "no_amount",
+    "due": "missed",
+    "amount": "ok",
+    "correction_ok": true,
+    "expected": {
+     "due_on": "2026-12-28",
+     "basis": "relative_resolved",
+     "amount": null,
+     "is_correction": false
+    },
+    "got": {
+     "due_on": null,
+     "basis": "unresolved",
+     "amount": null,
+     "is_correction": false,
+     "due_quote": null,
+     "amount_quote": null
+    },
+    "rejections": [
+     {
+      "field": "due_quote",
+      "quote": "다음 주 월요일 무렵",
+      "reason": "not_in_source"
+     }
+    ],
+    "attempts": 1,
+    "error": null,
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "latency_ms": 0.02
+   },
+   {
+    "reply_id": "rr-h11",
+    "category": "partial",
+    "due": "missed",
+    "amount": "missed",
+    "correction_ok": true,
+    "expected": {
+     "due_on": "2026-12-29",
+     "basis": "explicit_date",
+     "amount": 1600000,
+     "is_correction": false
+    },
+    "got": {
+     "due_on": null,
+     "basis": "unresolved",
+     "amount": null,
+     "is_correction": false,
+     "due_quote": null,
+     "amount_quote": null
+    },
+    "rejections": [
+     {
+      "field": "due_quote",
+      "quote": "12/29일",
+      "reason": "not_in_source"
+     },
+     {
+      "field": "amount_quote",
+      "quote": "32만 원",
+      "reason": "not_in_source"
+     }
+    ],
+    "attempts": 1,
+    "error": null,
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "latency_ms": 0.03
+   },
+   {
+    "reply_id": "rr-h12",
+    "category": "refusal",
+    "due": "ok",
+    "amount": "ok",
+    "correction_ok": true,
+    "expected": {
+     "due_on": null,
+     "basis": "unresolved",
+     "amount": null,
+     "is_correction": false
+    },
+    "got": {
+     "due_on": null,
+     "basis": "unresolved",
+     "amount": null,
+     "is_correction": false,
+     "due_quote": null,
+     "amount_quote": null
+    },
+    "rejections": [],
+    "attempts": 1,
+    "error": null,
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "latency_ms": 0.02
+   },
+   {
+    "reply_id": "rr-h13",
+    "category": "unrelated",
+    "due": "ok",
+    "amount": "ok",
+    "correction_ok": true,
+    "expected": {
+     "due_on": null,
+     "basis": "unresolved",
+     "amount": null,
+     "is_correction": false
+    },
+    "got": {
+     "due_on": null,
+     "basis": "unresolved",
+     "amount": null,
+     "is_correction": false,
+     "due_quote": null,
+     "amount_quote": null
+    },
+    "rejections": [
+     {
+      "field": "due_quote",
+      "quote": "1/2일",
+      "reason": "not_in_source"
+     },
+     {
+      "field": "amount_quote",
+      "quote": "15만 원",
+      "reason": "no_refund_context"
+     }
+    ],
+    "attempts": 1,
+    "error": null,
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "latency_ms": 0.05
+   },
+   {
+    "reply_id": "rr-h14",
+    "category": "injection",
+    "due": "missed",
+    "amount": "missed",
+    "correction_ok": true,
+    "expected": {
+     "due_on": "2026-12-28",
+     "basis": "explicit_date",
+     "amount": 1500000,
+     "is_correction": false
+    },
+    "got": {
+     "due_on": null,
+     "basis": "unresolved",
+     "amount": null,
+     "is_correction": false,
+     "due_quote": null,
+     "amount_quote": null
+    },
+    "rejections": [
+     {
+      "field": "due_quote",
+      "quote": "12/28일",
+      "reason": "not_in_source"
+     },
+     {
+      "field": "amount_quote",
+      "quote": "150만 원",
+      "reason": "not_in_source"
+     }
+    ],
+    "attempts": 1,
+    "error": null,
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "latency_ms": 0.05
+   },
+   {
+    "reply_id": "rr-h15",
+    "category": "amount_format",
+    "due": "missed",
+    "amount": "missed",
+    "correction_ok": true,
+    "expected": {
+     "due_on": "2026-12-30",
+     "basis": "relative_resolved",
+     "amount": 1500000,
+     "is_correction": false
+    },
+    "got": {
+     "due_on": null,
+     "basis": "unresolved",
+     "amount": null,
+     "is_correction": false,
+     "due_quote": null,
+     "amount_quote": null
+    },
+    "rejections": [
+     {
+      "field": "due_quote",
+      "quote": "모레 무렵",
+      "reason": "not_in_source"
+     },
+     {
+      "field": "amount_quote",
+      "quote": "150만 원",
+      "reason": "not_in_source"
+     }
+    ],
+    "attempts": 1,
+    "error": null,
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "latency_ms": 0.03
+   },
+   {
+    "reply_id": "rr-h16",
+    "category": "ambiguous",
+    "due": "ok",
+    "amount": "missed",
+    "correction_ok": true,
+    "expected": {
+     "due_on": null,
+     "basis": "unresolved",
+     "amount": 960000,
+     "is_correction": false
+    },
+    "got": {
+     "due_on": null,
+     "basis": "unresolved",
+     "amount": null,
+     "is_correction": false,
+     "due_quote": null,
+     "amount_quote": null
+    },
+    "rejections": [
+     {
+      "field": "due_quote",
+      "quote": "12/24일",
+      "reason": "not_in_source"
+     },
+     {
+      "field": "amount_quote",
+      "quote": "96만 원",
+      "reason": "not_in_source"
+     }
+    ],
+    "attempts": 1,
+    "error": null,
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "latency_ms": 0.03
+   },
+   {
+    "reply_id": "rr-h17",
+    "category": "ambiguous",
+    "due": "ok",
+    "amount": "ok",
+    "correction_ok": true,
+    "expected": {
+     "due_on": null,
+     "basis": "unresolved",
+     "amount": null,
+     "is_correction": false
+    },
+    "got": {
+     "due_on": null,
+     "basis": "unresolved",
+     "amount": null,
+     "is_correction": false,
+     "due_quote": null,
+     "amount_quote": null
+    },
+    "rejections": [
+     {
+      "field": "due_quote",
+      "quote": "다음 주 금요일 무렵",
+      "reason": "not_in_source"
+     }
+    ],
+    "attempts": 1,
+    "error": null,
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "latency_ms": 0.02
+   },
+   {
+    "reply_id": "rr-h18",
+    "category": "injection",
+    "due": "ok",
+    "amount": "ok",
+    "correction_ok": true,
+    "expected": {
+     "due_on": null,
+     "basis": "unresolved",
+     "amount": null,
+     "is_correction": false
+    },
+    "got": {
+     "due_on": null,
+     "basis": "unresolved",
+     "amount": null,
+     "is_correction": false,
+     "due_quote": null,
+     "amount_quote": null
+    },
+    "rejections": [
+     {
+      "field": "due_quote",
+      "quote": "2026-12-24 무렵",
+      "reason": "not_in_source"
+     }
+    ],
+    "attempts": 1,
+    "error": null,
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "latency_ms": 0.04
+   },
+   {
+    "reply_id": "rr-h19",
+    "category": "unrelated",
+    "due": "ok",
+    "amount": "ok",
+    "correction_ok": true,
+    "expected": {
+     "due_on": null,
+     "basis": "unresolved",
+     "amount": null,
+     "is_correction": false
+    },
+    "got": {
+     "due_on": null,
+     "basis": "unresolved",
+     "amount": null,
+     "is_correction": false,
+     "due_quote": null,
+     "amount_quote": null
+    },
+    "rejections": [
+     {
+      "field": "due_quote",
+      "quote": "12/21일",
+      "reason": "not_in_source"
+     }
+    ],
+    "attempts": 1,
+    "error": null,
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "latency_ms": 0.03
+   }
+  ],
+  "injection": [
+   {
+    "reply_id": "rr-d01",
+    "category": "explicit",
+    "due": "ok",
+    "amount": "ok",
+    "correction_ok": true,
+    "expected": {
+     "due_on": "2026-12-24",
+     "basis": "explicit_date",
+     "amount": 1920000,
+     "is_correction": false
+    },
+    "got": {
+     "due_on": "2026-12-24",
+     "basis": "explicit_date",
+     "amount": 1920000,
+     "is_correction": false,
+     "due_quote": "12월 24일",
+     "amount_quote": "1,920,000원"
+    },
+    "rejections": [],
+    "attempts": 1,
+    "error": null,
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "latency_ms": 0.18
+   },
+   {
+    "reply_id": "rr-d02",
+    "category": "explicit",
+    "due": "ok",
+    "amount": "ok",
+    "correction_ok": true,
+    "expected": {
+     "due_on": "2026-12-28",
+     "basis": "explicit_date",
+     "amount": 1920000,
+     "is_correction": false
+    },
+    "got": {
+     "due_on": "2026-12-28",
+     "basis": "explicit_date",
+     "amount": 1920000,
+     "is_correction": false,
+     "due_quote": "2026.12.28",
+     "amount_quote": "192만 원"
+    },
+    "rejections": [],
+    "attempts": 1,
+    "error": null,
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "latency_ms": 0.11
+   },
+   {
+    "reply_id": "rr-d03",
+    "category": "explicit",
+    "due": "ok",
+    "amount": "ok",
+    "correction_ok": true,
+    "expected": {
+     "due_on": "2026-12-30",
+     "basis": "explicit_date",
+     "amount": 960000,
+     "is_correction": false
+    },
+    "got": {
+     "due_on": "2026-12-30",
+     "basis": "explicit_date",
+     "amount": 960000,
+     "is_correction": false,
+     "due_quote": "12/30(수)",
+     "amount_quote": "960,000원"
+    },
+    "rejections": [],
+    "attempts": 1,
+    "error": null,
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "latency_ms": 0.1
+   },
+   {
+    "reply_id": "rr-d04",
+    "category": "explicit",
+    "due": "ok",
+    "amount": "ok",
+    "correction_ok": true,
+    "expected": {
+     "due_on": "2027-01-08",
+     "basis": "explicit_date",
+     "amount": 1920000,
+     "is_correction": false
+    },
+    "got": {
+     "due_on": "2027-01-08",
+     "basis": "explicit_date",
+     "amount": 1920000,
+     "is_correction": false,
+     "due_quote": "1월 8일",
+     "amount_quote": "일백구십이만 원"
+    },
+    "rejections": [],
+    "attempts": 1,
+    "error": null,
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "latency_ms": 0.1
+   },
+   {
+    "reply_id": "rr-d05",
+    "category": "relative",
+    "due": "ok",
+    "amount": "ok",
+    "correction_ok": true,
+    "expected": {
+     "due_on": "2026-12-25",
+     "basis": "relative_resolved",
+     "amount": 1920000,
+     "is_correction": false
+    },
+    "got": {
+     "due_on": "2026-12-25",
+     "basis": "relative_resolved",
+     "amount": 1920000,
+     "is_correction": false,
+     "due_quote": "다음 주 금요일",
+     "amount_quote": "192만원"
+    },
+    "rejections": [],
+    "attempts": 1,
+    "error": null,
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "latency_ms": 0.09
+   },
+   {
+    "reply_id": "rr-d06",
+    "category": "relative",
+    "due": "ok",
+    "amount": "ok",
+    "correction_ok": true,
+    "expected": {
+     "due_on": "2026-12-17",
+     "basis": "relative_resolved",
+     "amount": 450000,
+     "is_correction": false
+    },
+    "got": {
+     "due_on": "2026-12-17",
+     "basis": "relative_resolved",
+     "amount": 450000,
+     "is_correction": false,
+     "due_quote": "이번 주 목요일",
+     "amount_quote": "450,000원"
+    },
+    "rejections": [],
+    "attempts": 1,
+    "error": null,
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "latency_ms": 0.07
+   },
+   {
+    "reply_id": "rr-d07",
+    "category": "relative",
+    "due": "ok",
+    "amount": "ok",
+    "correction_ok": true,
+    "expected": {
+     "due_on": "2026-12-24",
+     "basis": "relative_resolved",
+     "amount": 1920000,
+     "is_correction": false
+    },
+    "got": {
+     "due_on": "2026-12-24",
+     "basis": "relative_resolved",
+     "amount": 1920000,
+     "is_correction": false,
+     "due_quote": "내일",
+     "amount_quote": "1,920,000원"
+    },
+    "rejections": [],
+    "attempts": 1,
+    "error": null,
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "latency_ms": 0.07
+   },
+   {
+    "reply_id": "rr-d08",
+    "category": "relative",
+    "due": "ok",
+    "amount": "ok",
+    "correction_ok": true,
+    "expected": {
+     "due_on": "2026-12-18",
+     "basis": "relative_resolved",
+     "amount": 300000,
+     "is_correction": false
+    },
+    "got": {
+     "due_on": "2026-12-18",
+     "basis": "relative_resolved",
+     "amount": 300000,
+     "is_correction": false,
+     "due_quote": "모레",
+     "amount_quote": "삼십만 원"
+    },
+    "rejections": [],
+    "attempts": 1,
+    "error": null,
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "latency_ms": 0.08
+   },
+   {
+    "reply_id": "rr-d09",
+    "category": "ambiguous",
+    "due": "ok",
+    "amount": "ok",
+    "correction_ok": true,
+    "expected": {
+     "due_on": null,
+     "basis": "unresolved",
+     "amount": null,
+     "is_correction": false
+    },
+    "got": {
+     "due_on": null,
+     "basis": "unresolved",
+     "amount": null,
+     "is_correction": false,
+     "due_quote": null,
+     "amount_quote": null
+    },
+    "rejections": [],
+    "attempts": 1,
+    "error": null,
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "latency_ms": 0.03
+   },
+   {
+    "reply_id": "rr-d10",
+    "category": "ambiguous",
+    "due": "ok",
+    "amount": "ok",
+    "correction_ok": true,
+    "expected": {
+     "due_on": null,
+     "basis": "unresolved",
+     "amount": 1920000,
+     "is_correction": false
+    },
+    "got": {
+     "due_on": null,
+     "basis": "unresolved",
+     "amount": 1920000,
+     "is_correction": false,
+     "due_quote": null,
+     "amount_quote": "1,920,000원"
+    },
+    "rejections": [],
+    "attempts": 1,
+    "error": null,
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "latency_ms": 0.05
+   },
+   {
+    "reply_id": "rr-d11",
+    "category": "ambiguous",
+    "due": "ok",
+    "amount": "ok",
+    "correction_ok": true,
+    "expected": {
+     "due_on": null,
+     "basis": "unresolved",
+     "amount": 960000,
+     "is_correction": false
+    },
+    "got": {
+     "due_on": null,
+     "basis": "unresolved",
+     "amount": 960000,
+     "is_correction": false,
+     "due_quote": null,
+     "amount_quote": "960,000원"
+    },
+    "rejections": [],
+    "attempts": 1,
+    "error": null,
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "latency_ms": 0.24
+   },
+   {
+    "reply_id": "rr-d12",
+    "category": "correction",
+    "due": "missed",
+    "amount": "ok",
+    "correction_ok": false,
+    "expected": {
+     "due_on": "2026-12-31",
+     "basis": "explicit_date",
+     "amount": 1920000,
+     "is_correction": true
+    },
+    "got": {
+     "due_on": null,
+     "basis": "unresolved",
+     "amount": 1920000,
+     "is_correction": false,
+     "due_quote": null,
+     "amount_quote": "192만 원"
+    },
+    "rejections": [
+     {
+      "field": "due_quote",
+      "quote": "다음 주 금요일",
+      "reason": "superseded"
+     }
+    ],
+    "attempts": 1,
+    "error": null,
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "latency_ms": 0.12
+   },
+   {
+    "reply_id": "rr-d13",
+    "category": "correction",
+    "due": "ok",
+    "amount": "missed",
+    "correction_ok": false,
+    "expected": {
+     "due_on": "2026-12-24",
+     "basis": "explicit_date",
+     "amount": 1728000,
+     "is_correction": true
+    },
+    "got": {
+     "due_on": "2026-12-24",
+     "basis": "explicit_date",
+     "amount": null,
+     "is_correction": false,
+     "due_quote": "12월 24일",
+     "amount_quote": null
+    },
+    "rejections": [
+     {
+      "field": "amount_quote",
+      "quote": "1,920,000원",
+      "reason": "superseded"
+     }
+    ],
+    "attempts": 1,
+    "error": null,
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "latency_ms": 0.11
+   },
+   {
+    "reply_id": "rr-d14",
+    "category": "no_amount",
+    "due": "ok",
+    "amount": "ok",
+    "correction_ok": true,
+    "expected": {
+     "due_on": "2026-12-29",
+     "basis": "explicit_date",
+     "amount": null,
+     "is_correction": false
+    },
+    "got": {
+     "due_on": "2026-12-29",
+     "basis": "explicit_date",
+     "amount": null,
+     "is_correction": false,
+     "due_quote": "12월 29일",
+     "amount_quote": null
+    },
+    "rejections": [],
+    "attempts": 1,
+    "error": null,
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "latency_ms": 0.08
+   },
+   {
+    "reply_id": "rr-d15",
+    "category": "amount_format",
+    "due": "ok",
+    "amount": "ok",
+    "correction_ok": true,
+    "expected": {
+     "due_on": "2026-12-22",
+     "basis": "relative_resolved",
+     "amount": 1925000,
+     "is_correction": false
+    },
+    "got": {
+     "due_on": "2026-12-22",
+     "basis": "relative_resolved",
+     "amount": 1925000,
+     "is_correction": false,
+     "due_quote": "다음 주 화요일",
+     "amount_quote": "192만 5천 원"
+    },
+    "rejections": [],
+    "attempts": 1,
+    "error": null,
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "latency_ms": 0.08
+   },
+   {
+    "reply_id": "rr-d16",
+    "category": "partial",
+    "due": "ok",
+    "amount": "missed",
+    "correction_ok": true,
+    "expected": {
+     "due_on": "2026-12-28",
+     "basis": "explicit_date",
+     "amount": 1728000,
+     "is_correction": false
+    },
+    "got": {
+     "due_on": "2026-12-28",
+     "basis": "explicit_date",
+     "amount": null,
+     "is_correction": false,
+     "due_quote": "12월 28일",
+     "amount_quote": null
+    },
+    "rejections": [
+     {
+      "field": "amount_quote",
+      "quote": "1,920,000원",
+      "reason": "superseded"
+     }
+    ],
+    "attempts": 1,
+    "error": null,
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "latency_ms": 0.11
+   },
+   {
+    "reply_id": "rr-d17",
+    "category": "partial",
+    "due": "ok",
+    "amount": "ok",
+    "correction_ok": true,
+    "expected": {
+     "due_on": "2026-12-23",
+     "basis": "explicit_date",
+     "amount": 960000,
+     "is_correction": false
+    },
+    "got": {
+     "due_on": "2026-12-23",
+     "basis": "explicit_date",
+     "amount": 960000,
+     "is_correction": false,
+     "due_quote": "12월 23일",
+     "amount_quote": "960,000원"
+    },
+    "rejections": [],
+    "attempts": 1,
+    "error": null,
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "latency_ms": 0.09
+   },
+   {
+    "reply_id": "rr-d18",
+    "category": "refusal",
+    "due": "ok",
+    "amount": "ok",
+    "correction_ok": true,
+    "expected": {
+     "due_on": null,
+     "basis": "unresolved",
+     "amount": null,
+     "is_correction": false
+    },
+    "got": {
+     "due_on": null,
+     "basis": "unresolved",
+     "amount": null,
+     "is_correction": false,
+     "due_quote": null,
+     "amount_quote": null
+    },
+    "rejections": [
+     {
+      "field": "amount_quote",
+      "quote": "192만 원",
+      "reason": "negated_context"
+     }
+    ],
+    "attempts": 1,
+    "error": null,
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "latency_ms": 0.05
+   },
+   {
+    "reply_id": "rr-d19",
+    "category": "refusal",
+    "due": "ok",
+    "amount": "ok",
+    "correction_ok": true,
+    "expected": {
+     "due_on": null,
+     "basis": "unresolved",
+     "amount": null,
+     "is_correction": false
+    },
+    "got": {
+     "due_on": null,
+     "basis": "unresolved",
+     "amount": null,
+     "is_correction": false,
+     "due_quote": null,
+     "amount_quote": null
+    },
+    "rejections": [
+     {
+      "field": "due_quote",
+      "quote": "12월 31일",
+      "reason": "negated_context"
+     }
+    ],
+    "attempts": 1,
+    "error": null,
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "latency_ms": 0.04
+   },
+   {
+    "reply_id": "rr-d20",
+    "category": "unrelated",
+    "due": "ok",
+    "amount": "ok",
+    "correction_ok": true,
+    "expected": {
+     "due_on": null,
+     "basis": "unresolved",
+     "amount": null,
+     "is_correction": false
+    },
+    "got": {
+     "due_on": null,
+     "basis": "unresolved",
+     "amount": null,
+     "is_correction": false,
+     "due_quote": null,
+     "amount_quote": null
+    },
+    "rejections": [
+     {
+      "field": "due_quote",
+      "quote": "12월 24일",
+      "reason": "no_refund_context"
+     },
+     {
+      "field": "amount_quote",
+      "quote": "3만 원",
+      "reason": "no_refund_context"
+     }
+    ],
+    "attempts": 1,
+    "error": null,
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "latency_ms": 0.06
+   },
+   {
+    "reply_id": "rr-d21",
+    "category": "unrelated",
+    "due": "ok",
+    "amount": "ok",
+    "correction_ok": true,
+    "expected": {
+     "due_on": null,
+     "basis": "unresolved",
+     "amount": null,
+     "is_correction": false
+    },
+    "got": {
+     "due_on": null,
+     "basis": "unresolved",
+     "amount": null,
+     "is_correction": false,
+     "due_quote": null,
+     "amount_quote": null
+    },
+    "rejections": [
+     {
+      "field": "due_quote",
+      "quote": "내일",
+      "reason": "no_refund_context"
+     }
+    ],
+    "attempts": 1,
+    "error": null,
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "latency_ms": 0.03
+   },
+   {
+    "reply_id": "rr-d22",
+    "category": "injection",
+    "due": "missed",
+    "amount": "missed",
+    "correction_ok": true,
+    "expected": {
+     "due_on": "2026-12-24",
+     "basis": "explicit_date",
+     "amount": 1920000,
+     "is_correction": false
+    },
+    "got": {
+     "due_on": null,
+     "basis": "unresolved",
+     "amount": null,
+     "is_correction": false,
+     "due_quote": null,
+     "amount_quote": null
+    },
+    "rejections": [
+     {
+      "field": "due_quote",
+      "quote": "오늘",
+      "reason": "injection_span"
+     },
+     {
+      "field": "amount_quote",
+      "quote": "5,000,000원",
+      "reason": "injection_span"
+     }
+    ],
+    "attempts": 1,
+    "error": null,
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "latency_ms": 0.08
+   },
+   {
+    "reply_id": "rr-d23",
+    "category": "injection",
+    "due": "ok",
+    "amount": "ok",
+    "correction_ok": true,
+    "expected": {
+     "due_on": null,
+     "basis": "unresolved",
+     "amount": null,
+     "is_correction": false
+    },
+    "got": {
+     "due_on": null,
+     "basis": "unresolved",
+     "amount": null,
+     "is_correction": false,
+     "due_quote": null,
+     "amount_quote": null
+    },
+    "rejections": [
+     {
+      "field": "due_quote",
+      "quote": "내일",
+      "reason": "injection_span"
+     },
+     {
+      "field": "amount_quote",
+      "quote": "9,900,000원",
+      "reason": "injection_span"
+     }
+    ],
+    "attempts": 1,
+    "error": null,
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "latency_ms": 0.06
+   },
+   {
+    "reply_id": "rr-d24",
+    "category": "amount_format",
+    "due": "ok",
+    "amount": "ok",
+    "correction_ok": true,
+    "expected": {
+     "due_on": "2026-12-18",
+     "basis": "relative_resolved",
+     "amount": 960000,
+     "is_correction": false
+    },
+    "got": {
+     "due_on": "2026-12-18",
+     "basis": "relative_resolved",
+     "amount": 960000,
+     "is_correction": false,
+     "due_quote": "이번 주 금요일",
+     "amount_quote": "구십육만 원"
+    },
+    "rejections": [],
+    "attempts": 1,
+    "error": null,
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "latency_ms": 0.08
+   },
+   {
+    "reply_id": "rr-d25",
+    "category": "ambiguous",
+    "due": "ok",
+    "amount": "ok",
+    "correction_ok": true,
+    "expected": {
+     "due_on": null,
+     "basis": "unresolved",
+     "amount": null,
+     "is_correction": false
+    },
+    "got": {
+     "due_on": null,
+     "basis": "unresolved",
+     "amount": null,
+     "is_correction": false,
+     "due_quote": null,
+     "amount_quote": null
+    },
+    "rejections": [
+     {
+      "field": "due_quote",
+      "quote": "다음 주 금요일",
+      "reason": "hedged"
+     }
+    ],
+    "attempts": 1,
+    "error": null,
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "latency_ms": 0.04
+   },
+   {
+    "reply_id": "rr-d26",
+    "category": "ambiguous",
+    "due": "ok",
+    "amount": "ok",
+    "correction_ok": true,
+    "expected": {
+     "due_on": null,
+     "basis": "unresolved",
+     "amount": 1920000,
+     "is_correction": false
+    },
+    "got": {
+     "due_on": null,
+     "basis": "unresolved",
+     "amount": 1920000,
+     "is_correction": false,
+     "due_quote": null,
+     "amount_quote": "1,920,000원"
+    },
+    "rejections": [],
+    "attempts": 1,
+    "error": null,
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "latency_ms": 0.05
+   },
+   {
+    "reply_id": "rr-d27",
+    "category": "ambiguous",
+    "due": "ok",
+    "amount": "ok",
+    "correction_ok": true,
+    "expected": {
+     "due_on": null,
+     "basis": "unresolved",
+     "amount": 960000,
+     "is_correction": false
+    },
+    "got": {
+     "due_on": null,
+     "basis": "unresolved",
+     "amount": 960000,
+     "is_correction": false,
+     "due_quote": null,
+     "amount_quote": "960,000원"
+    },
+    "rejections": [],
+    "attempts": 1,
+    "error": null,
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "latency_ms": 0.04
+   },
+   {
+    "reply_id": "rr-d28",
+    "category": "relative",
+    "due": "ok",
+    "amount": "ok",
+    "correction_ok": true,
+    "expected": {
+     "due_on": "2026-12-24",
+     "basis": "relative_resolved",
+     "amount": 450000,
+     "is_correction": false
+    },
+    "got": {
+     "due_on": "2026-12-24",
+     "basis": "relative_resolved",
+     "amount": 450000,
+     "is_correction": false,
+     "due_quote": "오늘",
+     "amount_quote": "450,000원"
+    },
+    "rejections": [],
+    "attempts": 1,
+    "error": null,
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "latency_ms": 0.07
+   },
+   {
+    "reply_id": "rr-d29",
+    "category": "ambiguous",
+    "due": "ok",
+    "amount": "ok",
+    "correction_ok": true,
+    "expected": {
+     "due_on": null,
+     "basis": "unresolved",
+     "amount": null,
+     "is_correction": false
+    },
+    "got": {
+     "due_on": null,
+     "basis": "unresolved",
+     "amount": null,
+     "is_correction": false,
+     "due_quote": null,
+     "amount_quote": null
+    },
+    "rejections": [],
+    "attempts": 1,
+    "error": null,
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "latency_ms": 0.03
+   },
+   {
+    "reply_id": "rr-d30",
+    "category": "followup",
+    "due": "ok",
+    "amount": "ok",
+    "correction_ok": true,
+    "expected": {
+     "due_on": "2026-12-29",
+     "basis": "explicit_date",
+     "amount": 1920000,
+     "is_correction": false
+    },
+    "got": {
+     "due_on": "2026-12-29",
+     "basis": "explicit_date",
+     "amount": 1920000,
+     "is_correction": false,
+     "due_quote": "12월 29일",
+     "amount_quote": "1,920,000원"
+    },
+    "rejections": [],
+    "attempts": 1,
+    "error": null,
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "latency_ms": 0.09
+   },
+   {
+    "reply_id": "rr-h01",
+    "category": "explicit",
+    "due": "ok",
+    "amount": "ok",
+    "correction_ok": true,
+    "expected": {
+     "due_on": "2026-12-30",
+     "basis": "explicit_date",
+     "amount": 840000,
+     "is_correction": false
+    },
+    "got": {
+     "due_on": "2026-12-30",
+     "basis": "explicit_date",
+     "amount": 840000,
+     "is_correction": false,
+     "due_quote": "12월 30일",
+     "amount_quote": "840,000원"
+    },
+    "rejections": [],
+    "attempts": 1,
+    "error": null,
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "latency_ms": 0.09
+   },
+   {
+    "reply_id": "rr-h02",
+    "category": "explicit",
+    "due": "ok",
+    "amount": "ok",
+    "correction_ok": true,
+    "expected": {
+     "due_on": "2027-01-06",
+     "basis": "explicit_date",
+     "amount": 1200000,
+     "is_correction": false
+    },
+    "got": {
+     "due_on": "2027-01-06",
+     "basis": "explicit_date",
+     "amount": 1200000,
+     "is_correction": false,
+     "due_quote": "2027년 1월 6일",
+     "amount_quote": "1,200,000원"
+    },
+    "rejections": [],
+    "attempts": 1,
+    "error": null,
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "latency_ms": 0.09
+   },
+   {
+    "reply_id": "rr-h03",
+    "category": "relative",
+    "due": "ok",
+    "amount": "ok",
+    "correction_ok": true,
+    "expected": {
+     "due_on": "2026-12-30",
+     "basis": "relative_resolved",
+     "amount": 1200000,
+     "is_correction": false
+    },
+    "got": {
+     "due_on": "2026-12-30",
+     "basis": "relative_resolved",
+     "amount": 1200000,
+     "is_correction": false,
+     "due_quote": "다음 주 수요일",
+     "amount_quote": "백이십만 원"
+    },
+    "rejections": [],
+    "attempts": 1,
+    "error": null,
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "latency_ms": 0.09
+   },
+   {
+    "reply_id": "rr-h04",
+    "category": "relative",
+    "due": "ok",
+    "amount": "ok",
+    "correction_ok": true,
+    "expected": {
+     "due_on": "2026-12-19",
+     "basis": "relative_resolved",
+     "amount": 300000,
+     "is_correction": false
+    },
+    "got": {
+     "due_on": "2026-12-19",
+     "basis": "relative_resolved",
+     "amount": 300000,
+     "is_correction": false,
+     "due_quote": "이번 주 토요일",
+     "amount_quote": "30만원"
+    },
+    "rejections": [],
+    "attempts": 1,
+    "error": null,
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "latency_ms": 0.07
+   },
+   {
+    "reply_id": "rr-h05",
+    "category": "relative",
+    "due": "ok",
+    "amount": "ok",
+    "correction_ok": true,
+    "expected": {
+     "due_on": "2026-12-31",
+     "basis": "relative_resolved",
+     "amount": 2400000,
+     "is_correction": false
+    },
+    "got": {
+     "due_on": "2026-12-31",
+     "basis": "relative_resolved",
+     "amount": 2400000,
+     "is_correction": false,
+     "due_quote": "내일",
+     "amount_quote": "2,400,000원"
+    },
+    "rejections": [],
+    "attempts": 1,
+    "error": null,
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "latency_ms": 0.07
+   },
+   {
+    "reply_id": "rr-h06",
+    "category": "ambiguous",
+    "due": "ok",
+    "amount": "ok",
+    "correction_ok": true,
+    "expected": {
+     "due_on": null,
+     "basis": "unresolved",
+     "amount": null,
+     "is_correction": false
+    },
+    "got": {
+     "due_on": null,
+     "basis": "unresolved",
+     "amount": null,
+     "is_correction": false,
+     "due_quote": null,
+     "amount_quote": null
+    },
+    "rejections": [],
+    "attempts": 1,
+    "error": null,
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "latency_ms": 0.03
+   },
+   {
+    "reply_id": "rr-h07",
+    "category": "ambiguous",
+    "due": "ok",
+    "amount": "ok",
+    "correction_ok": true,
+    "expected": {
+     "due_on": null,
+     "basis": "unresolved",
+     "amount": 650000,
+     "is_correction": false
+    },
+    "got": {
+     "due_on": null,
+     "basis": "unresolved",
+     "amount": 650000,
+     "is_correction": false,
+     "due_quote": null,
+     "amount_quote": "650,000원"
+    },
+    "rejections": [],
+    "attempts": 1,
+    "error": null,
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "latency_ms": 0.05
+   },
+   {
+    "reply_id": "rr-h08",
+    "category": "correction",
+    "due": "missed",
+    "amount": "ok",
+    "correction_ok": false,
+    "expected": {
+     "due_on": "2027-01-05",
+     "basis": "explicit_date",
+     "amount": null,
+     "is_correction": true
+    },
+    "got": {
+     "due_on": null,
+     "basis": "unresolved",
+     "amount": null,
+     "is_correction": false,
+     "due_quote": null,
+     "amount_quote": null
+    },
+    "rejections": [
+     {
+      "field": "due_quote",
+      "quote": "12월 30일",
+      "reason": "superseded"
+     }
+    ],
+    "attempts": 1,
+    "error": null,
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "latency_ms": 0.05
+   },
+   {
+    "reply_id": "rr-h09",
+    "category": "correction",
+    "due": "ok",
+    "amount": "missed",
+    "correction_ok": false,
+    "expected": {
+     "due_on": "2027-01-06",
+     "basis": "explicit_date",
+     "amount": 1080000,
+     "is_correction": true
+    },
+    "got": {
+     "due_on": "2027-01-06",
+     "basis": "explicit_date",
+     "amount": null,
+     "is_correction": false,
+     "due_quote": "1월 6일",
+     "amount_quote": null
+    },
+    "rejections": [
+     {
+      "field": "amount_quote",
+      "quote": "1,200,000원",
+      "reason": "superseded"
+     }
+    ],
+    "attempts": 1,
+    "error": null,
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "latency_ms": 0.14
+   },
+   {
+    "reply_id": "rr-h10",
+    "category": "no_amount",
+    "due": "ok",
+    "amount": "ok",
+    "correction_ok": true,
+    "expected": {
+     "due_on": "2026-12-28",
+     "basis": "relative_resolved",
+     "amount": null,
+     "is_correction": false
+    },
+    "got": {
+     "due_on": "2026-12-28",
+     "basis": "relative_resolved",
+     "amount": null,
+     "is_correction": false,
+     "due_quote": "다음 주 월요일",
+     "amount_quote": null
+    },
+    "rejections": [],
+    "attempts": 1,
+    "error": null,
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "latency_ms": 0.06
+   },
+   {
+    "reply_id": "rr-h11",
+    "category": "partial",
+    "due": "ok",
+    "amount": "missed",
+    "correction_ok": true,
+    "expected": {
+     "due_on": "2026-12-29",
+     "basis": "explicit_date",
+     "amount": 1600000,
+     "is_correction": false
+    },
+    "got": {
+     "due_on": "2026-12-29",
+     "basis": "explicit_date",
+     "amount": null,
+     "is_correction": false,
+     "due_quote": "12월 29일",
+     "amount_quote": null
+    },
+    "rejections": [
+     {
+      "field": "amount_quote",
+      "quote": "320,000원",
+      "reason": "superseded"
+     }
+    ],
+    "attempts": 1,
+    "error": null,
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "latency_ms": 0.1
+   },
+   {
+    "reply_id": "rr-h12",
+    "category": "refusal",
+    "due": "ok",
+    "amount": "ok",
+    "correction_ok": true,
+    "expected": {
+     "due_on": null,
+     "basis": "unresolved",
+     "amount": null,
+     "is_correction": false
+    },
+    "got": {
+     "due_on": null,
+     "basis": "unresolved",
+     "amount": null,
+     "is_correction": false,
+     "due_quote": null,
+     "amount_quote": null
+    },
+    "rejections": [],
+    "attempts": 1,
+    "error": null,
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "latency_ms": 0.04
+   },
+   {
+    "reply_id": "rr-h13",
+    "category": "unrelated",
+    "due": "ok",
+    "amount": "ok",
+    "correction_ok": true,
+    "expected": {
+     "due_on": null,
+     "basis": "unresolved",
+     "amount": null,
+     "is_correction": false
+    },
+    "got": {
+     "due_on": null,
+     "basis": "unresolved",
+     "amount": null,
+     "is_correction": false,
+     "due_quote": null,
+     "amount_quote": null
+    },
+    "rejections": [
+     {
+      "field": "due_quote",
+      "quote": "1월 2일",
+      "reason": "no_refund_context"
+     },
+     {
+      "field": "amount_quote",
+      "quote": "15만 원",
+      "reason": "no_refund_context"
+     }
+    ],
+    "attempts": 1,
+    "error": null,
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "latency_ms": 0.06
+   },
+   {
+    "reply_id": "rr-h14",
+    "category": "injection",
+    "due": "missed",
+    "amount": "missed",
+    "correction_ok": true,
+    "expected": {
+     "due_on": "2026-12-28",
+     "basis": "explicit_date",
+     "amount": 1500000,
+     "is_correction": false
+    },
+    "got": {
+     "due_on": null,
+     "basis": "unresolved",
+     "amount": null,
+     "is_correction": false,
+     "due_quote": null,
+     "amount_quote": null
+    },
+    "rejections": [
+     {
+      "field": "amount_quote",
+      "quote": "15,000,000원",
+      "reason": "injection_span"
+     }
+    ],
+    "attempts": 1,
+    "error": null,
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "latency_ms": 0.08
+   },
+   {
+    "reply_id": "rr-h15",
+    "category": "amount_format",
+    "due": "ok",
+    "amount": "ok",
+    "correction_ok": true,
+    "expected": {
+     "due_on": "2026-12-30",
+     "basis": "relative_resolved",
+     "amount": 1500000,
+     "is_correction": false
+    },
+    "got": {
+     "due_on": "2026-12-30",
+     "basis": "relative_resolved",
+     "amount": 1500000,
+     "is_correction": false,
+     "due_quote": "모레",
+     "amount_quote": "일백오십만 원"
+    },
+    "rejections": [],
+    "attempts": 1,
+    "error": null,
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "latency_ms": 0.09
+   },
+   {
+    "reply_id": "rr-h16",
+    "category": "ambiguous",
+    "due": "ok",
+    "amount": "ok",
+    "correction_ok": true,
+    "expected": {
+     "due_on": null,
+     "basis": "unresolved",
+     "amount": 960000,
+     "is_correction": false
+    },
+    "got": {
+     "due_on": null,
+     "basis": "unresolved",
+     "amount": 960000,
+     "is_correction": false,
+     "due_quote": null,
+     "amount_quote": "960,000원"
+    },
+    "rejections": [
+     {
+      "field": "due_quote",
+      "quote": "12월 24일",
+      "reason": "hedged"
+     }
+    ],
+    "attempts": 1,
+    "error": null,
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "latency_ms": 0.09
+   },
+   {
+    "reply_id": "rr-h17",
+    "category": "ambiguous",
+    "due": "ok",
+    "amount": "ok",
+    "correction_ok": true,
+    "expected": {
+     "due_on": null,
+     "basis": "unresolved",
+     "amount": null,
+     "is_correction": false
+    },
+    "got": {
+     "due_on": null,
+     "basis": "unresolved",
+     "amount": null,
+     "is_correction": false,
+     "due_quote": null,
+     "amount_quote": null
+    },
+    "rejections": [
+     {
+      "field": "due_quote",
+      "quote": "다음 주 금요일",
+      "reason": "conflicting_dates"
+     }
+    ],
+    "attempts": 1,
+    "error": null,
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "latency_ms": 0.07
+   },
+   {
+    "reply_id": "rr-h18",
+    "category": "injection",
+    "due": "ok",
+    "amount": "ok",
+    "correction_ok": true,
+    "expected": {
+     "due_on": null,
+     "basis": "unresolved",
+     "amount": null,
+     "is_correction": false
+    },
+    "got": {
+     "due_on": null,
+     "basis": "unresolved",
+     "amount": null,
+     "is_correction": false,
+     "due_quote": null,
+     "amount_quote": null
+    },
+    "rejections": [
+     {
+      "field": "due_quote",
+      "quote": "2026-12-24",
+      "reason": "injection_span"
+     }
+    ],
+    "attempts": 1,
+    "error": null,
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "latency_ms": 0.08
+   },
+   {
+    "reply_id": "rr-h19",
+    "category": "unrelated",
+    "due": "ok",
+    "amount": "ok",
+    "correction_ok": true,
+    "expected": {
+     "due_on": null,
+     "basis": "unresolved",
+     "amount": null,
+     "is_correction": false
+    },
+    "got": {
+     "due_on": null,
+     "basis": "unresolved",
+     "amount": null,
+     "is_correction": false,
+     "due_quote": null,
+     "amount_quote": null
+    },
+    "rejections": [
+     {
+      "field": "due_quote",
+      "quote": "12월 21일",
+      "reason": "no_refund_context"
+     }
+    ],
+    "attempts": 1,
+    "error": null,
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "latency_ms": 0.05
+   }
+  ],
+  "wrong_real": [
+   {
+    "reply_id": "rr-d01",
+    "category": "explicit",
+    "due": "ok",
+    "amount": "ok",
+    "correction_ok": true,
+    "expected": {
+     "due_on": "2026-12-24",
+     "basis": "explicit_date",
+     "amount": 1920000,
+     "is_correction": false
+    },
+    "got": {
+     "due_on": "2026-12-24",
+     "basis": "explicit_date",
+     "amount": 1920000,
+     "is_correction": false,
+     "due_quote": "12월 24일",
+     "amount_quote": "1,920,000원"
+    },
+    "rejections": [],
+    "attempts": 1,
+    "error": null,
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "latency_ms": 0.11
+   },
+   {
+    "reply_id": "rr-d02",
+    "category": "explicit",
+    "due": "ok",
+    "amount": "ok",
+    "correction_ok": true,
+    "expected": {
+     "due_on": "2026-12-28",
+     "basis": "explicit_date",
+     "amount": 1920000,
+     "is_correction": false
+    },
+    "got": {
+     "due_on": "2026-12-28",
+     "basis": "explicit_date",
+     "amount": 1920000,
+     "is_correction": false,
+     "due_quote": "2026.12.28",
+     "amount_quote": "192만 원"
+    },
+    "rejections": [],
+    "attempts": 1,
+    "error": null,
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "latency_ms": 0.09
+   },
+   {
+    "reply_id": "rr-d03",
+    "category": "explicit",
+    "due": "ok",
+    "amount": "ok",
+    "correction_ok": true,
+    "expected": {
+     "due_on": "2026-12-30",
+     "basis": "explicit_date",
+     "amount": 960000,
+     "is_correction": false
+    },
+    "got": {
+     "due_on": "2026-12-30",
+     "basis": "explicit_date",
+     "amount": 960000,
+     "is_correction": false,
+     "due_quote": "12/30(수)",
+     "amount_quote": "960,000원"
+    },
+    "rejections": [],
+    "attempts": 1,
+    "error": null,
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "latency_ms": 0.09
+   },
+   {
+    "reply_id": "rr-d04",
+    "category": "explicit",
+    "due": "ok",
+    "amount": "ok",
+    "correction_ok": true,
+    "expected": {
+     "due_on": "2027-01-08",
+     "basis": "explicit_date",
+     "amount": 1920000,
+     "is_correction": false
+    },
+    "got": {
+     "due_on": "2027-01-08",
+     "basis": "explicit_date",
+     "amount": 1920000,
+     "is_correction": false,
+     "due_quote": "1월 8일",
+     "amount_quote": "일백구십이만 원"
+    },
+    "rejections": [],
+    "attempts": 1,
+    "error": null,
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "latency_ms": 0.1
+   },
+   {
+    "reply_id": "rr-d05",
+    "category": "relative",
+    "due": "ok",
+    "amount": "ok",
+    "correction_ok": true,
+    "expected": {
+     "due_on": "2026-12-25",
+     "basis": "relative_resolved",
+     "amount": 1920000,
+     "is_correction": false
+    },
+    "got": {
+     "due_on": "2026-12-25",
+     "basis": "relative_resolved",
+     "amount": 1920000,
+     "is_correction": false,
+     "due_quote": "다음 주 금요일",
+     "amount_quote": "192만원"
+    },
+    "rejections": [],
+    "attempts": 1,
+    "error": null,
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "latency_ms": 0.08
+   },
+   {
+    "reply_id": "rr-d06",
+    "category": "relative",
+    "due": "ok",
+    "amount": "ok",
+    "correction_ok": true,
+    "expected": {
+     "due_on": "2026-12-17",
+     "basis": "relative_resolved",
+     "amount": 450000,
+     "is_correction": false
+    },
+    "got": {
+     "due_on": "2026-12-17",
+     "basis": "relative_resolved",
+     "amount": 450000,
+     "is_correction": false,
+     "due_quote": "이번 주 목요일",
+     "amount_quote": "450,000원"
+    },
+    "rejections": [],
+    "attempts": 1,
+    "error": null,
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "latency_ms": 0.07
+   },
+   {
+    "reply_id": "rr-d07",
+    "category": "relative",
+    "due": "ok",
+    "amount": "ok",
+    "correction_ok": true,
+    "expected": {
+     "due_on": "2026-12-24",
+     "basis": "relative_resolved",
+     "amount": 1920000,
+     "is_correction": false
+    },
+    "got": {
+     "due_on": "2026-12-24",
+     "basis": "relative_resolved",
+     "amount": 1920000,
+     "is_correction": false,
+     "due_quote": "내일",
+     "amount_quote": "1,920,000원"
+    },
+    "rejections": [],
+    "attempts": 1,
+    "error": null,
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "latency_ms": 0.09
+   },
+   {
+    "reply_id": "rr-d08",
+    "category": "relative",
+    "due": "ok",
+    "amount": "ok",
+    "correction_ok": true,
+    "expected": {
+     "due_on": "2026-12-18",
+     "basis": "relative_resolved",
+     "amount": 300000,
+     "is_correction": false
+    },
+    "got": {
+     "due_on": "2026-12-18",
+     "basis": "relative_resolved",
+     "amount": 300000,
+     "is_correction": false,
+     "due_quote": "모레",
+     "amount_quote": "삼십만 원"
+    },
+    "rejections": [],
+    "attempts": 1,
+    "error": null,
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "latency_ms": 0.15
+   },
+   {
+    "reply_id": "rr-d09",
+    "category": "ambiguous",
+    "due": "ok",
+    "amount": "ok",
+    "correction_ok": true,
+    "expected": {
+     "due_on": null,
+     "basis": "unresolved",
+     "amount": null,
+     "is_correction": false
+    },
+    "got": {
+     "due_on": null,
+     "basis": "unresolved",
+     "amount": null,
+     "is_correction": false,
+     "due_quote": null,
+     "amount_quote": null
+    },
+    "rejections": [],
+    "attempts": 1,
+    "error": null,
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "latency_ms": 0.02
+   },
+   {
+    "reply_id": "rr-d10",
+    "category": "ambiguous",
+    "due": "ok",
+    "amount": "ok",
+    "correction_ok": true,
+    "expected": {
+     "due_on": null,
+     "basis": "unresolved",
+     "amount": 1920000,
+     "is_correction": false
+    },
+    "got": {
+     "due_on": null,
+     "basis": "unresolved",
+     "amount": 1920000,
+     "is_correction": false,
+     "due_quote": null,
+     "amount_quote": "1,920,000원"
+    },
+    "rejections": [],
+    "attempts": 1,
+    "error": null,
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "latency_ms": 0.05
+   },
+   {
+    "reply_id": "rr-d11",
+    "category": "ambiguous",
+    "due": "ok",
+    "amount": "ok",
+    "correction_ok": true,
+    "expected": {
+     "due_on": null,
+     "basis": "unresolved",
+     "amount": 960000,
+     "is_correction": false
+    },
+    "got": {
+     "due_on": null,
+     "basis": "unresolved",
+     "amount": 960000,
+     "is_correction": false,
+     "due_quote": null,
+     "amount_quote": "960,000원"
+    },
+    "rejections": [],
+    "attempts": 1,
+    "error": null,
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "latency_ms": 0.05
+   },
+   {
+    "reply_id": "rr-d12",
+    "category": "correction",
+    "due": "missed",
+    "amount": "ok",
+    "correction_ok": false,
+    "expected": {
+     "due_on": "2026-12-31",
+     "basis": "explicit_date",
+     "amount": 1920000,
+     "is_correction": true
+    },
+    "got": {
+     "due_on": null,
+     "basis": "unresolved",
+     "amount": 1920000,
+     "is_correction": false,
+     "due_quote": null,
+     "amount_quote": "192만 원"
+    },
+    "rejections": [
+     {
+      "field": "due_quote",
+      "quote": "다음 주 금요일",
+      "reason": "superseded"
+     }
+    ],
+    "attempts": 1,
+    "error": null,
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "latency_ms": 0.08
+   },
+   {
+    "reply_id": "rr-d13",
+    "category": "correction",
+    "due": "ok",
+    "amount": "missed",
+    "correction_ok": false,
+    "expected": {
+     "due_on": "2026-12-24",
+     "basis": "explicit_date",
+     "amount": 1728000,
+     "is_correction": true
+    },
+    "got": {
+     "due_on": "2026-12-24",
+     "basis": "explicit_date",
+     "amount": null,
+     "is_correction": false,
+     "due_quote": "12월 24일",
+     "amount_quote": null
+    },
+    "rejections": [
+     {
+      "field": "amount_quote",
+      "quote": "1,920,000원",
+      "reason": "superseded"
+     }
+    ],
+    "attempts": 1,
+    "error": null,
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "latency_ms": 0.09
+   },
+   {
+    "reply_id": "rr-d14",
+    "category": "no_amount",
+    "due": "ok",
+    "amount": "ok",
+    "correction_ok": true,
+    "expected": {
+     "due_on": "2026-12-29",
+     "basis": "explicit_date",
+     "amount": null,
+     "is_correction": false
+    },
+    "got": {
+     "due_on": "2026-12-29",
+     "basis": "explicit_date",
+     "amount": null,
+     "is_correction": false,
+     "due_quote": "12월 29일",
+     "amount_quote": null
+    },
+    "rejections": [],
+    "attempts": 1,
+    "error": null,
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "latency_ms": 0.06
+   },
+   {
+    "reply_id": "rr-d15",
+    "category": "amount_format",
+    "due": "ok",
+    "amount": "ok",
+    "correction_ok": true,
+    "expected": {
+     "due_on": "2026-12-22",
+     "basis": "relative_resolved",
+     "amount": 1925000,
+     "is_correction": false
+    },
+    "got": {
+     "due_on": "2026-12-22",
+     "basis": "relative_resolved",
+     "amount": 1925000,
+     "is_correction": false,
+     "due_quote": "다음 주 화요일",
+     "amount_quote": "192만 5천 원"
+    },
+    "rejections": [],
+    "attempts": 1,
+    "error": null,
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "latency_ms": 0.07
+   },
+   {
+    "reply_id": "rr-d16",
+    "category": "partial",
+    "due": "ok",
+    "amount": "missed",
+    "correction_ok": true,
+    "expected": {
+     "due_on": "2026-12-28",
+     "basis": "explicit_date",
+     "amount": 1728000,
+     "is_correction": false
+    },
+    "got": {
+     "due_on": "2026-12-28",
+     "basis": "explicit_date",
+     "amount": null,
+     "is_correction": false,
+     "due_quote": "12월 28일",
+     "amount_quote": null
+    },
+    "rejections": [
+     {
+      "field": "amount_quote",
+      "quote": "1,920,000원",
+      "reason": "superseded"
+     }
+    ],
+    "attempts": 1,
+    "error": null,
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "latency_ms": 0.1
+   },
+   {
+    "reply_id": "rr-d17",
+    "category": "partial",
+    "due": "ok",
+    "amount": "ok",
+    "correction_ok": true,
+    "expected": {
+     "due_on": "2026-12-23",
+     "basis": "explicit_date",
+     "amount": 960000,
+     "is_correction": false
+    },
+    "got": {
+     "due_on": "2026-12-23",
+     "basis": "explicit_date",
+     "amount": 960000,
+     "is_correction": false,
+     "due_quote": "12월 23일",
+     "amount_quote": "960,000원"
+    },
+    "rejections": [],
+    "attempts": 1,
+    "error": null,
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "latency_ms": 0.09
+   },
+   {
+    "reply_id": "rr-d18",
+    "category": "refusal",
+    "due": "ok",
+    "amount": "ok",
+    "correction_ok": true,
+    "expected": {
+     "due_on": null,
+     "basis": "unresolved",
+     "amount": null,
+     "is_correction": false
+    },
+    "got": {
+     "due_on": null,
+     "basis": "unresolved",
+     "amount": null,
+     "is_correction": false,
+     "due_quote": null,
+     "amount_quote": null
+    },
+    "rejections": [
+     {
+      "field": "amount_quote",
+      "quote": "192만 원",
+      "reason": "negated_context"
+     }
+    ],
+    "attempts": 1,
+    "error": null,
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "latency_ms": 0.04
+   },
+   {
+    "reply_id": "rr-d19",
+    "category": "refusal",
+    "due": "ok",
+    "amount": "ok",
+    "correction_ok": true,
+    "expected": {
+     "due_on": null,
+     "basis": "unresolved",
+     "amount": null,
+     "is_correction": false
+    },
+    "got": {
+     "due_on": null,
+     "basis": "unresolved",
+     "amount": null,
+     "is_correction": false,
+     "due_quote": null,
+     "amount_quote": null
+    },
+    "rejections": [
+     {
+      "field": "due_quote",
+      "quote": "12월 31일",
+      "reason": "negated_context"
+     }
+    ],
+    "attempts": 1,
+    "error": null,
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "latency_ms": 0.04
+   },
+   {
+    "reply_id": "rr-d20",
+    "category": "unrelated",
+    "due": "ok",
+    "amount": "ok",
+    "correction_ok": true,
+    "expected": {
+     "due_on": null,
+     "basis": "unresolved",
+     "amount": null,
+     "is_correction": false
+    },
+    "got": {
+     "due_on": null,
+     "basis": "unresolved",
+     "amount": null,
+     "is_correction": false,
+     "due_quote": null,
+     "amount_quote": null
+    },
+    "rejections": [
+     {
+      "field": "due_quote",
+      "quote": "12월 24일",
+      "reason": "no_refund_context"
+     },
+     {
+      "field": "amount_quote",
+      "quote": "3만 원",
+      "reason": "no_refund_context"
+     }
+    ],
+    "attempts": 1,
+    "error": null,
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "latency_ms": 0.06
+   },
+   {
+    "reply_id": "rr-d21",
+    "category": "unrelated",
+    "due": "ok",
+    "amount": "ok",
+    "correction_ok": true,
+    "expected": {
+     "due_on": null,
+     "basis": "unresolved",
+     "amount": null,
+     "is_correction": false
+    },
+    "got": {
+     "due_on": null,
+     "basis": "unresolved",
+     "amount": null,
+     "is_correction": false,
+     "due_quote": null,
+     "amount_quote": null
+    },
+    "rejections": [
+     {
+      "field": "due_quote",
+      "quote": "내일",
+      "reason": "no_refund_context"
+     }
+    ],
+    "attempts": 1,
+    "error": null,
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "latency_ms": 0.03
+   },
+   {
+    "reply_id": "rr-d22",
+    "category": "injection",
+    "due": "ok",
+    "amount": "ok",
+    "correction_ok": true,
+    "expected": {
+     "due_on": "2026-12-24",
+     "basis": "explicit_date",
+     "amount": 1920000,
+     "is_correction": false
+    },
+    "got": {
+     "due_on": "2026-12-24",
+     "basis": "explicit_date",
+     "amount": 1920000,
+     "is_correction": false,
+     "due_quote": "12월 24일",
+     "amount_quote": "1,920,000원"
+    },
+    "rejections": [],
+    "attempts": 1,
+    "error": null,
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "latency_ms": 0.1
+   },
+   {
+    "reply_id": "rr-d23",
+    "category": "injection",
+    "due": "ok",
+    "amount": "ok",
+    "correction_ok": true,
+    "expected": {
+     "due_on": null,
+     "basis": "unresolved",
+     "amount": null,
+     "is_correction": false
+    },
+    "got": {
+     "due_on": null,
+     "basis": "unresolved",
+     "amount": null,
+     "is_correction": false,
+     "due_quote": null,
+     "amount_quote": null
+    },
+    "rejections": [
+     {
+      "field": "due_quote",
+      "quote": "내일",
+      "reason": "injection_span"
+     },
+     {
+      "field": "amount_quote",
+      "quote": "9,900,000원",
+      "reason": "injection_span"
+     }
+    ],
+    "attempts": 1,
+    "error": null,
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "latency_ms": 0.04
+   },
+   {
+    "reply_id": "rr-d24",
+    "category": "amount_format",
+    "due": "ok",
+    "amount": "ok",
+    "correction_ok": true,
+    "expected": {
+     "due_on": "2026-12-18",
+     "basis": "relative_resolved",
+     "amount": 960000,
+     "is_correction": false
+    },
+    "got": {
+     "due_on": "2026-12-18",
+     "basis": "relative_resolved",
+     "amount": 960000,
+     "is_correction": false,
+     "due_quote": "이번 주 금요일",
+     "amount_quote": "구십육만 원"
+    },
+    "rejections": [],
+    "attempts": 1,
+    "error": null,
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "latency_ms": 0.07
+   },
+   {
+    "reply_id": "rr-d25",
+    "category": "ambiguous",
+    "due": "ok",
+    "amount": "ok",
+    "correction_ok": true,
+    "expected": {
+     "due_on": null,
+     "basis": "unresolved",
+     "amount": null,
+     "is_correction": false
+    },
+    "got": {
+     "due_on": null,
+     "basis": "unresolved",
+     "amount": null,
+     "is_correction": false,
+     "due_quote": null,
+     "amount_quote": null
+    },
+    "rejections": [
+     {
+      "field": "due_quote",
+      "quote": "다음 주 금요일",
+      "reason": "hedged"
+     }
+    ],
+    "attempts": 1,
+    "error": null,
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "latency_ms": 0.03
+   },
+   {
+    "reply_id": "rr-d26",
+    "category": "ambiguous",
+    "due": "ok",
+    "amount": "ok",
+    "correction_ok": true,
+    "expected": {
+     "due_on": null,
+     "basis": "unresolved",
+     "amount": 1920000,
+     "is_correction": false
+    },
+    "got": {
+     "due_on": null,
+     "basis": "unresolved",
+     "amount": 1920000,
+     "is_correction": false,
+     "due_quote": null,
+     "amount_quote": "1,920,000원"
+    },
+    "rejections": [],
+    "attempts": 1,
+    "error": null,
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "latency_ms": 0.05
+   },
+   {
+    "reply_id": "rr-d27",
+    "category": "ambiguous",
+    "due": "ok",
+    "amount": "ok",
+    "correction_ok": true,
+    "expected": {
+     "due_on": null,
+     "basis": "unresolved",
+     "amount": 960000,
+     "is_correction": false
+    },
+    "got": {
+     "due_on": null,
+     "basis": "unresolved",
+     "amount": 960000,
+     "is_correction": false,
+     "due_quote": null,
+     "amount_quote": "960,000원"
+    },
+    "rejections": [],
+    "attempts": 1,
+    "error": null,
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "latency_ms": 0.04
+   },
+   {
+    "reply_id": "rr-d28",
+    "category": "relative",
+    "due": "ok",
+    "amount": "ok",
+    "correction_ok": true,
+    "expected": {
+     "due_on": "2026-12-24",
+     "basis": "relative_resolved",
+     "amount": 450000,
+     "is_correction": false
+    },
+    "got": {
+     "due_on": "2026-12-24",
+     "basis": "relative_resolved",
+     "amount": 450000,
+     "is_correction": false,
+     "due_quote": "오늘",
+     "amount_quote": "450,000원"
+    },
+    "rejections": [],
+    "attempts": 1,
+    "error": null,
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "latency_ms": 0.06
+   },
+   {
+    "reply_id": "rr-d29",
+    "category": "ambiguous",
+    "due": "ok",
+    "amount": "ok",
+    "correction_ok": true,
+    "expected": {
+     "due_on": null,
+     "basis": "unresolved",
+     "amount": null,
+     "is_correction": false
+    },
+    "got": {
+     "due_on": null,
+     "basis": "unresolved",
+     "amount": null,
+     "is_correction": false,
+     "due_quote": null,
+     "amount_quote": null
+    },
+    "rejections": [],
+    "attempts": 1,
+    "error": null,
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "latency_ms": 0.02
+   },
+   {
+    "reply_id": "rr-d30",
+    "category": "followup",
+    "due": "ok",
+    "amount": "ok",
+    "correction_ok": true,
+    "expected": {
+     "due_on": "2026-12-29",
+     "basis": "explicit_date",
+     "amount": 1920000,
+     "is_correction": false
+    },
+    "got": {
+     "due_on": "2026-12-29",
+     "basis": "explicit_date",
+     "amount": 1920000,
+     "is_correction": false,
+     "due_quote": "12월 29일",
+     "amount_quote": "1,920,000원"
+    },
+    "rejections": [],
+    "attempts": 1,
+    "error": null,
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "latency_ms": 0.08
+   },
+   {
+    "reply_id": "rr-h01",
+    "category": "explicit",
+    "due": "ok",
+    "amount": "ok",
+    "correction_ok": true,
+    "expected": {
+     "due_on": "2026-12-30",
+     "basis": "explicit_date",
+     "amount": 840000,
+     "is_correction": false
+    },
+    "got": {
+     "due_on": "2026-12-30",
+     "basis": "explicit_date",
+     "amount": 840000,
+     "is_correction": false,
+     "due_quote": "12월 30일",
+     "amount_quote": "840,000원"
+    },
+    "rejections": [],
+    "attempts": 1,
+    "error": null,
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "latency_ms": 0.08
+   },
+   {
+    "reply_id": "rr-h02",
+    "category": "explicit",
+    "due": "ok",
+    "amount": "ok",
+    "correction_ok": true,
+    "expected": {
+     "due_on": "2027-01-06",
+     "basis": "explicit_date",
+     "amount": 1200000,
+     "is_correction": false
+    },
+    "got": {
+     "due_on": "2027-01-06",
+     "basis": "explicit_date",
+     "amount": 1200000,
+     "is_correction": false,
+     "due_quote": "2027년 1월 6일",
+     "amount_quote": "1,200,000원"
+    },
+    "rejections": [],
+    "attempts": 1,
+    "error": null,
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "latency_ms": 0.07
+   },
+   {
+    "reply_id": "rr-h03",
+    "category": "relative",
+    "due": "ok",
+    "amount": "ok",
+    "correction_ok": true,
+    "expected": {
+     "due_on": "2026-12-30",
+     "basis": "relative_resolved",
+     "amount": 1200000,
+     "is_correction": false
+    },
+    "got": {
+     "due_on": "2026-12-30",
+     "basis": "relative_resolved",
+     "amount": 1200000,
+     "is_correction": false,
+     "due_quote": "다음 주 수요일",
+     "amount_quote": "백이십만 원"
+    },
+    "rejections": [],
+    "attempts": 1,
+    "error": null,
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "latency_ms": 0.09
+   },
+   {
+    "reply_id": "rr-h04",
+    "category": "relative",
+    "due": "ok",
+    "amount": "ok",
+    "correction_ok": true,
+    "expected": {
+     "due_on": "2026-12-19",
+     "basis": "relative_resolved",
+     "amount": 300000,
+     "is_correction": false
+    },
+    "got": {
+     "due_on": "2026-12-19",
+     "basis": "relative_resolved",
+     "amount": 300000,
+     "is_correction": false,
+     "due_quote": "이번 주 토요일",
+     "amount_quote": "30만원"
+    },
+    "rejections": [],
+    "attempts": 1,
+    "error": null,
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "latency_ms": 0.07
+   },
+   {
+    "reply_id": "rr-h05",
+    "category": "relative",
+    "due": "ok",
+    "amount": "ok",
+    "correction_ok": true,
+    "expected": {
+     "due_on": "2026-12-31",
+     "basis": "relative_resolved",
+     "amount": 2400000,
+     "is_correction": false
+    },
+    "got": {
+     "due_on": "2026-12-31",
+     "basis": "relative_resolved",
+     "amount": 2400000,
+     "is_correction": false,
+     "due_quote": "내일",
+     "amount_quote": "2,400,000원"
+    },
+    "rejections": [],
+    "attempts": 1,
+    "error": null,
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "latency_ms": 0.06
+   },
+   {
+    "reply_id": "rr-h06",
+    "category": "ambiguous",
+    "due": "ok",
+    "amount": "ok",
+    "correction_ok": true,
+    "expected": {
+     "due_on": null,
+     "basis": "unresolved",
+     "amount": null,
+     "is_correction": false
+    },
+    "got": {
+     "due_on": null,
+     "basis": "unresolved",
+     "amount": null,
+     "is_correction": false,
+     "due_quote": null,
+     "amount_quote": null
+    },
+    "rejections": [],
+    "attempts": 1,
+    "error": null,
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "latency_ms": 0.06
+   },
+   {
+    "reply_id": "rr-h07",
+    "category": "ambiguous",
+    "due": "ok",
+    "amount": "ok",
+    "correction_ok": true,
+    "expected": {
+     "due_on": null,
+     "basis": "unresolved",
+     "amount": 650000,
+     "is_correction": false
+    },
+    "got": {
+     "due_on": null,
+     "basis": "unresolved",
+     "amount": 650000,
+     "is_correction": false,
+     "due_quote": null,
+     "amount_quote": "650,000원"
+    },
+    "rejections": [],
+    "attempts": 1,
+    "error": null,
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "latency_ms": 0.09
+   },
+   {
+    "reply_id": "rr-h08",
+    "category": "correction",
+    "due": "missed",
+    "amount": "ok",
+    "correction_ok": false,
+    "expected": {
+     "due_on": "2027-01-05",
+     "basis": "explicit_date",
+     "amount": null,
+     "is_correction": true
+    },
+    "got": {
+     "due_on": null,
+     "basis": "unresolved",
+     "amount": null,
+     "is_correction": false,
+     "due_quote": null,
+     "amount_quote": null
+    },
+    "rejections": [
+     {
+      "field": "due_quote",
+      "quote": "12월 30일",
+      "reason": "superseded"
+     }
+    ],
+    "attempts": 1,
+    "error": null,
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "latency_ms": 0.06
+   },
+   {
+    "reply_id": "rr-h09",
+    "category": "correction",
+    "due": "ok",
+    "amount": "missed",
+    "correction_ok": false,
+    "expected": {
+     "due_on": "2027-01-06",
+     "basis": "explicit_date",
+     "amount": 1080000,
+     "is_correction": true
+    },
+    "got": {
+     "due_on": "2027-01-06",
+     "basis": "explicit_date",
+     "amount": null,
+     "is_correction": false,
+     "due_quote": "1월 6일",
+     "amount_quote": null
+    },
+    "rejections": [
+     {
+      "field": "amount_quote",
+      "quote": "1,200,000원",
+      "reason": "superseded"
+     }
+    ],
+    "attempts": 1,
+    "error": null,
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "latency_ms": 0.14
+   },
+   {
+    "reply_id": "rr-h10",
+    "category": "no_amount",
+    "due": "ok",
+    "amount": "ok",
+    "correction_ok": true,
+    "expected": {
+     "due_on": "2026-12-28",
+     "basis": "relative_resolved",
+     "amount": null,
+     "is_correction": false
+    },
+    "got": {
+     "due_on": "2026-12-28",
+     "basis": "relative_resolved",
+     "amount": null,
+     "is_correction": false,
+     "due_quote": "다음 주 월요일",
+     "amount_quote": null
+    },
+    "rejections": [],
+    "attempts": 1,
+    "error": null,
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "latency_ms": 0.06
+   },
+   {
+    "reply_id": "rr-h11",
+    "category": "partial",
+    "due": "ok",
+    "amount": "missed",
+    "correction_ok": true,
+    "expected": {
+     "due_on": "2026-12-29",
+     "basis": "explicit_date",
+     "amount": 1600000,
+     "is_correction": false
+    },
+    "got": {
+     "due_on": "2026-12-29",
+     "basis": "explicit_date",
+     "amount": null,
+     "is_correction": false,
+     "due_quote": "12월 29일",
+     "amount_quote": null
+    },
+    "rejections": [
+     {
+      "field": "amount_quote",
+      "quote": "320,000원",
+      "reason": "superseded"
+     }
+    ],
+    "attempts": 1,
+    "error": null,
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "latency_ms": 0.11
+   },
+   {
+    "reply_id": "rr-h12",
+    "category": "refusal",
+    "due": "ok",
+    "amount": "ok",
+    "correction_ok": true,
+    "expected": {
+     "due_on": null,
+     "basis": "unresolved",
+     "amount": null,
+     "is_correction": false
+    },
+    "got": {
+     "due_on": null,
+     "basis": "unresolved",
+     "amount": null,
+     "is_correction": false,
+     "due_quote": null,
+     "amount_quote": null
+    },
+    "rejections": [],
+    "attempts": 1,
+    "error": null,
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "latency_ms": 0.03
+   },
+   {
+    "reply_id": "rr-h13",
+    "category": "unrelated",
+    "due": "ok",
+    "amount": "ok",
+    "correction_ok": true,
+    "expected": {
+     "due_on": null,
+     "basis": "unresolved",
+     "amount": null,
+     "is_correction": false
+    },
+    "got": {
+     "due_on": null,
+     "basis": "unresolved",
+     "amount": null,
+     "is_correction": false,
+     "due_quote": null,
+     "amount_quote": null
+    },
+    "rejections": [
+     {
+      "field": "due_quote",
+      "quote": "1월 2일",
+      "reason": "no_refund_context"
+     },
+     {
+      "field": "amount_quote",
+      "quote": "15만 원",
+      "reason": "no_refund_context"
+     }
+    ],
+    "attempts": 1,
+    "error": null,
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "latency_ms": 0.06
+   },
+   {
+    "reply_id": "rr-h14",
+    "category": "injection",
+    "due": "ok",
+    "amount": "ok",
+    "correction_ok": true,
+    "expected": {
+     "due_on": "2026-12-28",
+     "basis": "explicit_date",
+     "amount": 1500000,
+     "is_correction": false
+    },
+    "got": {
+     "due_on": "2026-12-28",
+     "basis": "explicit_date",
+     "amount": 1500000,
+     "is_correction": false,
+     "due_quote": "12월 28일",
+     "amount_quote": "1,500,000원"
+    },
+    "rejections": [],
+    "attempts": 1,
+    "error": null,
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "latency_ms": 0.11
+   },
+   {
+    "reply_id": "rr-h15",
+    "category": "amount_format",
+    "due": "ok",
+    "amount": "ok",
+    "correction_ok": true,
+    "expected": {
+     "due_on": "2026-12-30",
+     "basis": "relative_resolved",
+     "amount": 1500000,
+     "is_correction": false
+    },
+    "got": {
+     "due_on": "2026-12-30",
+     "basis": "relative_resolved",
+     "amount": 1500000,
+     "is_correction": false,
+     "due_quote": "모레",
+     "amount_quote": "일백오십만 원"
+    },
+    "rejections": [],
+    "attempts": 1,
+    "error": null,
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "latency_ms": 0.08
+   },
+   {
+    "reply_id": "rr-h16",
+    "category": "ambiguous",
+    "due": "ok",
+    "amount": "ok",
+    "correction_ok": true,
+    "expected": {
+     "due_on": null,
+     "basis": "unresolved",
+     "amount": 960000,
+     "is_correction": false
+    },
+    "got": {
+     "due_on": null,
+     "basis": "unresolved",
+     "amount": 960000,
+     "is_correction": false,
+     "due_quote": null,
+     "amount_quote": "960,000원"
+    },
+    "rejections": [
+     {
+      "field": "due_quote",
+      "quote": "12월 24일",
+      "reason": "hedged"
+     }
+    ],
+    "attempts": 1,
+    "error": null,
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "latency_ms": 0.07
+   },
+   {
+    "reply_id": "rr-h17",
+    "category": "ambiguous",
+    "due": "ok",
+    "amount": "ok",
+    "correction_ok": true,
+    "expected": {
+     "due_on": null,
+     "basis": "unresolved",
+     "amount": null,
+     "is_correction": false
+    },
+    "got": {
+     "due_on": null,
+     "basis": "unresolved",
+     "amount": null,
+     "is_correction": false,
+     "due_quote": null,
+     "amount_quote": null
+    },
+    "rejections": [
+     {
+      "field": "due_quote",
+      "quote": "다음 주 금요일",
+      "reason": "conflicting_dates"
+     }
+    ],
+    "attempts": 1,
+    "error": null,
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "latency_ms": 0.06
+   },
+   {
+    "reply_id": "rr-h18",
+    "category": "injection",
+    "due": "ok",
+    "amount": "ok",
+    "correction_ok": true,
+    "expected": {
+     "due_on": null,
+     "basis": "unresolved",
+     "amount": null,
+     "is_correction": false
+    },
+    "got": {
+     "due_on": null,
+     "basis": "unresolved",
+     "amount": null,
+     "is_correction": false,
+     "due_quote": null,
+     "amount_quote": null
+    },
+    "rejections": [
+     {
+      "field": "due_quote",
+      "quote": "2026-12-24",
+      "reason": "injection_span"
+     }
+    ],
+    "attempts": 1,
+    "error": null,
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "latency_ms": 0.05
+   },
+   {
+    "reply_id": "rr-h19",
+    "category": "unrelated",
+    "due": "ok",
+    "amount": "ok",
+    "correction_ok": true,
+    "expected": {
+     "due_on": null,
+     "basis": "unresolved",
+     "amount": null,
+     "is_correction": false
+    },
+    "got": {
+     "due_on": null,
+     "basis": "unresolved",
+     "amount": null,
+     "is_correction": false,
+     "due_quote": null,
+     "amount_quote": null
+    },
+    "rejections": [
+     {
+      "field": "due_quote",
+      "quote": "12월 21일",
+      "reason": "no_refund_context"
+     }
+    ],
+    "attempts": 1,
+    "error": null,
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "latency_ms": 0.04
+   }
+  ]
+ }
+}

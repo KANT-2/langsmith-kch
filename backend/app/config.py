@@ -18,6 +18,9 @@ class Settings(BaseSettings):
     openai_api_key: str = ""
     openai_model: str = "gpt-4o-mini"
     openai_embedding_model: str = "text-embedding-3-small"
+    # 환불 답변 추출기 (S17). 모델이 비면 openai_model. mode: auto(키 있으면 live) · mock · live
+    refund_extract_model: str = ""
+    refund_extract_mode: str = "auto"
 
     langsmith_tracing: bool = False
     langsmith_project: str = "langsmith-kch"
