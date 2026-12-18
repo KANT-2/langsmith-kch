@@ -45,12 +45,31 @@ _CLOSURE = re.compile(
     r"|더 ?이상 [^.!?\n]{0,10}?(?:운영|영업|수업)[^.!?\n]{0,8}?(?:않|없|못|불가)"
     r"|더 ?이상 이용[^.!?\n]{0,8}?(?:않|없|못|불가)"
 )
+# 무엇이 끝나는가 (재리뷰 4). '종료·마감' 바로 앞이 업체 운영이 아닌 것이면 종료 공지가 아니다
+# ('여름 할인 이벤트가 종료됩니다'). 폐업·폐점·문을 닫 등은 그 자체로 업체 종료라 보지 않는다.
+# 대상이 안 보이는 '종료'는 종료로 둔다: 진짜 종료를 놓치면(SILENT) 돈을 잃으므로.
+_ENDABLE = re.compile(r"종료|마감")
+_NOT_BUSINESS = re.compile(
+    r"이벤트|할인|프로모션|행사|세일|쿠폰|혜택|캠페인|모집|접수|신청|예약|공사|점검|특강|방학|체험"
+)
+
+
+def closure_hits(text: str) -> list[re.Match[str]]:
+    """종료 표현 위치. 다른 대상(이벤트·할인·접수 등)의 종료는 뺀다."""
+    hits = []
+    for m in _CLOSURE.finditer(text):
+        if _ENDABLE.search(m.group(0)):
+            before = re.split(r"[.!?\n,;]", text[: m.start()])[-1][-12:]
+            if _NOT_BUSINESS.search(before):
+                continue
+        hits.append(m)
+    return hits
 
 
 def classify_rules(body: str) -> NoticeClassification:
     """단어 규칙 분류. 키 없을 때와 모델 실패 때 쓴다."""
     rumor = any(w in body for w in ("한대", "한다더", "라던데", "들었"))
-    closure = bool(_CLOSURE.search(body))
+    closure = bool(closure_hits(body))
     # '운영 종료 후 승계는 없습니다'는 종료 공지. 승계만 부정된 다른 글은 승계로 두고 그래프가 HOLD
     if "승계" in body and not (closure and negated(body, NoticeType.TRANSFER)):
         t = NoticeType.TRANSFER
@@ -66,10 +85,13 @@ def classify_rules(body: str) -> NoticeClassification:
 
 
 # 종류별 근거. 모델이 이 종류라고 하면 근거 문장이 이 표현을 담아야 한다 (리뷰 010)
-TYPE_PATTERNS: dict[NoticeType, re.Pattern[str]] = {
-    NoticeType.CLOSURE: _CLOSURE,
-    NoticeType.TRANSFER: re.compile(r"승계|양도|인수"),
-    NoticeType.SUSPENSION: re.compile(r"휴업|휴관|쉽니다|중단"),
+_TRANSFER = re.compile(r"승계|양도|인수")
+_SUSPENSION = re.compile(r"휴업|휴관|쉽니다|중단")
+Hits = Callable[[str], list[re.Match[str]]]
+TYPE_PATTERNS: dict[NoticeType, Hits] = {
+    NoticeType.CLOSURE: closure_hits,
+    NoticeType.TRANSFER: lambda t: list(_TRANSFER.finditer(t)),
+    NoticeType.SUSPENSION: lambda t: list(_SUSPENSION.finditer(t)),
 }
 
 # 종료·승계 확정 여부 (리뷰 010 재리뷰 2). 부정 표현을 하나씩 나열하지 않고 원칙으로 본다:
@@ -79,21 +101,27 @@ TYPE_PATTERNS: dict[NoticeType, re.Pattern[str]] = {
 # - 표현 '앞'의 표지는 보지 않는다: '어쩔 수 없이 폐업합니다'는 종료
 # - 절에 표현이 여럿이면 마지막 것 뒤만 본다: '폐업으로 더 이상 수업이 없습니다'는 종료
 # - 물음표로 끝나는 절은 확정하지 않는다
-_SUBJECT = {
-    NoticeType.CLOSURE: _CLOSURE,
-    NoticeType.TRANSFER: re.compile(r"승계|양도|인수"),
+_SUBJECT: dict[NoticeType, Hits] = {
+    NoticeType.CLOSURE: TYPE_PATTERNS[NoticeType.CLOSURE],
+    NoticeType.TRANSFER: TYPE_PATTERNS[NoticeType.TRANSFER],
 }
 _CLAUSE = re.compile(r"[^.!?\n,;]+(\?)?")
 _CONNECTIVE = re.compile(r"(?<=며) |(?<=고) |(?<=지만) |(?<=는데) |(?<=으나) ")
 _DOUBT = re.compile(
-    r"않|없|아니|아닙|아님|못|말|결코|절대|검토|논의|미정|가능성|여부|소문|루머|오보|사실무근"
-    r"|허위|거짓|낭설"
+    r"않|없|아니|아닙|아님|못|(?<![가-힣])말(?!씀)|결코|절대|검토|논의|미정|가능성|여부|소문|루머|오보|사실무근"
+    r"|허위|거짓|낭설|보류|연기|유보"
     r"|(?:정상|계속) ?운영(?:합니다|됩니다|중입니다|하고 있|할 예정)|운영을 계속"
 )
-_ANYWHERE = ("사실무근", "오보")  # 문장 어디에 있어도 확정하지 않음
+# 문장 어디에 있어도 확정하지 않음. 철회·번복은 앞서 낸 종료 결정이 더는 유효하지 않다는 뜻
+# ('폐업 결정을 철회합니다. 계속 영업합니다', 재리뷰 4)
+_ANYWHERE = re.compile(
+    r"사실무근|오보|철회|번복"
+    r"|(?:폐업|종료|폐점|폐관)(?:을|를|은|는|이|가)? ?(?:취소|보류|연기|유보)"
+)
 # 표현 바로 뒤가 '…한다는/…했다고/…이란' 같은 전해 들은 말이면 공지 자체의 선언이 아니다
 # ('폐업한다는 소식은 허위입니다'). 진짜 종료 공지가 이렇게 쓰여도 HOLD(확인 질문)로 끝난다.
-_HEARSAY = re.compile(r"\s*[가-힣]{0,3}(?:다는|라는|란|다고|라고|다던|라던)(?:\s|$)")
+# '…한다고들'처럼 '들'이 붙어도 전언 (재리뷰 4)
+_HEARSAY = re.compile(r"\s*[가-힣]{0,3}(?:다는|라는|란|다고|라고|다던|라던)들?(?:\s|$)")
 
 
 def negated(body: str, notice_type: NoticeType = NoticeType.CLOSURE) -> bool:
@@ -104,11 +132,11 @@ def negated(body: str, notice_type: NoticeType = NoticeType.CLOSURE) -> bool:
     subject = _SUBJECT.get(notice_type)
     if subject is None:
         return False
-    if any(w in body for w in _ANYWHERE):
+    if _ANYWHERE.search(body):
         return True
     for m in _CLAUSE.finditer(body):
         for part in _CONNECTIVE.split(m.group(0)):
-            hits = list(subject.finditer(part))
+            hits = subject(part)
             if not hits:
                 continue
             tail = part[hits[-1].end() :]
@@ -124,8 +152,8 @@ def negated(body: str, notice_type: NoticeType = NoticeType.CLOSURE) -> bool:
 
 def quote_supports(cls: NoticeClassification) -> bool:
     """근거 문장이 그 종류의 표현을 담는가. 원문에 있는 아무 짧은 낱말('공지')로는 통과 못 한다."""
-    pat = TYPE_PATTERNS.get(cls.notice_type)
-    return pat is None or bool(pat.search(cls.evidence_quote))
+    hits = TYPE_PATTERNS.get(cls.notice_type)
+    return hits is None or bool(hits(cls.evidence_quote))
 
 
 async def rule_classifier(body: str) -> tuple[NoticeClassification, ClassifiedBy]:
