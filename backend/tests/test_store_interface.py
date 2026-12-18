@@ -10,7 +10,7 @@ from pathlib import Path
 
 import pytest
 
-from app.approval.store import InMemoryStore, new_id, now
+from app.approval.store import InMemoryStore, KeepWrites, new_id, now
 from app.schemas import (
     Case,
     Decision,
@@ -181,13 +181,26 @@ def test_seen_hash_and_records(store):
     assert [r.message for r in store.list_records("c1")] == ["첫째"]
 
 
-def test_lock_is_reentrant_and_keeps_writes_on_app_error(store):
-    """구간 안에서 다시 잡아도 되고(RLock), 앱 예외(StaleDraft 등) 전에 쓴 것은 남는다."""
-    with pytest.raises(LookupError), store.lock:
+class _Intended(LookupError, KeepWrites):
+    """의도한 결과를 알리는 예외 (StaleDraft처럼)."""
+
+
+def test_lock_is_reentrant_and_keeps_writes_on_intended_error(store):
+    """구간 안에서 다시 잡아도 되고(RLock), KeepWrites 예외(StaleDraft 등) 전에 쓴 것은 남는다."""
+    with pytest.raises(_Intended), store.lock:
         with store.lock:
             store.record(RecordKind.INVALIDATED, "무효로 바꿈")
-        raise LookupError
+        raise _Intended
     assert [r.message for r in store.list_records()] == ["무효로 바꿈"]
+
+
+def test_unexpected_error_rolls_back_in_postgres(store, request):
+    """예상하지 못한 예외는 Postgres에서 구간 전체를 되돌린다 (메모리는 트랜잭션이 없어 남음)."""
+    with pytest.raises(LookupError), store.lock:
+        store.record(RecordKind.DECIDED, "되돌릴 기록")
+        raise LookupError
+    kept = [r.message for r in store.list_records()]
+    assert kept == ([] if request.node.callspec.params["store"] == "pg" else ["되돌릴 기록"])
 
 
 def test_events_and_close(store):

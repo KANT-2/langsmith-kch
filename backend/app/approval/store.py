@@ -46,6 +46,13 @@ def new_id(prefix: str) -> str:
     return f"{prefix}-{uuid.uuid4().hex[:10]}"
 
 
+class KeepWrites:
+    """이 표시가 붙은 예외는 던지기 전에 쓴 것을 남긴다 (의도한 결과, 예: StaleDraft의 무효 처리).
+
+    그 밖의 예외는 Postgres에서 lock 구간의 쓰기를 모두 되돌린다 (나경 QA 12/18).
+    """
+
+
 class SessionClosed(Exception):
     """세션이 지워져 저장소가 닫힘. 진행 중인 작업은 조용히 멈춘다."""
 

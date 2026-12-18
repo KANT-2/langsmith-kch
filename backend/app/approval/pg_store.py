@@ -3,16 +3,22 @@
 - 행은 JSON(jsonb) 본문 + 조회·제약에 필요한 컬럼만. 모든 테이블에 session_id, 모든 조회에 조건
 - `with store.lock:` = 한 트랜잭션. 같은 프로세스에서는 RLock, 프로세스 사이는 세션별 advisory lock.
   안에서 다시 잡으면(RLock처럼) 같은 트랜잭션을 이어 쓰고, 가장 바깥에서 커밋한다
-- 메모리 저장소와 같게, 구간 안에서 DB 오류가 아닌 예외(StaleDraft 등)가 나도 그때까지 쓴 것은
-  남긴다 (승인 직전 확인에서 무효로 바꾸고 409를 돌려주는 흐름). DB 오류면 되돌린다
+- 구간 안에서 예외가 나면 그때까지 쓴 것을 되돌린다. 의도한 결과를 알리는 예외(KeepWrites:
+  StaleDraft — 승인 직전 확인에서 무효로 바꾸고 409)만 남긴다 (나경 QA 12/18)
 - 승인: 요청서를 구간 안에서 읽으면 SELECT … FOR UPDATE, 발송함은 UNIQUE(session_id, draft_id)
 - 진행 이벤트(SSE)는 저장하지 않는다. 이 프로세스 메모리에만 둔다 (재시작 시 사라져도 됨)
-- 스키마는 시작할 때 CREATE TABLE IF NOT EXISTS. 처리 중(running)으로 남은 것은 error로 정리
+- 스키마는 시작할 때 CREATE TABLE IF NOT EXISTS
+- 처리 중(running) 작업에는 맡은 워커(owner)를 적고, 워커는 workers 표에 살아 있다는 표시를
+  주기적으로 남긴다. 표시가 STALE_S 넘게 끊긴 워커(또는 owner 없음)의 처리 중 작업만 error로 정리.
+  살아 있는 다른 워커(무중단 배포로 겹친 옛 인스턴스)의 작업은 건드리지 않는다 (나경 QA 12/18)
 """
 
 import json
 import logging
+import os
+import socket
 import threading
+import uuid
 from collections import defaultdict
 from collections.abc import Iterator
 from contextlib import contextmanager
@@ -37,11 +43,15 @@ from app.schemas import (
     RecordKind,
 )
 
-from .store import RunStatus, new_id, now
+from .store import KeepWrites, RunStatus, new_id, now
 
 log = logging.getLogger(__name__)
 
 RESTART_DETAIL = "서버가 다시 시작돼 처리가 멈췄어요. 공지를 다시 보내 주세요"
+# 이 프로세스(워커)의 ID. 처리 중 작업의 owner로 적는다
+WORKER_ID = f"{socket.gethostname()}-{os.getpid()}-{uuid.uuid4().hex[:8]}"
+HEARTBEAT_S = 10.0  # 살아 있다는 표시 간격
+STALE_S = 45.0  # 이만큼 표시가 없으면 죽은 워커로 본다
 
 _S = "session_id text NOT NULL REFERENCES sessions ON DELETE CASCADE"
 SCHEMA = f"""
@@ -127,6 +137,11 @@ CREATE TABLE IF NOT EXISTS runs (
     detail text NOT NULL DEFAULT '',
     PRIMARY KEY (session_id, case_id)
 );
+ALTER TABLE runs ADD COLUMN IF NOT EXISTS owner text;
+CREATE TABLE IF NOT EXISTS workers (
+    worker_id text PRIMARY KEY,
+    seen_at timestamptz NOT NULL DEFAULT now()
+);
 """
 
 
@@ -137,16 +152,71 @@ def open_pool(url: str, max_size: int = 10) -> ConnectionPool:
     return pool
 
 
-def init_db(pool: ConnectionPool) -> int:
-    """테이블을 만들고, 지난 실행에서 처리 중으로 남은 것을 오류로 바꾼다. 바꾼 수를 돌려준다."""
+def init_db(pool: ConnectionPool, worker_id: str = WORKER_ID, stale_s: float = STALE_S) -> int:
+    """테이블을 만들고 이 워커를 등록한 뒤, 죽은 워커가 남긴 처리 중 작업을 정리한다 (정리한 수)."""
     with pool.connection() as conn:
         conn.execute("SELECT pg_advisory_xact_lock(hashtextextended('kch-schema', 0))")
         conn.execute(SCHEMA)
+    beat(pool, worker_id)
+    return recover_abandoned(pool, worker_id, stale_s)
+
+
+def beat(pool: ConnectionPool, worker_id: str = WORKER_ID) -> None:
+    """이 워커가 살아 있다는 표시."""
+    with pool.connection() as conn:
+        conn.execute(
+            "INSERT INTO workers (worker_id, seen_at) VALUES (%s, now())"
+            " ON CONFLICT (worker_id) DO UPDATE SET seen_at = now()",
+            (worker_id,),
+        )
+
+
+def recover_abandoned(
+    pool: ConnectionPool, worker_id: str = WORKER_ID, stale_s: float = STALE_S
+) -> int:
+    """owner가 없거나, owner 워커의 표시가 stale_s 넘게 끊긴 처리 중 작업만 error로 바꾼다.
+
+    내 작업과 살아 있는 다른 워커의 작업은 건드리지 않는다. 오래된 워커 행도 지운다.
+    """
+    with pool.connection() as conn:
         cur = conn.execute(
-            "UPDATE runs SET status = 'error', detail = %s WHERE status = 'running'",
-            (RESTART_DETAIL,),
+            "UPDATE runs SET status = 'error', detail = %s WHERE status = 'running'"
+            " AND (owner IS NULL OR (owner <> %s AND owner NOT IN ("
+            "  SELECT worker_id FROM workers"
+            "  WHERE seen_at > now() - make_interval(secs => %s))))",
+            (RESTART_DETAIL, worker_id, stale_s),
+        )
+        conn.execute(
+            "DELETE FROM workers WHERE worker_id <> %s"
+            " AND seen_at < now() - make_interval(secs => %s)",
+            (worker_id, stale_s * 10),
         )
         return cur.rowcount
+
+
+class Heartbeat:
+    """HEARTBEAT_S마다 살아 있다는 표시를 남기고 죽은 워커의 처리 중 작업을 정리한다 (데몬)."""
+
+    def __init__(self, pool: ConnectionPool, worker_id: str = WORKER_ID) -> None:
+        self.pool, self.worker_id = pool, worker_id
+        self._stop = threading.Event()
+        self._thread = threading.Thread(target=self._run, name="kch-heartbeat", daemon=True)
+
+    def start(self) -> "Heartbeat":
+        self._thread.start()
+        return self
+
+    def stop(self) -> None:
+        self._stop.set()
+
+    def _run(self) -> None:
+        while not self._stop.wait(HEARTBEAT_S):
+            try:
+                beat(self.pool, self.worker_id)
+                if n := recover_abandoned(self.pool, self.worker_id):
+                    log.warning("멈춘 워커가 남긴 처리 중 사건 %d건을 오류로 정리했습니다", n)
+            except Exception:  # DB가 잠깐 안 돼도 스레드는 계속
+                log.exception("heartbeat 실패")
 
 
 def _j(model: BaseModel) -> Jsonb:
@@ -193,8 +263,8 @@ class _TxLock:
             if self._local.depth == 0:
                 cm, conn = self._local.cm, self._local.conn
                 self._local.cm = self._local.conn = None
-                if et is not None and issubclass(et, psycopg.Error):
-                    conn.rollback()
+                if et is not None and not issubclass(et, KeepWrites):
+                    conn.rollback()  # 예상하지 못한 예외는 무조건 되돌린다
                 cm.__exit__(None, None, None)  # 커밋하고 풀에 돌려준다
         finally:
             self._rlock.release()
@@ -468,10 +538,11 @@ class PgStore:
             _j(notice),
         )
         self._write(
-            "INSERT INTO runs (session_id, case_id, pass_id, status)"
-            " VALUES (%s, %s, %s, 'running')",
+            "INSERT INTO runs (session_id, case_id, pass_id, status, owner)"
+            " VALUES (%s, %s, %s, 'running', %s)",
             case_id,
             pass_id,
+            WORKER_ID,
         )
         return case_id
 

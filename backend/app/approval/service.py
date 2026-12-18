@@ -32,7 +32,7 @@ from app.verify.wording import find_banned_words
 
 from . import snapshot
 from .info import InfoKind, check_value, classify_info, split_missing
-from .store import InMemoryStore, new_id, now
+from .store import InMemoryStore, KeepWrites, new_id, now
 
 MAX_BODY = 5000
 KST = ZoneInfo("Asia/Seoul")
@@ -56,7 +56,7 @@ class DraftError(Exception):
         self.code, self.draft, self.extra = code, draft, extra
 
 
-class StaleDraft(DraftError):
+class StaleDraft(DraftError, KeepWrites):
     pass
 
 
