@@ -310,3 +310,60 @@ print(asyncio.run(LLMClassifier(Fake())("할인 이벤트가 종료됩니다"))[
 | 회원 이벤트 기간이 종료되었습니다 | HOLD | SILENT ('기간·일정' 앞 낱말이 대상) |
 
 29문장 전부 기대대로: 진짜 종료는 ACTION 또는 HOLD(SILENT 0), 철회·부인은 HOLD(ACTION 0), 다른 대상은 SILENT.
+
+## 재리뷰 6 (리뷰어: gpt)
+
+**BLOCK (d923513)** — 최종 기준 ①과 ②를 각각 재현했다. ③은 확인한 경로에서 발견하지 못했다. 사용자 승인 전 발송은 없었으며 아래 각 사례의 outbox는 0건이었다.
+
+| 공지 원문 | 규칙 판정 | 신규 요청서 | 종료로 전문 인용한 가짜 모델 경로 |
+|---|---|---:|---|
+| 본 센터는 12월 31일부로 운영을 영구 중단합니다. 재개하지 않습니다. | SILENT | 0 | rules_fallback → SILENT |
+| 폐업 결정을 전면 철회합니다. 정상 운영합니다. | ACTION | 2 | ai → ACTION 2건 |
+| 폐업 결정을 철회합니다. 정상 운영합니다. | 규칙 단독 미검증 | 0 | ai → HOLD |
+| 마지막 예약 후 센터 운영을 종료합니다 | ACTION | 2 | ai → ACTION 2건 |
+
+1. **① 운영 종료 누락**. classify.py의 _CLOSURE에 ‘영구 중단’이 없어 올바른 closure도 quote_supports에서 거부된다. LLMClassifier가 규칙으로 대체하면 other가 되고 notice_graph.py의 triage가 SILENT로 끝낸다. 일시 중단과 영구 중단을 구별하고 최소한 HOLD로 보호할 것.
+2. **② 철회 공지에 요청서 저장**. ‘전면’ 한 단어로 결과가 뒤집힌다. _ANYWHERE는 결정과 철회 사이의 부사어를 허용하지 않고 negated는 다음 문장의 ‘정상 운영합니다’를 종료 표현이 없어서 건너뛴다. 규칙만으로도 draft까지 진행했다. ‘운영 종료 공지를 전면 취소합니다. 계속 운영합니다.’도 규칙 ACTION 2건이다. 결정과 철회의 관계 및 후속 문장을 함께 확인하되 ‘폐업합니다. 청약 철회 절차를 안내합니다’는 기존 ACTION을 유지할 것.
+3. **③ HOLD**. ‘폐업 결정을 취소합니다’, ‘12월 31일부로 종료합니다’, ‘폐업 예정이었으나 인수자가 나타나 계속 운영합니다’ 모두 classify에서 done, 신규 요청서 0건이었다. build_graph의 done → END와 draft의 저장 순서도 확인했다.
+
+### 재현과 검증 범위
+
+backend에서 아래처럼 각 공지마다 새 저장소로 실행한다. 표의 모델 열은 classifier를 아래 Fake로 교체한다.
+
+```python
+import asyncio
+from pathlib import Path
+from app.approval.store import InMemoryStore, now
+from app.graph import notice_graph as g
+from app.graph.classify import LLMClassifier, rule_classifier
+from app.schemas import Notice, Pass
+
+async def probe(body, ai=False):
+    class Fake:
+        async def ainvoke(self, *args, **kwargs):
+            return dict(notice_type="closure", is_official=True, evidence_quote=body)
+    s = InMemoryStore()
+    p = Pass.model_validate_json(Path("tests/fixtures/pass_user_a.json").read_bytes())
+    s.passes["pass-a"] = p.model_copy(update={"pass_id": "pass-a"})
+    s.notices["n"] = Notice(notice_id="n", received_at=now(), channel="manual", body=body)
+    s.notice_seq["n"] = 1
+    st = dict(case_id="c", notice_id="n", pass_id="pass-a")
+    clf = LLMClassifier(Fake()) if ai else rule_classifier
+    cfg = {"configurable": {"deps": g.Deps(s, 0, clf)}}
+    for name in g.ORDER:
+        st.update(await g.NODES[name](st, cfg))
+        if st.get("done"):
+            break
+    print(s.cases["c"].decision, len(s.drafts), len(s.outbox))
+
+for body in ["본 센터는 12월 31일부로 운영을 영구 중단합니다. 재개하지 않습니다.",
+             "폐업 결정을 전면 철회합니다. 정상 운영합니다."]:
+    for ai in (False, True):
+        asyncio.run(probe(body, ai))
+```
+
+로컬 WSL 접근 거부, Windows Python에 LangGraph가 없어 해당 커밋에서 그래프 빌더 전까지의 노드 코드를 로드하고 RunnableConfig 타입만 dict로 대체했다. 실제 스키마·저장소·기본 작성기·테스트 이용권으로 위 순서를 실행했다. 새 반례의 LangGraph 런타임 및 실제 모델은 미검증. HTTP와 동시 정정은 합의대로 작성기 연결 후 확인한다.
+
+[Actions backend 로그](https://github.com/KANT-2/langsmith-kch/actions/runs/50198051868/job/154812049535)에서 head `d9235139f511ebdffca5dfa36c23abf136451954`, base `6676459`, 가상 병합 `85eee30` 확인. Ruff check 통과, format 48개 통과, pytest 326 passed.
+
+**Known limitations** — 대상 없는 종료나 다른 대상의 종료가 HOLD로 남는 경우와 표현 다양성 자체는 차단 근거에서 제외했다. 이전 예약·날짜 반례는 수정 확인했다. ‘할인 이벤트가 12월 31일에 종료됩니다’는 규칙 SILENT였다.
