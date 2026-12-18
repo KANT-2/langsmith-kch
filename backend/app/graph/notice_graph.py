@@ -504,7 +504,7 @@ async def rules_search(st: State, config: RunnableConfig) -> State:
             ev.by_route.update(got.by_route)
             ev.notes.extend(got.notes)
     else:
-        ev = await asyncio.to_thread(d.evidence.find, routes)
+        ev = await asyncio.to_thread(d.evidence.find, routes, p)
     # 법·약관 근거를 하나도 못 찾았으면(검색 실패) 계약서 조항만으로 ACTION을 내지 않는다
     found = len(ev.all())
     if plan.kind == Kind.CLOSURE and found and Route.BUSINESS in routes:
