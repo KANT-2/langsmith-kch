@@ -42,6 +42,12 @@ def post_notice(
         p = store.passes.get(data.pass_id)
         if p is None:
             raise HTTPException(404, f"이용권 없음: {data.pass_id}")
+        if (
+            data.corrects_notice_id is not None
+            and store.case_for_notice(data.pass_id, data.corrects_notice_id) is None
+        ):
+            # 다른 세션·이용권 여부를 노출하지 않고, 접수와 무효화 전에 차단한다.
+            raise HTTPException(404, "이 이용권에서 정정할 원래 공지를 찾지 못했어요.")
         notice = Notice(
             notice_id=new_id("notice"),
             business_id=data.business_id or p.business.business_id,

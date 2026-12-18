@@ -254,22 +254,6 @@ async def classify(st: State, config: RunnableConfig) -> State:
             f"공지 분류: {cls.notice_type} ({CLASSIFIED_BY_TEXT[by]})",
             st["case_id"],
         )
-    if cls.notice_type in (NoticeType.CLOSURE, NoticeType.TRANSFER) and negated(
-        body, cls.notice_type
-    ):
-        # 종료·승계로 읽혔지만 '폐업하지 않습니다'·'정상 운영' 같은 말이 있음 → 확인 질문.
-        # 기준 공지를 바꾸지 않으므로 기존 대기 요청서도 그대로 둔다 (리뷰 010)
-        return _finish(
-            d,
-            {**st, "cls": cls},
-            Decision.HOLD,
-            [ReasonCode.CLASSIFICATION_UNCERTAIN],
-            "운영 종료·승계 공지인지 확실하지 않아요",
-            checklist=[
-                "공지에 '하지 않습니다'·'정상 운영' 같은 말이 있어요. 실제 내용을 확인해 주세요"
-            ],
-            classification=cls,
-        )
     return {"cls": cls}
 
 
@@ -280,7 +264,11 @@ async def order(st: State, config: RunnableConfig) -> State:
     n = store.notices[notice_id]
     superseded: str | None = None
     correction = [ReasonCode.CORRECTION_RECEIVED] if n.corrects_notice_id else []
-    if _relevant(n, cls):
+    uncertain = cls.notice_type in (NoticeType.CLOSURE, NoticeType.TRANSFER) and negated(
+        n.body, cls.notice_type
+    )
+    # 일반 부정문은 기존 요청서를 유지한다. 명시적 정정은 HOLD 전에도 무효화한다.
+    if correction or (_relevant(n, cls) and not uncertain):
         with store.lock:
             if not store.is_latest_relevant(pass_id, notice_id):
                 return _finish(d, st, Decision.SILENT, [NEWER[0]], NEWER[1], classification=cls)
@@ -289,6 +277,19 @@ async def order(st: State, config: RunnableConfig) -> State:
             if superseded is None and n.corrects_notice_id:
                 corrected = store.case_for_notice(pass_id, n.corrects_notice_id)
                 superseded = corrected.case_id if corrected else None
+    if uncertain:
+        return _finish(
+            d,
+            st,
+            Decision.HOLD,
+            [ReasonCode.CLASSIFICATION_UNCERTAIN, *correction],
+            "운영 종료·승계 공지인지 확실하지 않아요",
+            checklist=[
+                "공지에 '하지 않습니다'·'정상 운영' 같은 말이 있어요. 실제 내용을 확인해 주세요"
+            ],
+            classification=cls,
+            supersedes_case_id=superseded,
+        )
     return {"superseded": superseded, "correction": correction}
 
 
