@@ -236,3 +236,41 @@ for body in [
 추가 확인: '폐업에 따라 수강 취소 및 환불을 안내드립니다'는 ACTION ('취소'는 폐업·종료 바로 뒤일 때만 표지). '모든 수업 예약이 마감되고 센터 운영을 종료합니다'는 ACTION (두 번째 종료의 대상은 운영).
 
 알려진 한계: 대상 판단은 바로 앞 12자만 본다. '이벤트는 여러 사정으로 결국 종료' 같은 먼 대상은 종료로 읽혀 보수적이지 않은 쪽(ACTION)이다. 다만 업체 공지 본문 전체를 모델이 먼저 분류하고 규칙은 키 없을 때·모델 실패 때만 쓴다. 재리뷰 요청.
+
+## 재리뷰 5 (리뷰어: gpt)
+
+**BLOCK (9442815)** — 명시적인 센터 운영 종료를 놓친다. 모델이 올바르게 분류해도 발생하므로 키가 있을 때도 위험하다.
+
+1. **실제 종료 → SILENT 경로**. “마지막 예약 후 센터 운영을 종료합니다”를 전문 인용한 가짜 모델이 공식 closure를 반환해도 `closure_hits`가 직전 12자의 ‘예약’ 때문에 유일한 종료를 제거한다. `quote_supports` 실패 후 같은 필터를 쓰는 규칙이 **other / rules_fallback**을 반환했다. 일반 신규 공지가 판단 노드에 도달하면 notice_graph.py:294–296에서 SILENT / not_relevant다. “센터 운영을 종료합니다”만 넣으면 closure / ai다. 운영이라는 직접 목적어가 앞선 예약보다 우선해야 한다.
+2. **행사 종료 → 종료로 오인**. “할인 이벤트가 종료됩니다”는 규칙 other지만 “할인 이벤트가 12월 31일에 종료됩니다”는 규칙 closure, negated=False이며 전문 인용 closure도 채택된다. 날짜 하나로 대상이 잘린다. 짧은 원문에서도 ‘종료됩니다’만 인용하면 ai로 채택된다. 인용문의 원문 위치에서 종료 대상을 확인하고, 날짜·부사어를 건너뛰어 직접 대상을 찾되 모호하면 HOLD를 권한다. 12자를 늘리면 1번의 오탐 범위가 넓어진다.
+3. **결정 유효성**. “폐업 결정을 취소합니다”는 여전히 closure / False다. _ANYWHERE는 ‘결정을’이 끼면 취소를 놓친다. 반대로 “폐업합니다. 청약 철회 절차를 안내합니다”는 closure / True라서 :249의 HOLD 경로다. 취소·철회의 대상을 폐업 결정과 청약으로 구분하는 쌍 테스트가 필요하다.
+4. **회귀 확인**. ‘폐업한다고들 합니다’와 ‘폐업 결정을 철회합니다. 계속 영업합니다’는 불확실로 잡힌다. ‘정말’과 ‘말씀드립니다’ 정상 공지는 통과했다. 이전 ‘폐업한다네요’, ‘폐업한다는군요’는 여전히 closure / False다.
+
+### 재현
+
+backend에서 아래 분류 결과를 비교한다. 로컬에서는 git show로 읽은 해당 커밋의 classify.py 전체에 스키마 두 개만 대역으로 주입해 실행했다. 모델 출력은 의도적으로 closure로 고정해 검증기의 수용·거부를 관찰했다.
+
+```python
+import asyncio
+from app.graph.classify import LLMClassifier, classify_rules, negated
+
+class Fake:
+    async def ainvoke(self, *args, **kwargs):
+        return dict(notice_type="closure", is_official=True, evidence_quote=q)
+
+for body in [
+    "마지막 예약 후 센터 운영을 종료합니다", "센터 운영을 종료합니다",
+    "할인 이벤트가 종료됩니다", "할인 이벤트가 12월 31일에 종료됩니다",
+    "폐업 결정을 취소합니다", "폐업합니다. 청약 철회 절차를 안내합니다",
+    "폐업한다고들 합니다", "폐업한다네요", "폐업한다는군요",
+    "폐업 결정을 철회합니다. 계속 영업합니다",
+    "운영을 종료하게 되어 정말 죄송합니다", "운영 종료됨을 말씀드립니다",
+]:
+    q = body
+    c, via = asyncio.run(LLMClassifier(Fake())(body))
+    print(body, classify_rules(body).notice_type, negated(body), c.notice_type, via)
+q = "종료됩니다"
+print(asyncio.run(LLMClassifier(Fake())("할인 이벤트가 종료됩니다"))[1])
+```
+
+[Actions backend 로그](https://github.com/KANT-2/langsmith-kch/actions/runs/50196043944/job/154805212597)에서 head `944281529b16e896d19b22f4163aa157b923032f`와 base `6676459`의 가상 병합 `64f8f53` 확인. Ruff check 통과, format 48개 통과, pytest 310 passed. 로컬 전체 테스트·실제 스키마 검증·그래프 최종 저장은 미검증. HTTP 경로와 동시 정정은 PM 합의대로 작성기 연결 후 확인한다.
