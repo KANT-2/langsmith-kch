@@ -25,14 +25,14 @@ TIMEOUT_MSG = "시간이 초과됐어요. 사건을 다시 불러와 주세요"
 
 @router.get("/cases/{case_id}/stream")
 async def stream(case_id: str, store: Store) -> StreamingResponse:
-    if case_id not in store.runs and case_id not in store.cases:
+    if store.run_status(case_id) is None and store.get_case(case_id) is None:
         raise HTTPException(404, f"사건 없음: {case_id}")
 
     async def gen():
         yield "retry: 2000\n\n"
         sent, waited, idle = 0, 0.0, 0.0
         while waited < TIMEOUT_S and not store.closed:
-            events = store.events.get(case_id, [])
+            events = store.events_of(case_id)
             for ev in events[sent:]:
                 yield f"event: {ev.step.value}\ndata: {ev.model_dump_json()}\n\n"
                 sent += 1
