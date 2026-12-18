@@ -18,6 +18,7 @@ from typing import Protocol
 from zoneinfo import ZoneInfo
 
 from app.schemas import (
+    Case,
     Citation,
     Draft,
     DraftOrigin,
@@ -60,9 +61,16 @@ class StaleDraft(DraftError):
 
 
 def _get(store: InMemoryStore, draft_id: str) -> Draft:
-    if draft_id not in store.drafts:
+    d = store.get_draft(draft_id)
+    if d is None:
         raise KeyError(draft_id)
-    return store.drafts[draft_id]
+    return d
+
+
+def _case(store: InMemoryStore, d: Draft) -> Case:
+    case = store.get_case(d.case_id)
+    assert case is not None, d.case_id  # 요청서는 사건과 같은 lock 구간에서 저장된다
+    return case
 
 
 def _stale(store: InMemoryStore, d: Draft) -> StaleDraft:
@@ -80,10 +88,11 @@ def _check_fresh(store: InMemoryStore, d: Draft) -> None:
     """대기 중 요청서가 아직 최신인지. 아니면 무효로 바꾸고 StaleDraft."""
     if d.status in (DraftStatus.INVALIDATED, DraftStatus.SUPERSEDED):
         raise _stale(store, d)
-    case = store.cases[d.case_id]
+    case = _case(store, d)
     current = snapshot.take(store, case.pass_id, case.notice_id)
     if current != d.snapshot:
         d.status = DraftStatus.INVALIDATED
+        store.save_draft(d)
         store.record(
             RecordKind.INVALIDATED, f"{d.draft_id}: 승인 직전 확인에서 내용이 바뀜", d.case_id
         )
@@ -100,7 +109,7 @@ def _citation_issues(
     public = [c for c in d.citations if not c.source_id.startswith(CONTRACT_SOURCE_PREFIX)]
     issues: list[str] = []
     if contract:
-        p = store.passes.get(store.cases[d.case_id].pass_id)
+        p = store.get_pass(_case(store, d).pass_id)
         if p is None:
             issues.append("계약서를 찾지 못해 인용을 대조할 수 없어요")
         else:
@@ -134,7 +143,7 @@ def fill_info(store: InMemoryStore, draft_id: str, items: list[tuple[str, str]])
         d = _get(store, draft_id)
         if d.status in (DraftStatus.MOCK_SENT, DraftStatus.REJECTED):
             raise DraftError("not_editable", d)
-        if store.running_for_pass(store.cases[d.case_id].pass_id):
+        if store.running_for_pass(_case(store, d).pass_id):
             raise DraftError("busy", d, retry_after_s=2)
         _check_fresh(store, d)
         errors: list[dict[str, str]] = []
@@ -183,9 +192,11 @@ def fill_info(store: InMemoryStore, draft_id: str, items: list[tuple[str, str]])
 
 def _replace(store: InMemoryStore, old: Draft, new: Draft, what: str) -> None:
     old.status = DraftStatus.SUPERSEDED
-    store.drafts[new.draft_id] = new
-    case = store.cases[old.case_id]
+    store.save_draft(old)
+    store.save_draft(new)
+    case = _case(store, old)
     case.draft_ids = [new.draft_id if x == old.draft_id else x for x in case.draft_ids]
+    store.save_case(case)
     store.record(RecordKind.EDITED, f"{old.draft_id} → {new.draft_id} {what}", old.case_id)
 
 
@@ -201,7 +212,7 @@ def approve(
             return d
         if d.status == DraftStatus.REJECTED:
             raise DraftError("rejected", d)
-        if store.running_for_pass(store.cases[d.case_id].pass_id):
+        if store.running_for_pass(_case(store, d).pass_id):
             raise DraftError("busy", d, retry_after_s=2)
         _check_fresh(store, d)
         if not allow_incomplete:
@@ -223,11 +234,11 @@ def approve(
                 )
         d.status = DraftStatus.APPROVED
         store.record(RecordKind.APPROVED, f"{d.draft_id} 승인", d.case_id)
-        if d.draft_id not in store.outbox:
-            store.outbox[d.draft_id] = OutboxItem(
-                outbox_id=new_id("out"), draft_id=d.draft_id, route=d.route, saved_at=now()
-            )
+        store.add_outbox(
+            OutboxItem(outbox_id=new_id("out"), draft_id=d.draft_id, route=d.route, saved_at=now())
+        )
         d.status = DraftStatus.MOCK_SENT
+        store.save_draft(d)
         store.record(RecordKind.MOCK_SENT, f"{d.draft_id} 모의 발송함에 저장", d.case_id)
         return d
 
@@ -242,6 +253,7 @@ def reject(store: InMemoryStore, draft_id: str) -> Draft:
         if d.status in (DraftStatus.INVALIDATED, DraftStatus.SUPERSEDED):
             raise _stale(store, d)
         d.status = DraftStatus.REJECTED
+        store.save_draft(d)
         store.record(RecordKind.REJECTED, f"{d.draft_id} 거절", d.case_id)
         return d
 
@@ -251,7 +263,7 @@ def edit(store: InMemoryStore, draft_id: str, body: str) -> Draft:
         d = _get(store, draft_id)
         if d.status in (DraftStatus.MOCK_SENT, DraftStatus.REJECTED):
             raise DraftError("not_editable", d)
-        if store.running_for_pass(store.cases[d.case_id].pass_id):
+        if store.running_for_pass(_case(store, d).pass_id):
             raise DraftError("busy", d, retry_after_s=2)
         _check_fresh(store, d)
         body = body.strip()
