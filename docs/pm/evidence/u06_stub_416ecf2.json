@@ -209,5 +209,10 @@
     "advance_approval_clock": 1,
     "expire_session": 1,
     "replay_event": 1
-  }
+  },
+  "runner": "2dd72a452d286b65c143bbf5300ab27a93271b9a",
+  "platform": "Windows, CPython 3.12.16, PYTHONUTF8=1",
+  "command": "python docs/pm/stub_pack_runner.py --backend ../.u05-api/backend",
+  "exit_code": 1,
+  "limitations": "Stub uses allow_incomplete=True. Socket connect/connect_ex observations do not prove absence of external sends. No LIVE calls."
 }
