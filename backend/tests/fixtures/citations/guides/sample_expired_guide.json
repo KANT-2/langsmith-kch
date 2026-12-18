@@ -1,0 +1,25 @@
+{
+  "source_id": "sample_expired_guide",
+  "title": "표본 안내 (효력 종료)",
+  "kind": "guide",
+  "issuer": "표본(가상) 기관",
+  "url": "https://example.invalid/sample_expired_guide",
+  "version": "2025-01-01",
+  "effective_from": "2025-01-01",
+  "effective_until": "2026-07-01",
+  "repealed": false,
+  "retrieved_at": "2026-12-18",
+  "license": "테스트용 가상 문장 (실제 법령·약관 원문 아님)",
+  "articles": [
+    {
+      "article_id": "sample_expired_guide:art1",
+      "article": "제1조",
+      "heading": "신청",
+      "text": "피해구제 신청은 방문 접수로만 받는다.",
+      "applies_to": [
+        "pass"
+      ],
+      "claims": []
+    }
+  ]
+}
