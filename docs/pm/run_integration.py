@@ -288,7 +288,8 @@ def main(argv=None) -> int:
     elif args.live_step:
         live_rc = 3
         live = "not run: missing " + ", ".join(missing)
-    done("live", not live_rc, result=live, note="paid steps need the user's approval and a key")
+    done("live", not live_rc if args.live_step or live_rc else None, result=live,
+         note="dry run alone provides no LIVE evidence")
 
     # 9 langsmith: only count fetched unique rows from this run's verified report.
     trace_report = {}

@@ -54,6 +54,9 @@ def test_internal_socketpair_excluded_but_local_service_call_still_recorded():
         assert calls == []
         with socket.socket() as server, socket.socket() as client:
             server.bind(("127.0.0.1", 0))
-            server.listen(1)
+            server.listen(2)
             client.connect(server.getsockname())
             assert calls == [str(server.getsockname())]
+            with socket.socket() as other:
+                assert other.connect_ex(server.getsockname()) == 0
+                assert calls == [str(server.getsockname())] * 2
