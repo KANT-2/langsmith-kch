@@ -1,0 +1,29 @@
+{
+  "issuer": "합성 표본",
+  "url": "https://example.invalid/synthetic",
+  "retrieved_at": "2026-12-18",
+  "license": "합성 표본 — 실제 법령 아님, 테스트 전용",
+  "repealed": false,
+  "effective_until": "2026-07-01",
+  "source_id": "syn_installment_act_2025",
+  "title": "합성 할부거래 표본법",
+  "kind": "law",
+  "version": "2025-01-01",
+  "effective_from": "2025-01-01",
+  "articles": [
+    {
+      "article_id": "syn_installment_act_2025:16",
+      "article": "제16조",
+      "heading": "소비자의 항변권 (옛 버전)",
+      "text": "소비자는 사업자가 폐업한 경우 할부금 지급 거절을 신용제공자와 협의할 수 있다. 이 조항은 합성 표본의 옛 버전이다.",
+      "applies_to": [
+        "pilates",
+        "yoga",
+        "fitness"
+      ],
+      "claims": [
+        "installment_defense"
+      ]
+    }
+  ]
+}
