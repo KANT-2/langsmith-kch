@@ -92,8 +92,11 @@ def matches(row_id: str, gold_id: str) -> bool:
     return row_id == gold_id or row_id.startswith(gold_id + "-") or gold_id.startswith(row_id + "-")
 
 
-def gold_in_corpus(gold: Iterable[str], corpus_ids: Iterable[str]) -> list[str]:
-    ids = list(corpus_ids)
+def gold_in_corpus(
+    gold: Iterable[str], corpus: dict[str, dict], as_of: str | None = None
+) -> list[str]:
+    """코퍼스에 있고, as_of에 효력 있는 판본이 있는 정답만. 없으면 그 문항은 채점에서 뺀다."""
+    ids = [c for c, meta in corpus.items() if not effective_violation(meta or {}, as_of)]
     return [g for g in gold if any(matches(c, g) for c in ids)]
 
 
@@ -192,7 +195,9 @@ def run_mode(fn: Searcher, mode: str, questions: list[dict], corpus: dict, k: in
         except Exception as e:  # noqa: BLE001 — 한 mode 전체 실패는 '미측정'
             return {"status": "not_measured", "reason": f"{type(e).__name__}: {e}"}
         ids = [r["id"] for r in rows]
-        present = gold_in_corpus(q["gold"], corpus) if q["answerable"] else []
+        present = (
+            gold_in_corpus(q["gold"], corpus, q["filters"].get("as_of")) if q["answerable"] else []
+        )
         rank = first_hit_rank(ids, present) if present else None
         per_q.append(
             {

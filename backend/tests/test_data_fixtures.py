@@ -243,6 +243,12 @@ def test_matching_rules(h3):
     assert h3.matches("installment_act:art16-p2#p1", "installment_act:art16")  # 검색기 청크 ID
 
 
+def test_gold_presence_respects_as_of(h3):
+    corpus = {"terms:art9-p1": {"effective_from": "2026-07-20"}}
+    assert h3.gold_in_corpus(["terms:art9"], corpus, "2026-12-18") == ["terms:art9"]
+    assert h3.gold_in_corpus(["terms:art9"], corpus, "2026-05-01") == []
+
+
 def test_mode_fallback_is_not_measured(h3):
     """hybrid가 임베딩 없이 bm25로 내려가면 hybrid 수치로 쓰지 않는다."""
 

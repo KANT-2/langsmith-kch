@@ -4,9 +4,9 @@
   "created_on": "2026-12-18",
   "owner": "데이터·도메인",
   "k": 3,
-  "id_status": "provisional",
-  "id_rule": "코퍼스 계약 <source_id>:art<조>[-p<항>][-i<호>]. 조 단위 정답은 그 조의 항·호 청크도 정답(접두 일치). '<source_id>:'로 끝나는 정답은 조항 ID가 아직 정해지지 않아 문서 단위로만 맞춘다(Hit 계산 시 doc_level로 따로 표시).",
-  "id_note": "코퍼스 브랜치(docs/data-sources)가 팀에 올라오기 전에 법령 조문 번호로 만든 ID. source_id가 다르면 eval/datasets/source_id_aliases.json으로 맞춘다. 코퍼스에 없는 정답만 가진 문항은 Hit 분모에서 빼고 'gold_missing'으로 보고한다.",
+  "id_status": "corpus_aligned",
+  "id_rule": "코퍼스 계약 <source_id>:art<조>[-p<항>][-i<호>]. 조 단위 정답은 그 조의 항·호 청크도 정답(접두 일치). '<source_id>:'로 끝나는 정답은 문서 단위(코퍼스에 없는 문서만 남음).",
+  "id_note": "team/docs/data-sources 41cd820(9문서 112조항) 기준으로 맞춤. 코퍼스에 없는 조항(민법 387·468·474~479, 할부법 8, 체육시설법 27, 소비자기본법 55, 소비자원 안내)은 법령 조문 번호 ID로 두고 gold_missing으로 보고한다. 정답은 as_of에 효력 있는 판본만 '코퍼스에 있음'으로 본다.",
   "split_rule": "family 단위로 dev/holdout을 나눈다(같은 family는 한쪽에만). no-evidence 문항은 서로 주제가 달라 문항 단위로 나눈다. holdout은 파라미터·임계값 조정에 쓰지 않는다.",
   "questions": [
     {
@@ -17,9 +17,11 @@
       "question": "카드 할부로 결제한 필라테스 센터가 문을 닫았는데 남은 할부금을 안 낼 수 있나요?",
       "answerable": true,
       "gold": [
-        "installment_act:art16"
+        "installment_act:art16",
+        "easylaw_card_installment:art4",
+        "easylaw_card_installment:art5"
       ],
-      "gold_hint": "할부거래법 제16조(소비자의 항변권)",
+      "gold_hint": "할부거래법 제16조 / 생활법령 할부항변권",
       "scenario_refs": [
         "S01"
       ],
@@ -40,9 +42,10 @@
       "question": "남은 할부금 지급을 거절하려면 카드사에 무엇을 어떻게 알려야 하나요?",
       "answerable": true,
       "gold": [
-        "installment_act:art16"
+        "installment_act:art16",
+        "easylaw_card_installment:art5"
       ],
-      "gold_hint": "할부거래법 제16조 — 신용제공자에 대한 지급거절 의사 통지",
+      "gold_hint": "할부거래법 제16조 / 생활법령 할부항변권 행사사유(통지)",
       "scenario_refs": [
         "S01"
       ],
@@ -64,9 +67,11 @@
       "answerable": true,
       "gold": [
         "installment_decree:art11",
-        "installment_act:art16"
+        "installment_act:art16",
+        "easylaw_card_installment:art4",
+        "easylaw_card_installment:art5"
       ],
-      "gold_hint": "할부거래법 시행령 제11조(항변권 제한 금액) / 법 제16조",
+      "gold_hint": "시행령 제11조 / 법 제16조 / 생활법령(20만원)",
       "scenario_refs": [
         "S05"
       ],
@@ -88,9 +93,10 @@
       "answerable": true,
       "gold": [
         "installment_act:art2",
-        "installment_act:art16"
+        "installment_act:art16",
+        "easylaw_card_installment:art1"
       ],
-      "gold_hint": "할부거래법 제2조(할부계약 정의: 2개월 이상·3회 이상 분할) / 제16조",
+      "gold_hint": "할부거래법 제2조 / 제16조 / 생활법령 신용카드 할부계약",
       "scenario_refs": [
         "S05"
       ],
@@ -111,9 +117,11 @@
       "question": "할부로 산 이용권 계약을 철회하려면 며칠 안에 해야 하나요?",
       "answerable": true,
       "gold": [
-        "installment_act:art8"
+        "installment_act:art8",
+        "yoga_pilates_terms:art3-p3",
+        "easylaw_card_installment:art2"
       ],
-      "gold_hint": "할부거래법 제8조(청약의 철회)",
+      "gold_hint": "할부거래법 제8조(코퍼스 없음) / 표준약관 제3조③ / 생활법령 할부철회권",
       "scenario_refs": [],
       "filters": {
         "applies_to": [
@@ -176,10 +184,11 @@
       "question": "센터가 폐업해서 남은 횟수를 못 쓰게 되면 얼마를 돌려받을 수 있나요?",
       "answerable": true,
       "gold": [
-        "consumer_dispute_criteria:",
-        "pilates_terms:"
+        "dispute_criteria_sports:art4-i2",
+        "dispute_criteria_sports:art2",
+        "yoga_pilates_terms:art9-p1"
       ],
-      "gold_hint": "소비자분쟁해결기준 체육시설업(사업자 귀책 해지) / 표준약관 환급 조항 — 조항 ID 미정(문서 단위)",
+      "gold_hint": "분쟁해결기준 사업자 귀책 해제(이용개시 후) / 표준약관 제9조① 환급 기준표",
       "scenario_refs": [
         "S01"
       ],
@@ -200,10 +209,10 @@
       "question": "회원 사정으로 이용권을 해지하면 공제되는 금액 기준은?",
       "answerable": true,
       "gold": [
-        "consumer_dispute_criteria:",
-        "pilates_terms:"
+        "dispute_criteria_sports:art5-i2",
+        "yoga_pilates_terms:art9-p1"
       ],
-      "gold_hint": "소비자분쟁해결기준 체육시설업(소비자 사정 해지) — 문서 단위",
+      "gold_hint": "분쟁해결기준 소비자 귀책 해제(이용개시 후) / 표준약관 제9조①",
       "scenario_refs": [],
       "filters": {
         "applies_to": [
@@ -222,10 +231,9 @@
       "question": "센터가 다른 업체에 영업을 넘기면 내 이용권은 새 업체가 이어받나요?",
       "answerable": true,
       "gold": [
-        "sports_facilities_act:art27",
-        "pilates_terms:"
+        "sports_facilities_act:art27"
       ],
-      "gold_hint": "체육시설법 제27조(체육시설업 등의 승계) — 적용 여부 확인 필요 / 표준약관 양도 조항",
+      "gold_hint": "체육시설법 제27조(코퍼스 없음). 표준약관 제4조⑥은 회원 간 양도라 정답 아님",
       "scenario_refs": [
         "S03"
       ],
@@ -246,10 +254,11 @@
       "question": "승계 업체로 옮기기 싫으면 남은 금액을 환불받을 수 있나요?",
       "answerable": true,
       "gold": [
-        "pilates_terms:",
+        "yoga_pilates_terms:art9-p1",
+        "dispute_criteria_sports:art4-i2",
         "sports_facilities_act:art27"
       ],
-      "gold_hint": "표준약관 양도·승계 조항 — 문서 단위",
+      "gold_hint": "표준약관 제9조① / 분쟁해결기준 사업자 귀책 해제 / 체육시설법 제27조",
       "scenario_refs": [
         "S03"
       ],
@@ -270,10 +279,11 @@
       "question": "센터가 공사로 2주 휴업하면 이용 기간을 연장해 줘야 하나요?",
       "answerable": true,
       "gold": [
-        "pilates_terms:",
-        "consumer_dispute_criteria:"
+        "yoga_pilates_terms:art11-p1",
+        "yoga_pilates_terms:art11-p3",
+        "dispute_criteria_sports:art2"
       ],
-      "gold_hint": "표준약관 휴업 조항 / 분쟁해결기준 — 문서 단위",
+      "gold_hint": "표준약관 제11조(휴관 등) / 분쟁해결기준 2)",
       "scenario_refs": [
         "S09"
       ],
@@ -297,7 +307,7 @@
         "consumer_basic_act:art55",
         "kca_relief_guide:"
       ],
-      "gold_hint": "소비자기본법 제55조(피해구제의 신청) / 한국소비자원 안내",
+      "gold_hint": "소비자기본법 제55조 / 소비자원 안내 — 둘 다 코퍼스 없음",
       "scenario_refs": [
         "S05"
       ],
@@ -321,7 +331,7 @@
         "kca_relief_guide:",
         "consumer_basic_act:art55"
       ],
-      "gold_hint": "한국소비자원 피해구제 절차 안내 — 문서 단위",
+      "gold_hint": "소비자원 안내 — 코퍼스 없음(이용 조건 미확인)",
       "scenario_refs": [
         "S05"
       ],
@@ -343,9 +353,10 @@
       "answerable": true,
       "gold": [
         "installment_act:art16",
-        "installment_act:art2"
+        "installment_act:art2",
+        "easylaw_card_installment:art1"
       ],
-      "gold_hint": "할부거래법 제16조 / 제2조 — 계좌이체는 신용제공자가 없음",
+      "gold_hint": "할부거래법 제16조 / 제2조 / 생활법령 신용카드 할부계약",
       "scenario_refs": [
         "S05"
       ],
@@ -366,9 +377,9 @@
       "question": "2026년 7월 20일 개정된 요가·필라테스 표준약관의 환불 규정은?",
       "answerable": true,
       "gold": [
-        "pilates_terms:"
+        "yoga_pilates_terms:art9-p1"
       ],
-      "gold_hint": "요가·필라테스 표준약관(2026.7.20) — 시행일 확인",
+      "gold_hint": "표준약관(2026.7.20) 제9조① 환급 기준표",
       "scenario_refs": [],
       "filters": {
         "applies_to": [
@@ -387,9 +398,9 @@
       "question": "2026년 5월에 맺은 필라테스 계약에 적용되던 표준약관 환불 기준은?",
       "answerable": true,
       "gold": [
-        "pilates_terms:"
+        "yoga_pilates_terms:art9-p1"
       ],
-      "gold_hint": "as_of 2026-05-01: 개정 전 판본만 반환해야 함(없으면 정답 없음이 정상)",
+      "gold_hint": "as_of 2026-05-01: 개정 전 판본이 코퍼스에 없으면 gold_missing으로 빠지는 것이 정상",
       "scenario_refs": [],
       "filters": {
         "applies_to": [
@@ -408,9 +419,9 @@
       "question": "선수금 보증보험에 가입했는지 계약서에 적혀 있지 않으면 어떻게 확인하나요?",
       "answerable": true,
       "gold": [
-        "pilates_terms:"
+        "yoga_pilates_terms:art12-p2"
       ],
-      "gold_hint": "표준약관 보증보험 고지 조항 — 문서 단위",
+      "gold_hint": "표준약관 제12조②(보증보험 고지)",
       "scenario_refs": [
         "S05"
       ],
