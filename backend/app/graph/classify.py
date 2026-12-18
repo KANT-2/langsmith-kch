@@ -71,6 +71,7 @@ _BUSINESS = re.compile(
 )
 _NOT_BUSINESS = re.compile(
     r"이벤트|할인|프로모션|행사|세일|쿠폰|혜택|캠페인|모집|접수|신청|예약|공사|점검|특강|방학|체험"
+    r"|휴업|휴관|휴무"  # '휴업 기간이 종료되면 다시 엽니다'는 종료가 아님
 )
 _WHEN = re.compile(r"\d|(?:에|에서|로|부로|부터|까지|후|전|중|간|동안|날|일자)$")
 _GENERIC = re.compile(r"기간|기한|일정|시간")
@@ -113,10 +114,10 @@ def classify_rules(body: str) -> NoticeClassification:
     # '운영 종료 후 승계는 없습니다'는 종료 공지. 승계만 부정된 다른 글은 승계로 두고 그래프가 HOLD
     if "승계" in body and not (closure and negated(body, NoticeType.TRANSFER)):
         t = NoticeType.TRANSFER
+    elif closure:  # 종료 표현이 있으면 휴업 표현보다 먼저 ('임시 휴업 후 폐업합니다', 재리뷰 7)
+        t = NoticeType.RUMOR if rumor else NoticeType.CLOSURE
     elif "휴업" in body or "쉽니다" in body:
         t = NoticeType.SUSPENSION
-    elif closure:
-        t = NoticeType.RUMOR if rumor else NoticeType.CLOSURE
     else:
         t = NoticeType.OTHER
     return NoticeClassification(
@@ -156,20 +157,45 @@ _DOUBT = re.compile(
 )
 # 문장 어디에 있어도 확정하지 않음. 철회·번복은 앞서 낸 종료 결정이 더는 유효하지 않다는 뜻
 # ('폐업 결정을 철회합니다. 계속 영업합니다', 재리뷰 4)
-# 결정이 아직 유효한가 (재리뷰 4·5). 종료 표현이나 '결정·계획·일정' 바로 뒤의 취소·철회 등.
-# 낱말 '철회' 하나로는 보지 않는다: '청약 철회 절차를 안내합니다'는 종료 공지의 일부다.
-_RETRACT = r"(?:취소|보류|연기|유보|철회|번복)"
-# 철회 앞 부사 ('폐업 결정을 전면 철회합니다', 재리뷰 6)
-_ADV = r"(?:(?:전면|전격|전부|모두|완전히|공식적으로|정식으로|최종적으로|최종|결국|즉시|일단)\s?)?"
+# 결정이 아직 유효한가 (재리뷰 4~7). 부사·시점을 하나씩 넣지 않고 '무엇을 취소하는가'를 본다:
+# 공지에 종료 표현이 있고, 취소·철회 등의 낱말이 있으면 그 앞 낱말(시점·부사는 건너뜀)을 본다.
+# - 수강·계약·청약·예약·환불처럼 이용자 절차면 종료 공지의 안내 ('폐업 시 수강 취소 및 환불')
+# - 그 밖(폐업·결정·계획·공지 등, 또는 대상을 못 찾음)이면 종료 결정을 거둔 것 → HOLD
+#   ('폐업 결정을 오늘부로 철회합니다', '폐업 결정을 전면 철회합니다')
+_RETRACT = re.compile(r"취소|보류|연기|유보|철회|번복|백지화|없던 일")
+_PROCEDURE = re.compile(
+    r"수강|계약|청약|예약|환불|결제|등록|회원권|이용권|할부|신청|주문|수업|레슨|자동이체|구독"
+)
+_ADVERB = re.compile(
+    r"전면|전격|전부|모두|완전히|공식적으로|정식으로|최종적으로|최종|결국|즉시|일단|잠정|우선"
+    r"|오늘|금일|이번에|이번|당분간|일체|전체|모든"
+)
 _ANYWHERE = re.compile(
-    r"사실무근|오보|번복"
-    rf"|(?:폐업|종료|폐점|폐관|결정|계획|일정|방침)(?:을|를|은|는|이|가|도)? ?{_ADV}{_RETRACT}"
-    r"|(?:폐업|종료|폐점|폐관) ?(?:결정|계획|일정|방침|예정|공지|안내)"
-    rf"(?:을|를|은|는|이|가|도)? ?{_ADV}{_RETRACT}"
-    # 정상·계속 운영 선언. '…까지는 정상 운영합니다'는 종료 공지의 일부라 뺀다
+    r"사실무근|오보"
+    # 정상·계속 운영 선언. '…까지(는) 정상 운영합니다'는 종료 공지의 일부라 뺀다
     r"|(?<!까지 )(?<!까지는 )(?<!까지만 )(?:정상|계속) ?(?:운영|영업)"
     r"(?:합니다|하겠습니다|됩니다|할 예정입니다)"
 )
+
+
+def retracted(body: str) -> bool:
+    """종료 결정을 취소·철회·보류했다는 공지인가 (이용자 절차의 취소 안내는 제외)."""
+    if not closure_hits(body):
+        return False
+    for m in _RETRACT.finditer(body):
+        clause = re.split(r"[.!?\n,;]", body[: m.start()])[-1]
+        target = ""
+        for word in reversed(clause.split()):
+            noun = _PARTICLE.sub("", word)
+            if _WHEN.search(word) or _ADVERB.fullmatch(noun):
+                continue
+            target = noun
+            break
+        if not _PROCEDURE.search(target):
+            return True
+    return False
+
+
 # 표현 바로 뒤가 '…한다는/…했다고/…이란' 같은 전해 들은 말이면 공지 자체의 선언이 아니다
 # ('폐업한다는 소식은 허위입니다'). 진짜 종료 공지가 이렇게 쓰여도 HOLD(확인 질문)로 끝난다.
 # '…한다고들'처럼 '들'이 붙어도 전언 (재리뷰 4)
@@ -184,7 +210,7 @@ def negated(body: str, notice_type: NoticeType = NoticeType.CLOSURE) -> bool:
     subject = _SUBJECT.get(notice_type)
     if subject is None:
         return False
-    if _ANYWHERE.search(body):
+    if _ANYWHERE.search(body) or retracted(body):
         return True
     if notice_type == NoticeType.CLOSURE and closure_unclear(body):
         return True  # 끝나는 대상이 업체 운영인지 모름 (재리뷰 5)
