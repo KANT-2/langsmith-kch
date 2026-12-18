@@ -103,7 +103,7 @@ def deadline_facts(
             "tone": p.tone if confirmed else None,
         },
         "confirmed_default_tone": (
-            profile.default_tone if profile and default_tone_confirmed else None
+            profile.default_tone if profile and default_tone_confirmed is True else None
         ),
         "declined_cycles": list(declined_cycles),
         "responded_cycles": list(responded_cycles),

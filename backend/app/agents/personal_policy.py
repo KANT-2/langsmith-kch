@@ -185,6 +185,18 @@ def evaluate(facts: dict) -> Plan:
             return _hold("impact_unknown", "약속에 실제 영향이 있는지 확인해 주세요.")
         return _hold("citation_not_verified", "공지 분류와 근거 검증을 완료해 주세요.")
     if facts.get("completed"):
+        if kind == "repayment":
+            balance = facts.get("verified_balance")
+            contradictory = (
+                facts.get("repayment_verified") is True and type(balance) is int and balance > 0
+            )
+            if facts.get("evidence_conflict") is True or contradictory:
+                return Plan(
+                    "HOLD",
+                    "evidence_conflict",
+                    ("상환 증빙을 다시 확인해 주세요.",),
+                    invalidate_previous=True,
+                )
         return _silent("already_completed")
     if facts.get("inactive"):
         return _silent("inactive_agreement")
@@ -217,9 +229,8 @@ def evaluate(facts: dict) -> Plan:
     if facts.get("evidence_conflict"):
         return _hold("evidence_conflict", "상환 금액과 증빙을 비교해 주세요.")
     if kind == "deadline":
-        if facts.get("payment_check_required") is True:
-            return _hold("payment_check_required", "입금 증빙을 확인해 주세요.")
-        if preference.get("reminder_enabled") is not True:
+        payment_check = facts.get("payment_check_required") is True
+        if preference.get("reminder_enabled") is not True and not payment_check:
             return _silent("reminder_off")
         if type(facts.get("terms_version")) is not int or facts["terms_version"] < 1:
             return _hold("missing_terms", "현재 약속 버전을 확인해 주세요.")
@@ -232,6 +243,8 @@ def evaluate(facts: dict) -> Plan:
             return _silent("already_responded")
         if key in map(tuple, facts.get("sent_cycles", [])):
             return _silent("duplicate_event")
+        if payment_check:
+            return _hold("payment_check_required", "입금 증빙을 확인해 주세요.")
         try:
             timestamp = datetime.fromisoformat(facts["as_of"])
             if timestamp.utcoffset() is None:
