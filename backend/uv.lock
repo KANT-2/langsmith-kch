@@ -1,5 +1,5 @@
 version = 1
-revision = 5
+revision = 3
 requires-python = "==3.12.*"
 
 [[package]]
@@ -547,6 +547,30 @@ wheels = [
 ]
 
 [[package]]
+name = "kiwipiepy"
+version = "0.26.0"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "kiwipiepy-model" },
+    { name = "numpy" },
+    { name = "tqdm" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/4b/7a/5d4096dd5a9bb25a5e33a80828e5315331caab4024e39fe0409f75d50479/kiwipiepy-0.26.0.tar.gz", hash = "sha256:aaf041ce151173b3414bc6669f0561a5e42006e3e07c2f4247049fe7bfc372dc", size = 2621505, upload-time = "2026-12-14T17:26:43.174Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/c8/0c/4973fd94e50019aa52ba3d9a35ed33f235dd2ec1e0df886b799a70ccd0da/kiwipiepy-0.26.0-cp39-abi3-macosx_10_14_x86_64.whl", hash = "sha256:c34d30761784b8099143e86a2b804eb3b19d74eff3b9788594da0b0fe54dece6", size = 15719151, upload-time = "2026-12-14T17:58:30.554Z" },
+    { url = "https://files.pythonhosted.org/packages/85/91/4a13b328d26590d55c74d3fd13544be97f2e7eced077c0b8575c5ed0de8e/kiwipiepy-0.26.0-cp39-abi3-macosx_11_0_arm64.whl", hash = "sha256:0cfd606d5a27640bf232c2c3e55497974902c6539039b0c4e52274c48b1064c2", size = 6236156, upload-time = "2026-12-14T17:32:10.967Z" },
+    { url = "https://files.pythonhosted.org/packages/ee/66/0af2f0282cc3a791bf38c947c15a0ca1be853e355e32785d38ff8d4e9fef/kiwipiepy-0.26.0-cp39-abi3-manylinux2014_aarch64.manylinux_2_17_aarch64.whl", hash = "sha256:cc70a9a9db2ace677fbcc8f3946091b3a38dc4a0a169d2058a0d4d1f8d558b01", size = 5404994, upload-time = "2026-12-14T17:51:58.134Z" },
+    { url = "https://files.pythonhosted.org/packages/74/a7/c112c432e25d18abd023bcaaa714f6a79555d8b0a00cf7291212eac49027/kiwipiepy-0.26.0-cp39-abi3-manylinux2014_x86_64.manylinux_2_17_x86_64.whl", hash = "sha256:804aa5ccedc511a6ff636d16111e66787b34439e42f76ed465ddd34e4782dd0e", size = 11957426, upload-time = "2026-12-14T18:12:55.009Z" },
+    { url = "https://files.pythonhosted.org/packages/62/f3/d0199769bc8af5023cea2e510b41da47bf4dc212e5f4cea458dc60bc391f/kiwipiepy-0.26.0-cp39-abi3-win_amd64.whl", hash = "sha256:fbb1610b7757577e329cfc49af90607fd1ec43d888cbee2bc7fc031b1f0eade7", size = 3949802, upload-time = "2026-12-14T17:52:26.17Z" },
+]
+
+[[package]]
+name = "kiwipiepy-model"
+version = "0.26.0"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/b2/a3/4c00792cd2317f844663783ed56c47da7aff7baf7c57fe8c2e93af77b187/kiwipiepy_model-0.26.0.tar.gz", hash = "sha256:79d1782ae762dba69e2379b311a705b2babfdb791a766d879800b2e5b534e9d4", size = 98317614, upload-time = "2026-12-14T18:13:15.793Z" }
+
+[[package]]
 name = "langchain"
 version = "1.6.0"
 source = { registry = "https://pypi.org/simple" }
@@ -763,6 +787,7 @@ source = { virtual = "." }
 dependencies = [
     { name = "deepagents" },
     { name = "fastapi" },
+    { name = "kiwipiepy" },
     { name = "langchain" },
     { name = "langchain-openai" },
     { name = "langchain-postgres" },
@@ -786,6 +811,7 @@ dev = [
 requires-dist = [
     { name = "deepagents" },
     { name = "fastapi" },
+    { name = "kiwipiepy", specifier = ">=0.26.0" },
     { name = "langchain" },
     { name = "langchain-openai" },
     { name = "langchain-postgres" },
@@ -1311,6 +1337,18 @@ wheels = [
     { url = "https://files.pythonhosted.org/packages/d4/9c/7035b0bcfaa68d1ee4803fc5be5214ad865669b05bd20e7105ae8a18afc6/tiktoken-0.14.0-cp312-cp312-musllinux_1_2_aarch64.whl", hash = "sha256:b950248272f1b303dc32986396e2dccfa10cf6d1e83ec8f0bba1776660305482", size = 1250635, upload-time = "2026-08-17T19:48:54.392Z" },
     { url = "https://files.pythonhosted.org/packages/bc/1d/69cabf18bed7f4366da076735816abce0d4db3fae491ae338a6612128777/tiktoken-0.14.0-cp312-cp312-musllinux_1_2_x86_64.whl", hash = "sha256:3de75343041a1c57333b1e707ac8a9769738241d7d6a55d39e12cf84548337c6", size = 1316085, upload-time = "2026-08-17T19:48:55.525Z" },
     { url = "https://files.pythonhosted.org/packages/bd/bd/a2e884fb1402cba5be08836590320012b2d8ada0e2eef9911a64df4bcd2d/tiktoken-0.14.0-cp312-cp312-win_amd64.whl", hash = "sha256:087538c080e5ff421abd3a0785ed63c5111d06af98e6cd0d374dbe5969147ca3", size = 941208, upload-time = "2026-08-17T19:48:56.938Z" },
+]
+
+[[package]]
+name = "tqdm"
+version = "4.70.2"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "colorama", marker = "sys_platform == 'win32'" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/68/5d/76f17d96e65e5f163a14e16be5e52e6b86aab549c9fd36a016e731256081/tqdm-4.70.2.tar.gz", hash = "sha256:ade66c02b42aad5b97ae4ac56d6a3811e1bba404be081ae325e95d510f39079c", size = 167685, upload-time = "2026-12-15T20:49:40.688Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/62/3b/1be88874b4a3ba59026e1eb28bf3a1e9b56641162e86cbfd38baeb3282d9/tqdm-4.70.2-py3-none-any.whl", hash = "sha256:5420da0446299e28e4ffacbf567e78f76c304202c830ce2d8333284137ec592e", size = 80326, upload-time = "2026-12-15T20:49:39.306Z" },
 ]
 
 [[package]]

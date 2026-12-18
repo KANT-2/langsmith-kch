@@ -1,0 +1,233 @@
+"""검색: BM25 / Dense / Hybrid(RRF) + 필터(kinds · applies_to · as_of).
+
+필터를 먼저 적용하고 그 안에서 순위를 매긴다
+(효력 없는 조항이 상위를 차지해 k개를 다 먹는 일이 없게).
+
+결과 행 (검색 결과 계약, 네 브랜치 공통):
+    {"id", "text", "document_id", "article", "title", "kind", "version", "effective_from",
+     "effective_until", "repealed", "url", "claims", "applies_to", "score", "rank"}
+→ PR #20 ``from_search_results``와 ``common.Citation``으로 바로 바뀐다 (tools.py).
+"""
+
+from collections.abc import Iterable, Sequence
+from dataclasses import dataclass, field
+from datetime import date, datetime
+from typing import Literal
+from zoneinfo import ZoneInfo
+
+from .index import RuleIndex
+from .ingest import Chunk
+
+Mode = Literal["bm25", "dense", "hybrid"]
+MODES = ("bm25", "dense", "hybrid")
+RRF_K = 60
+KST = ZoneInfo("Asia/Seoul")
+
+ROW_FIELDS = (
+    "id",
+    "text",
+    "document_id",
+    "article",
+    "title",
+    "kind",
+    "version",
+    "effective_from",
+    "effective_until",
+    "repealed",
+    "url",
+    "claims",
+    "applies_to",
+    "score",
+    "rank",
+)
+
+
+class DenseUnavailable(RuntimeError):
+    """mode="dense"를 요청했는데 임베딩을 쓸 수 없음. 이유가 메시지에 들어간다."""
+
+
+@dataclass
+class SearchResponse:
+    rows: list[dict]
+    mode_requested: str
+    mode_used: str
+    as_of: str
+    dense_available: bool
+    notes: list[str] = field(default_factory=list)
+
+    def as_dict(self) -> dict:
+        return {
+            "results": self.rows,
+            "mode_requested": self.mode_requested,
+            "mode_used": self.mode_used,
+            "as_of": self.as_of,
+            "dense_available": self.dense_available,
+            "notes": self.notes,
+        }
+
+
+def today_kst() -> date:
+    return datetime.now(KST).date()
+
+
+def parse_as_of(as_of: date | str | None) -> date:
+    """None이면 오늘(한국 시간). 문자열은 'YYYY-MM-DD'만."""
+    if as_of is None:
+        return today_kst()
+    if isinstance(as_of, datetime):
+        return as_of.astimezone(KST).date() if as_of.tzinfo else as_of.date()
+    if isinstance(as_of, date):
+        return as_of
+    if isinstance(as_of, str):
+        try:
+            return date.fromisoformat(as_of.strip())
+        except ValueError as e:
+            raise ValueError(f"as_of는 'YYYY-MM-DD' 형식이어야 함: {as_of!r}") from e
+    raise ValueError(f"as_of 형식 오류: {as_of!r}")
+
+
+def _as_set(value: str | Iterable[str] | None) -> set[str] | None:
+    if value is None:
+        return None
+    if isinstance(value, str):
+        value = [value]
+    s = {v for v in value if v}
+    return s or None
+
+
+def matches_filters(
+    c: Chunk, *, as_of: date, kinds: set[str] | None, applies_to: set[str] | None
+) -> bool:
+    """- as_of: 시작일 ≤ as_of < 종료일, 폐지 아님 (PR #20 Evidence.in_force와 같은 규칙)
+    - kinds: 문서 종류(law / standard_terms / …) 중 하나
+    - applies_to: 조항의 applies_to와 하나라도 겹쳐야 함. 표시가 없는 조항은 걸러진다
+      (근거 검증이 agreement_type ∈ applies_to를 요구하므로, 표시 없는 조항은 어차피 인용 불가)
+    """
+    if not c.in_force(as_of):
+        return False
+    if kinds is not None and c.kind not in kinds:
+        return False
+    return applies_to is None or bool(applies_to & set(c.applies_to))
+
+
+def rrf(rankings: Sequence[Sequence[str]], k: int = RRF_K) -> list[tuple[str, float]]:
+    """Reciprocal Rank Fusion: score(d) = Σ 1 / (k + rank_i(d)), rank는 1부터."""
+    scores: dict[str, float] = {}
+    for ranking in rankings:
+        for r, cid in enumerate(ranking, start=1):
+            scores[cid] = scores.get(cid, 0.0) + 1.0 / (k + r)
+    return sorted(scores.items(), key=lambda x: (-x[1], x[0]))
+
+
+def to_row(c: Chunk, score: float, rank: int) -> dict:
+    return {
+        "id": c.id,
+        "text": c.text,
+        "document_id": c.document_id,
+        "article": c.article,
+        "title": c.title,
+        "kind": c.kind,
+        "version": c.version,
+        "effective_from": c.effective_from,
+        "effective_until": c.effective_until,
+        "repealed": c.repealed,
+        "url": c.url,
+        "claims": list(c.claims),
+        "applies_to": list(c.applies_to),
+        # 계약 밖 선택 필드: 근거 검증의 충돌 검사(contradicts)에 쓴다
+        "contradicts": list(c.contradicts),
+        "score": round(float(score), 6),
+        "rank": rank,
+    }
+
+
+class HybridSearcher:
+    def __init__(self, index: RuleIndex, *, candidate_pool: int = 30):
+        self.index = index
+        self.candidate_pool = candidate_pool
+
+    def candidates(self, *, as_of: date, kinds=None, applies_to=None) -> set[str]:
+        k, a = _as_set(kinds), _as_set(applies_to)
+        return {
+            cid
+            for cid, c in self.index.chunks.items()
+            if matches_filters(c, as_of=as_of, kinds=k, applies_to=a)
+        }
+
+    def _dense(self, query: str, allowed: set[str], n: int) -> list[tuple[str, float]]:
+        vec = self.index.embedder.embed_query(query)
+        return self.index.store.query(vec, n, allowed)
+
+    def search(
+        self,
+        query: str,
+        k: int = 3,
+        *,
+        mode: Mode = "hybrid",
+        kinds: str | Iterable[str] | None = None,
+        applies_to: str | Iterable[str] | None = None,
+        as_of: date | str | None = None,
+    ) -> SearchResponse:
+        if mode not in MODES:
+            raise ValueError(f"mode는 {MODES} 중 하나: {mode!r}")
+        if not isinstance(query, str) or not query.strip():
+            raise ValueError("query가 비어 있음")
+        if type(k) is not int or k < 1:
+            raise ValueError("k는 1 이상의 정수")
+        day = parse_as_of(as_of)
+        allowed = self.candidates(as_of=day, kinds=kinds, applies_to=applies_to)
+        notes: list[str] = []
+        used: str = mode
+        dense_ok = self.index.dense_available
+
+        if mode == "dense" and not dense_ok:
+            raise DenseUnavailable(self.index.dense_reason)
+        if mode == "hybrid" and not dense_ok:
+            used = "bm25"
+            notes.append(self.index.dense_reason)
+
+        pool = max(self.candidate_pool, k * 4)
+        bm25_hits = self.index.bm25.scores(query, allowed)[:pool] if used != "dense" else []
+        dense_hits: list[tuple[str, float]] = []
+        if used in ("dense", "hybrid"):
+            try:
+                dense_hits = self._dense(query, allowed, pool)
+            except Exception as e:
+                if mode == "dense":
+                    raise DenseUnavailable(f"질의 임베딩 실패 ({type(e).__name__})") from e
+                used = "bm25"
+                notes.append(f"질의 임베딩 실패 ({type(e).__name__}) — 이번 검색은 BM25만")
+
+        if used == "bm25":
+            ranked = bm25_hits
+        elif used == "dense":
+            ranked = dense_hits
+        else:
+            ranked = rrf([[c for c, _ in bm25_hits], [c for c, _ in dense_hits]])
+
+        rows = [
+            to_row(self.index.chunks[cid], score, r)
+            for r, (cid, score) in enumerate(ranked[:k], start=1)
+        ]
+        if not rows:
+            notes.append("조건에 맞는 조항 없음 (필터·시점을 확인)")
+        return SearchResponse(rows, mode, used, day.isoformat(), dense_ok, notes)
+
+    def read(self, article_id: str, *, as_of: date | str | None = None) -> dict:
+        """조항 원문 읽기. 청크 ID(예: "x#p2")나 원래 조항 ID(나뉜 청크 전부) 모두 받는다.
+        ``as_of``를 주면 효력 여부를 ``in_force``로 알려 준다 (효력 없는 조항도 숨기지 않음)."""
+        if not isinstance(article_id, str) or not article_id.strip():
+            raise ValueError("article_id가 비어 있음")
+        chunks = self.index.chunks
+        hits = (
+            [chunks[article_id]]
+            if article_id in chunks
+            else [c for c in chunks.values() if c.parent_article_id == article_id]
+        )
+        out: dict = {"article_id": article_id, "found": bool(hits)}
+        out["results"] = [to_row(c, 1.0, i) for i, c in enumerate(hits, start=1)]
+        if as_of is not None:
+            day = parse_as_of(as_of)
+            out["as_of"] = day.isoformat()
+            out["in_force"] = bool(hits) and all(c.in_force(day) for c in hits)
+        return out

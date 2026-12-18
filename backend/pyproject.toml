@@ -15,6 +15,7 @@ dependencies = [
     "deepagents",
     "langsmith",
     "psycopg[binary,pool]",
+    "kiwipiepy>=0.26.0",
 ]
 
 [dependency-groups]

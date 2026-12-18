@@ -24,6 +24,9 @@ class Settings(BaseSettings):
 
     database_url: str = ""
 
+    # 법·규정 코퍼스 폴더 (app/rag). <category>/<source_id>.json
+    rag_sources_dir: Path = ROOT_DIR / "data" / "sources"
+
     # 이용권 데이터 폴더 (Pass 모양 *.json). 비어 있으면 backend/tests/fixtures로 지정해 쓸 수 있다
     fixtures_dir: Path = ROOT_DIR / "data" / "fixtures"
     stub_step_delay_s: float = 0.4  # 가짜 파이프라인 단계 사이 쉬는 시간 (화면 확인용)
