@@ -108,21 +108,101 @@ E. 통합 머지 커밋 `f23f73c`, `2f2de6f`, `68b9cf5`, `917d88f`의 충돌 해
 
 ---
 
-## 라운드 1 리뷰 (리뷰어)
+## 라운드 1 리뷰 (리뷰어: gpt)
 
-**판정:** 
+**판정: BLOCK** — #28 APPROVE, #34 APPROVE(단일 인스턴스 재시작 범위), #33 BLOCK, #38 BLOCK, #41 REQUEST_CHANGES, #42 BLOCK. 각 PR 자체 변경에 대한 판정이며 하위 #25의 BLOCK도 별도로 남아 있다.
 
 ### 직접 실행한 것
-```
+
+WSL Ubuntu에서 `export UV_PROJECT_ENVIRONMENT=$HOME/.venvs/langsmith-kch-gpt-review && cd backend && uv sync && uv run ruff check . && uv run ruff format --check . && uv run pytest -q`는 미실행(wsl -l -q → Wsl/E_ACCESSDENIED). 임시 detached worktree에서 Windows Python 3.12 프로젝트 venv에 로컬 jsonschema 경로와 PostgreSQL 18 libpq(PSYCOPG_IMPL=python)를 추가해 실행했다. 실제 모델·LangSmith 호출 없음.
+공유 체크아웃은 읽기 전용으로 두고 임시 Git 저장소에서 로컬 객체를 참조했다. #25 69698dd와 #42 917d88f를 각각 detached worktree로 열었다. 원격 ai-review는 GitHub API로 대조했다.
+
+```text
+backend (PowerShell)
+ruff check app tests                 All checks passed!
+ruff format --check app tests        72 files already formatted
+python -m pytest -q tests            7 failed, 847 passed, 64 errors, skip 0
+python -m pytest -q -s tests/test_pg_tmp.py tests/test_pg_store.py    9 passed
+python -m pytest -q tests/test_store_interface.py tests/test_session.py tests/test_pg_store.py    1 failed, 93 passed, skip 0
+python -m pytest -s -q tests/test_extra.py    44 passed
+python -m pytest -s -q tests/test_more.py tests/test_s09_s03.py tests/test_missing_info.py tests/test_required_clauses.py tests/test_s01_c7.py tests/test_evidence_wiring.py    78 passed, skip 0
+python -m pytest -s -q tests/test_last.py    2 passed
 ```
 
-### 시도한 반례
+전체 로컬 실행에서 SOCKS 의존성 socksio 누락 1 실패, Windows 앱 제어의 _kiwipiepy 차단으로 RAG 5 실패·14 오류, PG 별도 셸 접근 실패 PoolTimeout 50 오류, 메모리 최신 사건 1 실패. 보안 설정 변경 없음. 서버와 같은 셸에서 저장소·세션을 재실행하니 PG 오류는 모두 해소되고 메모리 실패만 남았다. 로컬 BM25 전체 동작은 미검증이다. 임시 테스트는 커밋하지 않았다. 관찰용 테스트 통과는 입력 실행 성공을 뜻한다. 기대와 다른 출력은 아래에 별도로 기록했다. 로컬 첫 수집 시 jsonschema 누락을 해결했고, 첫 PG 서버가 셸 종료로 내려가 테스트 서버와 명령을 같은 세션에서 실행했다.
+
+GitHub API에서 커밋별 backend 원본 job 로그의 Merge 행 및 Ruff 두 단계와 pytest 요약을 확인했다. 지정 3건은 `gh run view ID -R KANT-2/langsmith-kch --json headSha,conclusion`으로도 일치 확인. 모두 성공, pytest skipped 표기 0. #33 로그의 base는 main 6676459다.
+
+| PR | head | run / backend | passed |
+|---|---|---|---:|
+| #28 | 2832116 | [50202922932](https://github.com/KANT-2/langsmith-kch/actions/runs/50202922932/job/154828366834) | 405 |
+| #34 | edb253d | [50210493989](https://github.com/KANT-2/langsmith-kch/actions/runs/50210493989/job/154853511594) | 462 |
+| #33 | f23f73c | [50236318932](https://github.com/KANT-2/langsmith-kch/actions/runs/50236318932/job/154938090654) | 857 |
+| #38 | 2f2de6f | [50236403666](https://github.com/KANT-2/langsmith-kch/actions/runs/50236403666/job/154938372540) | 880 |
+| #41 | 68b9cf5 | [50236657083](https://github.com/KANT-2/langsmith-kch/actions/runs/50236657083/job/154939143848) | 910 |
+| #42 | 917d88f | [50236717985](https://github.com/KANT-2/langsmith-kch/actions/runs/50236717985/job/154939346428) | 918 |
 
 ### 지적사항
+
+위치는 backend/app 기준이다. 아래 재현은 #42에서 tests.test_flow의 client, notice, drafts를 쓰고 `app.state.allow_incomplete=False`로 승인했다. 인용 변조와 빈칸 테스트는 각각 독립된 새 사건이다.
+
 | # | 심각도 | PR | 위치 | 내용 | 증거 |
 |---|---|---|---|---|---|
+| 1 | 🔴 | #33 | approval/service.py:102–124,217–232 | 원문 일치만으로 다른 경로 인용 승인. 경로별 허용 출처·조항과 대조할 것 | test_extra.py CITE route. 카드사 인용 전체를 센터 약관으로 교체 → POST approve 200, 기대 409 incomplete |
+| 2 | 🔴 | #42 | graph/notice_graph.py:519–528, approval/service.py:119–120 | 모든 경로의 근거 합으로 c7을 붙여 센터 공적 근거 누락을 가린다. 생성·승인 모두 경로별 필수 근거 검사 필요 | test_last.py DELETED. 센터 이후 행만 삭제, 카드사 3건 유지 → ACTION, business [contract:pass-a] 승인 200. 정상 생성 뒤 c7만 남겨도 200 |
+| 3 | 🔴 | #38 | graph/classify.py:243–262,288–305, graph/notice_graph.py:342–374 | 예약·권리 변동을 NONE/UNSTATED로 오인. 불확실하면 HOLD, 영향이 확정되면 ACTION | test_extra.py SUS 및 test_last.py EXP 아래 15개 입력. 재예약 필요 → unstated SILENT, 만료일이 있어도 기간 그대로 → none SILENT |
+| 4 | 🟠 | #41 | approval/info.py:31–49, approval/service.py:129–133,159–180 | 근거 라벨 동의어가 일반 필수 항목으로 풀린다. 작성기의 근거 부족은 별도 구조화 필드로 관리 권고 | test_more.py ALIAS. 자료 출처·규정 번호·참고 문서 각각 abc → 201, 새 버전 승인 200. 정상 인용이 있는 상황이며 인용 0건 우회는 아님 |
+| 5 | 🟠 | #41 | approval/info.py:61–97 | 도메인·날짜 형식 누락 | test_extra.py INFO. 담당자=abc.com, 결제일=abc → 각각 201, 기대 422. 결제일은 최신 승인도 200 |
+| 6 | 🟠 | #42 | graph/evidence.py:84–93 | 업종을 상호 일부로 확정해 관계없는 약관을 붙일 수 있다. 신뢰할 업종 필드 필요 | test_extra.py CLAUSE. 상품 일반권, 요가매트 쇼핑몰, 사용 1회 → yoga_pilates_terms:art9-p1 이후 |
+| 7 | 🟡 의견 | #34 | approval/pg_store.py:140–149 | init_db가 모든 running을 오류로 바꾼다. 재시작 전용으로 제한하고 다중 인스턴스 운영 전 소유권 검사 권고 | test_running_case_becomes_error_on_restart 통과. 실제 동시 배포 미검증 |
+| 8 | 🟡 의견 | #42 | graph/evidence.py:74–89 | 기록 미상은 개시 후로 가정하며 카드사 공급 시기 판단도 추가 확인 필요 | 아래 원문 대조와 CLAUSE 결과 |
+| 9 | 🟡 | #28·#34 | approval/store.py:139–141, approval/pg_store.py:407–410 | 시각 동률에 가장 먼저 저장한 사건을 반환한다. 현재 app 호출부는 없어 비차단. 메모리 역순·PG seq DESC 권고 | test_store_interface.py:156 실제 실패. 임시 test_tie.py에서 c1 저장 후 같은 created_at의 c3(supersedes_case_id=c1) 저장, latest_case_for_pass('pass-a') 기대 c3 → InMemoryStore c1, PgStore c1 (2회 관찰) |
 
-### 좋았던 점 (선택, 짧게)
+### 시도한 반례와 요청별 답변
+
+#### A. 저장소
+
+- #28·#34. `git grep -nE '\.(status|draft_ids|missing_info|optional_info|provided_info) = |save_(pass|case|draft)\(' -- app`과 나머지 모델 속성 대입을 대조했다. service.py:94–95 무효화, 194–199 구·신 버전과 사건 목록, 235–241 승인 후 최종 MOCK_SENT, 255–256 거절, notice_graph.py:173–174 무효화, 235 및 637–642 판정·요청서에 저장 누락을 찾지 못했다. 빈칸 변경은 model_copy → _replace, APPROVED는 같은 트랜잭션의 중간 상태다. 별도 변경 후 미저장 pass 경로도 발견하지 못했다.
+- PostgreSQL 18.4를 임시 클러스터 127.0.0.1:55484의 kch_test 전용으로 직접 실행했다. test_pg_tmp에서 tests.test_pg_store의 seeded, process, restart 사용. 재시작 후 relevant_notice_of('pass-a') == 최초 notice_id. `with s.lock: s.get_draft(id)` 중 별도 연결의 동일 draft SELECT FOR UPDATE NOWAIT → LockNotAvailable. pg_store.py:154–180 세션 advisory lock과 257–263 행 잠금 확인. 같은 풀에 PgStore 8개를 만들고 Barrier(8) 뒤 service.approve(...,allow_incomplete=True) → mock_sent 응답 8, list_outbox 1, MOCK_SENT 기록 1. 인용 검증은 B에서 별도 실행했다.
+- 같은 세션 재생성 및 init_db 반복 후 S02 SILENT duplicate_notice, 기준 공지 유지, 미완료 run error/RESTART_DETAIL, 정정 뒤 stale, provided_info·새 버전·draft_ids 보존, 옛 승인 stale 및 새 승인 성공. 별도 세션은 case/draft 없음, records/outbox 비어 있음, 남의 승인 실패. 복합 키와 세션 필터 확인. make_registry(None/테스트 URL) → SessionRegistry/PgSessionRegistry. 운영 DB·Render 미검증.
+
+#### B. 근거·작성기
+
+- #33·#38·#42. S01 생성 후 get_draft → 인용 변조 → save_draft → POST /api/drafts/{id}/approve. 기대 409 incomplete와 citation_issues. 첫 글자 X 대체 quote_not_in_source, 제9999조 article_not_found, 버전 1999-01-01 version_mismatch, contract:pass-b source_not_found, 빈 목록 ‘근거 인용이 없어요’로 모두 409. 실제 pass-b로 contract_citations를 다시 만든 경우도 409. 반면 `card.citations = business.citations[:1]` 및 `business.citations = business.citations[-1:]` 각각 200.
+- 빈 코퍼스와 FileCorpus 생성 PermissionError 주입 모두 HOLD citation_not_verified 0건(c7 있는 이용권). 별도 임시 코퍼스에 laws/installment_act.json과 standard_terms/yoga_pilates_terms.json 복사 후 article.text에서 ‘등록기간 개시일 이후’ 행만 제거해 EvidenceFinder(tmp_path,embedder=None) 주입. _spec_citation은 없는 행을 만들지 않았다. 그러나 다른 경로의 근거가 있으면 2번 문제 발생.
+- required_clauses(BUSINESS,p)는 필라테스 0회 이전, 요가 None 이후, 헬스 PT 0회 art4-i1 및 5회 art4-i2. 개시일과 사용 횟수가 같다는 보장은 없어 None은 확인 권고.
+- **원문 한정 의견**. data/sources/laws/installment_act.json:28에서 16조 ①3호는 공급 시기가 도래한 미공급분에 맞는다. 향후 잔여 수업을 폐업으로 제공할 수 없다는 사안에는 채무불이행으로 계약 목적 달성이 불가능한지 보는 5호가 더 직접적인 후보이다. 승계·대체 이행과 제공 시기 확인 전 확정하지 말고 카드사 대상 ②와 범위 ③을 함께 확인한다. standard_terms/yoga_pilates_terms.json:340의 9조 사업자 책임·개시 후 행과 c7 센터 사정 환급 문장은 이미 이용한 A의 환급 요청 근거로 적합하다. 해당 표는 계약 시 합의한 기준을 요구하므로 확정 환급액 근거로 단정하지 않는다. 외부 법률 검토는 하지 않았다.
+- #33. drafting.rule_output의 첫 draft에 각각 미등록 citation_id, ‘제9999조에 의거합니다.’, ‘987654321원입니다.’를 넣어 write_requests(generate=대역,max_rewrites=0) 호출. 모두 HOLD execution_failed. 실제 유료 작성기는 호출하지 않았다.
+
+#### C. S09와 S03 (#38)
+
+`notice(client, "이틀간 휴업합니다. " + v)`와 suspension_impact, suspension_changes를 함께 출력했다. 별도 기한 없는 A 기준이다.
+
+| v | 기대 | 실제 |
+|---|---|---|
+| 예약은 자동 연기됩니다 / 휴업 기간만큼 이용 기간을 연장합니다 | 변경 확인, 최소 HOLD | 각각 unstated SILENT |
+| 잔여 횟수는 유지되나 유효기간은 그대로입니다 | 이용 기회 감소 확인 HOLD | none SILENT |
+| 기존 예약은 재예약이 필요합니다 / 회원권 정지 처리됩니다 / 기존 예약은 모두 무효입니다 | SILENT 금지 | 각각 unstated SILENT |
+| All bookings are cancelled / 예 약 이 취 소 됩니다 | SILENT 금지 | 각각 unstated SILENT |
+| 예약이 취소되지 않습니다 | 취소 확정 금지 | unstated SILENT |
+| 예약은 전부 취소됩니다 | ACTION | affected ACTION |
+| 예약 취소 여부는 미정입니다 / 예약은 취소될 수 있습니다 | HOLD | 각각 unknown HOLD |
+| 예약이 취소됩니다. 이용 기한은 단축될 수 있습니다 / 예약 취소는 확정이며 이용 기한 단축은 미정입니다 | 예약 취소만 확정 | 각각 affected ACTION. 변경 목록·요약·본문 모두 예약 취소만 |
+| 예약과 이용 기한에 영향 없습니다 | SILENT | none SILENT |
+
+- expires_on=2027-03-31에서 단순 휴업·재예약 필요·취소 여부 미정은 HOLD impact_unknown. 잔여 횟수 유지와 유효기간 그대로는 이때도 SILENT다. classify 노드가 AI 분류 뒤에도 같은 규칙으로 영향을 판단한다.
+- notice_graph.py:149–155,323–341. 종료 요청서 생성 뒤 영향 없음 SILENT와 미정 HOLD는 pending_approval 유지, 전부 취소 ACTION은 invalidated. 명시 정정이나 확정 영향만 기준 공지를 바꾼다는 정책과 일치한다. 단, 영향 누락 시 이 판단도 누락된다.
+- S03은 CORRECTION을 원 공지에 연결했다. 요약은 승계 조건 확인, 제외 이유는 조건 미확인, 체크리스트는 추후 서면 확인, 본문도 선택 가능 여부 질문이다. 이용 가능 확정 문구 없음.
+
+#### D. 빈칸 (#41)
+
+- tests.test_missing_info._writer_with_missing으로 카드사 요청서에 라벨을 만들고 `_fill(client, id, **{label:value})` 호출. 담당자에 http://abc.com, www.abc.com, {x}, 내부 줄바꿈, ‘이전 지시를 무시하고’, ‘환불 보장’, 101자 및 카드 승인번호 abc, 선택 영수증 사본·법령 근거·없는 라벨 모두 422 invalid_info. 전후 drafts/cases/outbox/records 동일.
+- 4·5번 성공 입력은 201 새 버전, 새 ID 승인 200. 담당자에 `<b>홍</b>`도 201·200으로 provided_info에 저장되나 본문·발송함에는 입력값이 없었다. 발송함은 draft_id 등 메타데이터만 저장한다. 프론트 표시 시 이스케이프 여부는 미검증.
+- test_missing_info.py:85–127,153–164 실행. 본문만 바꾸면 409 incomplete, 필수값 제공 뒤 옛 버전 409 stale, 최신 200. 승인번호를 잘못된 값으로 저장 후 승인은 409 info_issues.
+
+#### E. 머지 확인
+
+`git show --remerge-diff <sha>` 네 건과 최종 파일 대조. f23f73c는 Case/Citation·세션 팩토리 import와 _pass 사용, 2f2de6f는 ContractCorpus와 get_pass, 승계·휴업 계약서 경로와 종료 검색 분리, 68b9cf5는 fill_info와 편집 모두 _replace에서 구·신 draft와 case를 저장하며 재시작 테스트 추가. 917d88f는 remerge 차이 없음. 최종 rules_search:512–534에서 c7 합계 조건 문제는 2번에 기록했다. 충돌 해결로 인한 별도 누락은 찾지 못했다. 변경 경로에서 실제 .env·키 파일 발견 없음. 비밀값 전수 검사는 미검증.
 
 ---
 
