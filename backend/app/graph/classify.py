@@ -41,7 +41,7 @@ SYSTEM = """너는 선결제 이용권(필라테스·헬스 등) 업체 공지�
 # '더 이상 주차 이용이 불가합니다'처럼 다른 대상의 이용 제한은 넣지 않는다 (이용은 바로 붙을 때만)
 _CLOSURE = re.compile(
     r"종료|폐업|폐점|폐관|문을 ?닫|문 ?닫"
-    r"|(?:운영|영업)(?:을|를)? ?(?:마치|마칩|마감|접)"
+    r"|(?:운영|영업)(?:을|를)? ?(?:마치|마칩|마감|접|끝내|끝냅|끝마치|끝마칩)"
     r"|더 ?이상 [^.!?\n]{0,10}?(?:운영|영업|수업)[^.!?\n]{0,8}?(?:않|없|못|불가)"
     r"|더 ?이상 이용[^.!?\n]{0,8}?(?:않|없|못|불가)"
     r"|영구[^.!?\n]{0,6}?(?:중단|폐쇄|휴업)|폐쇄|재개(?:하지|되지|할 계획이|할 예정이)? ?(?:않|없)"
@@ -152,6 +152,8 @@ _DOUBT = re.compile(
     r"않|없|아니|아닙|아님|못|(?<![가-힣])말(?!씀)|결코|절대"
     r"|검토|논의|미정|가능성|여부|소문|루머|오보|사실무근"
     r"|허위|거짓|낭설|보류|연기|유보"
+    # '운영 종료는 사실과 다릅니다' (리뷰 010 재리뷰 8): 부인·정정
+    r"|사실과 ?다|다르|다릅|틀리|틀립|잘못 ?(?:알려|전해|나간)|오해|정정"
     r"|(?:었|였)(?:으나|지만|는데)"  # '폐업 예정이었으나 …' 지난 계획 (자체 검증 12/18)
     r"|(?:정상|계속) ?운영(?:합니다|됩니다|중입니다|하고 있|할 예정)|운영을 계속"
 )
@@ -244,7 +246,7 @@ class SuspensionImpact(StrEnum):
 _IMPACT_HIT = re.compile(
     r"(?P<what>예약|수업|이용\s*기한|이용\s*기간|유효\s*기간|기한|기간|횟수|회차)"
     r"(?:은|는|이|가|을|를|과|와|도)?\s*(?:모두\s*|일괄\s*|전부\s*|일부\s*)?"
-    r"(?P<how>취소|단축|축소|소멸|차감|만료)"
+    r"(?P<how>취소|단축|축소|소멸|차감|만료|무효)"
 )
 # 요청서에 쓸 이름 (공지 낱말 → 한 가지 이름)
 _WHAT = {"예약": "예약", "수업": "예약", "횟수": "남은 횟수", "회차": "남은 횟수"}
@@ -271,6 +273,20 @@ _ITEM_WORD = re.compile(_ITEM)
 # '예약 취소 외에는 영향이 없습니다'의 '없'은 예약 취소의 부정이 아니다
 _NOT_SCOPE = re.compile(r"외에|이외|제외|말고|빼고|영향")
 _NO_EFFECT = re.compile(r"영향(?:이|은|을)?\s*(?:없|주지\s*않|가지\s*않)")
+# 확정 표현은 아니지만 예약·이용권이 달라질 수 있다는 말 → 모름(HOLD) (리뷰 011 #38)
+# '예약은 자동 연기됩니다' · '재예약이 필요합니다' · '회원권 정지' · 영어 공지
+_IMPACT_SOFT = re.compile(
+    r"(?:예약|수업|회원권|이용권|기한|기간|횟수|회차)[^.。!\n]{0,12}"
+    r"(?:연기|재예약|다시\s*(?:잡|예약)|정지|변경|조정|이동|옮겨|홀딩)"
+    r"|재예약|회원권\s*정지|이용\s*정지"
+    r"|\b(?:cancel|postpon|reschedul|suspend|void|invalid|expire|freez)",
+    re.IGNORECASE,
+)
+# 이용 기한이 '그대로'·'유지' (연장 없음). 기한이 있는 이용권이면 휴업만큼 쓸 수 있는 기간이 준다
+_EXPIRY_KEPT = re.compile(
+    r"(?:이용\s*기한|이용\s*기간|유효\s*기간|기한|기간)(?:은|는|이|가|도)?\s*"
+    r"(?:그대로|유지|변동\s*없|변경\s*없|연장\s*(?:없|되지\s*않|하지\s*않))"
+)
 
 
 class _Seen(StrEnum):
@@ -356,11 +372,24 @@ def suspension_impact(body: str) -> SuspensionImpact:
     confirmed, maybe = _scan_impact(body)
     if confirmed:
         return SuspensionImpact.AFFECTED
-    if maybe or _IMPACT_UNKNOWN.search(body):
+    if maybe or _IMPACT_UNKNOWN.search(body) or _IMPACT_SOFT.search(body):
         return SuspensionImpact.UNKNOWN
     if _IMPACT_NONE.search(body):
         return SuspensionImpact.NONE
     return SuspensionImpact.UNSTATED
+
+
+_EN_MONEY = re.compile(r"\b(?:clos|shut|refund|cancel|terminat|suspend|postpon|bankrupt)", re.I)
+
+
+def impact_signal(body: str) -> bool:
+    """분류가 '기타'여도 예약·이용권이 달라진다는 말이 있나. 있으면 SILENT로 넘기지 않는다."""
+    return bool(_IMPACT_HIT.search(body) or _IMPACT_SOFT.search(body) or _EN_MONEY.search(body))
+
+
+def expiry_kept(body: str) -> bool:
+    """이용 기한이 휴업 기간만큼 늘지 않는다고 적혀 있나 ('유효기간은 그대로입니다')."""
+    return bool(_EXPIRY_KEPT.search(body))
 
 
 def quote_supports(cls: NoticeClassification) -> bool:

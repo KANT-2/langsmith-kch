@@ -23,6 +23,7 @@ from app.schemas import (
     Draft,
     DraftOrigin,
     DraftStatus,
+    NoticeType,
     OutboxItem,
     ProvidedInfo,
     RecordKind,
@@ -108,6 +109,16 @@ def _citation_issues(
     contract = [c for c in d.citations if c.source_id.startswith(CONTRACT_SOURCE_PREFIX)]
     public = [c for c in d.citations if not c.source_id.startswith(CONTRACT_SOURCE_PREFIX)]
     issues: list[str] = []
+    # 인용은 자기 경로 것만 (리뷰 011 #33: 다른 경로 요청서의 인용으로 바꾸면 승인되던 문제)
+    issues += [
+        f"{c.citation_id}: 다른 요청 경로의 인용"
+        for c in public
+        if not c.citation_id.startswith(f"{d.route.value}/")
+    ]
+    case = _case(store, d)
+    kind = case.classification.notice_type if case.classification else None
+    if kind in (NoticeType.TRANSFER, NoticeType.SUSPENSION) and not contract:
+        issues.append("계약서 조항 인용이 없어요")  # 승계·휴업 요청서는 내 계약서가 근거
     if contract:
         p = store.get_pass(_case(store, d).pass_id)
         if p is None:
@@ -117,9 +128,15 @@ def _citation_issues(
             check = validate_citations(contract, as_of=_today_kst(), corpus=corpus)
             issues += [f"{cid}: {why.value}" for cid, why in check.rejected]
     if not public:
+        if kind == NoticeType.CLOSURE:
+            issues.append("필수 근거 없음: 법·약관 조항")  # 운영 종료는 계약서만으로 승인 안 됨
         return issues
     if verifier is None:  # 대조할 수 없으면 통과로 치지 않는다
         return [*issues, "인용을 원문과 대조할 수 없어요"]
+    p = store.get_pass(case.pass_id)
+    required = getattr(verifier, "required_issues", None)
+    if kind == NoticeType.CLOSURE and p is not None and required is not None:
+        issues += required(d.route, p, public)  # 경로별 필수 조항 (리뷰 011 #42)
     try:
         return [*issues, *verifier.verify(public)]
     except Exception as e:
