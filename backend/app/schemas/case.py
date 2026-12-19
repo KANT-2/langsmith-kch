@@ -57,6 +57,13 @@ class EvidenceItem(Schema):
     source_ref: str | None = None  # 예: notice_id, "contract.c7", "payment"
 
 
+class ProvidedInfo(Schema):
+    """사용자가 빈칸에 넣고 서버가 형식을 확인한 값 (POST /api/drafts/{id}/info)."""
+
+    label: str  # 채운 빈칸 문구 (missing_info에 있던 그대로)
+    value: str
+
+
 class Draft(Schema):
     draft_id: str
     case_id: str
@@ -65,7 +72,10 @@ class Draft(Schema):
     body: str
     citations: list[Citation] = []
     evidence: list[EvidenceItem] = []
-    missing_info: list[str] = []  # 요청서를 완성하는 데 빠진 정보 (writer 출력)
+    # 승인을 막는 빈칸: 필수 정보·근거 부족 (나누기는 app/approval/info.py, AI가 아니라 서버)
+    missing_info: list[str] = []
+    optional_info: list[str] = []  # 없어도 보낼 수 있는 빈칸 (화면에만, 승인을 막지 않음)
+    provided_info: list[ProvidedInfo] = []  # 사용자가 채운 필수 빈칸 (승인 때 다시 검사)
     status: DraftStatus = DraftStatus.PENDING_APPROVAL
     origin: DraftOrigin = DraftOrigin.WRITER
     supersedes_draft_id: str | None = None  # 고쳐 쓴 경우 원래 요청서

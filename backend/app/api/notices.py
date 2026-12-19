@@ -6,7 +6,7 @@ from fastapi import APIRouter, BackgroundTasks, HTTPException, Request
 from pydantic import BaseModel
 
 from app.approval.store import new_id, now
-from app.graph import stub_pipeline
+from app.graph import notice_graph
 from app.schemas import Notice, NoticeChannel
 
 from .deps import Store
@@ -39,9 +39,15 @@ def post_notice(
     store: Store,
 ) -> NoticeAccepted:
     with store.lock:
-        p = store.passes.get(data.pass_id)
+        p = store.get_pass(data.pass_id)
         if p is None:
             raise HTTPException(404, f"이용권 없음: {data.pass_id}")
+        if (
+            data.corrects_notice_id is not None
+            and store.case_for_notice(data.pass_id, data.corrects_notice_id) is None
+        ):
+            # 다른 세션·이용권 여부를 노출하지 않고, 접수와 무효화 전에 차단한다.
+            raise HTTPException(404, "이 이용권에서 정정할 원래 공지를 찾지 못했어요.")
         notice = Notice(
             notice_id=new_id("notice"),
             business_id=data.business_id or p.business.business_id,
@@ -53,12 +59,16 @@ def post_notice(
         )
         case_id = store.accept_notice(notice, data.pass_id)
     background.add_task(
-        stub_pipeline.run,
+        notice_graph.run,
         store,
         case_id,
         notice.notice_id,
         data.pass_id,
         request.app.state.step_delay,
+        getattr(request.app.state, "classifier", None),
+        getattr(request.app.state, "writer", None),  # main.py: 키가 있으면 AI, 없으면 규칙 문장
+        getattr(request.app.state, "evidence", None),  # main.py: 근거 검색·인용 검증
+        getattr(request.app.state, "personal_model", None),  # main.py: #20 Personal 판단 보조
     )
     return NoticeAccepted(
         notice_id=notice.notice_id,

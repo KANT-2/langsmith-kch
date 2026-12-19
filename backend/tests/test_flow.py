@@ -12,7 +12,7 @@ from app.api import stream as stream_api
 from app.api.deps import get_store
 from app.approval import service
 from app.approval.store import InMemoryStore, new_id, now
-from app.graph import stub_pipeline
+from app.graph import notice_graph
 from app.main import app
 from app.schemas import DraftStatus, Notice, Pass, ProgressEvent
 
@@ -66,6 +66,36 @@ def notice(c: TestClient, body: str = CLOSURE, pass_id: str = "pass-a", **kw) ->
 
 def drafts(c: TestClient, case_id: str) -> dict[str, dict]:
     return {d["route"]: d for d in c.get(f"/api/cases/{case_id}/drafts").json()}
+
+
+def test_explicit_retraction_holds_and_invalidates_old_request(client):
+    first = notice(client)
+    old = drafts(client, first["case_id"])["business"]
+    fix = notice(
+        client,
+        body="연남점은 폐업하지 않습니다. 정상 운영합니다.",
+        corrects_notice_id=first["notice_id"],
+    )["case"]
+    assert fix["decision"] == "HOLD"
+    response = client.post(f"/api/drafts/{old['draft_id']}/approve")
+    assert response.status_code == 409
+    assert response.json()["error"] == "stale"
+    assert response.json()["new_case_id"] == fix["case_id"]
+    assert client.get("/api/outbox").json() == []
+
+
+@pytest.mark.parametrize("target", ["missing", "another_pass", ""])
+def test_invalid_correction_does_not_replace_pending_drafts(client, target):
+    first = notice(client)
+    old = drafts(client, first["case_id"])["business"]
+    if target == "another_pass":
+        target = notice(client, pass_id="pass-b")["notice_id"]
+    response = client.post(
+        "/api/notices",
+        json={"pass_id": "pass-a", "body": "정정합니다.", "corrects_notice_id": target},
+    )
+    assert response.status_code == 404
+    assert client.get(f"/api/drafts/{old['draft_id']}").json()["status"] == "pending_approval"
 
 
 def test_s01_user_a_action_with_two_amounts_and_two_drafts(client):
@@ -242,9 +272,9 @@ def test_r004_1_old_notice_finishing_late_cannot_produce_sendable_draft(inject_a
     async def scenario():
         old_n, old_c = _accept(store, CLOSURE)
         new_n, new_c = _accept(store, CORRECTION, corrects_notice_id=old_n)
-        old_task = asyncio.create_task(stub_pipeline.run(store, old_c, old_n, "pass-a", 0.1))
+        old_task = asyncio.create_task(notice_graph.run(store, old_c, old_n, "pass-a", 0.1))
         await asyncio.sleep(inject_after)
-        await stub_pipeline.run(store, new_c, new_n, "pass-a", 0)
+        await notice_graph.run(store, new_c, new_n, "pass-a", 0)
         await old_task
         return old_c, new_c
 
@@ -306,6 +336,7 @@ def test_r004_3_same_branch_named_or_unnamed_is_action(client):
 
 
 def test_r004_4_draft_without_citations_cannot_be_approved_by_default(client):
+    app.state.evidence = None  # 근거 검색 없이 만든 요청서 (인용 없음)
     d = drafts(client, notice(client)["case"]["case_id"])["business"]
     app.state.allow_incomplete = False
     r = client.post(f"/api/drafts/{d['draft_id']}/approve")
