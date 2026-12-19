@@ -1,0 +1,37 @@
+"use client";
+import { useEffect, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
+import { Banner, Button, Dropdown, TextArea } from "@/components/ui";
+import { api, errorMessage } from "@/lib/api";
+import type { Pass } from "@/lib/types";
+export function NoticeForm({ correctsNoticeId, passId }: { correctsNoticeId?: string; passId?: string }) {
+  const router = useRouter();
+  const [passes, setPasses] = useState<Pass[]>([]);
+  const [selected, setSelected] = useState(passId || "");
+  const [body, setBody] = useState("");
+  const [error, setError] = useState("");
+  const [pending, setPending] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [retry, setRetry] = useState(0);
+  const lock = useRef(false);
+  useEffect(() => { const abort = new AbortController();
+    api.passes(abort.signal).then((items) => { setPasses(items); setSelected((old) => old || items[0]?.pass_id || ""); })
+      .catch((e) => { if (!abort.signal.aborted) setError(errorMessage(e)); })
+      .finally(() => { if (!abort.signal.aborted) setLoading(false); }); return () => abort.abort();
+  }, [retry]);
+  async function submit() {
+    if (lock.current || !body.trim() || !selected) return;
+    lock.current = true; setPending(true); setError("");
+    try { const result = await api.notice(selected, body.trim(), correctsNoticeId); router.push(`/cases/${encodeURIComponent(result.case_id)}`); }
+    catch (e) { setError(errorMessage(e)); lock.current = false; setPending(false); }
+  }
+  return <section className="product-section" aria-label={correctsNoticeId ? "정정 공지 전달" : "공지 전달"}>
+    {error && <Banner title={error}><Button variant="text" onClick={() => { setError(""); setLoading(true); setRetry((n) => n + 1); }}>이용권 다시 불러오기</Button></Banner>}
+    {loading ? <p role="status">이용권을 불러오고 있어요.</p> : passes.length ? <>
+      <Dropdown label="확인할 이용권" value={selected} onChange={setSelected} options={passes.filter((p) => !passId || p.pass_id === passId).map((p) => ({ value: p.pass_id, label: `${p.member.display_name} · ${p.contract.product_name}`, description: `${p.business.name} ${p.business.branch || ""}` }))} />
+      <div className="product-section"><TextArea label={correctsNoticeId ? "정정 공지 원문" : "받은 공지 원문"} placeholder="센터에서 받은 공지를 그대로 붙여 넣어 주세요." value={body} onChange={(e) => setBody(e.target.value)} disabled={pending} maxLength={10000} /></div>
+      {!correctsNoticeId && <Button variant="text" disabled={pending || !!body} onClick={() => setBody("A필라테스 연남점은 12월 15일부로 운영을 종료합니다.")}>연습용 공지 채우기</Button>}
+      <Button onClick={submit} disabled={pending || !selected || !body.trim()}>{pending ? "공지를 전달하고 있어요…" : correctsNoticeId ? "정정 공지 확인하기" : "내 이용권과 대조하기"}</Button>
+    </> : <p>등록된 이용권이 없어요. 약속이 등록되면 소식을 확인할 수 있어요.</p>}
+  </section>;
+}

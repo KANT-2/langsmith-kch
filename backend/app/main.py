@@ -18,7 +18,9 @@ from app.graph.classify import make_classifier
 from app.graph.drafting import make_writer
 from app.graph.evidence import EvidenceFinder
 from app.graph.personal_step import make_personal_model
-from app.session import SessionCreateLimiter, make_registry
+from app.refund.api import router as refund_router
+from app.refund.store import InMemoryRefundRepository, PgRefundRepository
+from app.session import PgSessionRegistry, SessionCreateLimiter, make_registry
 
 settings = get_settings()
 # LangSmith: .env 값은 설정 객체에만 들어온다.
@@ -49,6 +51,11 @@ app.state.writer = make_writer(settings.openai_api_key)
 # 근거 조항 검색(#30) + 인용 검증(#29). 처음 쓸 때 색인을 만든다. 승인 직전 확인에도 쓴다
 app.state.evidence = EvidenceFinder(settings.rag_sources_dir)
 app.state.allow_incomplete = settings.allow_incomplete_approval
+if isinstance(app.state.sessions, PgSessionRegistry):
+    app.state.refund_repo = PgRefundRepository(app.state.sessions.pool)
+else:
+    app.state.refund_repo = InMemoryRefundRepository()
+    app.state.sessions.add_drop_listener(lambda owner: app.state.refund_repo.drop(owner))
 # #20 Personal 판단 보조: 키가 있으면 공지 경로에서 부른다 (낮추기만, app/graph/personal_step.py)
 app.state.personal_model = make_personal_model(settings.openai_api_key, settings.openai_model)
 for r in (
@@ -62,6 +69,7 @@ for r in (
     profile.router,
 ):
     app.include_router(r)
+app.include_router(refund_router)
 
 
 @app.get("/health")

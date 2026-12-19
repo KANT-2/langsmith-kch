@@ -6,6 +6,7 @@
 """
 
 import re
+from datetime import timedelta
 from pathlib import Path
 
 import pytest
@@ -142,10 +143,14 @@ def test_modified_object_needs_save(store):
 
 
 def test_pending_drafts_and_successors(store):
+    first = _case("c1")
+    successor = _case("c3", supersedes_case_id="c1").model_copy(
+        update={"created_at": first.created_at + timedelta(seconds=1)}
+    )
     with store.lock:
-        store.save_case(_case("c1"))
+        store.save_case(first)
         store.save_case(_case("c2", pass_id="pass-b"))
-        store.save_case(_case("c3", supersedes_case_id="c1"))
+        store.save_case(successor)
         store.save_draft(_draft("d1", "c1"))
         store.save_draft(_draft("d2", "c2"))
         store.save_draft(_draft("d3", "c1", status=DraftStatus.SUPERSEDED))

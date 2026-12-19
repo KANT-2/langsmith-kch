@@ -1,0 +1,39 @@
+{
+  "pass_id": "pass-c",
+  "member": {
+    "member_id": "user-c",
+    "display_name": "사용자 C"
+  },
+  "business": {
+    "business_id": "biz-a-yeonnam",
+    "name": "A필라테스",
+    "branch": "연남점"
+  },
+  "contract": {
+    "product_name": "40회 이용권",
+    "total_sessions": 40,
+    "price": 2400000,
+    "signed_on": "2026-09-20",
+    "prepayment_guarantee": "not_stated",
+    "clauses": [
+      {
+        "clause_id": "c7",
+        "title": "환불",
+        "text": "(가상 계약서 조항 — 데이터·도메인이 채움)"
+      }
+    ],
+    "version": 1
+  },
+  "payment": {
+    "method": "bank_transfer",
+    "amount": 2400000,
+    "paid_on": "2026-09-20",
+    "card_label": "가상카드",
+    "installment": null
+  },
+  "usage": {
+    "used_sessions": 8,
+    "last_used_on": "2026-12-10"
+  },
+  "resolutions": []
+}

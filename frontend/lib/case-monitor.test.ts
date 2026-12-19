@@ -1,0 +1,44 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { monitorCase } from "./case-monitor.ts";
+import type { Case, ProgressEvent } from "./types.ts";
+class FakeStream {
+  listeners = new Map<string, (event: MessageEvent) => void>(); closed = false; onerror: (() => void) | null = null;
+  addEventListener(name: string, fn: (event: MessageEvent) => void) { this.listeners.set(name, fn); }
+  close() { this.closed = true; }
+  send(step: string, case_id = "one") { this.listeners.get(step)?.({ data: JSON.stringify({ step, case_id, detail: "문제 발생", at: "2026-12-14" }) } as MessageEvent); }
+}
+const complete = { case_id: "one", decision: "ACTION" } as Case;
+const tick = () => new Promise((resolve) => setTimeout(resolve, 5));
+function setup(read: () => Promise<Case | null>, maxPolls = 60) {
+  const stream = new FakeStream(); const events: ProgressEvent[] = []; const results: Case[] = []; const errors: string[] = []; let fallback = 0;
+  const stop = monitorCase({ caseId: "one", streamUrl: "unused", read, createStream: () => stream, onStep: (e) => events.push(e), onReady: (c) => results.push(c), onError: (m) => errors.push(m), onFallback: () => fallback++, delay: 1, maxPolls });
+  return { stream, events, results, errors, stop, fallbacks: () => fallback };
+}
+test("real completion loads result; terminal event closes stream", async () => {
+  let ready = false; const run = setup(async () => ready ? complete : null); await tick();
+  run.stream.send("precheck.done"); assert.equal(run.events.length, 1);
+  ready = true; run.stream.send("case.done"); await tick();
+  assert.equal(run.results.length, 1); assert.equal(run.stream.closed, true); run.stop();
+});
+test("transport errors start one polling loop, 202 continues until 200", async () => {
+  let count = 0; const run = setup(async () => ++count >= 3 ? complete : null); await tick();
+  run.stream.onerror?.(); run.stream.onerror?.(); await tick(); await tick();
+  assert.equal(run.fallbacks(), 1); assert.equal(run.results.length, 1); run.stop();
+});
+test("terminal server error stops without pretending success", async () => {
+  const run = setup(async () => null); run.stream.send("case.error"); await tick();
+  assert.equal(run.errors[0], "문제 발생"); assert.equal(run.results.length, 0); assert.equal(run.stream.closed, true);
+});
+test("cleanup ignores late response and closes stream", async () => {
+  let resolve!: (c: Case) => void; const run = setup(() => new Promise<Case>((r) => { resolve = r; }));
+  run.stop(); resolve(complete); await tick(); assert.equal(run.results.length, 0); assert.equal(run.stream.closed, true);
+});
+test("unrelated case events do not advance progress", async () => {
+  const run = setup(async () => null); run.stream.send("contract.read", "other");
+  assert.equal(run.events.length, 0); run.stop();
+});
+test("polling has a limit and reports a retryable error", async () => {
+  const run = setup(async () => null, 2); run.stream.onerror?.(); await tick(); await tick();
+  assert.equal(run.results.length, 0); assert.equal(run.errors.length, 1); run.stop();
+});
