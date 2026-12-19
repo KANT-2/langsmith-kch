@@ -66,6 +66,8 @@ from .classify import (
 )
 from .evidence import (
     MISSING_EVIDENCE,
+    REFUND_CLAUSE,
+    REFUND_SENTENCE,
     SUCCESSION_CLAUSE,
     SUSPENSION_CLAUSE,
     EvidenceFinder,
@@ -514,8 +516,15 @@ async def rules_search(st: State, config: RunnableConfig) -> State:
             ev.by_route.update(got.by_route)
             ev.notes.extend(got.notes)
     else:
-        ev = await asyncio.to_thread(d.evidence.find, routes)
+        ev = await asyncio.to_thread(d.evidence.find, routes, p)
+    # 법·약관 근거를 하나도 못 찾았으면(검색 실패) 계약서 조항만으로 ACTION을 내지 않는다
     found = len(ev.all())
+    if plan.kind == Kind.CLOSURE and found and Route.BUSINESS in routes:
+        # 운영 종료 센터 요청서: 내 계약서의 '센터 사정 환급' 문장도 붙인다 (S01 c7)
+        got = contract_citations(p, Route.BUSINESS, REFUND_CLAUSE, sentence=REFUND_SENTENCE)
+        ev.by_route.setdefault(Route.BUSINESS, []).extend(got.by_route.get(Route.BUSINESS, []))
+        ev.notes.extend(got.notes)
+        found = len(ev.all())
     with d.store.lock:
         note = "; ".join(ev.notes[:3])
         msg = f"근거 조항 {found}건 확인" + (f" ({note})" if note else "")
