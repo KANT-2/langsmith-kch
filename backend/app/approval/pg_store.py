@@ -43,7 +43,7 @@ from app.schemas import (
     RecordKind,
 )
 
-from .store import KeepWrites, RunStatus, new_id, now
+from .store import KeepWrites, RunStatus, VersionConflict, new_id, now
 
 log = logging.getLogger(__name__)
 
@@ -138,6 +138,15 @@ CREATE TABLE IF NOT EXISTS runs (
     PRIMARY KEY (session_id, case_id)
 );
 ALTER TABLE runs ADD COLUMN IF NOT EXISTS owner text;
+CREATE TABLE IF NOT EXISTS docs (
+    {_S},
+    kind text NOT NULL,
+    doc_id text NOT NULL,
+    seq bigserial,
+    version integer NOT NULL,
+    body jsonb NOT NULL,
+    PRIMARY KEY (session_id, kind, doc_id)
+);
 CREATE TABLE IF NOT EXISTS workers (
     worker_id text PRIMARY KEY,
     seen_at timestamptz NOT NULL DEFAULT now()
@@ -349,6 +358,53 @@ class PgStore:
             pass_id,
         )
         return [Draft.model_validate(r[0]) for r in rows]
+
+    def list_cases(self, pass_id: str | None = None) -> list[Case]:
+        if pass_id is None:
+            rows = self._all(
+                "SELECT body FROM cases WHERE session_id = %s ORDER BY created_at DESC, seq DESC"
+            )
+        else:
+            rows = self._all(
+                "SELECT body FROM cases WHERE session_id = %s AND pass_id = %s"
+                " ORDER BY created_at DESC, seq DESC",
+                pass_id,
+            )
+        return [Case.model_validate(r[0]) for r in rows]
+
+    def get_doc(self, kind: str, doc_id: str) -> tuple[int, dict] | None:
+        sql = "SELECT version, body FROM docs WHERE session_id = %s AND kind = %s AND doc_id = %s"
+        if self.lock.conn is not None:
+            sql += " FOR UPDATE"
+        row = self._one(sql, kind, doc_id)
+        return (row[0], dict(row[1])) if row else None
+
+    def list_docs(self, kind: str) -> list[tuple[str, int, dict]]:
+        rows = self._all(
+            "SELECT doc_id, version, body FROM docs WHERE session_id = %s AND kind = %s"
+            " ORDER BY seq",
+            kind,
+        )
+        return [(r[0], r[1], dict(r[2])) for r in rows]
+
+    def put_doc(
+        self, kind: str, doc_id: str, body: dict, expected_version: int | None = None
+    ) -> int:
+        with self.lock:  # 읽고 쓰기를 한 트랜잭션으로 (버전 확인이 경쟁에 지지 않게)
+            cur = self.get_doc(kind, doc_id)
+            version = cur[0] if cur else 0
+            if expected_version is not None and expected_version != version:
+                raise VersionConflict(version)
+            self._write(
+                "INSERT INTO docs (session_id, kind, doc_id, version, body)"
+                " VALUES (%s, %s, %s, %s, %s) ON CONFLICT (session_id, kind, doc_id)"
+                " DO UPDATE SET version = EXCLUDED.version, body = EXCLUDED.body",
+                kind,
+                doc_id,
+                version + 1,
+                Jsonb(body),
+            )
+            return version + 1
 
     def list_records(self, case_id: str | None = None) -> list[Record]:
         if case_id is None:
