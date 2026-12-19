@@ -6,7 +6,9 @@ services:
     runtime: docker
     dockerfilePath: ./backend/Dockerfile
     dockerContext: .  # 레포 루트: data/sources(법·규정 원문)를 이미지에 넣는다 (.dockerignore)
-    plan: free
+    # 1 CPU · 2GB (구 이름 standard, 월 $25). 무료·starter는 512MB라 근거 검색의 Kiwi 형태소
+    # 분석기 + 색인(첫 공지 때 약 620MiB)이 들어가지 않는다 (PR #33 측정)
+    plan: 1c-2g
     region: singapore
     branch: main
     autoDeploy: true
