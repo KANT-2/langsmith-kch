@@ -6,7 +6,10 @@
   → 다르면 무효(S03). 같으면 모의 발송함 1건 (실제 발송 없음)
 - 이미 모의 발송된 요청서를 다시 승인하면 같은 결과를 돌려준다 (두 번 눌러도 1건)
 - 거절: 발송 0건 (S07)
-- 본문 수정: 대기 중일 때만. 문구 검사를 통과하면 새 요청서, 옛 것은 superseded
+- 본문 수정: 대기 중일 때만. 문구 검사를 통과하면 새 요청서, 옛 것은 superseded.
+  빈칸(missing_info)은 본문 수정으로 풀리지 않는다
+- 빈칸 채우기: 필수 빈칸만, 항목별 값을 형식 검사한 뒤 새 요청서 (app/approval/info.py)
+- 승인 때 빈칸을 다시 나누고 채운 값도 다시 검사한다. 선택 빈칸은 승인을 막지 않는다
 """
 
 from collections.abc import Iterable
@@ -14,11 +17,21 @@ from datetime import date, datetime
 from typing import Protocol
 from zoneinfo import ZoneInfo
 
-from app.schemas import Case, Citation, Draft, DraftOrigin, DraftStatus, OutboxItem, RecordKind
+from app.schemas import (
+    Case,
+    Citation,
+    Draft,
+    DraftOrigin,
+    DraftStatus,
+    OutboxItem,
+    ProvidedInfo,
+    RecordKind,
+)
 from app.verify.citations import CONTRACT_SOURCE_PREFIX, ContractCorpus, validate_citations
 from app.verify.wording import find_banned_words
 
 from . import snapshot
+from .info import InfoKind, check_value, classify_info, split_missing
 from .store import InMemoryStore, new_id, now
 
 MAX_BODY = 5000
@@ -113,6 +126,80 @@ def _citation_issues(
         return [*issues, f"인용 검증 실행 실패: {type(e).__name__}"]
 
 
+def _provided_issue(label: str, value: str) -> str | None:
+    if classify_info(label) == InfoKind.EVIDENCE:
+        return "근거는 입력으로 채울 수 없어요"
+    return check_value(label, value)
+
+
+def fill_info(store: InMemoryStore, draft_id: str, items: list[tuple[str, str]]) -> Draft:
+    """필수 빈칸에 값을 넣는다. 모두 검사를 통과하면 새 요청서 버전, 옛 것은 superseded.
+
+    - 승인을 막는 빈칸(missing_info) 중 필수만 채울 수 있다. 근거 부족은 채울 수 없다
+    - 선택 빈칸은 값을 받지 않는다 (없어도 보낼 수 있음)
+    - 하나라도 틀리면 아무것도 바꾸지 않고 422 invalid_info (errors에 항목별 사유)
+    """
+    with store.lock:
+        d = _get(store, draft_id)
+        if d.status in (DraftStatus.MOCK_SENT, DraftStatus.REJECTED):
+            raise DraftError("not_editable", d)
+        if store.running_for_pass(_case(store, d).pass_id):
+            raise DraftError("busy", d, retry_after_s=2)
+        _check_fresh(store, d)
+        errors: list[dict[str, str]] = []
+        seen: set[str] = set()
+        if not items:
+            errors.append({"label": "", "reason": "채울 빈칸이 없어요"})
+        for label, value in items:
+            if label in seen:
+                why = "같은 빈칸이 두 번 있어요"
+            elif label in d.optional_info:
+                why = "선택 빈칸이라 없어도 보낼 수 있어요"
+            elif label not in d.missing_info:
+                why = "이 요청서에 없는 빈칸이에요"
+            elif classify_info(label) == InfoKind.EVIDENCE:
+                why = "근거는 입력으로 채울 수 없어요"
+            elif classify_info(label) == InfoKind.OPTIONAL:
+                why = "선택 빈칸이라 없어도 보낼 수 있어요"
+            else:
+                why = check_value(label, value)
+            seen.add(label)
+            if why:
+                errors.append({"label": label, "reason": why})
+        if errors:
+            raise DraftError("invalid_info", d, errors=errors)
+
+        filled = [ProvidedInfo(label=label, value=value.strip()) for label, value in items]
+        done = {p.label for p in filled}
+        new = d.model_copy(
+            update={
+                "draft_id": new_id("draft"),
+                "missing_info": [x for x in d.missing_info if x not in done],
+                "provided_info": [
+                    *(p for p in d.provided_info if p.label not in done),
+                    *filled,
+                ],
+                "status": DraftStatus.PENDING_APPROVAL,
+                "origin": DraftOrigin.USER_EDIT,
+                "supersedes_draft_id": d.draft_id,
+                "created_at": now(),
+            },
+            deep=True,
+        )
+        _replace(store, d, new, f"빈칸 {len(filled)}개 입력")
+        return new
+
+
+def _replace(store: InMemoryStore, old: Draft, new: Draft, what: str) -> None:
+    old.status = DraftStatus.SUPERSEDED
+    store.save_draft(old)
+    store.save_draft(new)
+    case = _case(store, old)
+    case.draft_ids = [new.draft_id if x == old.draft_id else x for x in case.draft_ids]
+    store.save_case(case)
+    store.record(RecordKind.EDITED, f"{old.draft_id} → {new.draft_id} {what}", old.case_id)
+
+
 def approve(
     store: InMemoryStore,
     draft_id: str,
@@ -130,9 +217,20 @@ def approve(
         _check_fresh(store, d)
         if not allow_incomplete:
             issues = _citation_issues(store, d, verifier)
-            if issues or d.missing_info:
+            # 빈칸을 다시 나누고(저장된 분류를 믿지 않음), 채운 값도 다시 검사한다
+            blocking, _ = split_missing(d.missing_info)
+            info_issues = [
+                f"{p.label}: {why}"
+                for p in d.provided_info
+                if (why := _provided_issue(p.label, p.value))
+            ]
+            if issues or blocking or info_issues:
                 raise DraftError(
-                    "incomplete", d, missing_info=d.missing_info, citation_issues=issues
+                    "incomplete",
+                    d,
+                    missing_info=blocking,
+                    citation_issues=issues,
+                    info_issues=info_issues,
                 )
         d.status = DraftStatus.APPROVED
         store.record(RecordKind.APPROVED, f"{d.draft_id} 승인", d.case_id)
@@ -185,11 +283,5 @@ def edit(store: InMemoryStore, draft_id: str, body: str) -> Draft:
             },
             deep=True,
         )
-        d.status = DraftStatus.SUPERSEDED
-        store.save_draft(d)
-        store.save_draft(new)
-        case = _case(store, d)
-        case.draft_ids = [new.draft_id if x == d.draft_id else x for x in case.draft_ids]
-        store.save_case(case)
-        store.record(RecordKind.EDITED, f"{d.draft_id} → {new.draft_id} 본문 수정", d.case_id)
+        _replace(store, d, new, "본문 수정")
         return new

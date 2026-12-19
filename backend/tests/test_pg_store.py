@@ -147,3 +147,28 @@ def test_registry_survives_restart_and_drop_deletes_rows(pg_pool):
             n = conn.execute(f"SELECT count(*) FROM {table} WHERE session_id = %s", (sid,))
             assert n.fetchone()[0] == 0, table
     assert after.get(sid) is None
+
+
+def test_filled_info_survives_restart(seeded):
+    """빈칸 입력(#41): 새 버전·입력값·요청서 목록이 DB에 남고, 옛 버전은 재시작 뒤에도 stale."""
+    case = process(seeded)
+    old_id = case.draft_ids[0]
+    with seeded.lock:
+        d = seeded.get_draft(old_id)
+        d.missing_info, d.optional_info = ["카드 승인번호"], ["결제 영수증 사본"]
+        seeded.save_draft(d)
+    new = service.fill_info(seeded, old_id, [("카드 승인번호", "12345678")])
+
+    store = restart(seeded)
+    got = store.get_draft(new.draft_id)
+    assert got is not None and got.supersedes_draft_id == old_id
+    assert [(p.label, p.value) for p in got.provided_info] == [("카드 승인번호", "12345678")]
+    assert got.missing_info == [] and got.optional_info == ["결제 영수증 사본"]
+    assert store.get_draft(old_id).status == DraftStatus.SUPERSEDED
+    after = store.get_case(case.case_id)
+    assert new.draft_id in after.draft_ids and old_id not in after.draft_ids
+    with pytest.raises(service.StaleDraft):
+        service.approve(store, old_id, allow_incomplete=True)
+    assert (
+        service.approve(store, new.draft_id, allow_incomplete=True).status == DraftStatus.MOCK_SENT
+    )

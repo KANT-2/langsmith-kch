@@ -34,6 +34,7 @@ from langchain_core.runnables import RunnableConfig
 from langgraph.graph import END, START, StateGraph
 
 from app.approval import snapshot
+from app.approval.info import split_missing
 from app.approval.store import InMemoryStore, SessionClosed, new_id, now
 from app.schemas import (
     Case,
@@ -609,6 +610,8 @@ async def draft(st: State, config: RunnableConfig) -> State:
             missing = list(w.missing_info)
             if ev is not None and not w.citation_ids and MISSING_EVIDENCE not in missing:
                 missing.append(MISSING_EVIDENCE)  # 근거 없는 요청서는 승인되지 않게 (서버 규칙)
+            # 빈칸 나누기는 서버가 (AI 표시는 믿지 않음): 필수·근거 → 승인 차단, 선택 → 표시만
+            blocking, optional = split_missing(missing)
             dr = Draft(
                 draft_id=new_id("draft"),
                 case_id=case_id,
@@ -617,7 +620,8 @@ async def draft(st: State, config: RunnableConfig) -> State:
                 body=w.body,
                 citations=[c for c in inp.citations if c.citation_id in w.citation_ids],
                 evidence=w.evidence,
-                missing_info=missing,
+                missing_info=blocking,
+                optional_info=optional,
                 snapshot=snap,
                 created_at=now(),
             )
