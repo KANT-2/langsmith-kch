@@ -1,0 +1,78 @@
+{
+  "replay_id": "replay-s12-conflict",
+  "case_ids": [
+    "S12",
+    "S12-conflict"
+  ],
+  "title": "S12 증빙 금액 충돌: 상대는 50만 원이라 하고 이체 캡처는 40만 원",
+  "expected_source": "team/feat/pm-personal-policy:docs/pm/expected_cases_v1_4.json",
+  "pm_expected": {
+    "S12": {
+      "decision": "HOLD",
+      "reason": "evidence_conflict"
+    },
+    "S12-conflict": {
+      "decision": "HOLD",
+      "reason": "evidence_conflict"
+    }
+  },
+  "agreement_fixture": "data/fixtures/loan_user_a.json",
+  "sources": {
+    "messages": [
+      {
+        "message_id": "chat-a-b-s12#m3",
+        "speaker": "counterparty",
+        "at": "2027-01-15T20:05:00+09:00",
+        "text": "50만 원 보냈어! 이제 50만 원 남았지?"
+      }
+    ],
+    "repayments": [
+      {
+        "repayment_id": "rp-2",
+        "amount": 400000,
+        "on": "2027-01-15",
+        "evidence_ref": "transfer-capture-2",
+        "status": "pending"
+      }
+    ]
+  },
+  "events": [
+    {
+      "event_id": "replay-s12-conflict-e1",
+      "owner_id": "user-a",
+      "ref": {
+        "kind": "loan",
+        "ref_id": "loan-a-b",
+        "owner_id": "user-a"
+      },
+      "kind": "loan_message",
+      "source_kind": "replay",
+      "source_ref": "chat-a-b-s12#m3",
+      "payload_hash": "sha256:e9fac554b3987eba9709bc9c09cab75dbbd951d0842e9281d805a713d8eacd23",
+      "occurred_at": "2027-01-15T20:05:00+09:00",
+      "received_at": "2027-01-15T20:05:00+09:00",
+      "as_of": "2027-01-15T20:05:00+09:00",
+      "sequence": 1,
+      "replay_id": "replay-s12-conflict"
+    },
+    {
+      "event_id": "replay-s12-conflict-e2",
+      "owner_id": "user-a",
+      "ref": {
+        "kind": "loan",
+        "ref_id": "loan-a-b",
+        "owner_id": "user-a"
+      },
+      "kind": "repayment",
+      "source_kind": "replay",
+      "source_ref": "rp-2",
+      "payload_hash": "sha256:b5148ce5e4217fc431818f0a59e96f54a7f30062486848089e04beac74cbdb13",
+      "occurred_at": "2027-01-15T20:06:00+09:00",
+      "received_at": "2027-01-15T20:06:00+09:00",
+      "as_of": "2027-01-15T20:06:00+09:00",
+      "sequence": 2,
+      "replay_id": "replay-s12-conflict"
+    }
+  ],
+  "note": "PM acceptance_inputs는 amount 400000 / principal_applied 500000으로 충돌을 표현하지만, Repayment 스키마는 원금+이자 배분 ≠ 금액을 거부한다. 그래서 '말(50만) vs 증빙(40만)'으로 같은 충돌을 표현했다"
+}

@@ -1,0 +1,10 @@
+{
+  "_note": "평가 문항의 가정 source_id → 코퍼스 실제 source_id (team/docs/data-sources 41cd820 기준).",
+  "aliases": {
+    "civil_act": "civil_code",
+    "interest_cap_rule": "interest_limit_rate_decree",
+    "pilates_terms": "yoga_pilates_terms",
+    "consumer_dispute_criteria": "dispute_criteria_sports",
+    "card_installment_defense_guide": "easylaw_card_installment"
+  }
+}

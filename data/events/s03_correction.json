@@ -1,0 +1,95 @@
+{
+  "replay_id": "replay-s03",
+  "case_ids": [
+    "S03"
+  ],
+  "title": "S03 정정: 승인 대기 중 B스튜디오 승계 정정 공지",
+  "expected_source": "team/feat/pm-personal-policy:docs/pm/expected_cases_v1_4.json",
+  "pm_expected": {
+    "S03": {
+      "decision": "ACTION",
+      "assertion": "기존 승인 무효; 재판단"
+    }
+  },
+  "agreement_fixture": "data/fixtures/pass_user_a.json",
+  "sources": {
+    "notices": [
+      {
+        "notice_id": "n-closure-1",
+        "business_id": "biz-a-yeonnam",
+        "branch_text": "연남점",
+        "channel": "group_chat",
+        "received_at": "2026-12-14T19:30:00+09:00",
+        "body": "안녕하세요 A필라테스 연남점입니다. 사정으로 12월 15일부로 운영을 종료합니다."
+      },
+      {
+        "notice_id": "n-transfer-1",
+        "business_id": "biz-a-yeonnam",
+        "branch_text": "연남점",
+        "channel": "manual",
+        "received_at": "2026-12-15T10:00:00+09:00",
+        "body": "정정: B스튜디오가 회원권을 승계합니다. 남은 횟수는 그대로 이용 가능합니다.",
+        "corrects_notice_id": "n-closure-1"
+      }
+    ]
+  },
+  "events": [
+    {
+      "event_id": "replay-s03-e1",
+      "owner_id": "user-a",
+      "ref": {
+        "kind": "pass",
+        "ref_id": "pass-a",
+        "owner_id": "user-a"
+      },
+      "kind": "notice",
+      "source_kind": "replay",
+      "source_ref": "n-closure-1",
+      "payload_hash": "sha256:b22c2ae705714bd164fd1fdd0b6d7159e3c11867c720ab0e1074933eddbcc7f9",
+      "occurred_at": "2026-12-14T19:30:00+09:00",
+      "received_at": "2026-12-14T19:30:00+09:00",
+      "as_of": "2026-12-14T19:30:00+09:00",
+      "sequence": 1,
+      "replay_id": "replay-s03"
+    },
+    {
+      "event_id": "replay-s03-e2",
+      "owner_id": "user-a",
+      "ref": {
+        "kind": "pass",
+        "ref_id": "pass-a",
+        "owner_id": "user-a"
+      },
+      "kind": "notice",
+      "source_kind": "replay",
+      "source_ref": "n-transfer-1",
+      "payload_hash": "sha256:b1021e731e1d134bb2be35c6b0825b03ab4726045c83aea171c88cf09acc5e28",
+      "occurred_at": "2026-12-15T10:00:00+09:00",
+      "received_at": "2026-12-15T10:00:00+09:00",
+      "as_of": "2026-12-15T10:00:00+09:00",
+      "sequence": 2,
+      "replay_id": "replay-s03"
+    }
+  ],
+  "operations": [
+    {
+      "operation": "submit_event",
+      "args": {
+        "event_id": "replay-s03-e1"
+      }
+    },
+    {
+      "operation": "submit_event",
+      "args": {
+        "event_id": "replay-s03-e2"
+      }
+    },
+    {
+      "operation": "approve",
+      "args": {
+        "artifact_selector": "original"
+      }
+    }
+  ],
+  "note": "PM acceptance_inputs S03과 같은 순서: 종료 공지 → 정정 공지 → 옛 초안 승인 시도(거부되어야 함)"
+}
