@@ -6,7 +6,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.api import approvals, cases, notices, session, stream
 from app.config import get_settings
 from app.graph.classify import make_classifier
-from app.session import SessionCreateLimiter, SessionRegistry
+from app.session import SessionCreateLimiter, make_registry
 
 settings = get_settings()
 # LangSmith: .env 값은 설정 객체에만 들어온다.
@@ -24,12 +24,8 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-app.state.sessions = SessionRegistry(
-    settings.fixtures_dir,
-    settings.session_ttl_s,
-    settings.max_sessions,
-    fresh_ttl_s=settings.session_fresh_ttl_s,
-)
+# DATABASE_URL이 있으면 Postgres 세션·저장소(재시작해도 남음), 없으면 메모리 (app/session.py)
+app.state.sessions = make_registry(settings)
 app.state.session_limiter = SessionCreateLimiter(
     settings.session_create_limit, settings.session_create_window_s
 )
