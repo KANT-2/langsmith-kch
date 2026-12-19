@@ -29,10 +29,11 @@ def take(store: InMemoryStore, pass_id: str, notice_id: str) -> VersionSnapshot:
     요청서를 만들 때는 자기 공지가 기준 공지일 때만 만들므로 = notice_id.
     승인 때 다시 만들면 그사이 정정 공지가 반영됐을 경우 달라진다 (S03).
     """
-    p, n = store.passes[pass_id], store.notices[notice_id]
+    p, n = store.get_pass(pass_id), store.get_notice(notice_id)
+    assert p is not None and n is not None, (pass_id, notice_id)
     return VersionSnapshot(
         notice_hash=notice_hash(n),
-        latest_notice_id=store.relevant_notice.get(pass_id, notice_id),
+        latest_notice_id=store.relevant_notice_of(pass_id) or notice_id,
         contract_version=p.contract.version,
         pass_hash=pass_hash(p),
     )

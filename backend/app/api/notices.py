@@ -39,7 +39,7 @@ def post_notice(
     store: Store,
 ) -> NoticeAccepted:
     with store.lock:
-        p = store.passes.get(data.pass_id)
+        p = store.get_pass(data.pass_id)
         if p is None:
             raise HTTPException(404, f"이용권 없음: {data.pass_id}")
         notice = Notice(

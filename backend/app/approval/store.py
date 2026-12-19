@@ -1,6 +1,10 @@
 """메모리 저장소. 지금은 서버가 다시 켜지면 사라진다 (나중에 같은 메서드로 Postgres 구현).
 
 모든 쓰기는 lock 안에서 한다 (승인 버튼 연속 클릭 S06).
+
+저장소 밖(app/의 다른 모듈)은 아래 메서드로만 읽고 쓴다. 필드(dict)를 직접 만지지 않는다
+(tests/test_store_interface.py가 검사). 꺼낸 객체를 고쳤으면 save_*로 다시 저장한다:
+메모리에서는 같은 객체라 차이가 없지만 Postgres에서는 저장 호출이 있어야 반영된다.
 """
 
 import json
@@ -18,6 +22,7 @@ from pydantic import ValidationError
 from app.schemas import (
     Case,
     Draft,
+    DraftStatus,
     Notice,
     OutboxItem,
     Pass,
@@ -61,6 +66,74 @@ class InMemoryStore:
         self.relevant_notice: dict[str, str] = {}  # pass_id → 기준 공지 (종료·승계·정정)
         self.run_pass: dict[str, str] = {}  # case_id → pass_id (처리 중 확인용)
         self.seen_hashes: dict[tuple[str, str], str] = {}  # (pass_id, notice_hash) → case_id
+
+    # --- 읽기 ---
+    def get_pass(self, pass_id: str) -> Pass | None:
+        return self.passes.get(pass_id)
+
+    def list_passes(self) -> list[Pass]:
+        return list(self.passes.values())
+
+    def get_notice(self, notice_id: str) -> Notice | None:
+        return self.notices.get(notice_id)
+
+    def get_case(self, case_id: str) -> Case | None:
+        return self.cases.get(case_id)
+
+    def get_draft(self, draft_id: str) -> Draft | None:
+        return self.drafts.get(draft_id)
+
+    def drafts_of(self, case: Case) -> list[Draft]:
+        return [self.drafts[i] for i in case.draft_ids]
+
+    def pending_drafts_for_pass(self, pass_id: str) -> list[Draft]:
+        return [
+            d
+            for d in self.drafts.values()
+            if d.status == DraftStatus.PENDING_APPROVAL and self.cases[d.case_id].pass_id == pass_id
+        ]
+
+    def list_records(self, case_id: str | None = None) -> list[Record]:
+        return [r for r in self.records if case_id is None or r.case_id == case_id]
+
+    def list_outbox(self) -> list[OutboxItem]:
+        return list(self.outbox.values())
+
+    def events_of(self, case_id: str) -> list[ProgressEvent]:
+        return list(self.events.get(case_id, []))
+
+    def run_status(self, case_id: str) -> tuple[RunStatus, str] | None:
+        return self.runs.get(case_id)
+
+    def relevant_notice_of(self, pass_id: str) -> str | None:
+        return self.relevant_notice.get(pass_id)
+
+    def seen_case(self, pass_id: str, notice_hash: str) -> str | None:
+        """같은 내용의 공지를 이 이용권에서 이미 처리했으면 그 사건 ID (S02)."""
+        return self.seen_hashes.get((pass_id, notice_hash))
+
+    # --- 쓰기 (lock 안에서) ---
+    def save_pass(self, p: Pass) -> None:
+        self.passes[p.pass_id] = p
+
+    def save_case(self, case: Case) -> None:
+        self.cases[case.case_id] = case
+
+    def save_draft(self, d: Draft) -> None:
+        self.drafts[d.draft_id] = d
+
+    def add_outbox(self, item: OutboxItem) -> OutboxItem:
+        """요청서 1건당 발송함 1건. 이미 있으면 기존 것을 돌려준다 (동시 승인 S06)."""
+        return self.outbox.setdefault(item.draft_id, item)
+
+    def set_run(self, case_id: str, status: RunStatus, detail: str = "") -> None:
+        self.runs[case_id] = (status, detail)
+
+    def set_relevant_notice(self, pass_id: str, notice_id: str) -> None:
+        self.relevant_notice[pass_id] = notice_id
+
+    def mark_seen(self, pass_id: str, notice_hash: str, case_id: str) -> None:
+        self.seen_hashes[(pass_id, notice_hash)] = case_id
 
     # --- 읽기 도우미 ---
     def latest_case_for_pass(self, pass_id: str, exclude: str | None = None) -> Case | None:
