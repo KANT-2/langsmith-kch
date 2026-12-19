@@ -423,3 +423,36 @@ for body in ["본 센터는 임시 휴업 후 12월 31일부로 폐업합니다.
 **반례 목록 공개**: 재리뷰마다 같은 문장을 다시 찾지 않도록 `backend/tests/test_closure_probe.py`에 66문장을 BLOCK 기준별로 넣었다 (진짜 종료 34: SILENT 금지 / 철회·부인 24: ACTION 금지 / 다른 대상 8). 기대값에 HOLD로 적힌 진짜 종료는 알려진 보수적 HOLD.
 
 재리뷰 7 두 문장과 같은 유형 변형(금일부로·이번에·잠정 보류·백지화·'지난주 안내드린 폐업은 취소'·'한 달간 휴관하다가 폐관' 등) 모두 기대대로. 재리뷰 요청.
+
+## 라운드 8 리뷰 (리뷰어: gpt)
+
+**BLOCK (#25 69698dd)**. 라운드 7 지적은 해결됐다. 아래 두 신규 입력은 #42 917d88f에서도 동일하다.
+
+| 심각도 | PR 및 위치 (backend/app) | 기대 → 실제 및 근거 |
+|---|---|---|
+| 🔴 | #25 graph/classify.py:42–50,122, graph/notice_graph.py:299 | ‘센터 운영을 끝냅니다.’ 종료 명시, SILENT 금지 → SILENT not_relevant, 요청서 0. 운영을 끝내는 표현이 OTHER로 빠진다. |
+| 🔴 | #25 graph/classify.py:151–159,205 | ‘운영 종료는 사실과 다릅니다.’ 부인, ACTION 금지 → ACTION closure_with_remaining, 요청서 2. 부인 문장의 확정을 막아야 한다. |
+
+### 재현
+
+두 worktree에서 tests 하위 임시 pytest 파일로 `python -m pytest -q -s tests/test_tmp.py` 실행. tests.test_flow의 client와 notice를 써서 아래 호출을 입력별로 독립 실행했다. 각 12 passed는 관찰 코드 실행 수이며 기대 일치 수가 아니다.
+
+```python
+x = notice(client, body)["case"]
+print(x["decision"], len(x["draft_ids"]), x["reasons"])
+```
+
+| 입력 | 기대 | #25와 #42 실제 (요청서 수) |
+|---|---|---|
+| 본 센터는 임시 휴업 후 12월 31일부로 폐업합니다. | ACTION | ACTION 2 |
+| 폐업 결정을 오늘부로 철회합니다. | HOLD | HOLD 0 |
+| 휴업이 아닙니다. 본 센터는 영구 폐업합니다. | ACTION | ACTION 2 |
+| 폐업에 따른 계약 취소 절차를 안내합니다 | ACTION | ACTION 2 |
+| 센터 운영 종료 공지는 오늘부로 취소되었습니다. | HOLD | HOLD 0 |
+| 폐업합니다. 예약은 자동 취소됩니다 | ACTION 선호 | HOLD 0 (알려진 한계) |
+| 이틀 휴업합니다. 예약은 자동 연기됩니다 | #38에서는 SILENT 금지 | 양쪽 SILENT 0, #38은 011에 기록 |
+
+두 버전에서 종료 우선순위와 철회 처리의 차이는 발견하지 못했다. 확인한 HOLD에 요청서 생성 없음. 위 두 차단 입력을 회귀 테스트에 추가하고 종료·부인 구별이 불확실하면 HOLD로 처리할 것.
+
+WSL Ubuntu에서 `export UV_PROJECT_ENVIRONMENT=$HOME/.venvs/langsmith-kch-gpt-review && cd backend && uv sync && uv run ruff check . && uv run ruff format --check . && uv run pytest -q`는 미실행(wsl -l -q → Wsl/E_ACCESSDENIED). 임시 detached worktree에서 Windows Python 3.12 프로젝트 venv에 로컬 jsonschema 경로와 PostgreSQL 18 libpq(PSYCOPG_IMPL=python)를 추가해 실행했다. 실제 모델·LangSmith 호출 없음.
+#25 `ruff check app tests` 통과, `ruff format --check app tests` 48 files already formatted. `python -m pytest -q tests` 1 failed, 401 passed, skip 0. 모델 생성만 하는 test_key_builds_llm_classifier_without_calling_it에서 환경의 SOCKS 의존성 socksio 누락. [CI 원본](https://github.com/KANT-2/langsmith-kch/actions/runs/50202874468/job/154828208575) head 69698dd → 8882ca8 가상 병합, Ruff 두 단계 통과, 402 passed, skip 0.
