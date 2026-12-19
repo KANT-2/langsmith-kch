@@ -1,54 +1,50 @@
 "use client";
-
+import Link from "next/link";
 import { useEffect, useState } from "react";
+import { Banner, Button, DecisionChip, SectionHeader } from "@/components/ui";
+import { ProductShell } from "@/components/product-shell";
+import { api, getCase, errorMessage } from "@/lib/api";
+import { activeCases } from "@/lib/inbox";
+import type { Case } from "@/lib/types";
 
-const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
-
-type Status = { session: "new" | "continued"; passes: number } | { error: string } | null;
-
-// 임시 연결 확인 화면. 실제 홈(H1)이 생기면 교체한다.
-// 모든 /api 요청은 세션 쿠키가 필요하다: 처음에 POST /api/session, fetch는 credentials: "include".
 export default function Home() {
-  const [status, setStatus] = useState<Status>(null);
-
+  const [cases, setCases] = useState<Case[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
   useEffect(() => {
-    (async () => {
-      try {
-        const s = await fetch(`${API_URL}/api/session`, {
-          method: "POST",
-          credentials: "include",
-        });
-        if (!s.ok) throw new Error(`HTTP ${s.status}`);
-        const { created } = await s.json();
-        const p = await fetch(`${API_URL}/api/passes`, { credentials: "include" });
-        if (!p.ok) throw new Error(`HTTP ${p.status}`);
-        const passes: unknown[] = await p.json();
-        setStatus({ session: created ? "new" : "continued", passes: passes.length });
-      } catch (e) {
-        setStatus({ error: `백엔드에 연결할 수 없습니다 (${API_URL}): ${(e as Error).message}` });
-      }
-    })();
+    const abort = new AbortController();
+    const signal = abort.signal;
+    api.records(signal).then(records => activeCases(records, id => getCase(id, signal), id => api.drafts(id, signal)))
+      .then(items => { if (!signal.aborted) setCases(items); })
+      .catch(e => { if (!signal.aborted) setError(errorMessage(e)); })
+      .finally(() => { if (!signal.aborted) setLoading(false); });
+    return () => abort.abort();
   }, []);
 
-  return (
-    <main className="mx-auto w-full max-w-2xl p-8 space-y-6">
-      <header>
-        <h1 className="text-2xl font-bold">약속씨</h1>
-        <p className="text-sm text-zinc-500">연결 확인용 임시 화면입니다. 홈 화면이 생기면 교체합니다.</p>
-      </header>
-      <section className="rounded-lg border p-4 text-sm">
-        {status === null && <p>연결 확인 중…</p>}
-        {status && "error" in status && <p className="text-red-600">{status.error}</p>}
-        {status && "passes" in status && (
-          <p>
-            세션 {status.session === "new" ? "새로 시작" : "이어서 사용"} · 예제 이용권{" "}
-            {status.passes}개
-          </p>
-        )}
-      </section>
-      <a className="text-sm underline" href="/design">
-        디자인 시스템 보기
-      </a>
-    </main>
-  );
+  return <ProductShell current="/">
+    <section className="promise-hero">
+      <div>
+        <span className="promise-kicker">오늘의 약속</span>
+        <h1 className="sj-display" aria-live="polite">{loading ? "약속을 살펴보고 있어요" : error ? "확인할 일을 불러오지 못했어요" :
+          cases.length ? `지금 확인할 약속이 ${cases.length}건 있어요` : "지금은 확인할 일이 없어요"}</h1>
+        <p>센터에서 받은 소식을 알려 주세요. 남은 수업과 앞으로 낼 금액을 따로 확인해 드려요.</p>
+        <Link className="sj-btn" href="/notices">받은 소식 확인하기 <span aria-hidden="true">→</span></Link>
+      </div>
+      <svg viewBox="0 0 220 170" aria-hidden="true">
+        <g transform="rotate(-9 110 90)">
+          <rect x="42" y="25" width="135" height="126" rx="15" fill="var(--surface)" stroke="currentColor" strokeWidth="3"/>
+          <path d="M43 60h133M74 15v21m69-21v21" stroke="currentColor" strokeWidth="7" strokeLinecap="round"/>
+          {[73,109,145].map(x => <g key={x} fill="var(--brand-tint)"><circle cx={x} cy="88" r="10"/><circle cx={x} cy="120" r="10"/></g>)}
+        </g>
+        <circle cx="161" cy="118" r="39" fill="currentColor"/>
+        <path d="m144 119 11 11 23-25" fill="none" stroke="var(--surface)" strokeWidth="7" strokeLinecap="round" strokeLinejoin="round"/>
+      </svg>
+    </section>
+    <SectionHeader title="확인할 일" action={<Link href="/records" className="sj-btn sj-btn--text">처리 기록 보기</Link>} />
+    {loading ? <p role="status">최근 기록을 불러오고 있어요.</p> : error ?
+      <Banner title={error}><Button variant="text" onClick={() => window.location.reload()}>다시 불러오기</Button></Banner> :
+      cases.length ? cases.map(c => <Link className="promise-row" key={c.case_id} href={`/cases/${encodeURIComponent(c.case_id)}`}>
+        <DecisionChip decision={c.decision} /><strong>{c.summary}</strong><span aria-hidden="true">→</span>
+      </Link>) : <p className="promise-empty">새 소식이 오면 먼저 알려 드릴게요. 확인이 끝난 약속은 처리 기록에 남아요.</p>}
+  </ProductShell>;
 }

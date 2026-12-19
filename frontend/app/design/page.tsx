@@ -78,7 +78,7 @@ type Rec2 = { to: string; kind: string; state: string; at: string };
 
 const PAYMENTS = [
   { value: "A", label: "신용카드 6개월 할부", description: "8회 이용 · 2회 납부" },
-  { value: "B", label: "신용카드 2개월 할부", description: "8회 이용 · 1회 납부" },
+  { value: "B", label: "신용카드 2개월 할부", description: "8회 이용 · 완납" },
   { value: "C", label: "계좌이체 일시 납부", description: "8회 이용 · 완납" },
   { value: "D", label: "신용카드 6개월 할부 · 모두 이용", description: "40회 모두 이용" },
 ];
