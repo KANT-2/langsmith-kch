@@ -11,7 +11,13 @@ import inspect
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 
-from app.schemas import RequestWriterInput, RequestWriterOutput, Route, WriterDraft
+from app.schemas import (
+    ReasonCode,
+    RequestWriterInput,
+    RequestWriterOutput,
+    Route,
+    WriterDraft,
+)
 from app.schemas.case import EvidenceItem
 from app.verify.money import summarize
 
@@ -33,11 +39,46 @@ DRAFT_TEXT = {
         "{biz}의 운영 종료로 남은 수업을 받을 수 없게 되어 선수금 보증에 따른 청구를 요청드립니다.",
     ),
     Route.SUCCESSOR: (
-        "회원권 승계 이용 확인 요청",
+        "회원권 승계 조건 확인 요청",
         "{biz} 회원권 승계 안내를 받았습니다. 남은 {remaining}회를 같은 조건으로 이용할 수 있는지 "
-        "확인을 요청드립니다.",
+        "서면으로 확인을 요청드립니다. 계속 이용과 남은 이용료 환급 가운데 고를 수 있는지도 "
+        "함께 알려 주시기를 요청드립니다.",
     ),
 }
+# 예약·기한에 영향이 확정된 휴업 (S09-B): 센터에 남은 횟수 유지 확인만 (해지·환급 아님)
+SUSPENSION_TEXT = {
+    Route.BUSINESS: (
+        "휴업 중 남은 횟수 유지 확인 요청",
+        "{biz} 휴업 공지를 받았습니다. 공지에 {changes} 내용이 있어 문의드립니다. "
+        "남은 수업 {remaining}회가 그대로 유지되는지 서면으로 확인해 주시기를 요청드립니다.{extra}",
+    ),
+}
+NOTICE_LABEL = {
+    ReasonCode.SUSPENSION_AFFECTS_AGREEMENT: "휴업 공지",
+    ReasonCode.SUCCESSION_NOTICE: "승계 공지",
+}
+
+
+def notice_label(reasons: list[ReasonCode]) -> str:
+    """요청서 증빙에 붙일 공지 이름 (판정 이유로 고름)."""
+    return next((NOTICE_LABEL[r] for r in reasons if r in NOTICE_LABEL), "운영 종료 공지")
+
+
+def suspension_fill(facts: list[str]) -> dict[str, str]:
+    """휴업 요청서 빈자리: 공지에 확정으로 적힌 변경(facts)만 쓴다 (PM 12/18)."""
+    extra = ""
+    if any("이용 기한" in f for f in facts):
+        extra += " 이용 기한을 줄이는 내용은 다시 검토해 주시기를 요청드립니다."
+    if any(f.startswith("예약") for f in facts):
+        extra += " 취소된 예약을 다른 날로 옮길 수 있는지도 알려 주시기를 요청드립니다."
+    return {"changes": ", ".join(facts) or "이용 조건이 바뀐다는", "extra": extra}
+
+
+def texts_for(reasons: list[ReasonCode], base: dict, suspension: dict) -> dict:
+    """판정 이유에 맞는 경로별 문장표. 영향 있는 휴업이면 휴업 문장을 먼저 쓴다."""
+    if ReasonCode.SUSPENSION_AFFECTS_AGREEMENT in reasons:
+        return {**base, **suspension}
+    return base
 
 
 @dataclass
@@ -63,13 +104,16 @@ def template_writer(inp: RequestWriterInput) -> WriterOutcome:
         "remaining": money.remaining_sessions,
         "unused": _won(money.unused_value),
         "principal": _won(money.remaining_installment_principal),
+        **suspension_fill(inp.facts),
     }
+    text = texts_for(inp.case.reasons, DRAFT_TEXT, SUSPENSION_TEXT)
+    label = notice_label(inp.case.reasons)
     drafts = [
         WriterDraft(
             route=r,
-            title=DRAFT_TEXT[r][0],
-            body=DRAFT_TEXT[r][1].format(**fill),
-            evidence=[EvidenceItem(label="운영 종료 공지", source_ref=inp.case.notice_id)],
+            title=text[r][0],
+            body=text[r][1].format(**fill),
+            evidence=[EvidenceItem(label=label, source_ref=inp.case.notice_id)],
             missing_info=[MISSING_CITATIONS],
         )
         for r in inp.routes

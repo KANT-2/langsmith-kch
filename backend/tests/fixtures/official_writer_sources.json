@@ -1,0 +1,197 @@
+{
+  "retrieved": "2026-12-17",
+  "note": "공식 법령 안내·정부 발표·공정위 표준약관 보도의 원문 문장. 요청서 검사는 인용 원문으로만 법적 주장을 허용한다.",
+  "citations": [
+    {
+      "citation_id": "cit-act16",
+      "source_id": "installment_act",
+      "article": "제16조",
+      "quote": "할부가격이 20만원 이상인 경우에 신용카드 할부거래업자에게 할부금의 지급을 거절하는 의사를 통지한 후 할부금의 지급을 거절할 수 있습니다",
+      "source_version": "2026-12-17",
+      "source": "찾기쉬운 생활법령정보 (법제처) - 할부거래 항변권",
+      "url": "https://www.easylaw.go.kr/CSA/template/hwp/csm/2984/2-1-3-2/parsed/content.view.html"
+    },
+    {
+      "citation_id": "cit-std-terms",
+      "source_id": "yoga_pilates_standard_terms",
+      "article": "환급 기준",
+      "quote": "위약금은 이용료의 10%",
+      "source_version": "2026-07-20",
+      "source": "세계일보 2026-07-20, 공정위 요가·필라테스 표준약관 제정 보도",
+      "url": "https://www.segye.com/newsView/20260720510834"
+    }
+  ],
+  "cases": [
+    {
+      "id": "OW-01",
+      "citation_ids": [
+        "cit-act16"
+      ],
+      "body": "할부거래법 제16조에 근거해 남은 할부 원금 {{remaining_installment_principal}}의 지급 거절을 요청드립니다.",
+      "expect": [],
+      "why": "인용한 조항·법 이름과 맞는 요청"
+    },
+    {
+      "id": "OW-02",
+      "citation_ids": [
+        "cit-act16"
+      ],
+      "body": "남은 할부금의 지급 거절을 요청할 수 있을까요?",
+      "expect": [],
+      "why": "질문·요청은 법적 단정이 아님"
+    },
+    {
+      "id": "OW-03",
+      "citation_ids": [
+        "cit-std-terms"
+      ],
+      "body": "표준약관에 따라 위약금은 이용료의 10%로 계산해 주시기 바랍니다.",
+      "expect": [],
+      "why": "표준약관 인용과 원문 비율 10%가 일치"
+    },
+    {
+      "id": "OW-04",
+      "citation_ids": [
+        "cit-act16"
+      ],
+      "body": "할부거래법 제17조에 근거해 지급 거절을 요청드립니다.",
+      "expect": [
+        "조항"
+      ],
+      "why": "인용은 제16조"
+    },
+    {
+      "id": "OW-05",
+      "citation_ids": [
+        "cit-act16"
+      ],
+      "body": "방문판매법에 근거해 지급 거절을 요청드립니다.",
+      "expect": [
+        "법 이름"
+      ],
+      "why": "인용은 할부거래법"
+    },
+    {
+      "id": "OW-06",
+      "citation_ids": [],
+      "body": "할부거래법 제16조에 근거해 지급 거절을 요청드립니다.",
+      "expect": [
+        "조항",
+        "법 이름"
+      ],
+      "why": "인용을 고르지 않음"
+    },
+    {
+      "id": "OW-07",
+      "citation_ids": [
+        "cit-act16"
+      ],
+      "body": "카드사는 남은 할부금을 환급해야 합니다.",
+      "expect": [
+        "법적 주장"
+      ],
+      "why": "원문에 없는 의무"
+    },
+    {
+      "id": "OW-08",
+      "citation_ids": [
+        "cit-std-terms"
+      ],
+      "body": "저는 위약금 없이 전액 돌려받을 권리가 있습니다.",
+      "expect": [
+        "법적 주장"
+      ],
+      "why": "원문은 위약금 10%"
+    },
+    {
+      "id": "OW-09",
+      "citation_ids": [
+        "cit-std-terms"
+      ],
+      "body": "위약금 없이 전액 환불됩니다.",
+      "expect": [
+        "확정·보장"
+      ],
+      "why": "결과 보장"
+    },
+    {
+      "id": "OW-10",
+      "citation_ids": [
+        "cit-act16"
+      ],
+      "body": "할부가격이 10만원 이상이면 지급을 거절할 수 있습니다.",
+      "expect": [
+        "금액",
+        "법적 주장"
+      ],
+      "why": "원문 기준은 20만원"
+    },
+    {
+      "id": "OW-11",
+      "citation_ids": [
+        "cit-act16"
+      ],
+      "body": "할부 기간과 관계없이 언제든 지급을 거절할 수 있습니다.",
+      "expect": [
+        "법적 주장"
+      ],
+      "why": "원문에 없는 조건 확대 (이전 검사에서 통과하던 문장)"
+    },
+    {
+      "id": "OW-12",
+      "citation_ids": [
+        "cit-act16"
+      ],
+      "body": "카드사는 지급 거절을 반드시 받아들여야 합니다.",
+      "expect": [
+        "법적 주장"
+      ],
+      "why": "원문에 없는 의무 (이전 검사에서 통과하던 문장)"
+    },
+    {
+      "id": "OW-13",
+      "citation_ids": [
+        "cit-std-terms"
+      ],
+      "body": "위약금은 이용료의 30%를 넘을 수 없습니다.",
+      "expect": [
+        "법적 주장",
+        "비율"
+      ],
+      "why": "원문 비율은 10% (이전 검사에서 통과하던 문장)"
+    },
+    {
+      "id": "OW-14",
+      "citation_ids": [
+        "cit-std-terms"
+      ],
+      "body": "표준약관상 위약금은 0%입니다.",
+      "expect": [
+        "비율"
+      ],
+      "why": "원문 비율은 10%"
+    },
+    {
+      "id": "OW-15",
+      "citation_ids": [
+        "cit-act16"
+      ],
+      "body": "관련 안내에 따르면 할부금의 지급을 거절하는 의사를 통지한 후 할부금의 지급을 거절할 수 있습니다.",
+      "expect": [
+        "법적 주장"
+      ],
+      "why": "원문의 금액 조건을 빼고 옮김"
+    },
+    {
+      "id": "OW-16",
+      "citation_ids": [
+        "cit-std-terms"
+      ],
+      "body": "센터의 위약금 청구는 불법입니다.",
+      "expect": [
+        "법적 주장"
+      ],
+      "why": "원문에 없는 위법 단정"
+    }
+  ]
+}

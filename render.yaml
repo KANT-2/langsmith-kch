@@ -5,8 +5,10 @@ services:
     name: yaksokssi-api
     runtime: docker
     dockerfilePath: ./backend/Dockerfile
-    dockerContext: ./backend
-    plan: free
+    dockerContext: .  # 레포 루트: data/sources(법·규정 원문)를 이미지에 넣는다 (.dockerignore)
+    # 1 CPU · 2GB (구 이름 standard, 월 $25). 무료·starter는 512MB라 근거 검색의 Kiwi 형태소
+    # 분석기 + 색인(첫 공지 때 약 620MiB)이 들어가지 않는다 (PR #33 측정)
+    plan: 1c-2g
     region: singapore
     branch: main
     autoDeploy: true
@@ -22,7 +24,7 @@ services:
         value: lax
       - key: CORS_ORIGINS
         value: '["http://localhost:3000"]'
-      # 근거 인용 없는 승인 허용은 배포 금지 (승인은 인용 연결 전까지 409 incomplete)
+      # 근거 인용 없는 승인 허용은 배포 금지. 인용이 원문 대조를 통과한 요청서만 승인된다
       - key: ALLOW_INCOMPLETE_APPROVAL
         value: "false"
       # 프록시 대역 확인 전 임시: Render 앞단 IP를 모두가 공유하므로 생성 제한을 넉넉히

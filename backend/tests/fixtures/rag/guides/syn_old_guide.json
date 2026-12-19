@@ -1,0 +1,27 @@
+{
+  "issuer": "합성 표본",
+  "url": "https://example.invalid/synthetic",
+  "retrieved_at": "2026-12-18",
+  "license": "합성 표본 — 실제 법령 아님, 테스트 전용",
+  "repealed": true,
+  "effective_until": null,
+  "source_id": "syn_old_guide",
+  "title": "합성 폐지 안내문 표본",
+  "kind": "guide",
+  "version": "2024-03-01",
+  "effective_from": "2024-03-01",
+  "articles": [
+    {
+      "article_id": "syn_old_guide:1",
+      "article": "1",
+      "heading": "폐업 환급 안내 (폐지됨)",
+      "text": "센터가 폐업하면 환급은 받을 수 없다고 안내하던 폐지된 합성 안내문이다.",
+      "applies_to": [
+        "pilates"
+      ],
+      "claims": [
+        "refund_basis"
+      ]
+    }
+  ]
+}

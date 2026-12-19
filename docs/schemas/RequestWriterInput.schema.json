@@ -798,6 +798,14 @@
       },
       "title": "Checklist",
       "type": "array"
+    },
+    "facts": {
+      "default": [],
+      "items": {
+        "type": "string"
+      },
+      "title": "Facts",
+      "type": "array"
     }
   },
   "required": [

@@ -1,7 +1,7 @@
 # 백엔드 API (화면 연결용)
 
 담당: 테크 리드. 데이터 모양은 [`docs/schemas/`](schemas/) (필드 snake_case, 돈은 원, 날짜 `YYYY-MM-DD`).
-지금 판단은 **LangGraph 공지 그래프**(`app/graph/notice_graph.py`)입니다. `OPENAI_API_KEY`가 있으면 공지 종류를 AI가 읽고(구조화 출력, 근거 문장이 원문에 없으면 버림), 없거나 실패하면 단어 규칙으로 읽습니다(처리 기록에 어느 쪽인지 남김). 판정·금액·경로는 코드 규칙이고, 근거 검색(RAG)은 연결 전입니다. 저장은 **메모리**라 서버를 다시 켜면 사라집니다. 주소와 응답 모양은 근거 검색·DB를 붙여도 그대로입니다.
+지금 판단은 **LangGraph 공지 그래프**(`app/graph/notice_graph.py`)입니다. `OPENAI_API_KEY`가 있으면 공지 종류를 AI가 읽고(구조화 출력, 근거 문장이 원문에 없으면 버림), 없거나 실패하면 단어 규칙으로 읽습니다(처리 기록에 어느 쪽인지 남김). 판정·금액·경로는 코드 규칙입니다. 근거 조항은 경로마다 검색기(`app/rag`)로 찾고 인용 검증(`app/verify/citations.py`)을 통과한 것만 요청서에 붙입니다(`app/graph/evidence.py`). 어느 경로에도 근거가 없으면 HOLD(`citation_not_verified`). 요청서는 키가 있으면 요청서 작성 AI, 없으면 같은 검사를 거치는 규칙 문장(`app/graph/drafting.py`)입니다. 저장은 **메모리**라 서버를 다시 켜면 사라집니다. 주소와 응답 모양은 근거 검색·DB를 붙여도 그대로입니다.
 
 ## 로컬 실행
 
@@ -49,6 +49,7 @@ GET  /api/cases/{id}/stream  → SSE 진행 단계 … case.done
 GET  /api/cases/{id}         → 200 Case   (처리 중이면 202 {"status":"running"})
 GET  /api/cases/{id}/drafts  → Draft[]
 POST /api/drafts/{id}/approve | reject     PUT /api/drafts/{id} {"body"}
+POST /api/drafts/{id}/info {"items": [{"label", "value"}]}   ← 필수 빈칸 채우기
 GET  /api/outbox · /api/records?case_id= · /api/passes
 ```
 
@@ -84,13 +85,19 @@ GET  /api/outbox · /api/records?case_id= · /api/passes
 |---|---|---|
 | `POST /api/drafts/{id}/approve` (보내는 값 없음) | 200 Draft `status: "mock_sent"`. 다시 눌러도 200 같은 결과, 모의 발송함 1건 | 409 `stale`, `rejected`, `busy`, `incomplete` |
 | `POST /api/drafts/{id}/reject` | 200 Draft `status: "rejected"` | 409 `already_sent`, 409 `stale` |
-| `PUT /api/drafts/{id}` `{"body": "…"}` | 201 **새** Draft (`origin: "user_edit"`, `supersedes_draft_id`). 옛 것은 `superseded` | 422 `banned_words`(`words`), 422 `invalid_body`, 409 `not_editable`, `stale`, `busy` |
+| `PUT /api/drafts/{id}` `{"body": "…"}` | 201 **새** Draft (`origin: "user_edit"`, `supersedes_draft_id`). 옛 것은 `superseded`. 빈칸(`missing_info`)은 그대로 남음 | 422 `banned_words`(`words`), 422 `invalid_body`, 409 `not_editable`, `stale`, `busy` |
+| `POST /api/drafts/{id}/info` `{"items": [{"label": "카드 승인번호", "value": "12345678"}]}` | 201 **새** Draft. 채운 빈칸은 `missing_info`에서 빠지고 `provided_info`에 들어감. 옛 것은 `superseded` | 422 `invalid_info`(`errors: [{label, reason}]`, 하나라도 틀리면 아무것도 안 바뀜), 409 `not_editable`, `stale`, `busy` |
 
 실패 본문: `{ "error": "<코드>", "draft": {…지금 상태}, "new_case_id": …, "new_draft_id": … }`
 
 - **`stale`**: 승인 직전에 다시 확인해 보니 공지·계약·결제·이용 기록이 바뀌어 무효. `new_case_id`(정정 사건)나 `new_draft_id`(고친 요청서)를 다시 불러옵니다. 둘 다 `null`이면(예: 결제·이용 기록만 바뀜) 사건 목록을 새로 고치고 안내만 보여 줍니다
 - **`busy`**: 같은 이용권의 새 공지를 처리하는 중. 그 사건의 SSE가 `case.done`이 되거나 `retry_after_s`(2초) 뒤 다시 시도합니다. 처리 결과에 따라 이 요청서가 `stale`이 될 수 있습니다
-- **`incomplete`**: 근거 인용이 없거나 `missing_info`가 남아 승인할 수 없음. `missing_info`를 화면에 보여 줍니다
+- **`incomplete`**: 근거 인용이 없거나, 승인 직전 원문 대조를 통과하지 못했거나(`citation_issues`), 승인을 막는 빈칸(`missing_info`)이 남았거나, 채운 값이 다시 검사에서 틀림(`info_issues`). `missing_info`를 화면에 보여 줍니다
+- **빈칸 세 가지** (나누기는 서버 `app/approval/info.py`, AI가 아님):
+  - `missing_info` 필수 정보: 승인을 막음. 입력칸을 보여 주고 `POST /info`로 채움 (본문 수정으로는 안 풀림)
+  - `missing_info` 중 근거 부족("근거 조항 …"): 승인을 막음. 입력으로 못 채움, 입력칸 없이 안내만
+  - `optional_info` 선택: 승인을 막지 않음. "없어도 보낼 수 있어요"로 표시만
+  - `provided_info` 채운 값 `[{label, value}]`: 요청서와 함께 보여 줌. 승인 때 다시 검사
 - 401(세션 없음·만료), 404(없는 ID 또는 다른 세션), 입력 모양 오류 422는 위 `{error, draft}` 모양이 아니라 FastAPI 기본 `{"detail": ...}` 모양입니다
 - 버튼은 누른 직후 비활성화해 주세요 (서버도 중복을 막지만 화면이 깔끔해집니다)
 - 본문 검사는 `backend/app/verify/wording.py` (= `frontend/lib/copy.ts`의 금지어). 인용·증빙은 고칠 수 없고 그대로 옮겨집니다

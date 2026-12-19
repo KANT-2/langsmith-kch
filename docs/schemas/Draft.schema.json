@@ -89,6 +89,26 @@
       "title": "EvidenceItem",
       "type": "object"
     },
+    "ProvidedInfo": {
+      "additionalProperties": false,
+      "description": "사용자가 빈칸에 넣고 서버가 형식을 확인한 값 (POST /api/drafts/{id}/info).",
+      "properties": {
+        "label": {
+          "title": "Label",
+          "type": "string"
+        },
+        "value": {
+          "title": "Value",
+          "type": "string"
+        }
+      },
+      "required": [
+        "label",
+        "value"
+      ],
+      "title": "ProvidedInfo",
+      "type": "object"
+    },
     "Route": {
       "description": "요청 경로 = 요청서 종류.",
       "enum": [
@@ -175,6 +195,22 @@
         "type": "string"
       },
       "title": "Missing Info",
+      "type": "array"
+    },
+    "optional_info": {
+      "default": [],
+      "items": {
+        "type": "string"
+      },
+      "title": "Optional Info",
+      "type": "array"
+    },
+    "provided_info": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/ProvidedInfo"
+      },
+      "title": "Provided Info",
       "type": "array"
     },
     "status": {

@@ -41,7 +41,7 @@ SYSTEM = """너는 선결제 이용권(필라테스·헬스 등) 업체 공지�
 # '더 이상 주차 이용이 불가합니다'처럼 다른 대상의 이용 제한은 넣지 않는다 (이용은 바로 붙을 때만)
 _CLOSURE = re.compile(
     r"종료|폐업|폐점|폐관|문을 ?닫|문 ?닫"
-    r"|(?:운영|영업)(?:을|를)? ?(?:마치|마칩|마감|접)"
+    r"|(?:운영|영업)(?:을|를)? ?(?:마치|마칩|마감|접|끝내|끝냅|끝마치|끝마칩)"
     r"|더 ?이상 [^.!?\n]{0,10}?(?:운영|영업|수업)[^.!?\n]{0,8}?(?:않|없|못|불가)"
     r"|더 ?이상 이용[^.!?\n]{0,8}?(?:않|없|못|불가)"
     r"|영구[^.!?\n]{0,6}?(?:중단|폐쇄|휴업)|폐쇄|재개(?:하지|되지|할 계획이|할 예정이)? ?(?:않|없)"
@@ -152,6 +152,8 @@ _DOUBT = re.compile(
     r"않|없|아니|아닙|아님|못|(?<![가-힣])말(?!씀)|결코|절대"
     r"|검토|논의|미정|가능성|여부|소문|루머|오보|사실무근"
     r"|허위|거짓|낭설|보류|연기|유보"
+    # '운영 종료는 사실과 다릅니다' (리뷰 010 재리뷰 8): 부인·정정
+    r"|사실과 ?다|다르|다릅|틀리|틀립|잘못 ?(?:알려|전해|나간)|오해|정정"
     r"|(?:었|였)(?:으나|지만|는데)"  # '폐업 예정이었으나 …' 지난 계획 (자체 검증 12/18)
     r"|(?:정상|계속) ?운영(?:합니다|됩니다|중입니다|하고 있|할 예정)|운영을 계속"
 )
@@ -228,6 +230,166 @@ def negated(body: str, notice_type: NoticeType = NoticeType.CLOSURE) -> bool:
             ):
                 return True
     return False
+
+
+class SuspensionImpact(StrEnum):
+    """휴업 공지가 내 예약·이용 기한·횟수에 미치는 영향 (S09-A/B/C, PM 기대값 v1.4)."""
+
+    AFFECTED = "affected"  # 예약 취소·기한 단축 등이 확정됨 → ACTION (대응 요청서)
+    CONFLICT = "conflict"  # 같은 항목이 '바뀜'과 '유지'·'미정'으로 함께 적힘 → HOLD (초안 없음)
+    UNKNOWN = "unknown"  # 영향이 있는지 아직 모름 → HOLD (확인 질문)
+    NONE = "none"  # 영향 없다고 적혀 있음 → SILENT
+    UNSTATED = "unstated"  # 영향 언급 없음 → 계약 조건으로 판단 (그래프)
+
+
+# 확정된 영향: 예약·기한·횟수가 취소·단축·소멸됨. 뒤에 부정·불확실 말이 붙으면 확정이 아니다
+_IMPACT_HIT = re.compile(
+    r"(?P<what>예약|수업|이용\s*기한|이용\s*기간|유효\s*기간|기한|기간|횟수|회차)"
+    r"(?:은|는|이|가|을|를|과|와|도)?\s*(?:모두\s*|일괄\s*|전부\s*|일부\s*)?"
+    r"(?P<how>취소|단축|축소|소멸|차감|만료|무효)"
+)
+# 요청서에 쓸 이름 (공지 낱말 → 한 가지 이름)
+_WHAT = {"예약": "예약", "수업": "예약", "횟수": "남은 횟수", "회차": "남은 횟수"}
+# 영향 낱말 뒤: 불확실(→ 모름)을 부정(→ 영향 아님)보다 먼저 본다 ('정해지지 않'은 불확실)
+_IMPACT_MAYBE = re.compile(
+    r"여부|미정|정해지|결정되지|확정되지|검토|논의|예정인지|[될할]\s*수\s*(?:있|도)|가능성|\?"
+)
+_IMPACT_NOT = re.compile(r"없|않|아니")
+_IMPACT_UNKNOWN = re.compile(
+    r"(?:정해지|결정되|확정되|확인되)지\s*않|미정|추후\s*(?:안내|공지|알려)|아직\s*(?:모르|미정)"
+    r"|확인\s*중|검토\s*중|논의\s*중|영향이\s*있는지"
+)
+_IMPACT_NONE = re.compile(
+    r"영향(?:이|은|을)?\s*(?:없|주지\s*않|가지\s*않)|변동(?:이|은)?\s*없"
+    r"|(?:예약|기한|기간|횟수|회차)(?:은|는|이|가|도)?\s*(?:모두\s*)?(?:그대로|유지)"
+)
+# 항목이 그대로라는 말 ('기존 예약은 유지됩니다', '이용 기한은 변동 없습니다')
+_ITEM = r"(?P<what>예약|수업|이용\s*기한|이용\s*기간|유효\s*기간|기한|기간|횟수|회차)"
+_ITEM_KEPT = re.compile(
+    _ITEM + r"(?:은|는|이|가|도|을|를)?\s*(?:모두\s*|전부\s*)?(?:그대로|유지|변동\s*없|변경\s*없)"
+)
+_ITEM_WORD = re.compile(_ITEM)
+# 부정어는 영향 낱말 바로 뒤만 본다.
+# '예약 취소 외에는 영향이 없습니다'의 '없'은 예약 취소의 부정이 아니다
+_NOT_SCOPE = re.compile(r"외에|이외|제외|말고|빼고|영향")
+_NO_EFFECT = re.compile(r"영향(?:이|은|을)?\s*(?:없|주지\s*않|가지\s*않)")
+# 확정 표현은 아니지만 예약·이용권이 달라질 수 있다는 말 → 모름(HOLD) (리뷰 011 #38)
+# '예약은 자동 연기됩니다' · '재예약이 필요합니다' · '회원권 정지' · 영어 공지
+_IMPACT_SOFT = re.compile(
+    r"(?:예약|수업|회원권|이용권|기한|기간|횟수|회차)[^.。!\n]{0,12}"
+    r"(?:연기|재예약|다시\s*(?:잡|예약)|정지|변경|조정|이동|옮겨|홀딩)"
+    r"|재예약|회원권\s*정지|이용\s*정지"
+    r"|\b(?:cancel|postpon|reschedul|suspend|void|invalid|expire|freez)",
+    re.IGNORECASE,
+)
+# 이용 기한이 '그대로'·'유지' (연장 없음). 기한이 있는 이용권이면 휴업만큼 쓸 수 있는 기간이 준다
+_EXPIRY_KEPT = re.compile(
+    r"(?:이용\s*기한|이용\s*기간|유효\s*기간|기한|기간)(?:은|는|이|가|도)?\s*"
+    r"(?:그대로|유지|변동\s*없|변경\s*없|연장\s*(?:없|되지\s*않|하지\s*않))"
+)
+
+
+class _Seen(StrEnum):
+    CHANGED = "changed"
+    KEPT = "kept"
+    MAYBE = "maybe"
+
+
+def _item(word: str) -> str:
+    """공지 낱말 → 요청서에 쓸 항목 이름 (예약 / 남은 횟수 / 이용 기한)."""
+    return _WHAT.get(word, "이용 기한")
+
+
+def _scan_items(body: str) -> tuple[dict[str, set[_Seen]], list[str], bool]:
+    """항목별로 공지에 적힌 상태를 모은다 (나경 QA 12/18: 항목마다 따로 추적).
+
+    돌려주는 것: (항목 → 본 상태들, 확정된 변경 목록(순서 유지), 항목 없는 불확실 말이 있었나)
+    """
+    seen: dict[str, set[_Seen]] = {}
+    changes: list[str] = []
+    loose_maybe = False
+    for m in _CLAUSE.finditer(body):
+        for part in _CONNECTIVE.split(m.group(0)):  # '예약은 취소되고 기한은 그대로'를 나눠 본다
+            for hit in _IMPACT_HIT.finditer(part):
+                tail, item = part[hit.end() :], _item(hit["what"])
+                if m.group(1) or _IMPACT_MAYBE.search(tail):
+                    seen.setdefault(item, set()).add(_Seen.MAYBE)
+                elif _IMPACT_NOT.search(_NOT_SCOPE.split(tail, 1)[0]):  # '예약 취소는 없습니다'
+                    seen.setdefault(item, set()).add(_Seen.KEPT)
+                else:
+                    seen.setdefault(item, set()).add(_Seen.CHANGED)
+                    if (change := f"{item} {hit['how']}") not in changes:
+                        changes.append(change)
+            for kept in _ITEM_KEPT.finditer(part):
+                seen.setdefault(_item(kept["what"]), set()).add(_Seen.KEPT)
+            if _NO_EFFECT.search(part):  # '기존 예약과 이용 기한에 영향 없습니다'
+                # '예약 취소 외에는 영향이 없습니다'의 예약은 바뀐 항목 (영향 낱말 안의 항목은 뺌)
+                spans = [h.span() for h in _IMPACT_HIT.finditer(part)]
+                for w in _ITEM_WORD.finditer(part):
+                    if not any(a <= w.start() < b for a, b in spans):
+                        seen.setdefault(_item(w["what"]), set()).add(_Seen.KEPT)
+            if m.group(1) and not _IMPACT_HIT.search(part):
+                loose_maybe = loose_maybe or bool(_IMPACT_MAYBE.search(part))
+    return seen, changes, loose_maybe
+
+
+def suspension_conflicts(body: str) -> list[str]:
+    """같은 항목이 '바뀜'과 '유지'·'미정'으로 함께 적힌 항목들. 있으면 HOLD (초안 없음)."""
+    seen, _, _ = _scan_items(body)
+    return [k for k, v in seen.items() if _Seen.CHANGED in v and v - {_Seen.CHANGED}]
+
+
+def _scan_impact(body: str) -> tuple[list[str], bool]:
+    """(공지에 확정으로 적힌 변경 목록, 불확실한 영향 말이 있었나). 충돌 항목의 변경은 빼고 센다."""
+    seen, changes, loose_maybe = _scan_items(body)
+    bad = {k for k, v in seen.items() if _Seen.CHANGED in v and v - {_Seen.CHANGED}}
+    confirmed = [c for c in changes if not any(c.startswith(f"{k} ") for k in bad)]
+    maybe = loose_maybe or any(_Seen.MAYBE in v for v in seen.values())
+    return confirmed, maybe
+
+
+def suspension_changes(body: str) -> list[str]:
+    """공지에 확정으로 적힌 변경만 ('예약 취소', '이용 기한 단축'). 요청서에는 이것만 쓴다.
+
+    같은 항목이 유지·미정으로도 적혀 있으면 그 항목은 확정이 아니다 (빼고, 판단은 CONFLICT).
+    """
+    return _scan_impact(body)[0]
+
+
+def suspension_impact(body: str) -> SuspensionImpact:
+    """휴업 공지의 영향을 읽는다. 잘못된 SILENT가 가장 나쁜 오류라 확정 영향 → 모름 → 없음 순서.
+
+    '예약 취소와 이용 기한 단축이 확정되었습니다' → AFFECTED
+    '영향이 있는지는 아직 정해지지 않았습니다' → UNKNOWN
+    '예약과 이용 기한에 영향 없습니다' → NONE
+    '예약 취소 여부는 미정'·'기한이 단축될 수 있습니다'·질문 → UNKNOWN (확정 아님, 그래도 묻는다)
+    '예약 취소는 없습니다' → 그 낱말은 영향이 아님
+    '기존 예약은 유지됩니다. 기존 예약이 모두 취소되었습니다' → CONFLICT (같은 항목이 상충)
+    '예약 취소, 이용 기한은 그대로' → AFFECTED (다른 항목이라 상충 아님, 예약만 씀)
+    """
+    if suspension_conflicts(body):
+        return SuspensionImpact.CONFLICT
+    confirmed, maybe = _scan_impact(body)
+    if confirmed:
+        return SuspensionImpact.AFFECTED
+    if maybe or _IMPACT_UNKNOWN.search(body) or _IMPACT_SOFT.search(body):
+        return SuspensionImpact.UNKNOWN
+    if _IMPACT_NONE.search(body):
+        return SuspensionImpact.NONE
+    return SuspensionImpact.UNSTATED
+
+
+_EN_MONEY = re.compile(r"\b(?:clos|shut|refund|cancel|terminat|suspend|postpon|bankrupt)", re.I)
+
+
+def impact_signal(body: str) -> bool:
+    """분류가 '기타'여도 예약·이용권이 달라진다는 말이 있나. 있으면 SILENT로 넘기지 않는다."""
+    return bool(_IMPACT_HIT.search(body) or _IMPACT_SOFT.search(body) or _EN_MONEY.search(body))
+
+
+def expiry_kept(body: str) -> bool:
+    """이용 기한이 휴업 기간만큼 늘지 않는다고 적혀 있나 ('유효기간은 그대로입니다')."""
+    return bool(_EXPIRY_KEPT.search(body))
 
 
 def quote_supports(cls: NoticeClassification) -> bool:

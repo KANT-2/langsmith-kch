@@ -11,7 +11,7 @@ from pathlib import Path
 
 import pytest
 
-from app.approval.store import InMemoryStore, new_id, now
+from app.approval.store import InMemoryStore, KeepWrites, VersionConflict, new_id, now
 from app.schemas import (
     Case,
     Decision,
@@ -30,7 +30,7 @@ from tests.test_flow import user
 APP = Path(__file__).resolve().parents[1] / "app"
 FIELDS = (
     "passes|notices|cases|drafts|records|outbox|events|runs"
-    "|notice_seq|relevant_notice|run_pass|seen_hashes"
+    "|notice_seq|relevant_notice|run_pass|seen_hashes|docs"
 )
 DIRECT = re.compile(rf"\bstore\.(?:{FIELDS})\b")
 SNAP = VersionSnapshot(notice_hash="h", latest_notice_id="n", contract_version=1, pass_hash="p")
@@ -186,13 +186,26 @@ def test_seen_hash_and_records(store):
     assert [r.message for r in store.list_records("c1")] == ["첫째"]
 
 
-def test_lock_is_reentrant_and_keeps_writes_on_app_error(store):
-    """구간 안에서 다시 잡아도 되고(RLock), 앱 예외(StaleDraft 등) 전에 쓴 것은 남는다."""
-    with pytest.raises(LookupError), store.lock:
+class _Intended(LookupError, KeepWrites):
+    """의도한 결과를 알리는 예외 (StaleDraft처럼)."""
+
+
+def test_lock_is_reentrant_and_keeps_writes_on_intended_error(store):
+    """구간 안에서 다시 잡아도 되고(RLock), KeepWrites 예외(StaleDraft 등) 전에 쓴 것은 남는다."""
+    with pytest.raises(_Intended), store.lock:
         with store.lock:
             store.record(RecordKind.INVALIDATED, "무효로 바꿈")
-        raise LookupError
+        raise _Intended
     assert [r.message for r in store.list_records()] == ["무효로 바꿈"]
+
+
+def test_unexpected_error_rolls_back_in_postgres(store, request):
+    """예상하지 못한 예외는 Postgres에서 구간 전체를 되돌린다 (메모리는 트랜잭션이 없어 남음)."""
+    with pytest.raises(LookupError), store.lock:
+        store.record(RecordKind.DECIDED, "되돌릴 기록")
+        raise LookupError
+    kept = [r.message for r in store.list_records()]
+    assert kept == ([] if request.node.callspec.params["store"] == "pg" else ["되돌릴 기록"])
 
 
 def test_events_and_close(store):
@@ -207,3 +220,31 @@ def test_events_and_close(store):
 def test_load_passes_reads_only_pass_files(store):
     assert store.load_passes(Path(__file__).parent / "fixtures") >= 1
     assert store.get_pass("pass-a") is not None
+
+
+def test_list_cases_newest_first_and_by_pass(store):
+    c1 = _case("c1", pass_id="pass-a")
+    with store.lock:
+        store.save_case(c1)
+        store.save_case(_case("c2", pass_id="pass-b"))
+        store.save_case(_case("c3", pass_id="pass-a"))
+        store.save_case(c1.model_copy(update={"summary": "고침"}))  # 다시 저장해도 1건
+    assert [c.case_id for c in store.list_cases()] == ["c3", "c2", "c1"]
+    assert [c.case_id for c in store.list_cases("pass-a")] == ["c3", "c1"]
+    assert store.list_cases("none") == []
+
+
+def test_docs_version_and_order(store):
+    """v1.5 범용 문서: 저장마다 version +1, 기대 version이 다르면 VersionConflict."""
+    assert store.get_doc("loan", "x") is None and store.list_docs("loan") == []
+    assert store.put_doc("loan", "l1", {"a": 1}, expected_version=0) == 1
+    assert store.put_doc("loan", "l2", {"b": 2}) == 1
+    assert store.put_doc("loan", "l1", {"a": 3}, expected_version=1) == 2
+    with pytest.raises(VersionConflict) as e:
+        store.put_doc("loan", "l1", {"a": 4}, expected_version=1)
+    assert e.value.current == 2
+    with pytest.raises(VersionConflict):
+        store.put_doc("loan", "l3", {"c": 1}, expected_version=1)  # 없는 문서는 0
+    assert store.get_doc("loan", "l1") == (2, {"a": 3})
+    assert [(i, v) for i, v, _ in store.list_docs("loan")] == [("l1", 2), ("l2", 1)]
+    assert store.list_docs("profile") == []

@@ -1,0 +1,25 @@
+{
+  "source_id": "sample_future_guide",
+  "title": "표본 안내 (시행 전)",
+  "kind": "guide",
+  "issuer": "표본(가상) 기관",
+  "url": "https://example.invalid/sample_future_guide",
+  "version": "2027-03-01",
+  "effective_from": "2027-03-01",
+  "effective_until": null,
+  "repealed": false,
+  "retrieved_at": "2026-12-18",
+  "license": "테스트용 가상 문장 (실제 법령·약관 원문 아님)",
+  "articles": [
+    {
+      "article_id": "sample_future_guide:art1",
+      "article": "제1조",
+      "heading": "신청",
+      "text": "피해구제 신청은 계약서 사본과 결제 내역을 함께 제출한다.",
+      "applies_to": [
+        "pass"
+      ],
+      "claims": []
+    }
+  ]
+}

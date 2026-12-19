@@ -5,9 +5,19 @@
 각 노드가 판정을 내리면 state["done"]으로 바로 끝난다. 판정 자체는 코드 규칙이다
 (모델은 공지 종류만 읽는다). LangSmith 추적이 켜져 있으면 그래프·분류 호출이 Run으로 남는다.
 
+종류별 판단 (PM 기대값 v1.4, PR #35 리뷰):
+- 종료: 남은 금액 요청서 (카드사·센터 등, app/verify/routes.plan_routes)
+- 승계 (S03 정정 포함): 승계 업체에 '같은 조건 이용·환급 선택' 확인 요청서 1건만.
+  카드사·환급 요청서는 만들지 않는다. 근거는 내 계약서의 양도·승계 조항
+- 휴업 (S09): 본문으로 영향을 읽는다 (classify.suspension_impact)
+  영향 확정(예약 취소·기한 단축) → ACTION, 센터에 '남은 횟수 유지' 확인 요청서 1건
+  (근거: 계약서 휴업 조항)
+  영향 모름 → HOLD 확인 질문 / 영향 없음 → SILENT
+  영향 언급 없음 → 횟수제면 SILENT, 이용 기한이 있으면 HOLD (기한이 줄 수 있음)
+
 정정·순서 규칙 (S03, 리뷰 004):
-- "관련 공지" = 종료·승계 공지, 또는 정정 공지(corrects_notice_id)
-  휴업·기타·소문은 관련 공지가 아니다
+- "관련 공지" = 종료·승계 공지, 영향이 확정된 휴업 공지, 또는 정정 공지(corrects_notice_id)
+  그 밖의 휴업·기타·소문은 관련 공지가 아니다
 - 관련 공지만 이용권의 기준 공지(relevant_notice_of)를 바꾸고, 그때 대기 중 요청서를 무효로 한다
 - 기준 공지는 접수 순서(seq)로만 앞으로 간다. 늦게 끝난 옛 공지가 새 공지를 덮지 않는다
 - 요청서를 저장하기 직전에 내 공지가 아직 기준 공지인지 다시 본다. 아니면 요청서를 만들지 않는다
@@ -24,12 +34,14 @@ from langchain_core.runnables import RunnableConfig
 from langgraph.graph import END, START, StateGraph
 
 from app.approval import snapshot
+from app.approval.info import split_missing
 from app.approval.store import InMemoryStore, SessionClosed, new_id, now
 from app.schemas import (
     Case,
     Decision,
     Draft,
     DraftStatus,
+    ExcludedRoute,
     Notice,
     NoticeClassification,
     NoticeType,
@@ -43,7 +55,29 @@ from app.schemas import (
 from app.verify.money import summarize
 from app.verify.routes import plan_routes
 
-from .classify import ClassifiedBy, Classifier, negated, rule_classifier
+from . import personal_step
+from .classify import (
+    ClassifiedBy,
+    Classifier,
+    SuspensionImpact,
+    expiry_kept,
+    impact_signal,
+    negated,
+    rule_classifier,
+    suspension_changes,
+    suspension_conflicts,
+    suspension_impact,
+)
+from .evidence import (
+    MISSING_EVIDENCE,
+    REFUND_CLAUSE,
+    REFUND_SENTENCE,
+    SUCCESSION_CLAUSE,
+    SUSPENSION_CLAUSE,
+    EvidenceFinder,
+    RouteEvidence,
+    contract_citations,
+)
 from .writer import DraftWriter, template_writer, write
 
 S = ProgressStep
@@ -116,11 +150,12 @@ def _branch_match(p: Pass, n: Notice) -> BranchMatch:
     return BranchMatch.MINE  # 내 지점만 적혀 있거나 지점 언급 없음
 
 
-def _relevant(n: Notice, cls: NoticeClassification) -> bool:
-    return n.corrects_notice_id is not None or cls.notice_type in (
-        NoticeType.CLOSURE,
-        NoticeType.TRANSFER,
-    )
+def _relevant(n: Notice, cls: NoticeClassification, impact: SuspensionImpact | None) -> bool:
+    if n.corrects_notice_id is not None:
+        return True
+    if cls.notice_type == NoticeType.SUSPENSION:
+        return impact == SuspensionImpact.AFFECTED  # 이용 조건이 바뀐 휴업만 (S09-B)
+    return cls.notice_type in (NoticeType.CLOSURE, NoticeType.TRANSFER)
 
 
 def _pass(store: InMemoryStore, pass_id: str) -> Pass:
@@ -154,6 +189,8 @@ class Deps:
     delay: float
     classifier: Classifier
     writer: DraftWriter = template_writer
+    evidence: EvidenceFinder | None = None  # 없으면 근거 검색 없이 (요청서는 승인 불가로 남음)
+    personal_model: Any = None  # #20 Personal 판단 보조용 모델. 없으면 'Personal 미실행' 기록만
 
 
 class State(TypedDict, total=False):
@@ -162,8 +199,11 @@ class State(TypedDict, total=False):
     pass_id: str
     unclear: bool  # 본문에 다른 지점 같은 낱말 → HOLD
     cls: NoticeClassification
+    impact: SuspensionImpact | None  # 휴업 공지일 때만 (S09)
+    changes: list[str]  # 휴업 공지에 확정으로 적힌 변경 ('예약 취소' 등)
     correction: list[ReasonCode]
     superseded: str | None
+    evidence: RouteEvidence  # 경로마다 검증을 통과한 인용 (근거 검색을 했을 때만)
     done: bool  # 판정이 나서 끝
 
 
@@ -263,23 +303,11 @@ async def classify(st: State, config: RunnableConfig) -> State:
             f"공지 분류: {cls.notice_type} ({CLASSIFIED_BY_TEXT[by]})",
             st["case_id"],
         )
-    if cls.notice_type in (NoticeType.CLOSURE, NoticeType.TRANSFER) and negated(
-        body, cls.notice_type
-    ):
-        # 종료·승계로 읽혔지만 '폐업하지 않습니다'·'정상 운영' 같은 말이 있음 → 확인 질문.
-        # 기준 공지를 바꾸지 않으므로 기존 대기 요청서도 그대로 둔다 (리뷰 010)
-        return _finish(
-            d,
-            {**st, "cls": cls},
-            Decision.HOLD,
-            [ReasonCode.CLASSIFICATION_UNCERTAIN],
-            "운영 종료·승계 공지인지 확실하지 않아요",
-            checklist=[
-                "공지에 '하지 않습니다'·'정상 운영' 같은 말이 있어요. 실제 내용을 확인해 주세요"
-            ],
-            classification=cls,
-        )
-    return {"cls": cls}
+    # 종료·승계 부정문('폐업하지 않습니다')의 HOLD는 order에서 (#39: 정정이면 HOLD여도 무효화)
+    # 휴업 영향은 모델이 아니라 본문 규칙으로 읽는다 (AI 분류여도 같음)
+    if cls.notice_type == NoticeType.SUSPENSION:
+        return {"cls": cls, "impact": suspension_impact(body), "changes": suspension_changes(body)}
+    return {"cls": cls, "impact": None, "changes": []}
 
 
 async def order(st: State, config: RunnableConfig) -> State:
@@ -289,7 +317,11 @@ async def order(st: State, config: RunnableConfig) -> State:
     n = _notice(store, notice_id)
     superseded: str | None = None
     correction = [ReasonCode.CORRECTION_RECEIVED] if n.corrects_notice_id else []
-    if _relevant(n, cls):
+    uncertain = cls.notice_type in (NoticeType.CLOSURE, NoticeType.TRANSFER) and negated(
+        n.body, cls.notice_type
+    )
+    # 일반 부정문은 기존 요청서를 유지한다. 명시적 정정은 HOLD 전에도 무효화한다 (#39)
+    if correction or (_relevant(n, cls, st.get("impact")) and not uncertain):
         with store.lock:
             if not store.is_latest_relevant(pass_id, notice_id):
                 return _finish(d, st, Decision.SILENT, [NEWER[0]], NEWER[1], classification=cls)
@@ -298,16 +330,100 @@ async def order(st: State, config: RunnableConfig) -> State:
             if superseded is None and n.corrects_notice_id:
                 corrected = store.case_for_notice(pass_id, n.corrects_notice_id)
                 superseded = corrected.case_id if corrected else None
+    if uncertain:
+        return _finish(
+            d,
+            st,
+            Decision.HOLD,
+            [ReasonCode.CLASSIFICATION_UNCERTAIN, *correction],
+            "운영 종료·승계 공지인지 확실하지 않아요",
+            checklist=[
+                "공지에 '하지 않습니다'·'정상 운영' 같은 말이 있어요. 실제 내용을 확인해 주세요"
+            ],
+            classification=cls,
+            supersedes_case_id=superseded,
+        )
     return {"superseded": superseded, "correction": correction}
 
 
+def _notice_body(d: Deps, st: State) -> str:
+    with d.store.lock:
+        return _notice(d.store, st["notice_id"]).body
+
+
+def _triage_suspension(d: Deps, st: State) -> State:
+    """휴업 공지 (S09). 잘못된 SILENT가 가장 나쁘므로, 줄어들 수 있는 게 있으면 HOLD로 묻는다."""
+    impact, correction = st.get("impact"), st["correction"]
+    if impact == SuspensionImpact.AFFECTED:
+        return {}  # 계약 확인 → 근거(계약서 휴업 조항) → 요청서
+    if impact == SuspensionImpact.CONFLICT:
+        items = "·".join(suspension_conflicts(_notice_body(d, st)))
+        return _finish(
+            d,
+            st,
+            Decision.HOLD,
+            [ReasonCode.IMPACT_UNKNOWN, *correction],
+            f"공지에 {items} 내용이 서로 다르게 적혀 있어요 (유지·변경·미정이 함께 있음)",
+            checklist=[
+                f"센터에 {items}이 실제로 어떻게 되는지 서면으로 물어봐 주세요",
+                "공지 원문(캡처)을 남겨 두세요",
+                "답을 받으면 그 내용을 새 공지로 넣어 주세요. 다시 판단할게요",
+            ],
+            **_common(st),
+        )
+    with d.store.lock:
+        p = _pass(d.store, st["pass_id"])
+    expiring = p.contract.expires_on is not None
+    # 기한이 있는 이용권에 '기한은 그대로'면 휴업만큼 쓸 수 있는 기간이 준다 (리뷰 011 #38)
+    kept = expiring and expiry_kept(_notice_body(d, st))
+    if impact == SuspensionImpact.UNKNOWN or kept or (impact != SuspensionImpact.NONE and expiring):
+        if impact == SuspensionImpact.UNKNOWN:
+            msg = "휴업이 예약·이용 기한에 영향을 주는지 아직 정해지지 않았어요"
+        elif kept:
+            msg = "이용 기한이 늘어나지 않는다고 적혀 있어 휴업만큼 쓸 수 있는 기간이 줄 수 있어요"
+        else:
+            msg = "이용 기한이 있는 이용권이라 휴업으로 기한이 줄어드는지 확인이 필요해요"
+        return _finish(
+            d,
+            st,
+            Decision.HOLD,
+            [ReasonCode.IMPACT_UNKNOWN, *correction],
+            msg,
+            checklist=[
+                "센터에 기존 예약이 유지되는지 물어봐 주세요",
+                "센터에 이용 기한이 휴업 기간만큼 늘어나는지 물어봐 주세요",
+                "답을 받으면 그 내용을 새 공지로 넣어 주세요. 다시 판단할게요",
+            ],
+            **_common(st),
+        )
+    if impact == SuspensionImpact.NONE:
+        msg = "공지에 예약·이용 기한 영향이 없다고 적혀 있어요"
+    else:
+        msg = "횟수제 이용권이라 휴업으로 남은 횟수가 줄지 않아요"
+    reasons = [ReasonCode.SHORT_SUSPENSION_NO_IMPACT, *correction]
+    return _finish(d, st, Decision.SILENT, reasons, msg, **_common(st))
+
+
 async def triage(st: State, config: RunnableConfig) -> State:
-    """요청서가 필요 없는 종류는 여기서 끝: 휴업(SILENT), 기타(SILENT), 소문(HOLD)."""
+    """요청서가 필요 없는 종류는 여기서 끝: 영향 없는 휴업(SILENT)·영향 모르는 휴업(HOLD),
+    기타(SILENT), 소문(HOLD). 영향이 확정된 휴업은 요청서 단계로 간다 (S09-B)."""
     d, t, correction = _deps(config), st["cls"].notice_type, st["correction"]
     if t == NoticeType.SUSPENSION:
-        reasons = [ReasonCode.SHORT_SUSPENSION_NO_IMPACT, *correction]
-        msg = "짧은 휴업이라 남은 횟수에 영향이 없어요"
-        return _finish(d, st, Decision.SILENT, reasons, msg, **_common(st))
+        return _triage_suspension(d, st)
+    if t == NoticeType.OTHER and impact_signal(_notice_body(d, st)):
+        # 분류는 '기타'지만 예약 취소·환불 같은 말이 있다 (영어 공지 등). 잘못된 SILENT 대신 확인
+        return _finish(
+            d,
+            st,
+            Decision.HOLD,
+            [ReasonCode.CLASSIFICATION_UNCERTAIN, *correction],
+            "공지 종류를 확실히 알 수 없지만 예약·이용권이 달라진다는 말이 있어요",
+            checklist=[
+                "센터에 운영·예약이 어떻게 되는지 물어봐 주세요",
+                "답을 받으면 그 내용을 새 공지로 넣어 주세요. 다시 판단할게요",
+            ],
+            **_common(st),
+        )
     if t == NoticeType.OTHER:
         reasons = [ReasonCode.NOT_RELEVANT, *correction]
         return _finish(d, st, Decision.SILENT, reasons, "돈이 걸린 변화가 아니에요", **_common(st))
@@ -342,10 +458,176 @@ async def contract(st: State, config: RunnableConfig) -> State:
     return {}
 
 
+async def personal(st: State, config: RunnableConfig) -> State:
+    """#20 Personal 판단 보조 (app/graph/personal_step.py). 낮추면 따르고, 올리지는 않는다."""
+    d, case_id, pass_id = _deps(config), st["case_id"], st["pass_id"]
+    with d.store.lock:
+        p, n = _pass(d.store, pass_id), _notice(d.store, st["notice_id"])
+        prev = d.store.latest_case_for_pass(pass_id, exclude=case_id)
+    cls = st["cls"]
+    remaining = summarize(p).remaining_sessions
+    impact_confirmed = {
+        NoticeType.CLOSURE: remaining > 0,
+        NoticeType.TRANSFER: True,
+        NoticeType.SUSPENSION: st.get("impact") == SuspensionImpact.AFFECTED,
+    }.get(cls.notice_type)
+    inp = personal_step.build_input(
+        p=p,
+        notice_body=n.body,
+        notice_type=cls.notice_type,
+        remaining_sessions=remaining,
+        impact_confirmed=impact_confirmed,
+        correction=bool(n.corrects_notice_id),
+        previous_artifact=bool(prev and prev.draft_ids),
+    )
+    v = await personal_step.consult(d.personal_model, inp)
+    with d.store.lock:
+        d.store.record(RecordKind.DECIDED, v.note, case_id)
+    if not v.follow or v.decision is None:
+        return {}
+    return _finish(
+        d,
+        st,
+        v.decision,
+        [*v.reasons, *st["correction"]],
+        f"개인 판단(Personal)이 {v.decision.value}로 판단했어요",
+        checklist=list(v.checklist) or ["공지 내용과 내 이용권 상황을 확인해 주세요"],
+        **_common(st),
+    )
+
+
+class Kind(StrEnum):
+    CLOSURE = "closure"  # 운영 종료 (S01)
+    SUCCESSION = "succession"  # 승계 (S03 정정)
+    SUSPENSION = "suspension"  # 예약·기한에 영향이 확정된 휴업 (S09-B)
+
+
+@dataclass
+class Plan:
+    """판정 종류마다 요청서 경로·이유·근거 고르는 법. 금액·경로 계산은 코드 (app/verify)."""
+
+    kind: Kind
+    reason: ReasonCode
+    routes: list[Route]
+    excluded: list[ExcludedRoute]
+    checklist: list[str]
+    clause: re.Pattern[str] | None = None  # 있으면 검색 대신 계약서의 이 조항을 근거로
+    clause_name: str = ""
+
+
+_NOT_NOW = {
+    Kind.SUCCESSION: "승계 조건을 아직 확인하지 못해 지금은 이 요청서를 만들지 않아요",
+    Kind.SUSPENSION: "휴업이라 운영이 끝난 것은 아니어서 지금은 이 요청서를 만들지 않아요",
+}
+_DEADLINE = re.compile(r"(\d+)\s*일\s*전까지")
+
+
+def _clause_checks(p: Pass, clause: re.Pattern[str], what: str) -> list[str]:
+    """계약서 조항에 사전 안내 기한('14일 전까지')이 있으면 확인 항목으로. 위반 단정은 하지 않음."""
+    out = []
+    for c in p.contract.clauses:
+        if clause.search(f"{c.title} {c.text}") and (m := _DEADLINE.search(c.text)):
+            out.append(
+                f"계약서 {c.clause_id} 조항에 {what} {m.group(1)}일 전까지 알린다고 되어 있어요. "
+                "안내를 받은 날짜를 확인해 주세요"
+            )
+    return out
+
+
+def _plan(p: Pass, cls: NoticeClassification, impact: SuspensionImpact | None) -> Plan:
+    base = plan_routes(p)
+    if cls.notice_type == NoticeType.TRANSFER:
+        kind, reason, routes = Kind.SUCCESSION, ReasonCode.SUCCESSION_NOTICE, [Route.SUCCESSOR]
+        clause, name = SUCCESSION_CLAUSE, "양도·승계"
+        checklist = [
+            *_clause_checks(p, clause, "양도일"),
+            "승계 조건(남은 횟수·이용 기한)은 아직 확인되지 않았어요. 서면으로 받아 두세요",
+            "조건을 받은 뒤 계속 이용과 남은 이용료 환급 가운데 고를 수 있는지 확인해 주세요",
+        ]
+    elif cls.notice_type == NoticeType.SUSPENSION and impact == SuspensionImpact.AFFECTED:
+        kind, reason, routes = (
+            Kind.SUSPENSION,
+            ReasonCode.SUSPENSION_AFFECTS_AGREEMENT,
+            [Route.BUSINESS],
+        )
+        clause, name = SUSPENSION_CLAUSE, "휴업"
+        checklist = [
+            *_clause_checks(p, clause, "휴업"),
+            "휴업 공지 원문(캡처)을 남겨 두세요",
+            "공지에 적힌 변경 내용과 날짜를 적어 두세요",
+        ]
+    else:
+        return Plan(
+            Kind.CLOSURE,
+            ReasonCode.CLOSURE_WITH_REMAINING,
+            list(base.routes),
+            list(base.excluded),
+            list(base.checklist),
+        )
+    excluded = [
+        ExcludedRoute(route=r, reason=_NOT_NOW[kind]) for r in base.routes if r not in routes
+    ]
+    return Plan(kind, reason, routes, excluded, checklist, clause, name)
+
+
+_SUMMARY = {
+    Kind.CLOSURE: "{biz} 운영 종료, 요청서 {n}건 준비",
+    Kind.SUCCESSION: "{biz} 회원권 승계 안내, 승계 조건 확인 요청서 {n}건 준비",
+    Kind.SUSPENSION: "{biz} 휴업 ({changes}), 남은 횟수 유지 확인 요청서 {n}건 준비",
+}
+
+
 async def rules_search(st: State, config: RunnableConfig) -> State:
-    """근거 검색 자리. 데이터 파트의 RAG(app/rag)가 연결되면 여기서 인용을 채운다."""
-    await _step(_deps(config), st["case_id"], S.RULES_SEARCH, "근거 검색 연결 전")
-    return {}
+    """경로마다 근거 조항을 찾고 인용 검증을 통과한 것만 남긴다 (app/graph/evidence.py).
+
+    어느 경로에도 근거가 없으면 요청서 없이 HOLD. 일부 경로만 없으면 그 요청서는
+    missing_info가 남아 승인되지 않는다.
+    """
+    d, case_id = _deps(config), st["case_id"]
+    if d.evidence is None:
+        await _step(d, case_id, S.RULES_SEARCH, "근거 검색 없음")
+        return {}
+    with d.store.lock:
+        p = _pass(d.store, st["pass_id"])
+    plan = _plan(p, st["cls"], st.get("impact"))
+    routes = plan.routes
+    if plan.clause is not None:  # 승계·휴업: 내 계약서 조항이 근거 (검색 안 함)
+        ev = RouteEvidence()
+        for r in routes:
+            got = contract_citations(p, r, plan.clause)
+            ev.by_route.update(got.by_route)
+            ev.notes.extend(got.notes)
+    else:
+        ev = await asyncio.to_thread(d.evidence.find, routes, p)
+    # 법·약관 근거를 하나도 못 찾았으면(검색 실패) 계약서 조항만으로 ACTION을 내지 않는다
+    found = len(ev.all())
+    if plan.kind == Kind.CLOSURE and found and Route.BUSINESS in routes:
+        # 운영 종료 센터 요청서: 내 계약서의 '센터 사정 환급' 문장도 붙인다 (S01 c7)
+        got = contract_citations(p, Route.BUSINESS, REFUND_CLAUSE, sentence=REFUND_SENTENCE)
+        ev.by_route.setdefault(Route.BUSINESS, []).extend(got.by_route.get(Route.BUSINESS, []))
+        ev.notes.extend(got.notes)
+        found = len(ev.all())
+    with d.store.lock:
+        note = "; ".join(ev.notes[:3])
+        msg = f"근거 조항 {found}건 확인" + (f" ({note})" if note else "")
+        d.store.record(RecordKind.DECIDED, msg, case_id)
+    await _step(d, case_id, S.RULES_SEARCH, f"근거 조항 {found}건 확인")
+    if routes and not found:
+        if plan.clause is not None:
+            check = f"계약서에서 {plan.clause_name} 조항을 찾지 못했어요. 계약서를 확인해 주세요"
+        else:
+            check = "요청서에 붙일 법·약관 조항을 확인하지 못했어요. 원문을 확인해 주세요"
+        return _finish(
+            d,
+            st,
+            Decision.HOLD,
+            [ReasonCode.CITATION_NOT_VERIFIED],
+            "근거 조항을 원문에서 확인하지 못했어요",
+            checklist=[check],
+            money=summarize(p),
+            **_common(st),
+        )
+    return {"evidence": ev}
 
 
 async def draft(st: State, config: RunnableConfig) -> State:
@@ -355,15 +637,15 @@ async def draft(st: State, config: RunnableConfig) -> State:
     with store.lock:
         p = _pass(store, pass_id)
     money = summarize(p)
-    plan = plan_routes(p)
-    routes = list(plan.routes)
-    if cls.notice_type == NoticeType.TRANSFER:
-        routes.append(Route.SUCCESSOR)
+    plan = _plan(p, cls, st.get("impact"))
+    routes = plan.routes
+    ev = st.get("evidence")
     await _step(d, case_id, S.VERIFY_DONE)
 
     biz = f"{p.business.name} {p.business.branch or ''}".strip()
-    reasons = [ReasonCode.CLOSURE_WITH_REMAINING, *st["correction"]]
-    summary = f"{biz} 운영 종료, 요청서 {len(routes)}건 준비"
+    reasons = [plan.reason, *st["correction"]]
+    facts = st.get("changes", []) if plan.kind == Kind.SUSPENSION else []
+    summary = _SUMMARY[plan.kind].format(biz=biz, n=len(routes), changes=", ".join(facts))
     planned = Case(
         case_id=case_id,
         pass_id=pass_id,
@@ -384,6 +666,8 @@ async def draft(st: State, config: RunnableConfig) -> State:
         routes=routes,
         excluded_routes=plan.excluded,
         checklist=plan.checklist,
+        citations=ev.all() if ev else [],
+        facts=facts,
     )
     # 작성기(검사·재작성 포함)는 lock 밖에서. 실패하면 요청서 없이 HOLD → 승인·발송 불가 (S01-V06)
     res = await write(d.writer, inp)
@@ -414,6 +698,11 @@ async def draft(st: State, config: RunnableConfig) -> State:
         snap = snapshot.take(store, pass_id, notice_id)
         draft_ids = []
         for w in res.output.drafts:
+            missing = list(w.missing_info)
+            if ev is not None and not w.citation_ids and MISSING_EVIDENCE not in missing:
+                missing.append(MISSING_EVIDENCE)  # 근거 없는 요청서는 승인되지 않게 (서버 규칙)
+            # 빈칸 나누기는 서버가 (AI 표시는 믿지 않음): 필수·근거 → 승인 차단, 선택 → 표시만
+            blocking, optional = split_missing(missing)
             dr = Draft(
                 draft_id=new_id("draft"),
                 case_id=case_id,
@@ -422,7 +711,8 @@ async def draft(st: State, config: RunnableConfig) -> State:
                 body=w.body,
                 citations=[c for c in inp.citations if c.citation_id in w.citation_ids],
                 evidence=w.evidence,
-                missing_info=w.missing_info,
+                missing_info=blocking,
+                optional_info=optional,
                 snapshot=snap,
                 created_at=now(),
             )
@@ -440,13 +730,23 @@ async def draft(st: State, config: RunnableConfig) -> State:
     return {"done": True}
 
 
-ORDER = ["precheck", "classify", "order", "triage", "contract", "rules_search", "draft"]
+ORDER = [
+    "precheck",
+    "classify",
+    "order",
+    "triage",
+    "contract",
+    "personal",
+    "rules_search",
+    "draft",
+]
 NODES = {
     "precheck": precheck,
     "classify": classify,
     "order": order,
     "triage": triage,
     "contract": contract,
+    "personal": personal,
     "rules_search": rules_search,
     "draft": draft,
 }
@@ -475,8 +775,17 @@ async def run(
     delay: float,
     classifier: Classifier | None = None,
     writer: DraftWriter | None = None,
+    evidence: EvidenceFinder | None = None,
+    personal_model: Any = None,
 ) -> None:
-    deps = Deps(store, delay, classifier or rule_classifier, writer or template_writer)
+    deps = Deps(
+        store,
+        delay,
+        classifier or rule_classifier,
+        writer or template_writer,
+        evidence,
+        personal_model,
+    )
     try:
         await GRAPH.ainvoke(
             {"case_id": case_id, "notice_id": notice_id, "pass_id": pass_id},

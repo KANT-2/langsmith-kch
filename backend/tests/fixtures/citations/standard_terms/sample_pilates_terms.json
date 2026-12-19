@@ -1,0 +1,35 @@
+{
+  "source_id": "sample_pilates_terms",
+  "title": "표본 필라테스 이용 약관",
+  "kind": "standard_terms",
+  "issuer": "표본(가상) 기관",
+  "url": "https://example.invalid/sample_pilates_terms",
+  "version": "2026-07-20",
+  "effective_from": "2026-07-20",
+  "effective_until": null,
+  "repealed": false,
+  "retrieved_at": "2026-12-18",
+  "license": "테스트용 가상 문장 (실제 법령·약관 원문 아님)",
+  "articles": [
+    {
+      "article_id": "sample_pilates_terms:art8-p1",
+      "article": "제8조 제1항",
+      "heading": "환급",
+      "text": "사업자는 운영을 종료하는 경우 남은 이용료를 14일 이내에 환급한다.",
+      "applies_to": [
+        "pass"
+      ],
+      "claims": []
+    },
+    {
+      "article_id": "sample_pilates_terms:art8-p2",
+      "article": "제8조 제2항",
+      "heading": "위약금",
+      "text": "소비자가 중도 해지하는 경우 위약금은 총 이용료의 10%를 넘지 못한다.",
+      "applies_to": [
+        "pass"
+      ],
+      "claims": []
+    }
+  ]
+}

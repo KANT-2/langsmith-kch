@@ -1,0 +1,44 @@
+{
+  "issuer": "합성 표본",
+  "url": "https://example.invalid/synthetic",
+  "retrieved_at": "2026-12-18",
+  "license": "합성 표본 — 실제 법령 아님, 테스트 전용",
+  "repealed": false,
+  "effective_until": null,
+  "source_id": "syn_installment_act",
+  "title": "합성 할부거래 표본법",
+  "kind": "law",
+  "version": "2026-07-01",
+  "effective_from": "2026-07-01",
+  "articles": [
+    {
+      "article_id": "syn_installment_act:16",
+      "article": "제16조",
+      "heading": "소비자의 항변권",
+      "text": "① 소비자는 할부계약이 체결된 후 사업자가 폐업하여 재화등의 공급을 받지 못한 경우에는 신용제공자에게 남은 할부금의 지급을 거절할 수 있다. 이 문장은 합성 표본이며 실제 조문이 아니다.\n② 소비자가 제1항에 따라 할부금의 지급을 거절하려는 경우에는 다음 각 호의 사항을 적은 서면을 신용제공자에게 보내야 한다.\n1. 계약 일자와 할부 결제 금액, 그리고 결제한 카드의 종류와 할부 개월 수를 적는다. 합성 표본 문장으로 길이를 늘린다.\n2. 사업자가 폐업하거나 영업을 종료하여 남은 수업을 받을 수 없게 된 사실과 그 날짜를 적는다. 합성 표본 문장이다.\n3. 공지 사진이나 안내 문자 등 영업 종료를 보여 주는 자료를 함께 붙인다. 합성 표본 문장으로 길이를 채운다.\n③ 신용제공자는 제2항의 서면을 받은 날부터 할부금 청구를 멈추어야 하며, 이미 받은 할부금은 반환하지 아니한다.",
+      "applies_to": [
+        "pilates",
+        "yoga",
+        "fitness"
+      ],
+      "claims": [
+        "installment_defense",
+        "closure_fact"
+      ]
+    },
+    {
+      "article_id": "syn_installment_act:17",
+      "article": "제17조",
+      "heading": "항변권 행사 기간",
+      "text": "소비자는 사업자의 폐업 사실을 안 날부터 90일 이내에 항변권을 행사하여야 한다. 이 조항은 합성 표본이다.",
+      "applies_to": [
+        "pilates",
+        "yoga",
+        "fitness"
+      ],
+      "claims": [
+        "installment_defense"
+      ]
+    }
+  ]
+}
