@@ -16,9 +16,10 @@
 한계: 글자 단위 대조다. 인용한 조항이 그 주장을 실제로 뒷받침하는지(법적 의미)는 보지 않는다.
 그 판단은 Personal 근거 검증(personal_grounding)과 사람 확인의 몫이다.
 
-코퍼스는 Corpus 프로토콜로 받는다. 구현 두 개를 함께 둔다:
+코퍼스는 Corpus 프로토콜로 받는다. 구현 세 개를 함께 둔다:
 - FileCorpus: data/sources/<category>/<source_id>.json 형식 계약을 직접 읽는 최소 로더
 - RowsCorpus: 검색 모듈 결과 행 dict(id, text, document_id, article, version, effective_from, ...)
+- ContractCorpus: 이용권 계약서 조항 (source_id "contract:<pass_id>", 조항 위치 = clause_id)
 """
 
 from __future__ import annotations
@@ -35,6 +36,7 @@ from pathlib import Path
 from typing import Protocol
 
 from app.schemas.common import Citation, ReasonCode
+from app.schemas.pass_ import Pass
 
 MIN_QUOTE_CHARS = 6  # 정규화 후 공백 제외 글자 수. "의", "한다" 같은 조각 인용은 근거가 아니다
 
@@ -259,6 +261,37 @@ class RowsCorpus:
 
     def get_source(self, source_id: str) -> CorpusSource | None:
         return self.sources.get(source_id)
+
+
+CONTRACT_SOURCE_PREFIX = "contract:"
+
+
+def contract_source_id(pass_id: str) -> str:
+    """이용권 계약서를 인용할 때 쓰는 source_id. 법·약관 문서 ID와 겹치지 않게 앞에 붙인다."""
+    return f"{CONTRACT_SOURCE_PREFIX}{pass_id}"
+
+
+@dataclass
+class ContractCorpus:
+    """이용권 하나의 계약서 조항을 인용 대조용 문서로 (조항 위치 = clause_id, 예: "c9").
+
+    서버가 가진 계약서 사실이 원문이다. 계약일부터 효력이 있고 끝나는 날은 두지 않는다.
+    """
+
+    source: CorpusSource
+
+    @classmethod
+    def from_pass(cls, p: Pass) -> ContractCorpus:
+        arts = [
+            CorpusArticle(article=c.clause_id, text=c.text, article_id=c.clause_id)
+            for c in p.contract.clauses
+        ]
+        sid = contract_source_id(p.pass_id)
+        meta = {"effective_from": p.contract.signed_on, "version": str(p.contract.version)}
+        return cls(_source_from_meta(sid, meta, arts))
+
+    def get_source(self, source_id: str) -> CorpusSource | None:
+        return self.source if source_id == self.source.source_id else None
 
 
 # --- 검증 -------------------------------------------------------------------------------

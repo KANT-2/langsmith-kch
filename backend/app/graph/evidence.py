@@ -6,6 +6,8 @@
   검색 색인과 따로 원문 파일을 다시 읽어 대조한다. 통과한 인용만 요청서에 붙는다
 - 근거가 없는 경로는 요청서에 MISSING_EVIDENCE가 남아 승인되지 않는다 (409 incomplete).
   어느 경로에도 근거가 없으면 그래프가 HOLD(citation_not_verified)로 둔다
+- 계약서 인용: 승계(S03)·영향 있는 휴업(S09-B) 요청서는 검색 대신 내 계약서 조항(양도·휴업)을
+  인용으로 붙이고 계약서 원문(ContractCorpus)과 대조한다. source_id는 "contract:<pass_id>"
 - 검색기·코퍼스는 처음 쓸 때 만든다. 만들다 실패하면 근거 없음으로 본다 (통과로 치지 않음)
 
 인용 ID는 "<경로>/<조항 청크 ID>~<문장 해시>". 같은 조항·같은 문장이면 같은 ID라 결정적이고,
@@ -15,6 +17,7 @@
 from __future__ import annotations
 
 import logging
+import re
 import threading
 from collections.abc import Iterable
 from dataclasses import dataclass, field
@@ -23,8 +26,13 @@ from pathlib import Path
 
 from app.rag.search import HybridSearcher, today_kst
 from app.rag.tools import build_searcher, citation_id_for, to_citation
-from app.schemas import Citation, Route
-from app.verify.citations import FileCorpus, validate_citations
+from app.schemas import Citation, Pass, Route
+from app.verify.citations import (
+    ContractCorpus,
+    FileCorpus,
+    contract_source_id,
+    validate_citations,
+)
 
 log = logging.getLogger(__name__)
 
@@ -71,6 +79,40 @@ class RouteEvidence:
 
     def missing(self, routes: Iterable[Route]) -> list[Route]:
         return [r for r in routes if not self.by_route.get(r)]
+
+
+# 계약서 조항 고르기 (제목+본문에 이 말이 있는 조항). 승계·휴업 공지는 법·약관보다
+# 내 계약서 조항이 직접 근거다 (PR #35 코멘트: S03 → c3, S09-B → c9)
+SUCCESSION_CLAUSE = re.compile(r"양도|승계|인수")
+SUSPENSION_CLAUSE = re.compile(r"휴업|휴관")
+_LEADING_NOTE = re.compile(r"^\s*\([^)]*\)\s*")  # "(가상 계약서) " 같은 앞 머리표
+
+
+def contract_citations(
+    p: Pass, route: Route, clause: re.Pattern[str], as_of: date | None = None
+) -> RouteEvidence:
+    """계약서에서 그 말이 든 조항을 인용으로 만들고 계약서 원문과 대조한다 (검색기 없이)."""
+    ev, day = RouteEvidence(), as_of or today_kst()
+    sid = contract_source_id(p.pass_id)
+    cands = [
+        Citation(
+            citation_id=f"{route.value}/{sid}:{c.clause_id}",
+            source_id=sid,
+            article=c.clause_id,
+            quote=quote_of(_LEADING_NOTE.sub("", c.text)),
+            source_version=str(p.contract.version),
+        )
+        for c in p.contract.clauses
+        if clause.search(f"{c.title} {c.text}")
+    ][:PER_ROUTE]
+    if not cands:
+        ev.notes.append(f"{route.value}: 계약서에 맞는 조항이 없음")
+        return ev
+    check = validate_citations(cands, as_of=day, corpus=ContractCorpus.from_pass(p))
+    ev.notes.extend(f"{route.value}: {cid} 거부 ({why})" for cid, why in check.rejected)
+    if check.passed:
+        ev.by_route[route] = list(check.passed)
+    return ev
 
 
 class EvidenceFinder:

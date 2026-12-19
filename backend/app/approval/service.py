@@ -10,15 +10,23 @@
 """
 
 from collections.abc import Iterable
+from datetime import date, datetime
 from typing import Protocol
+from zoneinfo import ZoneInfo
 
 from app.schemas import Case, Citation, Draft, DraftOrigin, DraftStatus, OutboxItem, RecordKind
+from app.verify.citations import CONTRACT_SOURCE_PREFIX, ContractCorpus, validate_citations
 from app.verify.wording import find_banned_words
 
 from . import snapshot
 from .store import InMemoryStore, new_id, now
 
 MAX_BODY = 5000
+KST = ZoneInfo("Asia/Seoul")
+
+
+def _today_kst() -> date:
+    return datetime.now(KST).date()
 
 
 class CitationVerifier(Protocol):
@@ -78,15 +86,31 @@ def _check_fresh(store: InMemoryStore, d: Draft) -> None:
         raise _stale(store, d)
 
 
-def _citation_issues(d: Draft, verifier: CitationVerifier | None) -> list[str]:
+def _citation_issues(
+    store: InMemoryStore, d: Draft, verifier: CitationVerifier | None
+) -> list[str]:
+    """계약서 인용은 저장소의 계약서와, 나머지(법·약관)는 verifier로 원문과 대조한다."""
     if not d.citations:
         return ["근거 인용이 없어요"]
+    contract = [c for c in d.citations if c.source_id.startswith(CONTRACT_SOURCE_PREFIX)]
+    public = [c for c in d.citations if not c.source_id.startswith(CONTRACT_SOURCE_PREFIX)]
+    issues: list[str] = []
+    if contract:
+        p = store.get_pass(_case(store, d).pass_id)
+        if p is None:
+            issues.append("계약서를 찾지 못해 인용을 대조할 수 없어요")
+        else:
+            corpus = ContractCorpus.from_pass(p)
+            check = validate_citations(contract, as_of=_today_kst(), corpus=corpus)
+            issues += [f"{cid}: {why.value}" for cid, why in check.rejected]
+    if not public:
+        return issues
     if verifier is None:  # 대조할 수 없으면 통과로 치지 않는다
-        return ["인용을 원문과 대조할 수 없어요"]
+        return [*issues, "인용을 원문과 대조할 수 없어요"]
     try:
-        return verifier.verify(d.citations)
+        return [*issues, *verifier.verify(public)]
     except Exception as e:
-        return [f"인용 검증 실행 실패: {type(e).__name__}"]
+        return [*issues, f"인용 검증 실행 실패: {type(e).__name__}"]
 
 
 def approve(
@@ -105,7 +129,7 @@ def approve(
             raise DraftError("busy", d, retry_after_s=2)
         _check_fresh(store, d)
         if not allow_incomplete:
-            issues = _citation_issues(d, verifier)
+            issues = _citation_issues(store, d, verifier)
             if issues or d.missing_info:
                 raise DraftError(
                     "incomplete", d, missing_info=d.missing_info, citation_issues=issues
