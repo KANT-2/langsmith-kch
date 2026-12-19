@@ -1,0 +1,27 @@
+{
+  "source_id": "installment_decree",
+  "title": "할부거래에 관한 법률 시행령",
+  "kind": "decree",
+  "issuer": "공정거래위원회 (소관부처, 대통령령 제36416호)",
+  "url": "https://www.law.go.kr/LSW/lsInfoP.do?lsiSeq=287001&efYd=20260701",
+  "version": "2026-07-01",
+  "effective_from": "2026-07-01",
+  "effective_until": null,
+  "repealed": false,
+  "retrieved_at": "2026-12-18",
+  "license": "저작권법 제7조 제1호(헌법ㆍ법률ㆍ조약ㆍ명령ㆍ조례 및 규칙)에 따른 비보호 저작물. 국가법령정보센터 게시 원문을 그대로 옮김",
+  "articles": [
+    {
+      "article_id": "installment_decree:art11",
+      "article": "제11조",
+      "heading": "소비자의 항변권 제한",
+      "text": "법 제16조제2항에서 “대통령령으로 정한 금액”이란 10만원을 말한다. 다만, 「여신전문금융업법」에 따른 신용카드를 사용하여 할부거래를 하는 경우에는 20만원을 말한다.",
+      "applies_to": [
+        "pass"
+      ],
+      "claims": [
+        "installment_defense"
+      ]
+    }
+  ]
+}

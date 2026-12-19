@@ -1,0 +1,55 @@
+{
+  "issuer": "합성 표본",
+  "url": "https://example.invalid/synthetic",
+  "retrieved_at": "2026-12-18",
+  "license": "합성 표본 — 실제 법령 아님, 테스트 전용",
+  "repealed": false,
+  "effective_until": null,
+  "source_id": "syn_pilates_terms",
+  "title": "합성 필라테스 표준약관 표본",
+  "kind": "standard_terms",
+  "version": "2026-07-20",
+  "effective_from": "2026-07-20",
+  "articles": [
+    {
+      "article_id": "syn_pilates_terms:9",
+      "article": "제9조",
+      "heading": "폐업 시 환급",
+      "text": "사업자가 폐업하여 이용권을 더 이상 제공할 수 없는 경우 사업자는 남은 이용 횟수에 해당하는 금액을 소비자에게 환급한다.",
+      "applies_to": [
+        "pilates",
+        "yoga"
+      ],
+      "claims": [
+        "closure_fact",
+        "refund_basis"
+      ]
+    },
+    {
+      "article_id": "syn_pilates_terms:10",
+      "article": "제10조",
+      "heading": "휴업 시 기간 연장",
+      "text": "사업자가 휴업하는 경우 휴업 기간만큼 이용 기간을 연장한다.",
+      "applies_to": [
+        "pilates",
+        "yoga"
+      ],
+      "claims": [
+        "suspension_fact",
+        "remedy_basis"
+      ]
+    },
+    {
+      "article_id": "syn_pilates_terms:11",
+      "article": "제11조",
+      "heading": "회원권 승계",
+      "text": "사업자가 영업을 양도하는 경우 양수인은 기존 회원의 남은 이용권을 승계한다.",
+      "applies_to": [
+        "pilates"
+      ],
+      "claims": [
+        "succession_terms"
+      ]
+    }
+  ]
+}

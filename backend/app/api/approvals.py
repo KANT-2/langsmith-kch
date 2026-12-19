@@ -6,7 +6,9 @@
 - 409 already_sent  이미 모의 발송된 요청서를 거절하려 함
 - 409 not_editable  발송·거절된 요청서를 고치려 함
 - 409 busy          같은 이용권의 새 공지를 처리 중. retry_after_s 뒤 다시 (사건 SSE가 끝나면)
-- 409 incomplete    근거 인용이 없거나 missing_info가 남음 (설정 ALLOW_INCOMPLETE_APPROVAL로 해제)
+- 409 incomplete    근거 인용이 없거나, 인용이 원문 대조(validate_citations)를 통과하지 못했거나
+                    missing_info가 남음. citation_issues에 대조 실패 사유
+                    (설정 ALLOW_INCOMPLETE_APPROVAL로 해제)
 - 422 banned_words  쓰지 않는 말 (words), invalid_body 빈 본문·너무 김 (max_length)
 """
 
@@ -51,7 +53,13 @@ def get_draft(draft_id: str, store: Store) -> Draft:
 @router.post("/{draft_id}/approve", response_model=Draft)
 def approve(draft_id: str, store: Store, request: Request):
     """보내는 값 없음. 두 번 눌러도 같은 결과, 모의 발송함 1건."""
-    return _call(service.approve, store, draft_id, request.app.state.allow_incomplete)
+    return _call(
+        service.approve,
+        store,
+        draft_id,
+        request.app.state.allow_incomplete,
+        getattr(request.app.state, "evidence", None),
+    )
 
 
 @router.post("/{draft_id}/reject", response_model=Draft)

@@ -1,0 +1,25 @@
+{
+  "source_id": "sample_old_terms",
+  "title": "표본 옛 약관 (폐지)",
+  "kind": "standard_terms",
+  "issuer": "표본(가상) 기관",
+  "url": "https://example.invalid/sample_old_terms",
+  "version": "2020-01-01",
+  "effective_from": "2020-01-01",
+  "effective_until": null,
+  "repealed": true,
+  "retrieved_at": "2026-12-18",
+  "license": "테스트용 가상 문장 (실제 법령·약관 원문 아님)",
+  "articles": [
+    {
+      "article_id": "sample_old_terms:art3",
+      "article": "제3조",
+      "heading": "환급",
+      "text": "사업자는 운영을 종료하는 경우 남은 이용료를 30일 이내에 환급한다.",
+      "applies_to": [
+        "pass"
+      ],
+      "claims": []
+    }
+  ]
+}
