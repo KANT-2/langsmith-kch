@@ -60,6 +60,8 @@ from .classify import (
     ClassifiedBy,
     Classifier,
     SuspensionImpact,
+    expiry_kept,
+    impact_signal,
     negated,
     rule_classifier,
     suspension_changes,
@@ -371,11 +373,14 @@ def _triage_suspension(d: Deps, st: State) -> State:
         )
     with d.store.lock:
         p = _pass(d.store, st["pass_id"])
-    if impact == SuspensionImpact.UNKNOWN or (
-        impact != SuspensionImpact.NONE and p.contract.expires_on is not None
-    ):
+    expiring = p.contract.expires_on is not None
+    # 기한이 있는 이용권에 '기한은 그대로'면 휴업만큼 쓸 수 있는 기간이 준다 (리뷰 011 #38)
+    kept = expiring and expiry_kept(_notice_body(d, st))
+    if impact == SuspensionImpact.UNKNOWN or kept or (impact != SuspensionImpact.NONE and expiring):
         if impact == SuspensionImpact.UNKNOWN:
             msg = "휴업이 예약·이용 기한에 영향을 주는지 아직 정해지지 않았어요"
+        elif kept:
+            msg = "이용 기한이 늘어나지 않는다고 적혀 있어 휴업만큼 쓸 수 있는 기간이 줄 수 있어요"
         else:
             msg = "이용 기한이 있는 이용권이라 휴업으로 기한이 줄어드는지 확인이 필요해요"
         return _finish(
@@ -405,6 +410,20 @@ async def triage(st: State, config: RunnableConfig) -> State:
     d, t, correction = _deps(config), st["cls"].notice_type, st["correction"]
     if t == NoticeType.SUSPENSION:
         return _triage_suspension(d, st)
+    if t == NoticeType.OTHER and impact_signal(_notice_body(d, st)):
+        # 분류는 '기타'지만 예약 취소·환불 같은 말이 있다 (영어 공지 등). 잘못된 SILENT 대신 확인
+        return _finish(
+            d,
+            st,
+            Decision.HOLD,
+            [ReasonCode.CLASSIFICATION_UNCERTAIN, *correction],
+            "공지 종류를 확실히 알 수 없지만 예약·이용권이 달라진다는 말이 있어요",
+            checklist=[
+                "센터에 운영·예약이 어떻게 되는지 물어봐 주세요",
+                "답을 받으면 그 내용을 새 공지로 넣어 주세요. 다시 판단할게요",
+            ],
+            **_common(st),
+        )
     if t == NoticeType.OTHER:
         reasons = [ReasonCode.NOT_RELEVANT, *correction]
         return _finish(d, st, Decision.SILENT, reasons, "돈이 걸린 변화가 아니에요", **_common(st))

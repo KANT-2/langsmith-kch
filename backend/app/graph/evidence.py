@@ -60,7 +60,10 @@ class ClauseSpec:
 
 # 요가·필라테스는 체육시설업이 아니다 (dispute_criteria_sports 【참고】: 체육시설업법상 미포함).
 # 그래서 요가·필라테스 이용권에는 요가ㆍ필라테스 표준약관을, 그 밖에는 체육시설업 기준을 쓴다
-_YOGA_PILATES = re.compile(r"필라테스|요가")
+# 요가 용품('요가매트 쇼핑몰')은 요가 수업이 아니다 (리뷰 011 #42)
+_YOGA_PILATES = re.compile(
+    r"필라테스|요가(?!\s*(?:매트|복|용품|웨어|블록|링|타월|양말|쇼핑|몰|의류|스토어|샵|숍))"
+)
 
 
 def required_clauses(route: Route, p: Pass) -> list[ClauseSpec]:
@@ -272,6 +275,26 @@ class EvidenceFinder:
         miss = [s.article_id for s in specs if s.article_id not in hit]
         note = f"{route.value}: 검색 상위 {SEARCH_K}에 필수 조항 {len(hit)}/{len(specs)}"
         return [note + (f" (놓침: {', '.join(miss)})" if miss else "")]
+
+    def required_issues(self, route: Route, p: Pass, citations: Iterable[Citation]) -> list[str]:
+        """운영 종료(S01) 요청서가 그 경로의 필수 조항을 모두 인용했는지 (리뷰 011 #33·#42).
+
+        표의 조항으로 인용을 다시 만들어 출처·조항 위치·인용문이 같은 것이 있어야 한다.
+        다른 경로의 조항으로 바꾸거나 필수 조항(센터 약관 등)을 빼면 문제로 돌려준다.
+        """
+        items = list(citations)
+        out = []
+        for spec in required_clauses(route, p):
+            try:
+                want = _spec_citation(route, spec, self.corpus())
+            except Exception as e:
+                return [f"필수 근거 확인 실패: {type(e).__name__}"]
+            if want is None or not any(
+                (c.source_id, c.article, c.quote) == (want.source_id, want.article, want.quote)
+                for c in items
+            ):
+                out.append(f"필수 근거 없음: {spec.article_id}")
+        return out
 
     def verify(self, citations: Iterable[Citation], as_of: date | None = None) -> list[str]:
         """승인 직전 확인. 문제 목록을 돌려준다 (비면 통과). 인용이 없어도 문제다."""

@@ -95,3 +95,39 @@ def test_single_item_notice_writes_only_that_item(client):
     assert list(ds) == ["business"]
     text = ds["business"]["body"]
     assert "예약 취소" in text and "기한 단축" not in text and "이용 기한을 줄이는" not in text
+
+
+# 리뷰 011 #38: 영향이 의심되는 휴업 공지는 SILENT가 아니라 HOLD (잘못된 SILENT가 가장 나쁨)
+REVIEW_011 = [
+    ("휴업합니다. 예약은 자동 연기됩니다.", "HOLD"),
+    ("휴업합니다. 기존 예약은 재예약이 필요합니다.", "HOLD"),
+    ("휴업 기간 동안 회원권 정지 처리됩니다.", "HOLD"),
+    ("휴업합니다. 기존 예약은 모두 무효입니다.", "ACTION"),
+    ("휴업합니다. All bookings are cancelled.", "HOLD"),
+    ("Temporary closure. All bookings are cancelled.", "HOLD"),
+    ("휴업합니다. 예약은 전부 취소됩니다.", "ACTION"),
+    ("휴업합니다. 예약 취소 여부는 미정입니다.", "HOLD"),
+    ("휴업합니다. 예약은 취소될 수 있습니다.", "HOLD"),
+]
+
+
+@pytest.mark.parametrize(("body", "decision"), REVIEW_011)
+def test_review_011_suspension_wording(client, body, decision):
+    case = notice(client, body=f"A필라테스 연남점 {body}")["case"]
+    assert case["decision"] == decision, (body, case["reasons"], case["summary"])
+
+
+def test_expiry_kept_on_expiring_pass_is_hold(client):
+    store = app.state.store
+    p = store.get_pass("pass-a")
+    p.contract.expires_on = __import__("datetime").date(2027, 3, 31)
+    store.save_pass(p)
+    body = "A필라테스 연남점 휴업합니다. 잔여 횟수는 유지되나 유효기간은 그대로입니다."
+    case = notice(client, body=body)["case"]
+    assert case["decision"] == "HOLD" and case["reasons"] == ["impact_unknown"]
+    assert "기간" in case["summary"]
+
+
+def test_expiry_kept_on_count_pass_stays_silent(client):
+    body = "A필라테스 연남점 하루 휴업합니다. 잔여 횟수는 유지되나 유효기간은 그대로입니다."
+    assert notice(client, body=body)["case"]["decision"] == "SILENT"

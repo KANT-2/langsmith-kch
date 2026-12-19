@@ -28,7 +28,10 @@ class InfoKind(StrEnum):
     EVIDENCE = "evidence"
 
 
-_EVIDENCE = re.compile(r"근거|조항|인용|법령|약관|판례")
+# 근거 자료를 다르게 부른 말도 근거다 (리뷰 011 #41: '자료 출처'·'규정 번호'·'참고 문서')
+_EVIDENCE = re.compile(
+    r"근거|조항|조문|인용|법령|법률|약관|판례|규정|출처|참고\s*(?:문서|자료)|기준표|고시"
+)
 # 이 말이 있으면 선택 목록에 걸려도 필수 ("승인번호가 적힌 영수증 사본")
 _REQUIRED_HINT = re.compile(
     r"승인\s*번호|연락처|전화|휴대\s*폰|이메일|성명|이름|회원\s*번호|카드\s*(?:번호|끝)"
@@ -77,7 +80,24 @@ _FORMATS: list[tuple[re.Pattern[str], re.Pattern[str], str]] = [
         "이메일은 name@example.com 모양으로",
     ),
 ]
+_FORMATS += [
+    (
+        re.compile(r"일자|날짜|결제일|계약일|등록일|개시일|만료일|해지일|납부일"),
+        re.compile(
+            r"(?:\d{4}\s*[-./년]\s*)?\d{1,2}\s*[-./월]\s*\d{1,2}\s*일?"
+            r"|매월\s*\d{1,2}\s*일|\d{1,2}\s*일"
+        ),
+        "날짜는 2026-12-19 또는 매월 25일 모양으로",
+    ),
+    (
+        re.compile(r"금액|결제액|이용료|할부금|잔액|원금|환급액|대금"),
+        re.compile(r"\d{1,3}(?:,\d{3})+\s*원?|\d+\s*(?:만\s*)?원?"),
+        "금액은 숫자로 (예: 300,000원)",
+    ),
+]
 _NOT_IN_VALUE = re.compile(r"[{}｛｝\n\r]|https?://|www\.", re.IGNORECASE)
+# 도메인처럼 보이는 값 ('abc.com'). 이메일 칸의 주소는 이메일 형식 검사로 따로 본다
+_DOMAIN = re.compile(r"(?<![@\w])[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}\b")
 
 
 def check_value(label: str, value: str) -> str | None:
@@ -87,7 +107,8 @@ def check_value(label: str, value: str) -> str | None:
         return "값이 비어 있어요"
     if len(v) > MAX_VALUE:
         return f"{MAX_VALUE}자 이하로 적어 주세요"
-    if _NOT_IN_VALUE.search(v) or injection_suspected(v):
+    email = re.fullmatch(r"[^@\s]+@[^@\s]+\.[A-Za-z]{2,}", v)
+    if _NOT_IN_VALUE.search(v) or injection_suspected(v) or (not email and _DOMAIN.search(v)):
         return "링크·괄호·여러 줄은 넣을 수 없어요"
     if banned := find_banned_words(v):
         return f"쓰지 않는 말이 있어요: {', '.join(banned)}"

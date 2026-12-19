@@ -110,3 +110,44 @@ def test_quote_is_first_line_and_substring():
     assert quote_of(text) == "소비자는 거절할 수 있다."
     long = "가" * 250 + "다. 나머지 문장"
     assert quote_of(long) == "가" * 250 + "다." and quote_of(long) in long
+
+
+def test_citation_from_other_route_is_rejected(client):
+    """리뷰 011 #33: 카드사 요청서 인용을 센터 약관 인용으로 바꾸면 승인 안 됨."""
+    app.state.allow_incomplete = False
+    ds = drafts(client, notice(client)["case"]["case_id"])
+    store = app.state.store
+    card = store.drafts[ds["card_company"]["draft_id"]]
+    card.citations = [c.model_copy() for c in store.drafts[ds["business"]["draft_id"]].citations]
+    r = _approve(client, card.draft_id)
+    assert r.status_code == 409 and r.json()["error"] == "incomplete"
+    issues = r.json()["citation_issues"]
+    assert any("다른 요청 경로" in i for i in issues)
+    assert any("필수 근거 없음: installment_act" in i for i in issues)
+    assert client.get("/api/outbox").json() == []
+
+
+def test_required_business_terms_cannot_be_dropped(client):
+    """리뷰 011 #42: 센터 약관 인용을 빼고 계약서 인용만 남기면 승인 안 됨."""
+    app.state.allow_incomplete = False
+    d = drafts(client, notice(client)["case"]["case_id"])["business"]
+    stored = app.state.store.drafts[d["draft_id"]]
+    stored.citations = [c for c in stored.citations if c.source_id.startswith("contract:")]
+    r = _approve(client, d["draft_id"])
+    assert r.status_code == 409 and r.json()["error"] == "incomplete"
+    assert any("필수 근거 없음" in i for i in r.json()["citation_issues"])
+
+
+def test_relabelled_citation_id_does_not_satisfy_required_clause(client):
+    """다른 경로 인용의 ID 앞부분만 바꿔도 필수 조항 대조에서 걸린다."""
+    app.state.allow_incomplete = False
+    ds = drafts(client, notice(client)["case"]["case_id"])
+    store = app.state.store
+    card = store.drafts[ds["card_company"]["draft_id"]]
+    card.citations = [
+        c.model_copy(update={"citation_id": "card_company/" + c.citation_id.split("/", 1)[1]})
+        for c in store.drafts[ds["business"]["draft_id"]].citations
+    ]
+    r = _approve(client, card.draft_id)
+    assert r.status_code == 409
+    assert any("필수 근거 없음" in i for i in r.json()["citation_issues"])
