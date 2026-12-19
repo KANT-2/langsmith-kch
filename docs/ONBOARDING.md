@@ -108,7 +108,7 @@ Mac이나 이 에러가 안 나는 Windows는 3장 그대로 하면 됩니다.
 | `backend/app/events/` | 공지 수신, 장부(해시·버전 비교), 사전 차단 | 1 |
 | `backend/app/passes/` | 이용권·계약서·결제·이용 기록 조회 도구 | 1 |
 | `backend/app/rag/` | 법·규정 원문 적재·청킹·색인, 검색 도구 | 2–3 |
-| `backend/app/graph/` | LangGraph 흐름과 ACTION/SILENT/HOLD 분기 (지금은 가짜 파이프라인 `stub_pipeline.py`) | 4 |
+| `backend/app/graph/` | LangGraph 흐름과 ACTION/SILENT/HOLD 분기 (`notice_graph.py`: 사전 확인 → 분류 → 기준 공지 → 분기 → 계약 → 근거 검색 → 요청서) | 4 |
 | `backend/app/agents/` | Deep Agents 메인 + 하위 3개 | 5 |
 | `backend/app/verify/` | 금액 계산·할부 요건·인용·버전 확인 (코드가 확정) | 5 |
 | `backend/app/approval/` | 승인·거절, 모의 발송함 | 7 |

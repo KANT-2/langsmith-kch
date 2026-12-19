@@ -60,6 +60,8 @@ class ReasonCode(StrEnum):
     MISSING_CONTRACT_INFO = "missing_contract_info"  # 회차·환불 조항 누락, 사진 흐림
     STATUS_CONFLICT = "status_conflict"  # 공지와 사업자 상태 조회가 어긋남
     CITATION_NOT_VERIFIED = "citation_not_verified"  # 인용 조항을 원문에서 못 찾음
+    # 종료·승계 낱말이 부정문·정상 운영과 함께 있음 (리뷰 010)
+    CLASSIFICATION_UNCERTAIN = "classification_uncertain"
     BRANCH_UNCLEAR = "branch_unclear"  # 업체명 없이 다른 지점 이름만 있어 내 지점인지 불확실
     # ACTION 쪽
     CLOSURE_WITH_REMAINING = "closure_with_remaining"  # 종료 + 남은 회차 + 미해결

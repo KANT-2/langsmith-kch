@@ -12,7 +12,7 @@ from app.api import stream as stream_api
 from app.api.deps import get_store
 from app.approval import service
 from app.approval.store import InMemoryStore, new_id, now
-from app.graph import stub_pipeline
+from app.graph import notice_graph
 from app.main import app
 from app.schemas import DraftStatus, Notice, Pass, ProgressEvent
 
@@ -242,9 +242,9 @@ def test_r004_1_old_notice_finishing_late_cannot_produce_sendable_draft(inject_a
     async def scenario():
         old_n, old_c = _accept(store, CLOSURE)
         new_n, new_c = _accept(store, CORRECTION, corrects_notice_id=old_n)
-        old_task = asyncio.create_task(stub_pipeline.run(store, old_c, old_n, "pass-a", 0.1))
+        old_task = asyncio.create_task(notice_graph.run(store, old_c, old_n, "pass-a", 0.1))
         await asyncio.sleep(inject_after)
-        await stub_pipeline.run(store, new_c, new_n, "pass-a", 0)
+        await notice_graph.run(store, new_c, new_n, "pass-a", 0)
         await old_task
         return old_c, new_c
 
