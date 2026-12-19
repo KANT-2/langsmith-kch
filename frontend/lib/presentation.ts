@@ -14,3 +14,8 @@ export function holdTitle(reasons: readonly string[]) {
     ? "요청서가 만들어지지 않아 승인하거나 보낼 수 없어요."
     : "확인할 자료가 더 필요해요.";
 }
+export const canApprove = (draft: Draft) =>
+  isPending(draft) && !!draft.citations?.length && !draft.missing_info?.length;
+
+export const invalidatePending = (drafts: Draft[]): Draft[] =>
+  drafts.map(d => isPending(d) ? { ...d, status: "invalidated" } : d);
