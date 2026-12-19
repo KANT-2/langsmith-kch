@@ -31,6 +31,10 @@ def _pg_pool_once():
 def pg_pool(_pg_pool_once):
     with _pg_pool_once.connection() as conn:
         conn.execute("TRUNCATE sessions CASCADE")
+        conn.execute("TRUNCATE workers")
+    from app.approval.pg_store import beat
+
+    beat(_pg_pool_once)  # 이 프로세스(워커)는 살아 있음
     return _pg_pool_once
 
 

@@ -55,6 +55,7 @@ from app.schemas import (
 from app.verify.money import summarize
 from app.verify.routes import plan_routes
 
+from . import personal_step
 from .classify import (
     ClassifiedBy,
     Classifier,
@@ -62,6 +63,7 @@ from .classify import (
     negated,
     rule_classifier,
     suspension_changes,
+    suspension_conflicts,
     suspension_impact,
 )
 from .evidence import (
@@ -186,6 +188,7 @@ class Deps:
     classifier: Classifier
     writer: DraftWriter = template_writer
     evidence: EvidenceFinder | None = None  # 없으면 근거 검색 없이 (요청서는 승인 불가로 남음)
+    personal_model: Any = None  # #20 Personal 판단 보조용 모델. 없으면 'Personal 미실행' 기록만
 
 
 class State(TypedDict, total=False):
@@ -298,22 +301,7 @@ async def classify(st: State, config: RunnableConfig) -> State:
             f"공지 분류: {cls.notice_type} ({CLASSIFIED_BY_TEXT[by]})",
             st["case_id"],
         )
-    if cls.notice_type in (NoticeType.CLOSURE, NoticeType.TRANSFER) and negated(
-        body, cls.notice_type
-    ):
-        # 종료·승계로 읽혔지만 '폐업하지 않습니다'·'정상 운영' 같은 말이 있음 → 확인 질문.
-        # 기준 공지를 바꾸지 않으므로 기존 대기 요청서도 그대로 둔다 (리뷰 010)
-        return _finish(
-            d,
-            {**st, "cls": cls},
-            Decision.HOLD,
-            [ReasonCode.CLASSIFICATION_UNCERTAIN],
-            "운영 종료·승계 공지인지 확실하지 않아요",
-            checklist=[
-                "공지에 '하지 않습니다'·'정상 운영' 같은 말이 있어요. 실제 내용을 확인해 주세요"
-            ],
-            classification=cls,
-        )
+    # 종료·승계 부정문('폐업하지 않습니다')의 HOLD는 order에서 (#39: 정정이면 HOLD여도 무효화)
     # 휴업 영향은 모델이 아니라 본문 규칙으로 읽는다 (AI 분류여도 같음)
     if cls.notice_type == NoticeType.SUSPENSION:
         return {"cls": cls, "impact": suspension_impact(body), "changes": suspension_changes(body)}
@@ -327,7 +315,11 @@ async def order(st: State, config: RunnableConfig) -> State:
     n = _notice(store, notice_id)
     superseded: str | None = None
     correction = [ReasonCode.CORRECTION_RECEIVED] if n.corrects_notice_id else []
-    if _relevant(n, cls, st.get("impact")):
+    uncertain = cls.notice_type in (NoticeType.CLOSURE, NoticeType.TRANSFER) and negated(
+        n.body, cls.notice_type
+    )
+    # 일반 부정문은 기존 요청서를 유지한다. 명시적 정정은 HOLD 전에도 무효화한다 (#39)
+    if correction or (_relevant(n, cls, st.get("impact")) and not uncertain):
         with store.lock:
             if not store.is_latest_relevant(pass_id, notice_id):
                 return _finish(d, st, Decision.SILENT, [NEWER[0]], NEWER[1], classification=cls)
@@ -336,7 +328,25 @@ async def order(st: State, config: RunnableConfig) -> State:
             if superseded is None and n.corrects_notice_id:
                 corrected = store.case_for_notice(pass_id, n.corrects_notice_id)
                 superseded = corrected.case_id if corrected else None
+    if uncertain:
+        return _finish(
+            d,
+            st,
+            Decision.HOLD,
+            [ReasonCode.CLASSIFICATION_UNCERTAIN, *correction],
+            "운영 종료·승계 공지인지 확실하지 않아요",
+            checklist=[
+                "공지에 '하지 않습니다'·'정상 운영' 같은 말이 있어요. 실제 내용을 확인해 주세요"
+            ],
+            classification=cls,
+            supersedes_case_id=superseded,
+        )
     return {"superseded": superseded, "correction": correction}
+
+
+def _notice_body(d: Deps, st: State) -> str:
+    with d.store.lock:
+        return _notice(d.store, st["notice_id"]).body
 
 
 def _triage_suspension(d: Deps, st: State) -> State:
@@ -344,6 +354,21 @@ def _triage_suspension(d: Deps, st: State) -> State:
     impact, correction = st.get("impact"), st["correction"]
     if impact == SuspensionImpact.AFFECTED:
         return {}  # 계약 확인 → 근거(계약서 휴업 조항) → 요청서
+    if impact == SuspensionImpact.CONFLICT:
+        items = "·".join(suspension_conflicts(_notice_body(d, st)))
+        return _finish(
+            d,
+            st,
+            Decision.HOLD,
+            [ReasonCode.IMPACT_UNKNOWN, *correction],
+            f"공지에 {items} 내용이 서로 다르게 적혀 있어요 (유지·변경·미정이 함께 있음)",
+            checklist=[
+                f"센터에 {items}이 실제로 어떻게 되는지 서면으로 물어봐 주세요",
+                "공지 원문(캡처)을 남겨 두세요",
+                "답을 받으면 그 내용을 새 공지로 넣어 주세요. 다시 판단할게요",
+            ],
+            **_common(st),
+        )
     with d.store.lock:
         p = _pass(d.store, st["pass_id"])
     if impact == SuspensionImpact.UNKNOWN or (
@@ -412,6 +437,44 @@ async def contract(st: State, config: RunnableConfig) -> State:
             **_common(st),
         )
     return {}
+
+
+async def personal(st: State, config: RunnableConfig) -> State:
+    """#20 Personal 판단 보조 (app/graph/personal_step.py). 낮추면 따르고, 올리지는 않는다."""
+    d, case_id, pass_id = _deps(config), st["case_id"], st["pass_id"]
+    with d.store.lock:
+        p, n = _pass(d.store, pass_id), _notice(d.store, st["notice_id"])
+        prev = d.store.latest_case_for_pass(pass_id, exclude=case_id)
+    cls = st["cls"]
+    remaining = summarize(p).remaining_sessions
+    impact_confirmed = {
+        NoticeType.CLOSURE: remaining > 0,
+        NoticeType.TRANSFER: True,
+        NoticeType.SUSPENSION: st.get("impact") == SuspensionImpact.AFFECTED,
+    }.get(cls.notice_type)
+    inp = personal_step.build_input(
+        p=p,
+        notice_body=n.body,
+        notice_type=cls.notice_type,
+        remaining_sessions=remaining,
+        impact_confirmed=impact_confirmed,
+        correction=bool(n.corrects_notice_id),
+        previous_artifact=bool(prev and prev.draft_ids),
+    )
+    v = await personal_step.consult(d.personal_model, inp)
+    with d.store.lock:
+        d.store.record(RecordKind.DECIDED, v.note, case_id)
+    if not v.follow or v.decision is None:
+        return {}
+    return _finish(
+        d,
+        st,
+        v.decision,
+        [*v.reasons, *st["correction"]],
+        f"개인 판단(Personal)이 {v.decision.value}로 판단했어요",
+        checklist=list(v.checklist) or ["공지 내용과 내 이용권 상황을 확인해 주세요"],
+        **_common(st),
+    )
 
 
 class Kind(StrEnum):
@@ -648,13 +711,23 @@ async def draft(st: State, config: RunnableConfig) -> State:
     return {"done": True}
 
 
-ORDER = ["precheck", "classify", "order", "triage", "contract", "rules_search", "draft"]
+ORDER = [
+    "precheck",
+    "classify",
+    "order",
+    "triage",
+    "contract",
+    "personal",
+    "rules_search",
+    "draft",
+]
 NODES = {
     "precheck": precheck,
     "classify": classify,
     "order": order,
     "triage": triage,
     "contract": contract,
+    "personal": personal,
     "rules_search": rules_search,
     "draft": draft,
 }
@@ -684,8 +757,16 @@ async def run(
     classifier: Classifier | None = None,
     writer: DraftWriter | None = None,
     evidence: EvidenceFinder | None = None,
+    personal_model: Any = None,
 ) -> None:
-    deps = Deps(store, delay, classifier or rule_classifier, writer or template_writer, evidence)
+    deps = Deps(
+        store,
+        delay,
+        classifier or rule_classifier,
+        writer or template_writer,
+        evidence,
+        personal_model,
+    )
     try:
         await GRAPH.ainvoke(
             {"case_id": case_id, "notice_id": notice_id, "pass_id": pass_id},

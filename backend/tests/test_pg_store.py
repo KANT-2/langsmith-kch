@@ -11,7 +11,14 @@ from pathlib import Path
 import pytest
 
 from app.approval import service
-from app.approval.pg_store import RESTART_DETAIL, PgStore, init_db
+from app.approval.pg_store import (
+    RESTART_DETAIL,
+    WORKER_ID,
+    PgStore,
+    beat,
+    init_db,
+    recover_abandoned,
+)
 from app.approval.store import new_id, now
 from app.graph import notice_graph
 from app.schemas import Case, Decision, DraftStatus, Notice, ReasonCode, RecordKind
@@ -39,8 +46,18 @@ def process(store: PgStore, body: str = CLOSURE, **kw) -> Case:
 
 
 def restart(store: PgStore) -> PgStore:
-    init_db(store.pool)
+    """옛 프로세스가 죽고(표시 끊김) 새 워커가 떠서 init_db를 부른 상태."""
+    _kill(store.pool, WORKER_ID)
+    init_db(store.pool, worker_id=new_id("worker"))
     return PgStore(store.pool, store.session_id)
+
+
+def _kill(pool, worker_id: str) -> None:
+    with pool.connection() as conn:
+        conn.execute(
+            "UPDATE workers SET seen_at = now() - interval '1 hour' WHERE worker_id = %s",
+            (worker_id,),
+        )
 
 
 @pytest.fixture
@@ -172,3 +189,51 @@ def test_filled_info_survives_restart(seeded):
     assert (
         service.approve(store, new.draft_id, allow_incomplete=True).status == DraftStatus.MOCK_SENT
     )
+
+
+def test_unexpected_exception_rolls_back_prior_writes(seeded):
+    """예상하지 못한 예외(파이썬 오류)는 구간의 쓰기를 모두 되돌린다 (나경 QA 12/18)."""
+    with pytest.raises(RuntimeError):
+        with seeded.lock:
+            seeded.record(RecordKind.DECIDED, "되돌려야 할 기록")
+            with seeded.lock:  # 안쪽 구간에서 나도 바깥 트랜잭션 전체가 되돌아간다
+                seeded.save_pass(user("pass-x"))
+                raise RuntimeError("boom")
+    assert all(r.message != "되돌려야 할 기록" for r in seeded.list_records())
+    assert seeded.get_pass("pass-x") is None
+
+
+def test_stale_draft_keeps_invalidation(seeded):
+    """의도한 결과(StaleDraft)는 무효 처리를 남긴다 (KeepWrites)."""
+    draft_id = process(seeded).draft_ids[0]
+    with seeded.lock:
+        seeded.save_pass(user("pass-a", usage__used_sessions=9))
+    with pytest.raises(service.StaleDraft):
+        service.approve(seeded, draft_id, allow_incomplete=True)
+    assert restart(seeded).get_draft(draft_id).status == DraftStatus.INVALIDATED
+
+
+def test_new_worker_leaves_live_workers_jobs_alone(seeded):
+    """무중단 배포로 두 워커가 겹쳐도 새 워커의 시작 정리는 살아 있는 워커 작업을 그대로 둔다."""
+    n = Notice(notice_id=new_id("notice"), channel="manual", received_at=now(), body=CLOSURE)
+    with seeded.lock:
+        case_id = seeded.accept_notice(n, "pass-a")
+    beat(seeded.pool, WORKER_ID)  # 첫 워커는 살아 있음
+
+    assert init_db(seeded.pool, worker_id="w-second") == 0
+    assert seeded.run_status(case_id) == ("running", "")
+
+    _kill(seeded.pool, WORKER_ID)  # 첫 워커가 죽으면 다음 정리에서 오류로
+    assert recover_abandoned(seeded.pool, "w-second") == 1
+    assert seeded.run_status(case_id) == ("error", RESTART_DETAIL)
+
+
+def test_job_without_owner_is_recovered(seeded):
+    """owner 컬럼 이전에 남은 처리 중 작업(owner 없음)은 맡은 워커가 없으니 정리한다."""
+    n = Notice(notice_id=new_id("notice"), channel="manual", received_at=now(), body=CLOSURE)
+    with seeded.lock:
+        case_id = seeded.accept_notice(n, "pass-a")
+    with seeded.pool.connection() as conn:
+        conn.execute("UPDATE runs SET owner = NULL WHERE case_id = %s", (case_id,))
+    assert recover_abandoned(seeded.pool, "w-other") == 1
+    assert seeded.run_status(case_id) == ("error", RESTART_DETAIL)

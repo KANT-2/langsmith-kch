@@ -24,7 +24,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from app.approval.pg_store import PgStore, init_db, open_pool
+from app.approval.pg_store import Heartbeat, PgStore, init_db, open_pool
 from app.approval.store import InMemoryStore
 
 if TYPE_CHECKING:
@@ -217,7 +217,8 @@ def make_registry(settings: "Settings") -> SessionRegistry | PgSessionRegistry:
         return SessionRegistry(**kw)
     pool = open_pool(settings.database_url)
     if cleaned := init_db(pool):
-        log.warning("재시작 전 처리 중이던 사건 %d건을 오류로 정리했습니다", cleaned)
+        log.warning("멈춘 워커가 남긴 처리 중 사건 %d건을 오류로 정리했습니다", cleaned)
+    Heartbeat(pool).start()  # 살아 있다는 표시 + 죽은 워커 작업 정리 (겹친 워커는 건드리지 않음)
     return PgSessionRegistry(pool, **kw)
 
 
