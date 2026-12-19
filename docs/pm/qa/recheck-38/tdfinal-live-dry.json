@@ -1,0 +1,67 @@
+{
+  "mode": "dry_run",
+  "model": "openai:gpt-4o-mini",
+  "commit": "15f7a69b78c8e87734b5f9bec2dfcbca6c890252",
+  "dirty": false,
+  "provenance_error": false,
+  "started_at": "2026-12-18T05:22:22.012953+00:00",
+  "fixtures_sha256": {
+    "classification.json": "11413b66685a66f84d357a6dbb5ca7ba1ef15c22bb858d5de84357ce70580e37",
+    "classification_holdout.json": "5d9fcac2a90f74d4822e70cfd9446ebd202613a2654f94ef7fc522d769e0c382",
+    "pipeline.json": "32362df39f6e763f6451fbae21e73cd8a5d86e44087a1c0cf5928a1d62b0344f",
+    "pipeline_holdout.json": "d8955ac708cb79e48d80fd2ae80ac1c40cdbb2f66f9a76771246965686f8eccd",
+    "inputs.json": "2e0ca0750b6d87f8da504e8ddfd08d7542424f27c225f150bf14485cb7ff9244",
+    "expected_plans.json": "8de3390354e60abfff91e88f773e8f18e5890812d75090d6b0531567d7ec3beb",
+    "synthetic_corpus.json": "4a7a1edb6b312d828355dd8328c19c2e56478ab7be53dc1fcefbb795f7eff86e"
+  },
+  "environment": {
+    "provider": "openai",
+    "provider_package_installed": true,
+    "provider_key_present": false,
+    "langsmith_key_present": false
+  },
+  "split": "all",
+  "traced": false,
+  "planned_calls": {
+    "classifier_max": 108,
+    "pipeline_agent_max": 40,
+    "pipeline_single_call": 20,
+    "policy_single_call": 48,
+    "repeat": 1,
+    "total_max": 216
+  },
+  "selection": {
+    "mode": "all",
+    "case_ids": null,
+    "planned_calls": {
+      "per_repeat": 216,
+      "repeat": 1,
+      "classifier_max": 108,
+      "pipeline_agent_max": 40,
+      "pipeline_single_call": 20,
+      "policy_single_call": 48,
+      "total_max": 216
+    }
+  },
+  "cost": {
+    "price_per_mtok": {
+      "input": 0.15,
+      "cached_input": 0.075,
+      "output": 0.6
+    },
+    "price_source": "OpenAI model page (gpt-4o-mini), retrieved 2026-12-16; listed as deprecated",
+    "prompt_upper_bound": 5513,
+    "planned_calls_max": 216,
+    "per_call_max_input_tokens": 20000,
+    "per_call_max_output_tokens": 512,
+    "per_call_worst_usd": 0.003307,
+    "worst_case_usd": 0.714355,
+    "cap_usd": 5.0,
+    "within_cap": true,
+    "refusals": [
+      "provider_key_missing"
+    ]
+  },
+  "ready_for_live": false,
+  "passed": null
+}

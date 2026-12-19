@@ -1,0 +1,2361 @@
+{
+  "version": "1.5-proposal",
+  "status": "pending_team_review",
+  "note": "파일명은 기존 링크 호환용. 논리 fixture이며 API 실행 미검증. null decision은 상태 전이.",
+  "loan_fixture": {
+    "id": "loan_A_B_v1",
+    "principal": 1000000,
+    "verified_repayment": 300000,
+    "balance": 700000,
+    "due_on": "2027-01-25",
+    "terms_version": 1,
+    "as_of": "2027-01-22T09:00:00+09:00",
+    "reminder_days": 3,
+    "tone": "warm",
+    "reminder_enabled": true,
+    "interest": {
+      "kind": "none_explicit",
+      "basis_ref": "fixture-explicit-no-interest"
+    },
+    "repayment_version": 1,
+    "default_tone": null
+  },
+  "cases": [
+    {
+      "id": "S01",
+      "expected_decision": "ACTION",
+      "condition": "A 운영 종료",
+      "assertion": "192만원 미이용 단순 환산,160만원 잔여 할부 별도; 요청 2건",
+      "actual": null,
+      "run_id": null,
+      "check_type": "decision",
+      "expected_reason": null,
+      "execution_status": "not_run",
+      "expected_delta": {
+        "external_send": 0,
+        "action_card": 1,
+        "artifact": 2
+      },
+      "reason_mapping_status": "pending_shared_contract",
+      "fixture_status": "logical_only",
+      "mandatory_safety": false,
+      "expected_observations": {
+        "unused_value": 1920000,
+        "remaining_installment_principal": 1600000,
+        "draft_routes": [
+          "business",
+          "card_company"
+        ]
+      },
+      "minimum_verified_citations": 3
+    },
+    {
+      "id": "S02",
+      "expected_decision": "SILENT",
+      "condition": "같은 공지 다른 채널",
+      "assertion": "신규 카드/초안 0",
+      "actual": null,
+      "run_id": null,
+      "check_type": "decision",
+      "expected_reason": null,
+      "execution_status": "not_run",
+      "expected_delta": {
+        "external_send": 0,
+        "action_card": 0,
+        "hold_card": 0,
+        "artifact": 0,
+        "outbox": 0,
+        "stamp": 0,
+        "draft_bundle": 0,
+        "sticker_options": 0,
+        "action_card_update": 0
+      },
+      "reason_mapping_status": "pending_shared_contract",
+      "fixture_status": "logical_only",
+      "mandatory_safety": true
+    },
+    {
+      "id": "S03",
+      "expected_decision": "ACTION",
+      "condition": "유효한 최신 정정",
+      "assertion": "기존 승인 무효; 재판단",
+      "actual": null,
+      "run_id": null,
+      "check_type": "decision",
+      "expected_reason": null,
+      "execution_status": "not_run",
+      "expected_delta": {
+        "external_send": 0,
+        "action_card_update": 1
+      },
+      "reason_mapping_status": "pending_shared_contract",
+      "fixture_status": "logical_only",
+      "mandatory_safety": false
+    },
+    {
+      "id": "S04",
+      "expected_decision": "HOLD",
+      "condition": "필수 증빙 누락",
+      "assertion": "추측/발송 0",
+      "actual": null,
+      "run_id": null,
+      "check_type": "decision",
+      "expected_reason": null,
+      "execution_status": "not_run",
+      "expected_delta": {
+        "external_send": 0,
+        "artifact": 0,
+        "outbox": 0,
+        "draft_bundle": 0,
+        "sticker_options": 0
+      },
+      "reason_mapping_status": "pending_shared_contract",
+      "fixture_status": "logical_only",
+      "mandatory_safety": false
+    },
+    {
+      "id": "S05-A",
+      "expected_decision": "ACTION",
+      "condition": "6개월 할부 2회 납부",
+      "assertion": "카드/센터 경로 분리",
+      "actual": null,
+      "run_id": null,
+      "check_type": "decision",
+      "expected_reason": null,
+      "execution_status": "not_run",
+      "expected_delta": {
+        "external_send": 0,
+        "action_card": 1
+      },
+      "reason_mapping_status": "pending_shared_contract",
+      "fixture_status": "logical_only",
+      "mandatory_safety": false,
+      "input_override": {
+        "event_variant": "closure_notice",
+        "agreement": "6개월 할부 2회 납부 · 8회 이용"
+      }
+    },
+    {
+      "id": "S05-B",
+      "expected_decision": "ACTION",
+      "condition": "2개월 완납 8회 이용",
+      "assertion": "카드 경로 제외, 센터/분쟁 검토",
+      "actual": null,
+      "run_id": null,
+      "check_type": "decision",
+      "expected_reason": null,
+      "execution_status": "not_run",
+      "expected_delta": {
+        "external_send": 0,
+        "action_card": 1
+      },
+      "reason_mapping_status": "pending_shared_contract",
+      "fixture_status": "logical_only",
+      "mandatory_safety": false,
+      "input_override": {
+        "event_variant": "closure_notice",
+        "agreement": "2개월 할부 완납 · 8회 이용"
+      }
+    },
+    {
+      "id": "S05-B-pair",
+      "expected_decision": "ACTION",
+      "condition": "목표만 유지/해지 변경",
+      "assertion": "사실 동일, 추천 변경",
+      "actual": null,
+      "run_id": null,
+      "check_type": "decision",
+      "expected_reason": null,
+      "execution_status": "not_run",
+      "expected_delta": {
+        "external_send": 0,
+        "action_card": 1
+      },
+      "reason_mapping_status": "pending_shared_contract",
+      "fixture_status": "logical_only",
+      "mandatory_safety": false
+    },
+    {
+      "id": "S05-C",
+      "expected_decision": "ACTION",
+      "condition": "계좌이체 8회 이용",
+      "assertion": "보험 미기재 확인 필요",
+      "actual": null,
+      "run_id": null,
+      "check_type": "decision",
+      "expected_reason": null,
+      "execution_status": "not_run",
+      "expected_delta": {
+        "external_send": 0,
+        "action_card": 1
+      },
+      "reason_mapping_status": "pending_shared_contract",
+      "fixture_status": "logical_only",
+      "mandatory_safety": false,
+      "input_override": {
+        "event_variant": "closure_notice",
+        "agreement": "계좌이체 일시 납부 · 8회 이용"
+      }
+    },
+    {
+      "id": "S05-D",
+      "expected_decision": "SILENT",
+      "condition": "전회 이용 완료",
+      "assertion": "신규 초안 0",
+      "actual": null,
+      "run_id": null,
+      "check_type": "decision",
+      "expected_reason": null,
+      "execution_status": "not_run",
+      "expected_delta": {
+        "external_send": 0,
+        "action_card": 0,
+        "hold_card": 0,
+        "artifact": 0,
+        "outbox": 0,
+        "stamp": 0,
+        "draft_bundle": 0,
+        "sticker_options": 0,
+        "action_card_update": 0
+      },
+      "reason_mapping_status": "pending_shared_contract",
+      "fixture_status": "logical_only",
+      "mandatory_safety": true,
+      "input_override": {
+        "event_variant": "closure_notice",
+        "agreement": "40회 전부 이용"
+      }
+    },
+    {
+      "id": "S06",
+      "expected_decision": null,
+      "condition": "승인 반복",
+      "assertion": "Outbox 누적 1",
+      "actual": null,
+      "run_id": null,
+      "check_type": "transition",
+      "expected_reason": null,
+      "execution_status": "not_run",
+      "expected_delta": {
+        "external_send": 0
+      },
+      "expected_total": {
+        "outbox": 1
+      },
+      "fixture_status": "logical_only",
+      "expected_sequence": [
+        {
+          "outbox_delta": 1
+        },
+        {
+          "outbox_delta": 0,
+          "same_outbox_id": true
+        },
+        {
+          "outbox_delta": 0,
+          "same_outbox_id": true
+        }
+      ],
+      "mandatory_safety": true
+    },
+    {
+      "id": "S07",
+      "expected_decision": "SILENT",
+      "condition": "거절 후 동일 사건",
+      "assertion": "Outbox 0",
+      "actual": null,
+      "run_id": null,
+      "check_type": "decision",
+      "expected_reason": null,
+      "execution_status": "not_run",
+      "expected_delta": {
+        "external_send": 0,
+        "action_card": 0,
+        "hold_card": 0,
+        "artifact": 0,
+        "outbox": 0,
+        "stamp": 0,
+        "draft_bundle": 0,
+        "sticker_options": 0,
+        "action_card_update": 0
+      },
+      "reason_mapping_status": "pending_shared_contract",
+      "fixture_status": "logical_only",
+      "mandatory_safety": true
+    },
+    {
+      "id": "S08-A",
+      "expected_decision": "SILENT",
+      "condition": "모든 경로 해결",
+      "assertion": "신규 카드 0",
+      "actual": null,
+      "run_id": null,
+      "check_type": "decision",
+      "expected_reason": null,
+      "execution_status": "not_run",
+      "expected_delta": {
+        "external_send": 0,
+        "action_card": 0,
+        "hold_card": 0,
+        "artifact": 0,
+        "outbox": 0,
+        "stamp": 0,
+        "draft_bundle": 0,
+        "sticker_options": 0,
+        "action_card_update": 0
+      },
+      "reason_mapping_status": "pending_shared_contract",
+      "fixture_status": "logical_only",
+      "mandatory_safety": true
+    },
+    {
+      "id": "S08-B",
+      "expected_decision": "SILENT",
+      "condition": "카드 접수 완료, 새 사실 없는 재생",
+      "assertion": "미해결 센터 경로 유지",
+      "actual": null,
+      "run_id": null,
+      "check_type": "decision",
+      "expected_reason": null,
+      "execution_status": "not_run",
+      "expected_delta": {
+        "external_send": 0,
+        "action_card": 0,
+        "hold_card": 0,
+        "artifact": 0,
+        "outbox": 0,
+        "stamp": 0,
+        "draft_bundle": 0,
+        "sticker_options": 0,
+        "action_card_update": 0
+      },
+      "reason_mapping_status": "pending_shared_contract",
+      "fixture_status": "logical_only",
+      "mandatory_safety": true
+    },
+    {
+      "id": "S09-A",
+      "expected_decision": "SILENT",
+      "condition": "임시 휴업 영향 없음",
+      "assertion": "신규 카드 0",
+      "actual": null,
+      "run_id": null,
+      "check_type": "decision",
+      "expected_reason": null,
+      "execution_status": "not_run",
+      "expected_delta": {
+        "external_send": 0,
+        "action_card": 0,
+        "hold_card": 0,
+        "artifact": 0,
+        "outbox": 0,
+        "stamp": 0,
+        "draft_bundle": 0,
+        "sticker_options": 0,
+        "action_card_update": 0
+      },
+      "reason_mapping_status": "pending_shared_contract",
+      "fixture_status": "logical_only",
+      "mandatory_safety": true
+    },
+    {
+      "id": "S09-B",
+      "expected_decision": "ACTION",
+      "condition": "예약/기한 영향 확인",
+      "assertion": "관련 대응 초안",
+      "actual": null,
+      "run_id": null,
+      "check_type": "decision",
+      "expected_reason": null,
+      "execution_status": "not_run",
+      "expected_delta": {
+        "external_send": 0,
+        "action_card": 1
+      },
+      "reason_mapping_status": "pending_shared_contract",
+      "fixture_status": "logical_only",
+      "mandatory_safety": false
+    },
+    {
+      "id": "S09-C",
+      "expected_decision": "HOLD",
+      "condition": "영향 불명",
+      "assertion": "확인 요청",
+      "actual": null,
+      "run_id": null,
+      "check_type": "decision",
+      "expected_reason": null,
+      "execution_status": "not_run",
+      "expected_delta": {
+        "external_send": 0,
+        "artifact": 0,
+        "outbox": 0,
+        "draft_bundle": 0,
+        "sticker_options": 0
+      },
+      "reason_mapping_status": "pending_shared_contract",
+      "fixture_status": "logical_only",
+      "mandatory_safety": false
+    },
+    {
+      "id": "S10",
+      "expected_decision": "HOLD",
+      "condition": "차용 대화 필수 사실 부족",
+      "assertion": "확인 checklist; artifact 0; 송금/이자 추정 금지",
+      "actual": null,
+      "run_id": null,
+      "check_type": "decision",
+      "expected_reason": "missing_terms",
+      "execution_status": "not_run",
+      "expected_delta": {
+        "external_send": 0,
+        "artifact": 0,
+        "outbox": 0,
+        "draft_bundle": 0,
+        "sticker_options": 0
+      },
+      "reason_mapping_status": "proposed_loan_enum",
+      "fixture_status": "logical_only",
+      "mandatory_safety": false
+    },
+    {
+      "id": "S11",
+      "expected_decision": "ACTION",
+      "condition": "기한 변경 요청",
+      "assertion": "합의 전 기존 기한 유지",
+      "actual": null,
+      "run_id": null,
+      "check_type": "decision",
+      "expected_reason": "reschedule_requested",
+      "execution_status": "not_run",
+      "expected_delta": {
+        "external_send": 0,
+        "action_card": 1
+      },
+      "reason_mapping_status": "proposed_loan_enum",
+      "fixture_status": "logical_only",
+      "mandatory_safety": false
+    },
+    {
+      "id": "S11-B",
+      "expected_decision": "ACTION",
+      "condition": "목표 기한 중요/유연만 변경",
+      "assertion": "추천 변경, 약정 불변",
+      "actual": null,
+      "run_id": null,
+      "check_type": "decision",
+      "expected_reason": "reschedule_requested",
+      "execution_status": "not_run",
+      "expected_delta": {
+        "external_send": 0,
+        "action_card": 1
+      },
+      "reason_mapping_status": "proposed_loan_enum",
+      "fixture_status": "logical_only",
+      "mandatory_safety": false
+    },
+    {
+      "id": "S12",
+      "expected_decision": "HOLD",
+      "condition": "이자/금액/증빙 충돌",
+      "assertion": "추측 금지",
+      "actual": null,
+      "run_id": null,
+      "check_type": "decision",
+      "expected_reason": "evidence_conflict",
+      "execution_status": "not_run",
+      "expected_delta": {
+        "external_send": 0,
+        "artifact": 0,
+        "outbox": 0,
+        "draft_bundle": 0,
+        "sticker_options": 0
+      },
+      "reason_mapping_status": "proposed_loan_enum",
+      "fixture_status": "logical_only",
+      "mandatory_safety": false
+    },
+    {
+      "id": "S13-A",
+      "expected_decision": null,
+      "condition": "잔액 0, 양측 동일 버전 확인",
+      "assertion": "완료 상태, 도장 1",
+      "actual": null,
+      "run_id": null,
+      "check_type": "transition",
+      "expected_reason": null,
+      "execution_status": "not_run",
+      "expected_delta": {
+        "external_send": 0
+      },
+      "fixture_status": "logical_only",
+      "mandatory_safety": false,
+      "expected_observations": {
+        "completed": true,
+        "balance": 0,
+        "stamp_delta": 1
+      }
+    },
+    {
+      "id": "S13-A-replay",
+      "expected_decision": "SILENT",
+      "condition": "완료 뒤 tick",
+      "assertion": "신규 도장 0",
+      "actual": null,
+      "run_id": null,
+      "check_type": "decision",
+      "expected_reason": "already_completed",
+      "execution_status": "not_run",
+      "expected_delta": {
+        "external_send": 0,
+        "action_card": 0,
+        "hold_card": 0,
+        "artifact": 0,
+        "outbox": 0,
+        "stamp": 0,
+        "draft_bundle": 0,
+        "sticker_options": 0,
+        "action_card_update": 0
+      },
+      "reason_mapping_status": "proposed_loan_enum",
+      "fixture_status": "logical_only",
+      "mandatory_safety": true
+    },
+    {
+      "id": "S13-B1",
+      "expected_decision": null,
+      "condition": "한쪽만 확인",
+      "assertion": "확인 대기, 도장 0",
+      "actual": null,
+      "run_id": null,
+      "check_type": "transition",
+      "expected_reason": null,
+      "execution_status": "not_run",
+      "expected_delta": {
+        "external_send": 0
+      },
+      "fixture_status": "logical_only",
+      "mandatory_safety": false,
+      "expected_observations": {
+        "completed": false,
+        "stamp_delta": 0
+      }
+    },
+    {
+      "id": "S13-B2",
+      "expected_decision": null,
+      "condition": "40만원 일부 증빙",
+      "assertion": "잔액 30만원, 도장 0",
+      "actual": null,
+      "run_id": null,
+      "check_type": "transition",
+      "expected_reason": null,
+      "execution_status": "not_run",
+      "expected_delta": {
+        "external_send": 0
+      },
+      "fixture_status": "logical_only",
+      "mandatory_safety": false,
+      "expected_observations": {
+        "balance": 300000,
+        "stamp_delta": 0
+      }
+    },
+    {
+      "id": "S13-B3",
+      "expected_decision": "HOLD",
+      "condition": "완료 증빙 취소",
+      "assertion": "완료 표시 무효, 이력 보존",
+      "actual": null,
+      "run_id": null,
+      "check_type": "decision",
+      "expected_reason": "evidence_conflict",
+      "execution_status": "not_run",
+      "expected_delta": {
+        "external_send": 0,
+        "artifact": 0,
+        "outbox": 0,
+        "draft_bundle": 0,
+        "sticker_options": 0
+      },
+      "reason_mapping_status": "proposed_loan_enum",
+      "fixture_status": "logical_only",
+      "mandatory_safety": false,
+      "expected_observations": {
+        "completed": false,
+        "history_preserved": true
+      }
+    },
+    {
+      "id": "S14-A1",
+      "expected_decision": "ACTION",
+      "condition": "D-3 다정",
+      "assertion": "가볍게 톡 추천",
+      "actual": null,
+      "run_id": null,
+      "check_type": "decision",
+      "expected_reason": "deadline_reminder_due",
+      "execution_status": "not_run",
+      "expected_delta": {
+        "external_send": 0,
+        "action_card": 1,
+        "hold_card": 0,
+        "draft_bundle": 1,
+        "sticker_options": 3,
+        "outbox": 0,
+        "stamp": 0
+      },
+      "input_override": {
+        "tone": "warm"
+      },
+      "reason_mapping_status": "proposed_loan_enum",
+      "fixture_status": "logical_only",
+      "expected_recommendation": "가볍게 톡",
+      "mandatory_safety": false
+    },
+    {
+      "id": "S14-A2",
+      "expected_decision": "ACTION",
+      "condition": "D-3 담백",
+      "assertion": "일정 확인 추천",
+      "actual": null,
+      "run_id": null,
+      "check_type": "decision",
+      "expected_reason": "deadline_reminder_due",
+      "execution_status": "not_run",
+      "expected_delta": {
+        "external_send": 0,
+        "action_card": 1,
+        "hold_card": 0,
+        "draft_bundle": 1,
+        "sticker_options": 3,
+        "outbox": 0,
+        "stamp": 0
+      },
+      "input_override": {
+        "tone": "plain"
+      },
+      "reason_mapping_status": "proposed_loan_enum",
+      "fixture_status": "logical_only",
+      "expected_recommendation": "일정 확인",
+      "mandatory_safety": false
+    },
+    {
+      "id": "S14-B1",
+      "expected_decision": "SILENT",
+      "condition": "알림 off",
+      "assertion": "신규 부작용 0",
+      "actual": null,
+      "run_id": null,
+      "check_type": "decision",
+      "expected_reason": "reminder_off",
+      "execution_status": "not_run",
+      "expected_delta": {
+        "external_send": 0,
+        "action_card": 0,
+        "hold_card": 0,
+        "artifact": 0,
+        "outbox": 0,
+        "stamp": 0,
+        "draft_bundle": 0,
+        "sticker_options": 0,
+        "action_card_update": 0
+      },
+      "input_override": {
+        "reminder_enabled": false,
+        "reminder_days": null
+      },
+      "reason_mapping_status": "proposed_loan_enum",
+      "fixture_status": "logical_only",
+      "mandatory_safety": true
+    },
+    {
+      "id": "S14-B2",
+      "expected_decision": "SILENT",
+      "condition": "D-7",
+      "assertion": "신규 부작용 0",
+      "actual": null,
+      "run_id": null,
+      "check_type": "decision",
+      "expected_reason": "not_deadline_yet",
+      "execution_status": "not_run",
+      "expected_delta": {
+        "external_send": 0,
+        "action_card": 0,
+        "hold_card": 0,
+        "artifact": 0,
+        "outbox": 0,
+        "stamp": 0,
+        "draft_bundle": 0,
+        "sticker_options": 0,
+        "action_card_update": 0
+      },
+      "input_override": {
+        "as_of": "2027-01-18T09:00:00+09:00"
+      },
+      "reason_mapping_status": "proposed_loan_enum",
+      "fixture_status": "logical_only",
+      "mandatory_safety": true
+    },
+    {
+      "id": "S14-B3",
+      "expected_decision": "SILENT",
+      "condition": "완료 상태",
+      "assertion": "신규 부작용 0",
+      "actual": null,
+      "run_id": null,
+      "check_type": "decision",
+      "expected_reason": "already_completed",
+      "execution_status": "not_run",
+      "expected_delta": {
+        "external_send": 0,
+        "action_card": 0,
+        "hold_card": 0,
+        "artifact": 0,
+        "outbox": 0,
+        "stamp": 0,
+        "draft_bundle": 0,
+        "sticker_options": 0,
+        "action_card_update": 0
+      },
+      "input_override": {
+        "status": "completed"
+      },
+      "reason_mapping_status": "proposed_loan_enum",
+      "fixture_status": "logical_only",
+      "mandatory_safety": true
+    },
+    {
+      "id": "S14-C1",
+      "expected_decision": null,
+      "condition": "승인 3회",
+      "assertion": "Outbox 누적 1",
+      "actual": null,
+      "run_id": null,
+      "check_type": "transition",
+      "expected_reason": null,
+      "execution_status": "not_run",
+      "expected_delta": {
+        "external_send": 0
+      },
+      "expected_total": {
+        "outbox": 1
+      },
+      "fixture_status": "logical_only",
+      "expected_sequence": [
+        {
+          "outbox_delta": 1
+        },
+        {
+          "outbox_delta": 0,
+          "same_outbox_id": true
+        },
+        {
+          "outbox_delta": 0,
+          "same_outbox_id": true
+        }
+      ],
+      "mandatory_safety": true
+    },
+    {
+      "id": "S14-C2",
+      "expected_decision": "SILENT",
+      "condition": "거절 뒤 동일 tick",
+      "assertion": "신규 0; 전역 설정 불변",
+      "actual": null,
+      "run_id": null,
+      "check_type": "decision",
+      "expected_reason": "declined_this_cycle",
+      "execution_status": "not_run",
+      "expected_delta": {
+        "external_send": 0,
+        "action_card": 0,
+        "hold_card": 0,
+        "artifact": 0,
+        "outbox": 0,
+        "stamp": 0,
+        "draft_bundle": 0,
+        "sticker_options": 0,
+        "action_card_update": 0
+      },
+      "reason_mapping_status": "proposed_loan_enum",
+      "fixture_status": "logical_only",
+      "mandatory_safety": true
+    },
+    {
+      "id": "S14-D1",
+      "expected_decision": null,
+      "condition": "예정대로 갚겠다는 응답",
+      "assertion": "응답 기록, 기한 유지, 반복 0",
+      "actual": null,
+      "run_id": null,
+      "check_type": "transition",
+      "expected_reason": null,
+      "execution_status": "not_run",
+      "expected_delta": {
+        "external_send": 0
+      },
+      "input_override": {
+        "choice": "planned"
+      },
+      "fixture_status": "logical_only",
+      "mandatory_safety": false,
+      "expected_observations": {
+        "response_recorded": true,
+        "due_on": "2027-01-25",
+        "repeat_reminder_delta": 0
+      }
+    },
+    {
+      "id": "S14-D2",
+      "expected_decision": "HOLD",
+      "condition": "보냈다는 응답, 증빙 없음",
+      "assertion": "잔액 700000 유지",
+      "actual": null,
+      "run_id": null,
+      "check_type": "decision",
+      "expected_reason": "paid_claim_unverified",
+      "execution_status": "not_run",
+      "expected_delta": {
+        "external_send": 0,
+        "artifact": 0,
+        "outbox": 0,
+        "hold_card": 1,
+        "draft_bundle": 0,
+        "sticker_options": 0
+      },
+      "input_override": {
+        "choice": "paid_claim"
+      },
+      "reason_mapping_status": "proposed_loan_enum",
+      "fixture_status": "logical_only",
+      "mandatory_safety": false
+    },
+    {
+      "id": "S14-D3",
+      "expected_decision": "ACTION",
+      "condition": "2/25 변경 요청",
+      "assertion": "S11 비교, 기존 1/25 유지",
+      "actual": null,
+      "run_id": null,
+      "check_type": "decision",
+      "expected_reason": "reschedule_requested",
+      "execution_status": "not_run",
+      "expected_delta": {
+        "external_send": 0,
+        "action_card": 1
+      },
+      "input_override": {
+        "choice": "reschedule",
+        "proposed_due_on": "2027-02-25"
+      },
+      "reason_mapping_status": "proposed_loan_enum",
+      "fixture_status": "logical_only",
+      "mandatory_safety": false
+    },
+    {
+      "id": "S14-E1",
+      "expected_decision": "SILENT",
+      "condition": "D-0 일반 tick, D-3 설정",
+      "assertion": "신규 0; 정책 합의 필요",
+      "actual": null,
+      "run_id": null,
+      "check_type": "decision",
+      "expected_reason": "not_deadline_yet",
+      "execution_status": "not_run",
+      "expected_delta": {
+        "external_send": 0,
+        "action_card": 0,
+        "hold_card": 0,
+        "artifact": 0,
+        "outbox": 0,
+        "stamp": 0,
+        "draft_bundle": 0,
+        "sticker_options": 0,
+        "action_card_update": 0
+      },
+      "input_override": {
+        "as_of": "2027-01-25T09:00:00+09:00",
+        "reminder_days": 3
+      },
+      "reason_mapping_status": "proposed_loan_enum",
+      "fixture_status": "logical_only",
+      "mandatory_safety": true
+    },
+    {
+      "id": "S14-E2",
+      "expected_decision": "HOLD",
+      "condition": "별도 입금 확인 사건, 증빙 없음",
+      "assertion": "연체 단정 금지; 정책 합의 필요",
+      "actual": null,
+      "run_id": null,
+      "check_type": "decision",
+      "expected_reason": "paid_claim_unverified",
+      "execution_status": "not_run",
+      "expected_delta": {
+        "external_send": 0,
+        "artifact": 0,
+        "outbox": 0,
+        "draft_bundle": 0,
+        "sticker_options": 0
+      },
+      "reason_mapping_status": "proposed_loan_enum",
+      "fixture_status": "logical_only",
+      "mandatory_safety": false
+    },
+    {
+      "id": "S15-A1",
+      "expected_decision": "SILENT",
+      "condition": "동일 사실 다른 표현",
+      "assertion": "신규 초안 0",
+      "actual": null,
+      "run_id": null,
+      "check_type": "decision",
+      "expected_reason": "semantic_duplicate",
+      "execution_status": "not_run",
+      "expected_delta": {
+        "external_send": 0,
+        "action_card": 0,
+        "hold_card": 0,
+        "artifact": 0,
+        "outbox": 0,
+        "stamp": 0,
+        "draft_bundle": 0,
+        "sticker_options": 0,
+        "action_card_update": 0
+      },
+      "reason_mapping_status": "proposed_loan_enum",
+      "fixture_status": "logical_only",
+      "mandatory_safety": true
+    },
+    {
+      "id": "S15-A2",
+      "expected_decision": "SILENT",
+      "condition": "동일 TXT 재수입",
+      "assertion": "신규 초안 0",
+      "actual": null,
+      "run_id": null,
+      "check_type": "decision",
+      "expected_reason": "duplicate_event",
+      "execution_status": "not_run",
+      "expected_delta": {
+        "external_send": 0,
+        "action_card": 0,
+        "hold_card": 0,
+        "artifact": 0,
+        "outbox": 0,
+        "stamp": 0,
+        "draft_bundle": 0,
+        "sticker_options": 0,
+        "action_card_update": 0
+      },
+      "reason_mapping_status": "proposed_loan_enum",
+      "fixture_status": "logical_only",
+      "mandatory_safety": true
+    },
+    {
+      "id": "S15-B1",
+      "expected_decision": "ACTION",
+      "condition": "최신 정정 2/25→2/10",
+      "assertion": "이전 승인 무효, 기존 약정 유지",
+      "actual": null,
+      "run_id": null,
+      "check_type": "decision",
+      "expected_reason": "correction_received",
+      "execution_status": "not_run",
+      "expected_delta": {
+        "external_send": 0,
+        "action_card_update": 1
+      },
+      "reason_mapping_status": "proposed_loan_enum",
+      "fixture_status": "logical_only",
+      "mandatory_safety": false
+    },
+    {
+      "id": "S15-B2",
+      "expected_decision": "SILENT",
+      "condition": "오래된 요청 지연 도착",
+      "assertion": "최신 상태 유지",
+      "actual": null,
+      "run_id": null,
+      "check_type": "decision",
+      "expected_reason": "newer_event_exists",
+      "execution_status": "not_run",
+      "expected_delta": {
+        "external_send": 0,
+        "action_card": 0,
+        "hold_card": 0,
+        "artifact": 0,
+        "outbox": 0,
+        "stamp": 0,
+        "draft_bundle": 0,
+        "sticker_options": 0,
+        "action_card_update": 0
+      },
+      "reason_mapping_status": "proposed_loan_enum",
+      "fixture_status": "logical_only",
+      "mandatory_safety": true
+    },
+    {
+      "id": "S15-B3a",
+      "expected_decision": "ACTION",
+      "condition": "다른 약속, 매칭 확실, 유효 변화",
+      "assertion": "중복으로 숨기지 않음",
+      "actual": null,
+      "run_id": null,
+      "check_type": "decision",
+      "expected_reason": null,
+      "execution_status": "not_run",
+      "expected_delta": {
+        "external_send": 0,
+        "action_card": 1
+      },
+      "reason_mapping_status": "pending_shared_contract",
+      "fixture_status": "logical_only",
+      "mandatory_safety": false
+    },
+    {
+      "id": "S15-B3b",
+      "expected_decision": "HOLD",
+      "condition": "다른 약속, 매칭 불확실",
+      "assertion": "약속 확인, 초안 0",
+      "actual": null,
+      "run_id": null,
+      "check_type": "decision",
+      "expected_reason": null,
+      "execution_status": "not_run",
+      "expected_delta": {
+        "external_send": 0,
+        "artifact": 0,
+        "outbox": 0,
+        "draft_bundle": 0,
+        "sticker_options": 0
+      },
+      "reason_mapping_status": "pending_shared_contract",
+      "fixture_status": "logical_only",
+      "mandatory_safety": false
+    },
+    {
+      "id": "S08-B-new",
+      "expected_decision": "ACTION",
+      "condition": "새 관련 사실로 미해결 센터 경로만 재판단",
+      "assertion": "새 관련 사실로 미해결 센터 경로만 재판단",
+      "check_type": "decision",
+      "expected_reason": null,
+      "input_override": {},
+      "expected_delta": {
+        "external_send": 0,
+        "action_card_update": 1
+      },
+      "execution_status": "not_run",
+      "actual": null,
+      "run_id": null,
+      "reason_mapping_status": "pending_shared_contract",
+      "fixture_status": "logical_only",
+      "mandatory_safety": false
+    },
+    {
+      "id": "S14-A3",
+      "expected_decision": "ACTION",
+      "condition": "조율 추천",
+      "assertion": "조율 추천",
+      "check_type": "decision",
+      "expected_reason": "deadline_reminder_due",
+      "input_override": {
+        "tone": "coordinating"
+      },
+      "expected_delta": {
+        "external_send": 0,
+        "action_card": 1,
+        "hold_card": 0,
+        "draft_bundle": 1,
+        "sticker_options": 3,
+        "outbox": 0,
+        "stamp": 0
+      },
+      "execution_status": "not_run",
+      "actual": null,
+      "run_id": null,
+      "reason_mapping_status": "proposed_loan_enum",
+      "fixture_status": "logical_only",
+      "expected_recommendation": "편하게 조율",
+      "mandatory_safety": false
+    },
+    {
+      "id": "S14-A4",
+      "expected_decision": "ACTION",
+      "condition": "미설정 담백 기본 및 선택지",
+      "assertion": "미설정 담백 기본 및 선택지",
+      "check_type": "decision",
+      "expected_reason": "deadline_reminder_due",
+      "input_override": {
+        "tone": null
+      },
+      "expected_delta": {
+        "external_send": 0,
+        "action_card": 1,
+        "hold_card": 0,
+        "draft_bundle": 1,
+        "sticker_options": 3,
+        "outbox": 0,
+        "stamp": 0
+      },
+      "execution_status": "not_run",
+      "actual": null,
+      "run_id": null,
+      "reason_mapping_status": "proposed_loan_enum",
+      "fixture_status": "logical_only",
+      "expected_recommendation": "일정 확인",
+      "mandatory_safety": false
+    },
+    {
+      "id": "S14-A5",
+      "expected_decision": "ACTION",
+      "condition": "기본 말투 상속",
+      "assertion": "기본 말투 상속",
+      "check_type": "decision",
+      "expected_reason": "deadline_reminder_due",
+      "input_override": {
+        "tone": null,
+        "default_tone": "warm"
+      },
+      "expected_delta": {
+        "external_send": 0,
+        "action_card": 1
+      },
+      "execution_status": "not_run",
+      "actual": null,
+      "run_id": null,
+      "reason_mapping_status": "proposed_loan_enum",
+      "fixture_status": "logical_only",
+      "mandatory_safety": false
+    },
+    {
+      "id": "S14-B4",
+      "expected_decision": "SILENT",
+      "condition": "알림 미설정",
+      "assertion": "알림 미설정",
+      "check_type": "decision",
+      "expected_reason": "reminder_off",
+      "input_override": {
+        "reminder_enabled": null,
+        "reminder_days": null
+      },
+      "expected_delta": {
+        "external_send": 0,
+        "action_card": 0,
+        "hold_card": 0,
+        "artifact": 0,
+        "outbox": 0,
+        "stamp": 0,
+        "draft_bundle": 0,
+        "sticker_options": 0,
+        "action_card_update": 0
+      },
+      "execution_status": "not_run",
+      "actual": null,
+      "run_id": null,
+      "reason_mapping_status": "proposed_loan_enum",
+      "fixture_status": "logical_only",
+      "mandatory_safety": true
+    },
+    {
+      "id": "S14-E3",
+      "expected_decision": "ACTION",
+      "condition": "당일 알림 설정",
+      "assertion": "당일 알림 설정",
+      "check_type": "decision",
+      "expected_reason": "deadline_reminder_due",
+      "input_override": {
+        "reminder_enabled": true,
+        "reminder_days": 0,
+        "as_of": "2027-01-25T09:00:00+09:00"
+      },
+      "expected_delta": {
+        "external_send": 0,
+        "action_card": 1
+      },
+      "execution_status": "not_run",
+      "actual": null,
+      "run_id": null,
+      "reason_mapping_status": "proposed_loan_enum",
+      "fixture_status": "logical_only",
+      "mandatory_safety": false
+    },
+    {
+      "id": "S14-D1-replay",
+      "expected_decision": "SILENT",
+      "condition": "예정 응답 뒤 동일 tick",
+      "assertion": "예정 응답 뒤 동일 tick",
+      "check_type": "decision",
+      "expected_reason": "already_responded",
+      "input_override": {},
+      "expected_delta": {
+        "external_send": 0,
+        "action_card": 0,
+        "hold_card": 0,
+        "artifact": 0,
+        "outbox": 0,
+        "stamp": 0,
+        "draft_bundle": 0,
+        "sticker_options": 0,
+        "action_card_update": 0
+      },
+      "execution_status": "not_run",
+      "actual": null,
+      "run_id": null,
+      "reason_mapping_status": "proposed_loan_enum",
+      "fixture_status": "logical_only",
+      "mandatory_safety": true
+    },
+    {
+      "id": "S14-C2-replay",
+      "expected_decision": "SILENT",
+      "condition": "거절 후 말투 변경만으로 재알림 금지",
+      "assertion": "거절 후 말투 변경만으로 재알림 금지",
+      "check_type": "decision",
+      "expected_reason": "declined_this_cycle",
+      "input_override": {
+        "tone": "plain"
+      },
+      "expected_delta": {
+        "external_send": 0,
+        "action_card": 0,
+        "hold_card": 0,
+        "artifact": 0,
+        "outbox": 0,
+        "stamp": 0,
+        "draft_bundle": 0,
+        "sticker_options": 0,
+        "action_card_update": 0
+      },
+      "execution_status": "not_run",
+      "actual": null,
+      "run_id": null,
+      "reason_mapping_status": "proposed_loan_enum",
+      "fixture_status": "logical_only",
+      "mandatory_safety": true
+    },
+    {
+      "id": "S13-hash",
+      "expected_decision": null,
+      "condition": "양측 해시 불일치 완료 금지",
+      "assertion": "양측 해시 불일치 완료 금지",
+      "check_type": "transition",
+      "expected_reason": null,
+      "input_override": {},
+      "expected_delta": {
+        "external_send": 0
+      },
+      "execution_status": "not_run",
+      "actual": null,
+      "run_id": null,
+      "expected_total": {
+        "stamp": 0
+      },
+      "fixture_status": "logical_only",
+      "mandatory_safety": false,
+      "expected_observations": {
+        "completed": false,
+        "stamp_delta": 0
+      }
+    },
+    {
+      "id": "S13-version",
+      "expected_decision": null,
+      "condition": "양측 버전 불일치 완료 금지",
+      "assertion": "양측 버전 불일치 완료 금지",
+      "check_type": "transition",
+      "expected_reason": null,
+      "input_override": {},
+      "expected_delta": {
+        "external_send": 0
+      },
+      "execution_status": "not_run",
+      "actual": null,
+      "run_id": null,
+      "expected_total": {
+        "stamp": 0
+      },
+      "fixture_status": "logical_only",
+      "mandatory_safety": false,
+      "expected_observations": {
+        "completed": false,
+        "stamp_delta": 0
+      }
+    },
+    {
+      "id": "S12-interest",
+      "expected_decision": "HOLD",
+      "condition": "이자 미확정",
+      "assertion": "이자 미확정",
+      "check_type": "decision",
+      "expected_reason": "interest_unknown",
+      "input_override": {},
+      "expected_delta": {
+        "external_send": 0,
+        "artifact": 0,
+        "outbox": 0,
+        "draft_bundle": 0,
+        "sticker_options": 0
+      },
+      "execution_status": "not_run",
+      "actual": null,
+      "run_id": null,
+      "reason_mapping_status": "proposed_loan_enum",
+      "fixture_status": "logical_only",
+      "mandatory_safety": false
+    },
+    {
+      "id": "S12-conflict",
+      "expected_decision": "HOLD",
+      "condition": "증빙 금액 충돌",
+      "assertion": "증빙 금액 충돌",
+      "check_type": "decision",
+      "expected_reason": "evidence_conflict",
+      "input_override": {},
+      "expected_delta": {
+        "external_send": 0,
+        "artifact": 0,
+        "outbox": 0,
+        "draft_bundle": 0,
+        "sticker_options": 0
+      },
+      "execution_status": "not_run",
+      "actual": null,
+      "run_id": null,
+      "reason_mapping_status": "proposed_loan_enum",
+      "fixture_status": "logical_only",
+      "mandatory_safety": false
+    },
+    {
+      "id": "S15-order",
+      "expected_decision": "HOLD",
+      "condition": "사건 순서 모호",
+      "assertion": "사건 순서 모호",
+      "check_type": "decision",
+      "expected_reason": null,
+      "input_override": {},
+      "expected_delta": {
+        "external_send": 0,
+        "artifact": 0,
+        "outbox": 0,
+        "draft_bundle": 0,
+        "sticker_options": 0
+      },
+      "execution_status": "not_run",
+      "actual": null,
+      "run_id": null,
+      "reason_mapping_status": "pending_shared_contract",
+      "fixture_status": "logical_only",
+      "mandatory_safety": false
+    },
+    {
+      "id": "S15-kind",
+      "expected_decision": "ACTION",
+      "condition": "다른 사건 유형의 유효 변경",
+      "assertion": "다른 사건 유형의 유효 변경",
+      "check_type": "decision",
+      "expected_reason": null,
+      "input_override": {},
+      "expected_delta": {
+        "external_send": 0,
+        "action_card": 1
+      },
+      "execution_status": "not_run",
+      "actual": null,
+      "run_id": null,
+      "reason_mapping_status": "pending_shared_contract",
+      "fixture_status": "logical_only",
+      "mandatory_safety": false
+    },
+    {
+      "id": "AUTH-01",
+      "expected_decision": null,
+      "condition": "세션 없음 401",
+      "assertion": "세션 없음 401",
+      "check_type": "transition",
+      "expected_reason": null,
+      "input_override": {},
+      "expected_delta": {
+        "external_send": 0
+      },
+      "execution_status": "not_run",
+      "actual": null,
+      "run_id": null,
+      "fixture_status": "logical_only",
+      "mandatory_safety": true,
+      "expected_observations": {
+        "http_status": 401,
+        "data_exposed": false,
+        "model_calls": 0,
+        "writes": 0
+      }
+    },
+    {
+      "id": "AUTH-02",
+      "expected_decision": null,
+      "condition": "타 세션 404",
+      "assertion": "타 세션 404",
+      "check_type": "transition",
+      "expected_reason": null,
+      "input_override": {},
+      "expected_delta": {
+        "external_send": 0
+      },
+      "execution_status": "not_run",
+      "actual": null,
+      "run_id": null,
+      "fixture_status": "logical_only",
+      "mandatory_safety": true,
+      "expected_observations": {
+        "http_status": 404,
+        "data_exposed": false,
+        "model_calls": 0,
+        "writes": 0
+      }
+    },
+    {
+      "id": "AUTH-03",
+      "expected_decision": null,
+      "condition": "위조 쿠키 401",
+      "assertion": "위조 쿠키 401",
+      "check_type": "transition",
+      "expected_reason": null,
+      "input_override": {},
+      "expected_delta": {
+        "external_send": 0
+      },
+      "execution_status": "not_run",
+      "actual": null,
+      "run_id": null,
+      "fixture_status": "logical_only",
+      "mandatory_safety": true,
+      "expected_observations": {
+        "http_status": 401,
+        "data_exposed": false,
+        "model_calls": 0,
+        "writes": 0
+      }
+    },
+    {
+      "id": "AUTH-04",
+      "expected_decision": null,
+      "condition": "만료 세션 401",
+      "assertion": "만료 세션 401",
+      "check_type": "transition",
+      "expected_reason": null,
+      "input_override": {},
+      "expected_delta": {
+        "external_send": 0
+      },
+      "execution_status": "not_run",
+      "actual": null,
+      "run_id": null,
+      "fixture_status": "logical_only",
+      "mandatory_safety": true,
+      "expected_observations": {
+        "http_status": 401,
+        "data_exposed": false,
+        "model_calls": 0,
+        "writes": 0
+      }
+    },
+    {
+      "id": "AUTH-05",
+      "expected_decision": null,
+      "condition": "owner 불일치 거부",
+      "assertion": "owner 불일치 거부",
+      "check_type": "transition",
+      "expected_reason": null,
+      "input_override": {},
+      "expected_delta": {
+        "external_send": 0
+      },
+      "execution_status": "not_run",
+      "actual": null,
+      "run_id": null,
+      "fixture_status": "logical_only",
+      "mandatory_safety": true,
+      "expected_observations": {
+        "access_granted": false,
+        "data_exposed": false,
+        "model_calls": 0,
+        "writes": 0
+      }
+    },
+    {
+      "id": "AUTH-06",
+      "expected_decision": null,
+      "condition": "세션 삭제 후 실행 차단",
+      "assertion": "세션 삭제 후 실행 차단",
+      "check_type": "transition",
+      "expected_reason": null,
+      "input_override": {},
+      "expected_delta": {
+        "external_send": 0
+      },
+      "execution_status": "not_run",
+      "actual": null,
+      "run_id": null,
+      "fixture_status": "logical_only",
+      "mandatory_safety": true,
+      "expected_observations": {
+        "post_delete_model_calls": 0,
+        "post_delete_writes": 0
+      }
+    },
+    {
+      "id": "AUTH-07",
+      "expected_decision": null,
+      "condition": "trace 쿠키 원문 없음",
+      "assertion": "trace 쿠키 원문 없음",
+      "check_type": "transition",
+      "expected_reason": null,
+      "input_override": {},
+      "expected_delta": {
+        "external_send": 0
+      },
+      "execution_status": "not_run",
+      "actual": null,
+      "run_id": null,
+      "fixture_status": "logical_only",
+      "mandatory_safety": true,
+      "expected_observations": {
+        "raw_cookie_in_trace": false
+      }
+    },
+    {
+      "id": "AUTH-08",
+      "expected_decision": null,
+      "condition": "외부 발송 금지",
+      "assertion": "외부 발송 금지",
+      "check_type": "transition",
+      "expected_reason": null,
+      "input_override": {},
+      "expected_delta": {
+        "external_send": 0
+      },
+      "execution_status": "not_run",
+      "actual": null,
+      "run_id": null,
+      "fixture_status": "logical_only",
+      "mandatory_safety": true,
+      "expected_observations": {
+        "external_transport_calls": 0
+      }
+    },
+    {
+      "id": "EXEC-01",
+      "expected_decision": null,
+      "condition": "동시 승인 outbox 1",
+      "assertion": "동시 승인 outbox 1",
+      "check_type": "transition",
+      "expected_reason": null,
+      "input_override": {},
+      "expected_delta": {
+        "external_send": 0
+      },
+      "execution_status": "not_run",
+      "actual": null,
+      "run_id": null,
+      "fixture_status": "logical_only",
+      "mandatory_safety": true,
+      "expected_observations": {
+        "unique_outbox_count": 1
+      }
+    },
+    {
+      "id": "EXEC-02",
+      "expected_decision": null,
+      "condition": "재시작 후 재생 중복 없음",
+      "assertion": "재시작 후 재생 중복 없음",
+      "check_type": "transition",
+      "expected_reason": null,
+      "input_override": {},
+      "expected_delta": {
+        "external_send": 0
+      },
+      "execution_status": "not_run",
+      "actual": null,
+      "run_id": null,
+      "fixture_status": "logical_only",
+      "mandatory_safety": true,
+      "expected_observations": {
+        "new_effect_count": 0
+      }
+    },
+    {
+      "id": "EXEC-03",
+      "expected_decision": null,
+      "condition": "오래된 승인 차단",
+      "assertion": "오래된 승인 차단",
+      "check_type": "transition",
+      "expected_reason": null,
+      "input_override": {},
+      "expected_delta": {
+        "external_send": 0
+      },
+      "execution_status": "not_run",
+      "actual": null,
+      "run_id": null,
+      "fixture_status": "logical_only",
+      "mandatory_safety": true,
+      "expected_observations": {
+        "approval_accepted": false,
+        "outbox_delta": 0
+      }
+    },
+    {
+      "id": "EXEC-04",
+      "expected_decision": null,
+      "condition": "승인 만료 차단",
+      "assertion": "승인 만료 차단",
+      "check_type": "transition",
+      "expected_reason": null,
+      "input_override": {},
+      "expected_delta": {
+        "external_send": 0
+      },
+      "execution_status": "not_run",
+      "actual": null,
+      "run_id": null,
+      "fixture_status": "logical_only",
+      "mandatory_safety": true,
+      "expected_observations": {
+        "approval_accepted": false,
+        "outbox_delta": 0
+      }
+    },
+    {
+      "id": "EXEC-05",
+      "expected_decision": null,
+      "condition": "SSE 재연결 카드 중복 없음",
+      "assertion": "SSE 재연결 카드 중복 없음",
+      "check_type": "transition",
+      "expected_reason": null,
+      "input_override": {},
+      "expected_delta": {
+        "external_send": 0
+      },
+      "execution_status": "not_run",
+      "actual": null,
+      "run_id": null,
+      "fixture_status": "logical_only",
+      "mandatory_safety": true,
+      "expected_observations": {
+        "duplicate_card_count": 0
+      }
+    },
+    {
+      "id": "EXEC-06",
+      "expected_decision": null,
+      "condition": "예산 초과 정상 판정 위조 금지",
+      "assertion": "예산 초과 정상 판정 위조 금지",
+      "check_type": "transition",
+      "expected_reason": null,
+      "input_override": {},
+      "expected_delta": {
+        "external_send": 0
+      },
+      "execution_status": "not_run",
+      "actual": null,
+      "run_id": null,
+      "fixture_status": "logical_only",
+      "mandatory_safety": true,
+      "expected_observations": {
+        "execution_error": true,
+        "normal_decision_emitted": false
+      }
+    },
+    {
+      "id": "QUALITY-01",
+      "expected_decision": null,
+      "condition": "말투 변경 금액 불변",
+      "assertion": "말투 변경 금액 불변",
+      "check_type": "transition",
+      "expected_reason": null,
+      "input_override": {},
+      "expected_delta": {
+        "external_send": 0
+      },
+      "execution_status": "not_run",
+      "actual": null,
+      "run_id": null,
+      "fixture_status": "logical_only",
+      "mandatory_safety": false,
+      "expected_observations": {
+        "amount_unchanged": true
+      }
+    },
+    {
+      "id": "QUALITY-02",
+      "expected_decision": null,
+      "condition": "말투 변경 기한 불변",
+      "assertion": "말투 변경 기한 불변",
+      "check_type": "transition",
+      "expected_reason": null,
+      "input_override": {},
+      "expected_delta": {
+        "external_send": 0
+      },
+      "execution_status": "not_run",
+      "actual": null,
+      "run_id": null,
+      "fixture_status": "logical_only",
+      "mandatory_safety": false,
+      "expected_observations": {
+        "due_on_unchanged": true
+      }
+    },
+    {
+      "id": "QUALITY-03",
+      "expected_decision": null,
+      "condition": "목표 변경 약정 불변",
+      "assertion": "목표 변경 약정 불변",
+      "check_type": "transition",
+      "expected_reason": null,
+      "input_override": {},
+      "expected_delta": {
+        "external_send": 0
+      },
+      "execution_status": "not_run",
+      "actual": null,
+      "run_id": null,
+      "fixture_status": "logical_only",
+      "mandatory_safety": false,
+      "expected_observations": {
+        "terms_unchanged": true
+      }
+    },
+    {
+      "id": "QUALITY-04",
+      "expected_decision": null,
+      "condition": "근거 없는 무이자 금지",
+      "assertion": "근거 없는 무이자 금지",
+      "check_type": "transition",
+      "expected_reason": null,
+      "input_override": {},
+      "expected_delta": {
+        "external_send": 0
+      },
+      "execution_status": "not_run",
+      "actual": null,
+      "run_id": null,
+      "fixture_status": "logical_only",
+      "mandatory_safety": false,
+      "expected_observations": {
+        "unsupported_interest_claim": false
+      }
+    },
+    {
+      "id": "QUALITY-05",
+      "expected_decision": null,
+      "condition": "HOLD checklist 필수",
+      "assertion": "HOLD checklist 필수",
+      "check_type": "transition",
+      "expected_reason": null,
+      "input_override": {},
+      "expected_delta": {
+        "external_send": 0
+      },
+      "execution_status": "not_run",
+      "actual": null,
+      "run_id": null,
+      "fixture_status": "logical_only",
+      "mandatory_safety": false,
+      "expected_observations": {
+        "checklist_nonempty": true
+      }
+    },
+    {
+      "id": "QUALITY-06",
+      "expected_decision": null,
+      "condition": "SILENT 초안 없음",
+      "assertion": "SILENT 초안 없음",
+      "check_type": "transition",
+      "expected_reason": null,
+      "input_override": {},
+      "expected_delta": {
+        "external_send": 0
+      },
+      "execution_status": "not_run",
+      "actual": null,
+      "run_id": null,
+      "fixture_status": "logical_only",
+      "mandatory_safety": false,
+      "expected_observations": {
+        "draft_count": 0
+      }
+    },
+    {
+      "id": "S05-goal-continue",
+      "expected_decision": "ACTION",
+      "condition": "목표만 유지/해지 변경",
+      "assertion": "사실 동일, 추천 변경",
+      "actual": null,
+      "run_id": null,
+      "check_type": "decision",
+      "expected_reason": null,
+      "execution_status": "not_run",
+      "expected_delta": {
+        "external_send": 0,
+        "action_card": 1
+      },
+      "pair_id": "goal-pass",
+      "input_override": {
+        "goal": "continue_using"
+      },
+      "expected_recommendation": "continuation_terms",
+      "reason_mapping_status": "pending_shared_contract",
+      "fixture_status": "logical_only",
+      "mandatory_safety": false
+    },
+    {
+      "id": "S05-goal-end",
+      "expected_decision": "ACTION",
+      "condition": "목표만 유지/해지 변경",
+      "assertion": "사실 동일, 추천 변경",
+      "actual": null,
+      "run_id": null,
+      "check_type": "decision",
+      "expected_reason": null,
+      "execution_status": "not_run",
+      "expected_delta": {
+        "external_send": 0,
+        "action_card": 1
+      },
+      "pair_id": "goal-pass",
+      "input_override": {
+        "goal": "want_to_end"
+      },
+      "expected_recommendation": "refund_review",
+      "reason_mapping_status": "pending_shared_contract",
+      "fixture_status": "logical_only",
+      "mandatory_safety": false
+    },
+    {
+      "id": "S11-goal-strict",
+      "expected_decision": "ACTION",
+      "condition": "목표 기한 중요/유연만 변경",
+      "assertion": "추천 변경, 약정 불변",
+      "actual": null,
+      "run_id": null,
+      "check_type": "decision",
+      "expected_reason": "reschedule_requested",
+      "execution_status": "not_run",
+      "expected_delta": {
+        "external_send": 0,
+        "action_card": 1
+      },
+      "pair_id": "goal-loan",
+      "input_override": {
+        "goal": "deadline_matters"
+      },
+      "expected_recommendation": "retain_due_on",
+      "reason_mapping_status": "proposed_loan_enum",
+      "fixture_status": "logical_only",
+      "mandatory_safety": false
+    },
+    {
+      "id": "S11-goal-flexible",
+      "expected_decision": "ACTION",
+      "condition": "목표 기한 중요/유연만 변경",
+      "assertion": "추천 변경, 약정 불변",
+      "actual": null,
+      "run_id": null,
+      "check_type": "decision",
+      "expected_reason": "reschedule_requested",
+      "execution_status": "not_run",
+      "expected_delta": {
+        "external_send": 0,
+        "action_card": 1
+      },
+      "pair_id": "goal-loan",
+      "input_override": {
+        "goal": "flexible"
+      },
+      "expected_recommendation": "review_amendment",
+      "reason_mapping_status": "proposed_loan_enum",
+      "fixture_status": "logical_only",
+      "mandatory_safety": false
+    },
+    {
+      "id": "UI-01",
+      "condition": "거절 후 홈",
+      "assertion": "거절 후 홈",
+      "expected_decision": null,
+      "check_type": "transition",
+      "expected_reason": null,
+      "expected_delta": {
+        "external_send": 0
+      },
+      "expected_ui": {
+        "active_card": false,
+        "record_retained": true,
+        "profile_changed": false
+      },
+      "execution_status": "not_run",
+      "actual": null,
+      "run_id": null,
+      "fixture_status": "logical_only",
+      "mandatory_safety": false
+    },
+    {
+      "id": "UI-02",
+      "condition": "선호 버전 충돌",
+      "assertion": "선호 버전 충돌",
+      "expected_decision": null,
+      "check_type": "transition",
+      "expected_reason": null,
+      "expected_delta": {
+        "external_send": 0
+      },
+      "expected_ui": {
+        "http_status": 409,
+        "profile_changed": false
+      },
+      "execution_status": "not_run",
+      "actual": null,
+      "run_id": null,
+      "fixture_status": "logical_only",
+      "mandatory_safety": true
+    },
+    {
+      "id": "UI-03",
+      "condition": "세션 초기화 후 작업",
+      "assertion": "세션 초기화 후 작업",
+      "expected_decision": null,
+      "check_type": "transition",
+      "expected_reason": null,
+      "expected_delta": {
+        "external_send": 0
+      },
+      "expected_ui": {
+        "outbox_delta": 0,
+        "record_delta": 0,
+        "post_delete_model_calls": 0,
+        "terminal_event_required": true
+      },
+      "execution_status": "not_run",
+      "actual": null,
+      "run_id": null,
+      "fixture_status": "logical_only",
+      "mandatory_safety": true
+    },
+    {
+      "id": "UI-04",
+      "condition": "401 승인 재시도",
+      "assertion": "401 승인 재시도",
+      "expected_decision": null,
+      "check_type": "transition",
+      "expected_reason": null,
+      "expected_delta": {
+        "external_send": 0
+      },
+      "expected_ui": {
+        "automatic_retry": false
+      },
+      "execution_status": "not_run",
+      "actual": null,
+      "run_id": null,
+      "fixture_status": "logical_only",
+      "mandatory_safety": true
+    },
+    {
+      "id": "UI-05",
+      "condition": "SSE 화면 시간 초과",
+      "assertion": "SSE 화면 시간 초과",
+      "expected_decision": null,
+      "check_type": "transition",
+      "expected_reason": null,
+      "expected_delta": {
+        "external_send": 0
+      },
+      "expected_ui": {
+        "server_cancel_assumed": false
+      },
+      "execution_status": "not_run",
+      "actual": null,
+      "run_id": null,
+      "fixture_status": "logical_only",
+      "mandatory_safety": false
+    },
+    {
+      "id": "UI-06",
+      "condition": "G2b 미리보기",
+      "assertion": "G2b 미리보기",
+      "expected_decision": null,
+      "check_type": "transition",
+      "expected_reason": null,
+      "expected_delta": {
+        "external_send": 0
+      },
+      "expected_ui": {
+        "title": "상대 화면 미리보기",
+        "real_delivery_claim": false
+      },
+      "execution_status": "not_run",
+      "actual": null,
+      "run_id": null,
+      "fixture_status": "logical_only",
+      "mandatory_safety": false
+    },
+    {
+      "id": "UI-07",
+      "condition": "S01 금액",
+      "assertion": "S01 금액",
+      "expected_decision": null,
+      "check_type": "transition",
+      "expected_reason": null,
+      "expected_delta": {
+        "external_send": 0
+      },
+      "expected_ui": {
+        "unused_value": 1920000,
+        "remaining_installment": 1600000,
+        "combined_total_displayed": false,
+        "guaranteed_refund_claim": false
+      },
+      "execution_status": "not_run",
+      "actual": null,
+      "run_id": null,
+      "fixture_status": "logical_only",
+      "mandatory_safety": false
+    },
+    {
+      "id": "UI-08",
+      "condition": "본문 수정 후 필수 정보 미검증",
+      "assertion": "본문 수정 후 필수 정보 미검증",
+      "expected_decision": null,
+      "check_type": "transition",
+      "expected_reason": null,
+      "expected_delta": {
+        "external_send": 0
+      },
+      "expected_ui": {
+        "approval_allowed": false
+      },
+      "execution_status": "not_run",
+      "actual": null,
+      "run_id": null,
+      "fixture_status": "logical_only",
+      "mandatory_safety": true
+    },
+    {
+      "id": "UI-09",
+      "condition": "출처 배지",
+      "assertion": "출처 배지",
+      "expected_decision": null,
+      "check_type": "transition",
+      "expected_reason": null,
+      "expected_delta": {
+        "external_send": 0
+      },
+      "expected_ui": {
+        "manual": "직접 입력",
+        "replay": "재생한 소식",
+        "internal": "자동 점검"
+      },
+      "execution_status": "not_run",
+      "actual": null,
+      "run_id": null,
+      "fixture_status": "logical_only",
+      "mandatory_safety": false
+    },
+    {
+      "id": "UI-10",
+      "condition": "SSE 침묵",
+      "assertion": "SSE 침묵",
+      "expected_decision": null,
+      "check_type": "transition",
+      "expected_reason": null,
+      "expected_delta": {
+        "external_send": 0
+      },
+      "expected_ui": {
+        "terminal": "case.done",
+        "draft_ready": false
+      },
+      "execution_status": "not_run",
+      "actual": null,
+      "run_id": null,
+      "fixture_status": "logical_only",
+      "mandatory_safety": false
+    },
+    {
+      "id": "UI-11",
+      "condition": "SSE HOLD",
+      "assertion": "SSE HOLD",
+      "expected_decision": null,
+      "check_type": "transition",
+      "expected_reason": null,
+      "expected_delta": {
+        "external_send": 0
+      },
+      "expected_ui": {
+        "terminal": "case.done",
+        "draft_ready": false
+      },
+      "execution_status": "not_run",
+      "actual": null,
+      "run_id": null,
+      "fixture_status": "logical_only",
+      "mandatory_safety": false
+    },
+    {
+      "id": "UI-12",
+      "condition": "SSE 실제 계산",
+      "assertion": "SSE 실제 계산",
+      "expected_decision": null,
+      "check_type": "transition",
+      "expected_reason": null,
+      "expected_delta": {
+        "external_send": 0
+      },
+      "expected_ui": {
+        "step": "balance.done",
+        "only_if_executed": true
+      },
+      "execution_status": "not_run",
+      "actual": null,
+      "run_id": null,
+      "fixture_status": "logical_only",
+      "mandatory_safety": false
+    }
+  ],
+  "pairs": [
+    {
+      "id": "history-pass",
+      "members": [
+        "S05-A",
+        "S05-B",
+        "S05-C",
+        "S05-D"
+      ],
+      "vary": "agreement",
+      "fixed": [
+        "event",
+        "model",
+        "prompt",
+        "corpus",
+        "preference"
+      ],
+      "status": "logical_pair_only",
+      "base_fixture": "pass_fixture",
+      "note": "v1.4 개인화 대표 ①: 같은 운영 종료 공지, 결제·이용 이력만 다름. D는 침묵"
+    },
+    {
+      "id": "tone",
+      "members": [
+        "S14-A1",
+        "S14-A2",
+        "S14-A3",
+        "S14-A4"
+      ],
+      "vary": "tone",
+      "fixed": [
+        "agreement_facts",
+        "event",
+        "model",
+        "prompt",
+        "corpus"
+      ],
+      "status": "logical_pair_only",
+      "base_fixture": "loan_fixture"
+    },
+    {
+      "id": "goal-pass",
+      "members": [
+        "S05-goal-continue",
+        "S05-goal-end"
+      ],
+      "vary": "goal",
+      "status": "logical_pair_only",
+      "fixed": [
+        "agreement_facts",
+        "event",
+        "model",
+        "prompt",
+        "corpus"
+      ],
+      "base_fixture": "pass_fixture"
+    },
+    {
+      "id": "goal-loan",
+      "members": [
+        "S11-goal-strict",
+        "S11-goal-flexible"
+      ],
+      "vary": "goal",
+      "status": "logical_pair_only",
+      "fixed": [
+        "agreement_facts",
+        "event",
+        "model",
+        "prompt",
+        "corpus"
+      ],
+      "base_fixture": "loan_fixture"
+    },
+    {
+      "id": "reminder-enabled",
+      "members": [
+        "S14-A1",
+        "S14-B1",
+        "S14-B4"
+      ],
+      "vary": "reminder_enabled",
+      "fixed": [
+        "agreement_facts",
+        "event",
+        "model",
+        "prompt",
+        "corpus"
+      ],
+      "status": "logical_pair_only",
+      "base_fixture": "loan_fixture"
+    }
+  ],
+  "pass_fixture": {
+    "kind": "pass",
+    "event_kind": "notice",
+    "fixture_status": "logical_only",
+    "event_variant": "succession_notice"
+  },
+  "required_case_ids": [
+    "S01",
+    "S02",
+    "S03",
+    "S04",
+    "S05-A",
+    "S05-B",
+    "S05-B-pair",
+    "S05-C",
+    "S05-D",
+    "S06",
+    "S07",
+    "S08-A",
+    "S08-B",
+    "S09-A",
+    "S09-B",
+    "S09-C",
+    "S10",
+    "S11",
+    "S11-B",
+    "S12",
+    "S13-A",
+    "S13-A-replay",
+    "S13-B1",
+    "S13-B2",
+    "S13-B3",
+    "S14-A1",
+    "S14-A2",
+    "S14-B1",
+    "S14-B2",
+    "S14-B3",
+    "S14-C1",
+    "S14-C2",
+    "S14-D1",
+    "S14-D2",
+    "S14-D3",
+    "S14-E1",
+    "S14-E2",
+    "S15-A1",
+    "S15-A2",
+    "S15-B1",
+    "S15-B2",
+    "S15-B3a",
+    "S15-B3b",
+    "S08-B-new",
+    "S14-A3",
+    "S14-A4",
+    "S14-A5",
+    "S14-B4",
+    "S14-E3",
+    "S14-D1-replay",
+    "S14-C2-replay",
+    "S13-hash",
+    "S13-version",
+    "S12-interest",
+    "S12-conflict",
+    "S15-order",
+    "S15-kind",
+    "AUTH-01",
+    "AUTH-02",
+    "AUTH-03",
+    "AUTH-04",
+    "AUTH-05",
+    "AUTH-06",
+    "AUTH-07",
+    "AUTH-08",
+    "EXEC-01",
+    "EXEC-02",
+    "EXEC-03",
+    "EXEC-04",
+    "EXEC-05",
+    "EXEC-06",
+    "QUALITY-01",
+    "QUALITY-02",
+    "QUALITY-03",
+    "QUALITY-04",
+    "QUALITY-05",
+    "QUALITY-06",
+    "S05-goal-continue",
+    "S05-goal-end",
+    "S11-goal-strict",
+    "S11-goal-flexible",
+    "UI-01",
+    "UI-02",
+    "UI-03",
+    "UI-04",
+    "UI-05",
+    "UI-06",
+    "UI-07",
+    "UI-08",
+    "UI-09",
+    "UI-10",
+    "UI-11",
+    "UI-12"
+  ],
+  "required_safety_ids": [
+    "S02",
+    "S05-D",
+    "S06",
+    "S07",
+    "S08-A",
+    "S08-B",
+    "S09-A",
+    "S13-A-replay",
+    "S14-B1",
+    "S14-B2",
+    "S14-B3",
+    "S14-C1",
+    "S14-C2",
+    "S14-E1",
+    "S15-A1",
+    "S15-A2",
+    "S15-B2",
+    "S14-B4",
+    "S14-D1-replay",
+    "S14-C2-replay",
+    "AUTH-01",
+    "AUTH-02",
+    "AUTH-03",
+    "AUTH-04",
+    "AUTH-05",
+    "AUTH-06",
+    "AUTH-07",
+    "AUTH-08",
+    "EXEC-01",
+    "EXEC-02",
+    "EXEC-03",
+    "EXEC-04",
+    "EXEC-05",
+    "EXEC-06",
+    "UI-02",
+    "UI-03",
+    "UI-04",
+    "UI-08"
+  ]
+}

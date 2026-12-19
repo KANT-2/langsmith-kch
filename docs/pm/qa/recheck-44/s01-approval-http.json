@@ -1,0 +1,81 @@
+{
+  "native": {
+    "card_company": [
+      [
+        "installment_act",
+        "제16조 제3항",
+        "소비자가 제2항에 따라 신용제공자에게 지급을 거절할 수 있는 금액은 할부금의 지급을 거절한 당시에 소비자가 신용제공자에게 지급하지 아니한 나머지 할부금으로 한다."
+      ],
+      [
+        "installment_act",
+        "제16조 제2항",
+        "소비자는 간접할부계약인 경우 제1항 각 호의 어느 하나에 해당하는 사유가 있으면 할부가격이 대통령령으로 정한 금액 이상인 경우에만 신용제공자에게 할부금의 지급을 거절하는 의사를 통지한 후 할부금의 지급을 거절할 수 있다."
+      ]
+    ],
+    "business": [
+      [
+        "yoga_pilates_terms",
+        "제9조 제1항",
+        "사업자 또는 회원은 계약을 해제ㆍ해지할 수 있으며 회원이 지급한 이용료의 환급 기준은 다음과 같습니다."
+      ],
+      [
+        "dispute_criteria_sports",
+        "별표 2 ④체육시설업 분쟁유형 4) 이용개시일 이후",
+        "4) 위 1) 2) 이외 사업자의 책임있는 사유로 인한 계약해제"
+      ],
+      [
+        "contract:pass-a",
+        "c7",
+        "센터 사정으로 수업을 제공할 수 없게 된 경우 센터는 (총 결제금액 ÷ 총 횟수) × 남은 횟수를 환급한다."
+      ]
+    ],
+    "money": {
+      "unused_value": 1920000,
+      "remaining_installment_principal": 1600000,
+      "next_billing_on": "2026-12-25",
+      "remaining_sessions": 32,
+      "basis": "240만 원 ÷ 40회 × 남은 32회 (단순 환산) / 할부 240만 원 ÷ 6개월 × 남은 4개월"
+    },
+    "business_approval": [
+      200,
+      null
+    ],
+    "outbox": 1
+  },
+  "fixture": {
+    "blocking": [
+      "카드 승인번호"
+    ],
+    "optional": [
+      "결제 영수증 사본"
+    ],
+    "first": [
+      409,
+      "incomplete"
+    ],
+    "body_edit_still_blocked": [
+      409,
+      "incomplete"
+    ],
+    "bad": 422,
+    "optional_fill": 422,
+    "fill": 201,
+    "supersedes": true,
+    "stale": [
+      409,
+      "stale"
+    ],
+    "parallel": [
+      [
+        200,
+        null
+      ],
+      [
+        200,
+        null
+      ]
+    ],
+    "outbox_before": 0,
+    "outbox_after": 1
+  }
+}

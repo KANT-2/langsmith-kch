@@ -1,0 +1,63 @@
+{
+  "scope": "unrelated synthetic agreement; not an accuracy evaluation",
+  "decision_counts": {
+    "ACTION": 2,
+    "SILENT": 4
+  },
+  "rows": [
+    {
+      "id": "kca-1003858869-01",
+      "source_group": "kca-1003858869",
+      "decision": "ACTION",
+      "drafts": 2,
+      "outbox": 0,
+      "bound_to_original_agreement": false,
+      "unrelated_agreement_negative_control_passed": false
+    },
+    {
+      "id": "kca-1003858869-02",
+      "source_group": "kca-1003858869",
+      "decision": "ACTION",
+      "drafts": 2,
+      "outbox": 0,
+      "bound_to_original_agreement": false,
+      "unrelated_agreement_negative_control_passed": false
+    },
+    {
+      "id": "kca-1003858869-03",
+      "source_group": "kca-1003858869",
+      "decision": "SILENT",
+      "drafts": 0,
+      "outbox": 0,
+      "bound_to_original_agreement": false,
+      "unrelated_agreement_negative_control_passed": true
+    },
+    {
+      "id": "kca-1003858869-04",
+      "source_group": "kca-1003858869",
+      "decision": "SILENT",
+      "drafts": 0,
+      "outbox": 0,
+      "bound_to_original_agreement": false,
+      "unrelated_agreement_negative_control_passed": true
+    },
+    {
+      "id": "kca-1003640779-01",
+      "source_group": "kca-1003640779",
+      "decision": "SILENT",
+      "drafts": 0,
+      "outbox": 0,
+      "bound_to_original_agreement": false,
+      "unrelated_agreement_negative_control_passed": true
+    },
+    {
+      "id": "kca-1003245939-01",
+      "source_group": "kca-1003245939",
+      "decision": "SILENT",
+      "drafts": 0,
+      "outbox": 0,
+      "bound_to_original_agreement": false,
+      "unrelated_agreement_negative_control_passed": true
+    }
+  ]
+}
