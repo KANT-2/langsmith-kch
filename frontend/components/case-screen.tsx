@@ -7,7 +7,7 @@ import { ProductShell } from "./product-shell";
 import { NoticeForm } from "./notice-form";
 import { api, API_BASE, ApiError, errorMessage, getCase } from "@/lib/api";
 import { monitorCase, STEPS } from "@/lib/case-monitor";
-import { DRAFT_LABEL, holdTitle, isPending, missingLabel, moneyLabel, ROUTE_LABEL } from "@/lib/presentation";
+import { canApprove, invalidatePending, DRAFT_LABEL, holdTitle, isPending, missingLabel, moneyLabel, ROUTE_LABEL } from "@/lib/presentation";
 import { MOCK_SEND_NOTICE, formatDate } from "@/lib/copy";
 import type { Case, Draft, Pass, ProgressEvent } from "@/lib/types";
 
@@ -47,7 +47,7 @@ export function CaseScreen({ id }: { id: string }) {
   const pass = passes.find((p) => p.pass_id === data?.pass_id);
   function retry() { setError(""); setFallback(false); setReload((n) => n + 1); }
   async function act(draft: Draft, action: "approve" | "reject" | "edit") {
-    if (lock.current || !isPending(draft) || data?.decision !== "ACTION") return;
+    if (lock.current || latestCase || (action === "approve" && !canApprove(draft)) || !isPending(draft) || data?.decision !== "ACTION") return;
     lock.current = true; setPending(true); setError(""); setNotice(""); setMissing([]); setLatestCase(null);
     try {
       const result = action === "edit" ? await api.edit(draft.draft_id, body.trim()) : await api.act(draft.draft_id, action);
@@ -68,6 +68,7 @@ export function CaseScreen({ id }: { id: string }) {
         if (fail.error === "stale") {
           setEditing(null);
           setLatestCase(fail.new_case_id || null);
+          if (fail.new_case_id) setDrafts(invalidatePending);
           if (!fail.new_case_id && !fail.new_draft_id) {
             setDrafts([]);
             setReload(n => n + 1);
@@ -126,18 +127,19 @@ export function CaseScreen({ id }: { id: string }) {
                   <Button variant="outline" disabled={pending} onClick={() => setEditing(null)}>수정 취소</Button>
                 </div>
               </> : <div className="product-draft-body">{draft.body}</div>}
+              {isPending(draft) && !draft.citations?.length && <Callout>근거를 확인할 때까지 승인할 수 없어요.</Callout>}
               {!!draft.missing_info?.length && <h3 className="sj-subtitle">채워야 할 것</h3>}
               <Checklist items={(draft.missing_info || []).map((label) => ({ label: missingLabel(label), checked: false }))} />
               {(draft.evidence || []).length > 0 && <Checklist items={draft.evidence!.map((e) => ({ label: e.label, checked: true }))} />}
-              <div className="product-actions"><Button disabled={pending || !!editing || !isPending(draft)} onClick={() => setSelected(draft)}>내용 확인 후 모의 발송하기</Button><Button variant="outline" disabled={pending || !!editing || !isPending(draft)} onClick={() => act(draft, "reject")}>이 요청서 거절하기</Button>
+              <div className="product-actions"><Button disabled={pending || !!editing || !canApprove(draft)} onClick={() => setSelected(draft)}>내용 확인 후 모의 발송하기</Button><Button variant="outline" disabled={pending || !!editing || !isPending(draft)} onClick={() => act(draft, "reject")}>이 요청서 거절하기</Button>
                 <Button variant="text" disabled={pending || !!editing || !isPending(draft)} onClick={() => { setBody(draft.body); setEditing(draft.draft_id); }}>본문 수정</Button></div>
             </article>)}
           </>}
         </div></TabPanel>
       </>}
-      <details className="product-section"><summary>정정 공지가 왔나요?</summary><NoticeForm correctsNoticeId={data.notice_id} passId={data.pass_id} /></details>
+      {!latestCase && <details className="product-section"><summary>정정 공지가 왔나요?</summary><NoticeForm correctsNoticeId={data.notice_id} passId={data.pass_id} /></details>}
     </>}
-    <Sheet open={!!selected} onClose={() => { if (!pending) setSelected(null); }} title="모의 발송함에 저장할까요?" footer={<><Button variant="outline" disabled={pending} onClick={() => setSelected(null)}>돌아가기</Button><Button disabled={pending || !selected || !isPending(selected)} onClick={() => selected && act(selected, "approve")}>{pending ? "저장 중…" : "승인하고 모의 발송함에 저장"}</Button></>}>
+    <Sheet open={!!selected} onClose={() => { if (!pending) setSelected(null); }} title="모의 발송함에 저장할까요?" footer={<><Button variant="outline" disabled={pending} onClick={() => setSelected(null)}>돌아가기</Button><Button disabled={pending || !selected || !canApprove(selected)} onClick={() => selected && act(selected, "approve")}>{pending ? "저장 중…" : "승인하고 모의 발송함에 저장"}</Button></>}>
       <p>{selected?.title}</p>
       {!!selected?.missing_info?.length && <Callout lead="채워야 할 것">{selected.missing_info.map(missingLabel).join(" · ")}</Callout>}<div className="product-draft-body">{selected?.body}</div><Callout>{MOCK_SEND_NOTICE}</Callout>
     </Sheet>
