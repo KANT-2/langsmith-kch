@@ -502,8 +502,8 @@ export type NavItem = { href: string; label: string; icon: IconName };
 
 export const DEFAULT_NAV: NavItem[] = [
   { href: "/", label: "홈", icon: "home" },
-  { href: "/passes", label: "내 이용권", icon: "ticket" },
-  { href: "/notices", label: "공지함", icon: "inbox" },
+  { href: "/passes", label: "내 약속", icon: "ticket" },
+  { href: "/notices", label: "받은 소식", icon: "inbox" },
   { href: "/records", label: "처리 기록", icon: "clock" },
 ];
 
@@ -527,7 +527,7 @@ export function AppHeader({
         <div className="sj-runhead">
           <div>
             <span>
-              <b>선결제 지킴이</b> · {userName}의 선결제 이용권
+              <b>약속씨</b> · {userName}
             </span>
             <span>{today}</span>
           </div>
@@ -535,7 +535,7 @@ export function AppHeader({
         <div className="sj-navbar">
           <Link className="sj-brand" href="/">
             <Logo />
-            선결제 지킴이
+            약속씨
           </Link>
           <nav className="sj-nav" aria-label="주 메뉴">
             {nav.map((n) => (
