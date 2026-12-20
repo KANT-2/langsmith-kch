@@ -23,6 +23,9 @@ class Settings(BaseSettings):
     langsmith_api_key: str = ""
     langsmith_project: str = "langsmith-kch"
 
+    # 국세청 사업자 상태조회 (공공데이터포털, 무료). 비우면 가짜 명부로 돈다 (app/bizstatus)
+    nts_service_key: str = ""
+
     database_url: str = ""
 
     # 법·규정 코퍼스 폴더 (app/rag). <category>/<source_id>.json
