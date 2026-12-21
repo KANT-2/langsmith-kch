@@ -98,3 +98,58 @@ def mark_spoken(store, item_id: str, keep: int = 200) -> None:
     if item_id not in ids:
         ids.append(item_id)
     store.put_doc(SPOKEN_KIND, SPOKEN_DOC, {"ids": ids[-keep:]})
+
+
+# V4-05: 상황별 음성 대사 (요약 모드에서 그대로 읽음 — 금액·이름·가게 이름 없음)
+# (대사, 말하기 방식, 캐릭터 표정)
+SITUATION_LINES: dict[str, tuple[str, str, str]] = {
+    "pass_expiring": (
+        "이용권 기한이 곧 끝나요. 남은 횟수를 같이 확인해 볼까요?",
+        "careful",
+        "caution",
+    ),
+    "sessions_short": ("남은 기간에 비해 수업이 모자라요. 일정을 한번 볼까요?", "calm", "check"),
+    "closure_or_change": (
+        "이용 중인 곳의 운영이 바뀌었다는 소식이 있어요. 확인이 필요해요.",
+        "careful",
+        "caution",
+    ),
+    "refund_due": ("환불 신청 기한이 다가와요. 놓치지 않게 같이 챙겨요.", "careful", "caution"),
+    "refund_unconfirmed": ("환불 예정일이 지났어요. 받으셨는지 알려 주세요.", "calm", "check"),
+    "refund_partial": ("환불 일부가 들어왔어요. 남은 금액은 계속 지켜볼게요.", "relief", "relief"),
+    "loan_due": ("빌려준 돈 상환일이 다가와요. 말 꺼낼 문구를 준비해 둘까요?", "calm", "check"),
+    "loan_unpaid": (
+        "상환일이 지났는데 아직 확인된 입금이 없어요. 한번 확인해 볼까요?",
+        "careful",
+        "caution",
+    ),
+    "loan_paid": (
+        "빌려준 돈을 다 받은 것 같아요. 확인하면 약속을 마무리할게요.",
+        "bright",
+        "success",
+    ),
+}
+CODE_SITUATION: dict[str, str] = {
+    "N09": "pass_expiring",
+    "N10": "pass_expiring",
+    "N08": "sessions_short",
+    "N20": "closure_or_change",
+    "N21": "closure_or_change",
+    "N22": "closure_or_change",
+    "N23": "closure_or_change",
+    "N19": "refund_due",
+    "N28": "refund_unconfirmed",
+    "N29": "refund_partial",
+    "N36": "loan_due",
+    "N37": "loan_due",
+    "N40": "loan_due",
+    "N38": "loan_unpaid",
+    "N39": "loan_unpaid",
+    "N48": "loan_paid",
+    "N49": "loan_paid",
+}
+
+
+def situation_line(code: str) -> tuple[str, str, str] | None:
+    key = CODE_SITUATION.get(code)
+    return SITUATION_LINES[key] if key else None

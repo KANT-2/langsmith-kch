@@ -348,8 +348,11 @@ def _proactive_line(item: dict, privacy: str) -> tuple[str, str, str]:
     """(대사, 말하기 방식, 캐릭터 표정). summary면 금액·이름·본문 없이."""
     urgent = _priority(item) == "P0"
     style, expression = ("careful", "caution") if urgent else ("calm", "check")
+    situ = prefs.situation_line(str(item.get("code") or ""))
+    if situ is not None:
+        _, style, expression = situ
     if privacy == "summary":
-        line = "확인이 필요한 중요한 알림이 하나 있어요. 화면에서 같이 볼까요?"
+        line = situ[0] if situ else "확인이 필요한 중요한 알림이 하나 있어요. 화면에서 같이 볼까요?"
     else:
         title = str(item.get("title") or "").strip()
         body = str(item.get("body") or "").strip()

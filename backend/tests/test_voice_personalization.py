@@ -146,3 +146,23 @@ def test_voice_utterance_cannot_approve_or_send(client):
     assert client.get("/api/outbox").json() == []
     pending = r.json().get("pending_confirmation")
     assert pending is None or pending["requires_confirmation"] is True
+
+
+def test_nine_situation_lines_are_safe_and_mapped():
+    """V4-05: 상황별 대사 9종 — 금액·숫자·이름 없이, 과장 없이."""
+    import re
+
+    from app.voice import preferences as prefs
+
+    assert len(prefs.SITUATION_LINES) == 9
+    for line, style, expression in prefs.SITUATION_LINES.values():
+        assert not re.search(r"\d|만 원|[0-9]원", line), line
+        assert style in prefs.STYLES and expression
+    assert set(prefs.CODE_SITUATION.values()) == set(prefs.SITUATION_LINES)
+
+
+def test_proactive_uses_situation_line_for_closure(client):
+    _put("N20", "ntf-close")
+    client.patch("/api/voice/preferences", json={"proactive_voice": True, "expected_version": 0})
+    item = client.get("/api/voice/proactive").json()["item"]
+    assert "운영이 바뀌었다" in item["script"] and item["style"] == "careful"
