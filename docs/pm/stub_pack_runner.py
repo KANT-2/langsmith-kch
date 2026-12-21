@@ -24,6 +24,7 @@ CAPABILITIES = {
     "list_passes", "get_case", "switch_session", "advance_session_clock",
     "connect_sse", "reconnect_sse", "inject_budget_fault", "inspect_transport_calls",
     "invoke_with_owner", "submit_notice_background", "delete_session", "drain_background",
+    "record_route_resolution",
 }
 # Loan-agreement fixtures run against the real loan routes (app/api/loans.py).
 # Operations with no faithful route stay blocked: no replay-compare harness, no browser.
@@ -96,11 +97,17 @@ def execute(fixture, app, fixture_dir):
         # The session that owns the fixture's data. Effects are read back through it, so a
         # later cookie clear/forgery/switch cannot turn "not visible" into zero (AUTH-*).
         owner=_owner_reader(client)
+        with app.state.sessions.lock:
+            _hit=app.state.sessions._resolve_locked(client.cookies.get(COOKIE))
+        owner_store=_hit[1].store if _hit else None
         for index,action in enumerate(operations):
             kind,args=action["operation"],action["args"]
             if index==len(operations)-1:
                 # Delta window = the fixture's last operation (same window as LOAN_SCOPE).
                 observations["_before"]=_notice_snapshot(owner)
+                if observations["_before"] is None and owner_store is not None:
+                    observations["_before"]=_store_snapshot(app,owner_store)
+                    observations["effects_read_via"]="owner_store_after_session_end"
                 observations["_owner"]=owner
                 observations["_stores_before"]=_store_fingerprints(app)
                 observations["_model_calls_before"]=models.calls
@@ -200,6 +207,13 @@ def execute(fixture, app, fixture_dir):
                 observations["fault"]=args["kind"]
             elif kind=="inspect_transport_calls":
                 observations["transport_calls"]=list(connects)
+            elif kind=="record_route_resolution":
+                # 카드 경로 해결 = 할부 청구 중지(사용자 확인). 센터 경로 '해결'은 환불 입금이라
+                # 금액 증빙 경로(refund-check)가 필요해 이 동작으로는 기록하지 않는다(차단 유지).
+                r=client.post(f"/api/passes/{pid}/resolutions",
+                              json={"route":"card_company","kind":"installment_stopped"})
+                observations["http_statuses"].append(r.status_code)
+                r.raise_for_status()
             elif kind=="invoke_with_owner":
                 # The host-facing history boundary with a different authorized owner (AUTH-05).
                 from app.agents.personal_history import VerifiedEvent, derive_history_flags
@@ -266,6 +280,13 @@ def execute(fixture, app, fixture_dir):
         # Effects are read back with the session that owned the state before the last
         # operation, so clearing/switching cookies cannot turn "not visible" into zero.
         after=_notice_snapshot(owner) if owner is not None else None
+        if after is None and owner_store is not None and observations.get("effects_read_via"):
+            after=_store_snapshot(app,owner_store)
+        elif after is None and before is not None and owner_store is not None:
+            # The owner's session expired or was deleted by the last operation (AUTH-04/06):
+            # read the same routes bound to that session's store object (no new data, read-only).
+            after=_store_snapshot(app,owner_store)
+            observations["effects_read_via"]="owner_store_after_session_end"
         effects=_notice_effects(before,after,len(connects))
         if effects is not None:
             observations["effects"]=effects
@@ -282,6 +303,7 @@ def execute(fixture, app, fixture_dir):
 
 
 PRODUCTION_APPROVAL = False
+MANIFEST_NAME = "expected_cases_v1_4.json"
 
 
 def _fp_store(st):
@@ -353,6 +375,23 @@ def _owner_reader(client):
     for name,value in client.cookies.items():
         reader.cookies.set(name,value)
     return reader
+
+
+def _store_snapshot(app,store):
+    """Same snapshot as _notice_snapshot, through the same routes, bound to one store object."""
+    from fastapi.testclient import TestClient
+    from app.api.deps import get_store
+
+    old=app.dependency_overrides.get(get_store)
+    app.dependency_overrides[get_store]=lambda:store
+    try:
+        with TestClient(app) as reader:
+            return _notice_snapshot(reader)
+    finally:
+        if old is None:
+            app.dependency_overrides.pop(get_store,None)
+        else:
+            app.dependency_overrides[get_store]=old
 
 
 def _notice_snapshot(client):
@@ -524,6 +563,16 @@ ADAPTER_REPAYMENT_ON = "2027-01-21"
 
 class SeedError(Exception):
     """The fixture's starting agreement state cannot be reached through the routes."""
+
+
+def pass_missing(fixture):
+    """Pass-fixture operations (or args) with no faithful route."""
+    ops=fixture["input"]["operations"]
+    missing={a["operation"] for a in ops}-CAPABILITIES
+    for a in ops:
+        if a["operation"]=="record_route_resolution" and a["args"].get("route")!="card_company":
+            missing.add("record_route_resolution.route="+str(a["args"].get("route")))
+    return sorted(missing)
 
 
 def loan_missing(fixture):
@@ -958,7 +1007,7 @@ def checks(case_id, actual):
     from result_check import compare
     from fixture_pack import ROOT
 
-    manifest = json.loads((ROOT / "expected_cases_v1_4.json").read_text())
+    manifest = json.loads((ROOT / MANIFEST_NAME).read_text())
     case = next(c for c in manifest["cases"] if c["id"] == case_id)
     mismatches = []
     checked = []
@@ -1061,6 +1110,9 @@ def checks(case_id, actual):
         observed["observations"] = {**seen, **observed.get("observations", {})}
     if isinstance(actual.get("verified_citations"), list):
         observed["verified_citations"] = list(actual["verified_citations"])
+    if isinstance(actual.get("outbox_ids"), list) and isinstance(actual.get("effects"), dict):
+        # Mock outbox rows readable by the owner at the end (S06 승인 반복 → 총 1건)
+        observed["total"] = {"outbox": len(actual["outbox_ids"])}
     if isinstance(actual.get("sequence"), list):
         observed["sequence"] = [dict(step) for step in actual["sequence"]]
     if case_id == "EXEC-05" and len(actual.get("sse_events", [])) == 2:
@@ -1104,11 +1156,14 @@ def checks(case_id, actual):
 def main():
     parser=argparse.ArgumentParser()
     parser.add_argument("--backend",type=Path,required=True)
+    parser.add_argument("--manifest",default="expected_cases_v1_4.json",
+                        help="expectation file in docs/pm (default: frozen v1.4; revisions are separate files)")
     parser.add_argument("--production-approval",action="store_true",
                         help="keep ALLOW_INCOMPLETE_APPROVAL=false (production) so approval effects count")
     args=parser.parse_args()
-    global PRODUCTION_APPROVAL
+    global PRODUCTION_APPROVAL, MANIFEST_NAME
     PRODUCTION_APPROVAL=bool(args.production_approval)
+    MANIFEST_NAME=args.manifest
     sys.path.insert(0,str(args.backend.resolve()))
     for key in ("OPENAI_API_KEY", "ANTHROPIC_API_KEY", "LANGSMITH_API_KEY", "LANGCHAIN_API_KEY"):
         os.environ[key] = ""
@@ -1121,11 +1176,10 @@ def main():
     ids=json.loads((ROOT/"required_inventory.json").read_text())["cases"]
     fixtures=materialize(pack,ids)
     rows=[]
-    manifest_by_id={c["id"]:c for c in json.loads((ROOT/"expected_cases_v1_4.json").read_text())["cases"]}
+    manifest_by_id={c["id"]:c for c in json.loads((ROOT/MANIFEST_NAME).read_text())["cases"]}
     for case_id,fixture in fixtures.items():
         is_loan=fixture["input"]["agreement_kind"]=="loan"
-        missing=(loan_missing(fixture) if is_loan else
-                 sorted({a["operation"] for a in fixture["input"]["operations"]}-CAPABILITIES))
+        missing=(loan_missing(fixture) if is_loan else pass_missing(fixture))
         if not is_loan and fixture["input"]["agreement_kind"]!="pass":
             missing.append("unknown_agreement_kind")
         if missing:
@@ -1146,13 +1200,14 @@ def main():
             rows.append({"case_id":case_id,"status":"execution_error","error_type":type(exc).__name__})
     counts={s:sum(r["status"]==s for r in rows) for s in
             ("pass","fail","execution_error","blocked","not_run")}
-    manifest=json.loads((ROOT/"expected_cases_v1_4.json").read_text())["cases"]
+    manifest=json.loads((ROOT/MANIFEST_NAME).read_text())["cases"]
     verdict=acceptance(counts,len(ids))
     def git(*command):
         return subprocess.check_output(["git", *command], cwd=args.backend.resolve(), text=True).strip()
     provenance = {"candidate_head": git("rev-parse", "HEAD"),
                   "working_tree_dirty": bool(git("status", "--porcelain")),
-                  "manifest_sha256": hashlib.sha256((ROOT/"expected_cases_v1_4.json").read_bytes()).hexdigest()}
+                  "manifest": MANIFEST_NAME,
+                  "manifest_sha256": hashlib.sha256((ROOT/MANIFEST_NAME).read_bytes()).hexdigest()}
     print(json.dumps({"scope":"isolated stub API observations only","counts":counts,
                       **provenance,
                       "loan_scope":LOAN_SCOPE,"notice_delta_map":NOTICE_DELTA_MAP,"approval_policy":"production" if PRODUCTION_APPROVAL else "stub_allow_incomplete",

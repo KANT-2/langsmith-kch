@@ -9,16 +9,27 @@
 - POST   /api/passes/intake/{id}/confirm    초안(+수정값) 확정 → Pass 저장
 """
 
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, File, Request, Response, UploadFile
 from fastapi.responses import JSONResponse
+from pydantic import BaseModel, ConfigDict, Field
 
 from app.approval.store import new_id, now
 from app.config import get_settings
 from app.passes import ocr
 from app.passes import registration as reg
-from app.schemas import IntakeConfirmIn, Pass, PassCreate, PassPatch, UsageRecordIn
+from app.schemas import (
+    IntakeConfirmIn,
+    Pass,
+    PassCreate,
+    PassPatch,
+    RecordKind,
+    Resolution,
+    ResolutionKind,
+    Route,
+    UsageRecordIn,
+)
 
 from .deps import Store
 
@@ -117,6 +128,45 @@ def confirm_intake(
         )
     response.status_code = 201 if created else 200
     return pass_
+
+
+class ResolutionIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    route: Route
+    # 환불 입금은 금액 증빙이 필요해 /api/cases/{id}/refund-check 로만 기록한다
+    kind: Literal["installment_stopped", "successor_accepted", "claim_filed"]
+    note: str = Field(default="", max_length=200)
+
+
+@router.post("/passes/{pass_id}/resolutions", response_model=Pass)
+def add_resolution(pass_id: str, body: ResolutionIn, store: Store):
+    """사용자가 확인한 경로별 진행·해결 기록 (S08). 해결된 경로는 같은 요청서를 다시 만들지 않는다.
+
+    - installment_stopped: 카드사가 남은 할부 청구를 멈춤 (카드 경로만)
+    - successor_accepted: 승계 업체에서 계속 이용하기로 함 (센터 경로만)
+    - claim_filed: 신청함(진행 중, 해결 아님)
+    같은 경로·종류는 한 번만 기록한다.
+    """
+    kind = ResolutionKind(body.kind)
+    if kind is ResolutionKind.INSTALLMENT_STOPPED and body.route is not Route.CARD_COMPANY:
+        return JSONResponse(
+            {"error": "invalid_resolution", "detail": "할부 중지는 카드 경로만"}, 422
+        )
+    if kind is ResolutionKind.SUCCESSOR_ACCEPTED and body.route is not Route.BUSINESS:
+        return JSONResponse(
+            {"error": "invalid_resolution", "detail": "승계 수락은 센터 경로만"}, 422
+        )
+    with store.lock:
+        p = store.get_pass(pass_id)
+        if p is None:
+            return JSONResponse({"error": "not_found", "detail": f"이용권 없음: {pass_id}"}, 404)
+        if not any(r.kind is kind and r.route is body.route for r in p.resolutions):
+            p.resolutions.append(
+                Resolution(kind=kind, route=body.route, recorded_at=now(), note=body.note)
+            )
+            store.save_pass(p)
+            store.record(RecordKind.DECIDED, f"[경로 기록] {body.route.value}: {kind.value}")
+        return p
 
 
 @router.get("/passes/{pass_id}", response_model=Pass)
