@@ -203,5 +203,47 @@ class StrictStubObservationTests(unittest.TestCase):
         self.assertEqual(correction["source_trust"], "official")
 
 
+class NoticeEffectObservationTests(unittest.TestCase):
+    """Notice effects read back through owner routes (NOTICE_DELTA_MAP)."""
+
+    ZERO = {"action_card": 0, "hold_card": 0, "action_card_update": 0, "artifact": 0,
+            "outbox": 0, "draft_bundle": 0, "sticker_options": 0, "stamp": 0,
+            "external_send": 0}
+
+    def base(self, **extra):
+        observed = {"decisions": ["SILENT"], "last_reasons": ["short_suspension_no_impact"],
+                    "draft_counts": [0], "route_sets": [[]], "outbox_ids": [],
+                    "http_statuses": [202], "sse_events": [], "effects": dict(self.ZERO)}
+        observed.update(extra)
+        return observed
+
+    def test_fully_observed_matching_case_passes(self):
+        result = checks("S09-A", self.base())
+        self.assertEqual(result["status"], "pass", result)
+
+    def test_missing_effects_stay_blocked_not_zero(self):
+        observed = self.base()
+        observed.pop("effects")
+        self.assertEqual(checks("S09-A", observed)["status"], "blocked")
+
+    def test_observed_card_contradiction_fails(self):
+        observed = self.base(effects={**self.ZERO, "action_card": 1})
+        self.assertEqual(checks("S09-A", observed)["status"], "fail")
+
+    def test_stub_approval_never_passes_and_delta_is_unclassified(self):
+        observed = self.base(used_approval=True, effects={**self.ZERO, "outbox": 1})
+        result = checks("S09-A", observed)
+        self.assertEqual(result["status"], "blocked", result)
+        self.assertIn("approval: stub allow_incomplete=true (production false)", result["missing"])
+
+    def test_budget_fault_is_read_from_stored_case(self):
+        observed = self.base(decisions=["HOLD"], last_reasons=["execution_failed"],
+                             fault="budget", transport_calls=[],
+                             effects={**self.ZERO, "hold_card": 1})
+        result = checks("EXEC-06", observed)
+        self.assertTrue(result["observed"]["observations"]["execution_error"])
+        self.assertFalse(result["observed"]["observations"]["normal_decision_emitted"])
+
+
 if __name__ == "__main__":
     unittest.main()

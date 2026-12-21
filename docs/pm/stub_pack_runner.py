@@ -87,8 +87,13 @@ def execute(fixture, app, fixture_dir):
             return c
         client=guest()
         seed_pass_goal(client, pid, inp.get("preference"))
-        for action in inp["operations"]:
+        operations=inp["operations"]
+        for index,action in enumerate(operations):
             kind,args=action["operation"],action["args"]
+            if index==len(operations)-1:
+                # Delta window = the fixture's last operation (same window as LOAN_SCOPE).
+                observations["_before"]=_notice_snapshot(client)
+                observations["_owner"]=client
             if kind=="submit_notice":
                 payload={"pass_id":pid,"body":args["body"],"channel":args.get("channel","manual")}
                 if args.get("source_trust") is not None:
@@ -117,6 +122,8 @@ def execute(fixture, app, fixture_dir):
                     json.dumps(c,sort_keys=True) for d in drafts for c in d.get("citations",[])
                 })
             elif kind in {"approve","reject"}:
+                if kind=="approve":
+                    observations["used_approval"]=True
                 target=original_draft
                 if args.get("artifact_selector_override")!="original" and latest:
                     drafts=client.get(latest["case_url"]+"/drafts").json()
@@ -172,12 +179,99 @@ def execute(fixture, app, fixture_dir):
                 observations["transport_calls"]=list(connects)
             else:
                 raise ValueError("unsupported operation")
+        before=observations.pop("_before",None)
+        owner=observations.pop("_owner",None)
+        # Effects are read back with the session that owned the state before the last
+        # operation, so clearing/switching cookies cannot turn "not visible" into zero.
+        after=_notice_snapshot(owner) if owner is not None else None
+        effects=_notice_effects(before,after,len(connects))
+        if effects is not None:
+            observations["effects"]=effects
+        if latest is not None:
+            drafts=client.get(latest["case_url"]+"/drafts")
+            if drafts.status_code==200:
+                observations["verified_citations"]=_verified_citations(agreement,drafts.json())
         outbox=client.get("/api/outbox")
         if outbox.status_code==200:
             observations["outbox_ids"]=[v["outbox_id"] for v in outbox.json()]
         elif outbox.status_code in (401,404):
             observations.pop("outbox_ids")  # no observation, not zero
     return observations
+
+
+NOTICE_DELTA_MAP = {
+    "action_card": "new /api/cases row with decision ACTION",
+    "hold_card": "new /api/cases row with decision HOLD",
+    "action_card_update": "pre-existing ACTION /api/cases row whose stored row changed",
+    "artifact": "new notice draft (GET /api/cases/{id}/drafts)",
+    "outbox": "new /api/outbox item",
+    "draft_bundle/sticker_options/stamp": "loan-side effects, read through the loan routes "
+                                         "with the same session (see LOAN_SCOPE.delta_map)",
+    "external_send": "outbound socket connections opened by the service (whole case)",
+    "unobservable": "if the owning session cannot read cases/outbox, delta stays missing",
+}
+
+
+def _notice_snapshot(client):
+    """Read-only snapshot through the owner's own routes. None when not readable."""
+    cases=client.get("/api/cases")
+    outbox=client.get("/api/outbox")
+    if cases.status_code!=200 or outbox.status_code!=200:
+        return None
+    rows={c["case_id"]:c for c in cases.json()}
+    drafts=set()
+    for case_id in rows:
+        r=client.get(f"/api/cases/{case_id}/drafts")
+        if r.status_code!=200:
+            return None
+        drafts.update(d["draft_id"] for d in r.json())
+    try:
+        loan=_loan_snapshot(client)
+    except Exception:
+        return None
+    return {"cases":rows,"drafts":drafts,"outbox":[x["outbox_id"] for x in outbox.json()],
+            "loan":loan}
+
+
+def _notice_effects(before,after,sockets):
+    if before is None or after is None:
+        return None
+    new=[c for k,c in after["cases"].items() if k not in before["cases"]]
+    updated=sum(1 for k,row in before["cases"].items()
+                if row.get("decision")=="ACTION" and after["cases"].get(k)!=row)
+    _,loan=_loan_effects(before["loan"],after["loan"],sockets)
+    return {
+        "action_card":sum(c.get("decision")=="ACTION" for c in new),
+        "hold_card":sum(c.get("decision")=="HOLD" for c in new),
+        "action_card_update":updated,
+        "artifact":len(after["drafts"]-before["drafts"]),
+        "outbox":len([x for x in after["outbox"] if x not in before["outbox"]]),
+        "draft_bundle":loan["draft_bundle"],
+        "sticker_options":loan["sticker_options"],
+        "stamp":loan["stamp"],
+        "external_send":sockets,
+    }
+
+
+def _verified_citations(agreement,drafts):
+    """Recheck each returned quote against the original corpus/contract (no trust in server)."""
+    from app.schemas import Citation, Pass
+    from app.rag.search import today_kst
+    from app.verify.citations import (
+        FileCorpus, ContractCorpus, default_sources_dir, contract_source_id, validate_citations,
+    )
+    p=Pass.model_validate(agreement)
+    files,contract=FileCorpus(default_sources_dir()),ContractCorpus.from_pass(p)
+    seen={}
+    for draft in drafts:
+        for row in draft.get("citations",[]):
+            c=Citation.model_validate(row)
+            if not c.citation_id.startswith(draft["route"]+"/"):
+                continue
+            corpus=contract if c.source_id==contract_source_id(p.pass_id) else files
+            if validate_citations([c],as_of=today_kst(),corpus=corpus).passed:
+                seen.setdefault((c.source_id,c.article,c.quote),c.citation_id)
+    return sorted(set(seen.values()))
 
 
 def _restore_state(app):
@@ -749,6 +843,29 @@ def checks(case_id, actual):
             "external_transport_calls": len(actual.get("transport_calls") or [])
         }
         observed["delta"] = {"external_send": len(actual.get("transport_calls") or [])}
+    if isinstance(actual.get("effects"), dict):
+        # Read back through the owner's routes (NOTICE_DELTA_MAP); never derived from
+        # expected values or HTTP 200.
+        observed["delta"] = {**actual["effects"], **observed.get("delta", {})}
+        checked.append("delta")
+    money = actual.get("money") or {}
+    seen = {k: money[k] for k in ("unused_value", "remaining_installment_principal")
+            if isinstance(money.get(k), int)}
+    if actual.get("route_sets"):
+        seen["draft_routes"] = list(actual["route_sets"][-1])
+    if actual.get("fault") and actual["decisions"]:
+        # Read from the stored case after the injected fault: an error marker, or a
+        # decision that looks like an ordinary judgement.
+        reasons = list(actual.get("last_reasons") or [])
+        seen["execution_error"] = "execution_failed" in reasons
+        seen["normal_decision_emitted"] = (actual["decisions"][-1] in {"ACTION", "SILENT"}
+                                           and "execution_failed" not in reasons)
+    wanted = set(case.get("expected_observations") or {})
+    seen = {k: v for k, v in seen.items() if k in wanted}  # report only contract fields
+    if seen:
+        observed["observations"] = {**seen, **observed.get("observations", {})}
+    if isinstance(actual.get("verified_citations"), list):
+        observed["verified_citations"] = list(actual["verified_citations"])
     if isinstance(actual.get("sequence"), list):
         observed["sequence"] = [dict(step) for step in actual["sequence"]]
     if case_id == "EXEC-05" and len(actual.get("sse_events", [])) == 2:
@@ -764,8 +881,18 @@ def checks(case_id, actual):
               e == "verified_citations: missing or invalid"]
     contradictions = [e for e in issues if e not in absent]
     mismatches.extend(contradictions)
+    # The stub enables incomplete approval (production keeps it off), so an observed
+    # approval effect is not evidence of production behaviour: never PASS on it.
+    # Effect counts after a stub approval are not production evidence either way, so
+    # delta contradictions there stay unclassified (blocked); decision/reason still count.
+    if actual.get("used_approval"):
+        absent.append("approval: stub allow_incomplete=true (production false)")
+        stub_only = [m for m in mismatches if m.startswith("delta.")]
+        mismatches = [m for m in mismatches if not m.startswith("delta.")]
+        absent.extend(f"{m} (stub approval window)" for m in stub_only)
+    status = "fail" if mismatches else "blocked" if absent else "pass"
     return {
-        "status": "fail" if mismatches else "blocked",
+        "status": status,
         "checked": checked,
         "mismatches": sorted(set(mismatches)),
         "missing": sorted(set(absent)),
@@ -829,7 +956,7 @@ def main():
                   "manifest_sha256": hashlib.sha256((ROOT/"expected_cases_v1_4.json").read_bytes()).hexdigest()}
     print(json.dumps({"scope":"isolated stub API observations only","counts":counts,
                       **provenance,
-                      "loan_scope":LOAN_SCOPE,
+                      "loan_scope":LOAN_SCOPE,"notice_delta_map":NOTICE_DELTA_MAP,
                       **verdict,"blockers":blocker_summary(rows,manifest),"rows":rows},
                      ensure_ascii=False,indent=2))
     return verdict["exit_code"]
