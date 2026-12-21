@@ -855,11 +855,11 @@ ORDER = [
     "classify",
     "order",
     "triage",
-    "cooldown",
     "bizstatus",
     "contract",
     "personal",
     "rules_search",
+    "cooldown",
     "draft",
 ]
 NODES = {
