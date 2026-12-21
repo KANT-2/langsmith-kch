@@ -188,6 +188,7 @@
         "correction_received",
         "status_closed_no_notice",
         "newer_notice_exists",
+        "recommend_declined",
         "all_routes_resolved",
         "no_impact",
         "no_new_facts",

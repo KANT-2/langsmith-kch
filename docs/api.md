@@ -136,3 +136,32 @@ GET  /api/outbox · /api/records?case_id= · /api/passes
   - 위험 알림(운영 종료·잠수 폐업, 코드 `N20`)은 조용한 시간과 일일 한도를 건너뛰고 바로 발송(`risk_exempt`)
   - 일반 알림은 조용한 시간이면 다음 09:00으로(`quiet_hours`), 오늘 한도를 채웠으면 다음 날로(`daily_limit`) 미룸. `commit: true`면 오늘 보낸 일반 알림 수를 기록
   - 응답 `{"at", "quiet_hours", "daily_notification_limit", "sent_general_today", "delivered": […], "held": [{…, "defer_until"}]}`
+
+## H9 환불 예정일 경과 확인 (`H9` · S17 · 알림 N28)
+
+"약속한 날이 지났어요. 계좌를 보지 않아요 · 미확인 ≠ 받지 못함 · 앱 안에서 여쭤봐요: 받으셨나요?"
+
+- `PUT /api/cases/{case_id}/refund-plan` `{"expected_refund_on": "2026-12-25", "route": "business"}` (route 선택)
+  - 발송·진행 중인(요청서 경로가 있는) 선결제 사건에 환불 예정일을 기록합니다. `GET`으로 조회, 기록 전이면 404
+  - 요청서 경로가 없는 사건(SILENT) → 409 `not_refund_case`, 이미 해결된 이용권 → 409 `already_resolved`, 이미 응답한 사건 → 409 `already_answered`
+  - 예정일을 바꾸면 지난 확인은 지우고 새 예정일로 다시 점검합니다(새 키)
+- `POST /api/passes/refund-checks` `{"as_of": "2026-12-26T09:00:00+09:00", "replay_id": null}` (둘 다 선택)
+  - `as_of`(KST 날짜)가 예정일을 **지났는데**(예정일 당일은 아님) 입금 확인 기록(`ResolutionKind.REFUND_RECEIVED`)이 없으면 `prepay_refund_check` 이벤트(EventEnvelope) 1건을 만듭니다. 같은 이용권·사건·예정일·계약 버전 키는 다시 만들지 않음
+  - 응답 `{"as_of", "count", "events": [EventEnvelope…]}` · `GET /api/passes/refund-checks` → `{"seen": [키…]}`
+  - 알림함(`GET /api/notifications`)에 코드 `N28` "환불 예정일이 지났어요" (`kind: "confirm"`, `target.type: "refund"`)로 보입니다. 응답하면 알림함에서 빠집니다
+- `POST /api/cases/{case_id}/refund-check` `{"response": "received" | "not_received", "at": "…"(선택)}`
+  - 예정일 경과 확인 전이면 409 `not_due`, 예정일 기록이 없으면 409 `no_refund_plan`
+  - `received`(받았어요) → 이용권에 `refund_received` 해결 기록(`settles_all: true`) · `status: "received"` → **해결 완료, 이후 SILENT** (이후 공지는 `already_resolved`, 확인 요청·알림 없음). 두 번 눌러도 같은 결과
+  - `not_received`(아직 못 받았어요) → `status: "not_received"` + `next_steps`(A12: 가게에 다시 요청 → 카드사 할부 항변 → 1372 소비자상담센터). 나중에 실제로 받으면 `received`로 바꿀 수 있음
+  - 응답 `{"case_id", "pass_id", "expected_refund_on", "response", "status": "resolved"|"follow_up", "silent_after", "next_steps", "responded_at"}`
+
+## 거절한 추천 7일 쿨다운 (`S.memory`)
+
+"거절한 추천 · 같은 조건이면 다시 권하지 않기 · 7일"
+
+- 요청서 거절 `POST /api/drafts/{draft_id}/reject` `{"at": "…"(선택)}` → 거절한 사건의 **공지 종류**(`closure` · `transfer` · `suspension`)를 조건으로 쿨다운을 기록합니다(`source: "draft_reject"`). `at`을 비우면 지금
+- 추천 거절 `POST /api/passes/{pass_id}/declines` `{"condition": "closure" | "transfer" | "suspension" | "*", "route": "business"(선택), "at": "…"(선택)}` · `GET /api/passes/{pass_id}/declines`
+  - 응답 `RecommendationDecline` `{"pass_id", "condition", "route", "source", "declined_at", "declined_until"}`. `declined_until = declined_at + 7일`
+  - `condition: "*"`는 모든 조건을 막음. 같은 이용권의 다른 조건(새로운 위험)은 막지 않음
+- 쿨다운 중 같은 이용권·같은 조건의 공지가 오면 요청서·알림을 만들지 않고 SILENT(`recommend_declined`, "거절한 추천이라 같은 조건은 OO까지 다시 권하지 않아요"). `declined_until`이 지나면 다시 `ACTION`으로 요청서를 만듭니다
+- 판단 기준 시각은 `app.state.status_as_of`(시험·재생용 날짜)가 있으면 그 날 끝, 없으면 지금(KST)

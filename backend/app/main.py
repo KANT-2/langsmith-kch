@@ -7,11 +7,13 @@ from app.api import (
     approvals,
     bizstatus,
     cases,
+    cooldowns,
     loans,
     notices,
     notifications,
     prepay,
     profile,
+    refunds,
     session,
     stream,
 )
@@ -67,6 +69,8 @@ for r in (
     notifications.router,
     bizstatus.router,
     prepay.router,
+    refunds.router,
+    cooldowns.router,
     profile.router,
 ):
     app.include_router(r)

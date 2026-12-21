@@ -27,7 +27,7 @@ import asyncio
 import logging
 import re
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, datetime, time
 from enum import StrEnum
 from typing import Any, TypedDict
 
@@ -36,8 +36,9 @@ from langgraph.graph import END, START, StateGraph
 
 from app.approval import snapshot
 from app.approval.info import split_missing
-from app.approval.store import InMemoryStore, SessionClosed, new_id, now
+from app.approval.store import KST, InMemoryStore, SessionClosed, new_id, now
 from app.bizstatus.judge import judge_with_bizstatus
+from app.passes.cooldown import active_decline
 from app.schemas import (
     Case,
     Decision,
@@ -55,6 +56,7 @@ from app.schemas import (
     Route,
     SourceTrust,
 )
+from app.schemas.cooldown import condition_from_notice_type
 from app.verify.money import summarize
 from app.verify.routes import plan_routes
 
@@ -462,6 +464,46 @@ async def triage(st: State, config: RunnableConfig) -> State:
     return {}
 
 
+async def cooldown(st: State, config: RunnableConfig) -> State:
+    """거절한 추천 7일 쿨다운 (떼돈_v1.5_PM반영.html S.memory).
+
+    같은 이용권·같은 조건(공지 종류: closure/transfer/suspension)의 추천을 거절했으면
+    declined_until까지 다시 추천·알림을 만들지 않는다 (SILENT). 7일이 지나면 다시 허용하고,
+    다른 조건(새로운 위험)은 막지 않는다. 판단 기준 날짜는 d.today(시험·재생용) 또는 오늘(KST).
+    """
+    d = _deps(config)
+    cls = st.get("cls")
+    if cls is None:
+        return {}
+    condition = condition_from_notice_type(cls.notice_type)
+    if condition is None:
+        return {}
+    with d.store.lock:
+        p = _pass(d.store, st["pass_id"])
+        hit = active_decline(d.store, p.pass_id, condition, _cooldown_as_of(d))
+    if hit is None:
+        return {}
+    until = hit.declined_until.astimezone(KST).strftime("%m/%d")
+    return _finish(
+        d,
+        st,
+        Decision.SILENT,
+        [ReasonCode.RECOMMEND_DECLINED],
+        f"거절한 추천이라 같은 조건은 {until}까지 다시 권하지 않아요",
+        **_common(st),
+    )
+
+
+def _cooldown_as_of(d: Deps) -> datetime:
+    """쿨다운 판단 시각. d.today(날짜)가 있으면 그 날의 끝으로 본다 (그 날은 7일이 지난 것으로)."""
+    if d.today is None:
+        return now()
+    day = d.today
+    if isinstance(day, str):
+        day = date.fromisoformat(day)
+    return datetime.combine(day, time.max, KST)
+
+
 async def bizstatus(st: State, config: RunnableConfig) -> State:
     """종료 공지 + 사업자번호가 있으면 국세청 상태를 조회해 judge_with_bizstatus 규칙을 얹는다.
 
@@ -813,6 +855,7 @@ ORDER = [
     "classify",
     "order",
     "triage",
+    "cooldown",
     "bizstatus",
     "contract",
     "personal",
@@ -824,6 +867,7 @@ NODES = {
     "classify": classify,
     "order": order,
     "triage": triage,
+    "cooldown": cooldown,
     "bizstatus": bizstatus,
     "contract": contract,
     "personal": personal,
