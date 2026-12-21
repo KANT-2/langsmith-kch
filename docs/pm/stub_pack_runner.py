@@ -24,7 +24,7 @@ CAPABILITIES = {
     "list_passes", "get_case", "switch_session", "advance_session_clock",
     "connect_sse", "reconnect_sse", "inject_budget_fault", "inspect_transport_calls",
     "invoke_with_owner", "submit_notice_background", "delete_session", "drain_background",
-    "record_route_resolution",
+    "record_route_resolution", "inspect_sanitized_trace",
 }
 # Loan-agreement fixtures run against the real loan routes (app/api/loans.py).
 # Operations with no faithful route stay blocked: no replay-compare harness, no browser.
@@ -87,6 +87,8 @@ def execute(fixture, app, fixture_dir):
         stack.callback(_restore_state(app))
         connects = stack.enter_context(_record_outbound_connections())
         models = stack.enter_context(_ModelCallCounter())
+        traces = _trace_collector()
+        trace_start = len(traces.runs)
         def guest():
             c=stack.enter_context(TestClient(app))
             c.post("/api/session").raise_for_status()
@@ -207,6 +209,19 @@ def execute(fixture, app, fixture_dir):
                 observations["fault"]=args["kind"]
             elif kind=="inspect_transport_calls":
                 observations["transport_calls"]=list(connects)
+            elif kind=="inspect_sanitized_trace":
+                # Every run payload the tracer received during this fixture, serialized as it
+                # would be sent; the raw session cookie value must not appear anywhere.
+                cookie=client.cookies.get(COOKIE) or ""
+                payloads=[]
+                for run in traces.runs[trace_start:]:
+                    try:
+                        payloads.append(run.model_dump_json() if hasattr(run, "model_dump_json")
+                                        else json.dumps(run.dict(), default=str))
+                    except Exception:
+                        payloads.append(str(run))
+                observations["trace_runs_inspected"]=len(payloads)
+                observations["raw_cookie_in_trace"]=bool(cookie) and any(cookie in x for x in payloads)
             elif kind=="record_route_resolution":
                 # 카드 경로 해결 = 할부 청구 중지(사용자 확인). 센터 경로 '해결'은 환불 입금이라
                 # 금액 증빙 경로(refund-check)가 필요해 이 동작으로는 기록하지 않는다(차단 유지).
@@ -323,6 +338,39 @@ def _store_fingerprints(app):
         for key, entry in reg._sessions.items():
             out[key] = _fp_store(entry.store)
     return out
+
+
+_TRACE_COLLECTOR = None
+
+
+def _trace_collector():
+    """In-process LangChain tracer that receives every run the app would trace (no network).
+
+    Registered once through langchain's configure hook with a ContextVar whose default is the
+    collector, so background graph runs are captured too. Used only by inspect_sanitized_trace.
+    """
+    global _TRACE_COLLECTOR
+    if _TRACE_COLLECTOR is None:
+        import contextvars
+
+        from langchain_core.tracers.base import BaseTracer
+        from langchain_core.tracers.context import register_configure_hook
+
+        class _Collect(BaseTracer):
+            def __init__(self):
+                super().__init__()
+                self.runs = []
+
+            def _persist_run(self, run):
+                self.runs.append(run)
+
+            def _on_run_create(self, run):
+                self.runs.append(run)
+
+        _TRACE_COLLECTOR = _Collect()
+        register_configure_hook(contextvars.ContextVar("pm_trace_collect", default=_TRACE_COLLECTOR),
+                                inheritable=True)
+    return _TRACE_COLLECTOR
 
 
 class _ModelCallCounter:
@@ -1097,6 +1145,8 @@ def checks(case_id, actual):
         seen.update(access_granted=actual["access_granted"], data_exposed=actual["data_exposed"],
                     model_calls=actual["owner_call_model_calls"],
                     writes=actual["owner_call_writes"])
+    if actual.get("trace_runs_inspected"):  # AUTH-07: only when runs were actually captured
+        seen["raw_cookie_in_trace"] = actual["raw_cookie_in_trace"]
     if actual.get("background_finished"):  # AUTH-06: observed only after the worker ended
         seen["post_delete_writes"] = actual["post_delete_writes"]
         seen["post_delete_model_calls"] = actual["post_delete_model_calls"]

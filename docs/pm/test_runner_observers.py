@@ -41,3 +41,13 @@ def test_loan_message_adapter_refuses_unknown_correction_target():
         {"operation": "submit_loan_message", "args": {"body": "x", "occurred_at": "t",
                                                       "corrects": "some_other_event"}}]}}
     assert runner.loan_missing(fixture) == ["submit_loan_message.corrects=some_other_event"]
+
+
+def test_trace_collector_sees_run_inputs_so_absence_is_meaningful():
+    from langchain_core.runnables import RunnableLambda
+
+    col = runner._trace_collector()
+    start = len(col.runs)
+    RunnableLambda(lambda x: x).invoke({"cookie": "SECRET-COOKIE-123"})
+    dumped = "".join(r.model_dump_json() for r in col.runs[start:])
+    assert "SECRET-COOKIE-123" in dumped  # 들어 있으면 찾는다 → AUTH-07의 False는 실제 부재
