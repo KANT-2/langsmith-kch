@@ -9,7 +9,7 @@ import { ProductShell } from "@/components/product-shell";
 import { TdIcon } from "@/components/td/icon";
 import { Failed, Loading, useAction, useServer } from "@/components/td/state";
 import { Chip, Face, Guard } from "@/components/td/ui";
-import { ApiError, errorMessage, loginUrl, wave, type ConnectorStatus, type Me, type NotificationSettings, type PersonalProfile, type ProfilePatch } from "@/lib/api";
+import { ApiError, errorMessage, wave, type ConnectorStatus, type Me, type NotificationSettings, type PersonalProfile, type ProfilePatch } from "@/lib/api";
 import { BRAND } from "@/lib/brand";
 import { TONES, formProblem, limitLabel, quietLabel, sameForm, toForm, type NotifyForm } from "@/lib/settings";
 
@@ -125,14 +125,14 @@ export default function Settings() {
       <div className="sr2"><span className="tx"><b>{data.me?.authenticated ? `${data.me.user?.name ?? "로그인한 계정"}` : "게스트로 쓰는 중"}</b>
         <span>{data.me == null ? "계정 상태를 불러오지 못했어요." : data.me.authenticated ? `${data.me.user?.email ?? ""} · 로그아웃해도 기록은 계정에 남아요` : "브라우저를 닫거나 24시간이 지나면 기록이 사라져요."}</span></span>
         {data.me?.authenticated ? <button type="button" className="btn xs sec" disabled={!!busy} onClick={logout}>{busy === "logout" ? "로그아웃 중…" : "로그아웃"}</button>
-          : stub ? <Chip tone="line" sm>연결 안 됨</Chip> : data.me ? <a className="btn xs pri" href={loginUrl}>Google 로그인</a> : null}
+          : data.me ? <Link className="btn xs pri" href="/login">로그인</Link> : null}
       </div>
       <div className="sr2"><span className="tx"><b>Google 메일·캘린더·드라이브 (읽기 전용)</b>
         <span>{data.conn == null ? "연결 상태를 불러오지 못했어요." : google?.connected ? `연결됨 · ${google.needs_reauth ? "다시 로그인이 필요해요" : "공지 메일과 일정만 읽어요"}` : stub ? "연결 안 됨 · 서버에 Google 키가 없어 지금은 연결할 수 없어요" : "연결 안 됨"}</span></span>
         {google?.connected ? <button type="button" className="btn xs sec" disabled={!!busy} onClick={() => disconnect("google")}>{busy === "dc-google" ? "끊는 중…" : "연결 끊기"}</button> : <Chip tone="line" sm>연결 안 됨</Chip>}
       </div>
     </div>
-    {stub && !data.me?.authenticated && <p className="cap mt-8" style={{ padding: "0 4px" }}>로그인과 Google 연결은 서버에 Google 키를 넣어야 켜져요. 지금은 게스트로만 쓸 수 있어요.</p>}
+    {stub && !data.me?.authenticated && <p className="cap mt-8" style={{ padding: "0 4px" }}>카카오·Google 로그인과 Google 연결은 서버에 앱 키를 넣어야 켜져요. 지금은 데모 모드라 게스트로 쓸 수 있어요.</p>}
 
     {head(BRAND)}
     <div className="set">

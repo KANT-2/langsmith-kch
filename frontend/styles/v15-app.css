@@ -523,3 +523,27 @@
   .td .ctabar.on-tab { bottom: 100px; }
   .td .composer { bottom: 100px; }
 }
+/* 로그인 화면 (/login) · 떼돈 틀 + 카카오·Google 공식 버튼 규칙 */
+.td .login { display: flex; flex-direction: column; padding: 18px var(--g) 32px; }
+.td .login .lg-top { display: flex; align-items: center; justify-content: space-between; height: 44px; }
+.td .login .lg-wm { display: flex; align-items: center; gap: 6px; font-size: 26px; font-weight: 800; color: var(--forest-700); letter-spacing: -0.06em; }
+.td .login .lg-wm i { width: 8px; height: 8px; border-radius: 9px; background: var(--coral); }
+.td .login .lg-hero { flex: 1; display: flex; flex-direction: column; justify-content: center; align-items: flex-start; padding: 24px 2px 28px; }
+.td .login .lg-ch { width: 150px; margin: 0 0 18px -6px; filter: drop-shadow(0 10px 14px rgba(16, 46, 26, 0.16)); }
+.td .login .lg-ch img { width: 100%; }
+.td .login .lg-hero .sub { font-size: 15px; color: var(--ink-3); margin: 0; line-height: 1.6; }
+.td .login .lg-actions { display: grid; gap: 10px; }
+.td .login .lg-actions .guard { margin-top: 6px; }
+.td .login .lg-legal { text-align: center; margin-top: 2px; }
+.td .sl-btn { height: 52px; width: 100%; display: flex; align-items: center; justify-content: center; gap: 8px; padding: 0 16px; border-radius: 12px; font-size: 16px; font-weight: 600; line-height: 20px; position: relative; transition: transform .15s var(--ease), filter .2s; }
+.td .sl-btn:active { transform: scale(.98); }
+.td .sl-btn[disabled] { cursor: wait; opacity: .7; }
+.td .sl-btn .sl-logo { width: 20px; height: 20px; flex: none; }
+/* 카카오: 바탕 #FEE500, 글자 #000 85%, 모서리 12px (공식 가이드 값 그대로) */
+.td .sl-btn.kakao { background: #fee500; color: rgba(0, 0, 0, 0.85); }
+.td .sl-btn.kakao:hover { filter: brightness(.97); }
+.td .sl-btn.kakao .sl-logo { width: 18px; height: 18px; }
+/* Google 밝은 테마: 바탕 #FFF, 안쪽 1px 테두리 #747775, 글자 #1F1F1F. G 로고 크기·색 그대로 */
+.td .sl-btn.google { background: #fff; color: #1f1f1f; box-shadow: inset 0 0 0 1px #747775; font-family: "Google Sans", Roboto, var(--font-pretendard), sans-serif; }
+.td .sl-btn.google:hover { background: #f8faf8; }
+.td .sl-btn:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
