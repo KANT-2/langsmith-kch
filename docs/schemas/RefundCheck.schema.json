@@ -5,6 +5,7 @@
       "enum": [
         "waiting",
         "received",
+        "partial",
         "not_received"
       ],
       "title": "RefundCheckStatus",
@@ -107,6 +108,19 @@
       ],
       "default": null,
       "title": "Responded At"
+    },
+    "snoozed_until": {
+      "anyOf": [
+        {
+          "format": "date-time",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Snoozed Until"
     },
     "next_steps": {
       "default": [],
