@@ -20,9 +20,10 @@ class EventKind(StrEnum):
     LOAN_RESPONSE = "loan_response"  # 가상 상대 B의 응답 (source_ref = response_id)
     DEADLINE = "deadline"  # 상환 기한 도래 (기한 재생 포함)
     REPAYMENT = "repayment"  # 상환 기록·증빙 (source_ref = repayment_id)
+    PASS_EXPIRY = "pass_expiry"  # 이용권 유효기간 도래 (능동 스캔, Wave 2)
 
 
-PASS_EVENT_KINDS = frozenset({EventKind.NOTICE})
+PASS_EVENT_KINDS = frozenset({EventKind.NOTICE, EventKind.PASS_EXPIRY})
 
 
 class SourceKind(StrEnum):

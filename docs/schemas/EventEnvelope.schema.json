@@ -39,7 +39,8 @@
         "loan_message",
         "loan_response",
         "deadline",
-        "repayment"
+        "repayment",
+        "pass_expiry"
       ],
       "title": "EventKind",
       "type": "string"

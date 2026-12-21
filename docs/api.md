@@ -164,3 +164,36 @@ GET  /api/outbox · /api/records?case_id= · /api/passes
 
 ### 스키마
 - `cd backend && uv run python -m app.schemas.export`로 `docs/schemas/`를 갱신한다 (`PersonalProfile`에 `QuietHours`·`display_name` 추가, `Memory`·`PassCreate`·`PassPatch`·`UsageRecordIn` 추가)
+
+## Wave 2 — 능동 실행 스케줄러 · Deep Agents (02b · 03)
+
+### 내부 tick (스케줄러)
+
+`POST /api/internal/tick` — Render Cron Job·외부 워커가 호출한다. 모든 활성 세션(사용자)에 대해
+① 차용 기한 점검(`check_deadlines`) ② 이용권 만료(`PASS_EXPIRY`)·공지(`NOTICE`) 능동 스캔 →
+EventEnvelope를 `docs(kind="events")`에 영속 저장 ③ EventKind → Case/Notification 라우터
+(`app/notifications/store.py`, `docs(kind="notification")`)를 차례로 돌린다.
+
+| 항목 | 내용 |
+|---|---|
+| 헤더 | `X-Internal-Tick-Token`(또는 `INTERNAL_TICK_TOKEN`). 서버 `INTERNAL_TICK_TOKEN`이 비어 있으면 헤더 없이 허용, 설정돼 있고 다르면 401 |
+| 본문(선택) | `{"as_of": "2026-12-21T09:00:00+09:00", "replay_id": null, "session_ids": null}` (`as_of`는 시간대 포함, 비우면 지금 KST) |
+| 성공 응답 | 200 `{"executed": true, "as_of", "replay_id", "sessions", "deadlines_new", "pass_expiry_events", "notice_events", "events_new", "notifications_new", "details": [{session_id, ...}]}` |
+| 중복 실행 방지 | 이미 도는 tick이 있으면 `{"executed": false, "reason": "busy"}`, Postgres advisory lock을 다른 인스턴스가 쥐고 있으면 `{"executed": false, "reason": "locked_elsewhere"}` (200) |
+| 멱등성 | 같은 `as_of`를 두 번 돌려도 중복 이벤트·알림 0건. `replay_id`를 주면 재생 이벤트는 실제 점검과 키가 분리된다 |
+
+- 이벤트는 `EventEnvelope` 모양 그대로 `docs(kind="events", doc_id=event_id)`에 남는다.
+  새 `EventKind.PASS_EXPIRY`(이용권 유효기간 도래, `AgreementKind.PASS`) 추가 → `docs/schemas/EventEnvelope.schema.json` 갱신
+- `PASS_EXPIRY` 알림: `code: "PASS_EXPIRY"`, `kind: "info"`, `target: {"type": "pass", "pass_id"}`, 제목 "이용권 유효기간이 N일 남았어요"/"오늘 이용권 유효기간이 끝나요". 발송 시점은 pass_pref가 확인돼 있으면 그 설정(`reminder_days`·0), 없으면 D-7·D-3·D-0
+
+### 알림함 연동
+
+- `GET /api/notifications`는 기존 사건·차용 파생 항목과 스케줄러·라우터가 저장한 알림(`docs(kind="notification")`)을 합쳐 돌려준다. 같은 `notification_id`(`ntf-{case_id}`)는 파생 항목을 우선해 이중 표시가 없다
+- `POST /api/notifications/{notification_id}/read`는 저장된 알림에도 같은 `notif_read` 문서로 읽음을 남긴다
+
+### Deep Agents 메인 · Personal 통합
+
+- `app/agents/main_agent.py`: `create_deep_agent` 메인 + 하위 3역할(`contract_checker` 계약·결제 확인, `rules_researcher` 규정·근거 조사, `request_writer` 요청서 미리보기·증빙). 모든 모델·도구 호출은 `personal_budget` 미들웨어(`ExecutionBudget`)로 상한을 걸고, 도구 허용목록 밖이거나 외부 발송·결제·쓰기 도구(`is_forbidden_tool`)는 도구 목록에서 빼고 호출도 거부한다. 실패·예산 초과는 `HOLD(execution_failed)`로 닫는다
+- `app/agents/tools.py`: 읽기 전용 도구 `get_contract`, `get_payments`, `get_usage`, `get_preference`, `get_memories`, `get_profile`, `search_rules`, `read_source`, `draft_request`, `build_evidence_list`. 서버가 확인해 결속한 세션·이용권 값만 읽고, 기억은 확인된 것(`confirmed_at != None`, `active_memories`)만 돌려준다
+- Personal 통합(`graph/personal_step.py`, `graph/notice_graph.py`, `loans/service.py`): Wave 1 `PersonalProfile`·확인된 `pass_pref`/차용 선호·확인된 기억만 구조화된 사실로 판단 노드에 전달한다(미확인 기억·미확인 선호 goal은 제외). 모델 키가 없으면 결정형 정책(`personal_policy.py`/`personal_notice.py`)으로 폴백하고, 실행 실패·예산 초과는 `HOLD(execution_failed)`로 승격하며 판단 이유를 기록(`[차용 판단 이유]`, Personal note)에 남긴다
+- `OPENAI_API_KEY`·`LANGSMITH_API_KEY`가 있으면 `trace_config` 메타데이터(run_name·tags·pass_id·agreement_id·profile_version·preference_version·memory_count·model)가 붙는다

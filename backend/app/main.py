@@ -7,6 +7,7 @@ from app.api import (
     approvals,
     auth,
     cases,
+    internal,
     loans,
     memory,
     notices,
@@ -25,6 +26,7 @@ from app.graph.drafting import make_writer
 from app.graph.evidence import EvidenceFinder
 from app.graph.personal_step import make_personal_model
 from app.passes.ocr import make_parser
+from app.scheduler.runner import install as install_scheduler
 from app.session import SessionCreateLimiter, make_registry
 
 settings = get_settings()
@@ -62,6 +64,8 @@ app.state.personal_model = make_personal_model(settings.openai_api_key, settings
 app.state.oauth_provider = make_provider(settings)
 # 문서 인식: OPENAI_API_KEY가 있으면 Vision, 없으면 규칙 추출 stub (app/passes/ocr.py)
 app.state.pass_parser = make_parser(settings)
+# 스케줄러 실행기 + POST /api/internal/tick 토큰 (Wave 2). SCHEDULER_ENABLED일 때만 백그라운드 루프
+install_scheduler(app, settings)
 for r in (
     session.router,
     auth.router,
@@ -76,6 +80,7 @@ for r in (
     personal.router,
     memory.router,
     preferences.router,
+    internal.router,
 ):
     app.include_router(r)
 
@@ -86,4 +91,5 @@ def health() -> dict:
         "status": "ok",
         "openai_configured": bool(settings.openai_api_key),
         "langsmith_tracing": settings.langsmith_tracing,
+        "scheduler_enabled": settings.scheduler_enabled,
     }

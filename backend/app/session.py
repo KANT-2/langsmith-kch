@@ -115,6 +115,12 @@ class SessionRegistry:
         entry.store.close()
         return True
 
+    def list_stores(self) -> list[tuple[str, InMemoryStore]]:
+        """스케줄러 tick용: 지금 살아 있는 세션의 (session_id, 저장소) 목록."""
+        with self.lock:
+            self._expire()
+            return [(sid, e.store) for sid, e in self._sessions.items() if not e.store.closed]
+
     def _expire(self) -> None:
         now = self.clock()
         dead = [
@@ -318,6 +324,20 @@ class PgSessionRegistry:
         for (sid,) in rows:
             if (store := self._stores.pop(sid, None)) is not None:
                 store.close()
+
+    def list_stores(self) -> list[tuple[str, "PgStore"]]:
+        """스케줄러 tick용: Postgres에 남아 있는 세션의 (session_id, 저장소) 목록."""
+        with self.pool.connection() as conn:
+            rows = conn.execute("SELECT session_id FROM sessions ORDER BY created_at").fetchall()
+        out: list[tuple[str, PgStore]] = []
+        with self.lock:
+            for (sid,) in rows:
+                store = self._stores.get(sid)
+                if store is None:
+                    store = self._stores[sid] = PgStore(self.pool, sid)
+                if not store.closed:
+                    out.append((sid, store))
+        return out
 
     # --- 계정 (OAuth 로그인) ---
     @staticmethod

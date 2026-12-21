@@ -53,3 +53,29 @@ services:
       # 로그인 뒤 돌아갈 화면 주소(선택). 비우면 /api/me로 보낸다
       - key: AUTH_SUCCESS_REDIRECT
         sync: false
+      # Wave 2: 능동 실행 스케줄러. 둘 중 하나만 켠다
+      #  (A) 웹 프로세스 안 asyncio 백그라운드 루프: SCHEDULER_ENABLED=true
+      #  (B) Render Cron Job이 POST /api/internal/tick 호출 (아래 주석 예시)
+      - key: SCHEDULER_ENABLED
+        value: "false"
+      - key: SCHEDULER_INTERVAL_S
+        value: "300"
+      # Cron Job·외부 워커가 넘기는 내부 tick 토큰. 비우면 로컬·테스트로 보고 허용한다
+      # (운영에서는 반드시 넣는다: Cron은 Authorization 대신 X-Internal-Tick-Token 헤더로 보낸다)
+      - key: INTERNAL_TICK_TOKEN
+        sync: false
+
+# Wave 2 Render Cron Job placeholder (B안을 쓸 때만 주석을 풀고 INTERNAL_TICK_TOKEN을 둘 다에 맞춘다)
+#  - type: cron
+#    name: yaksokssi-tick
+#    runtime: docker
+#    dockerfilePath: ./backend/Dockerfile
+#    dockerContext: .
+#    region: singapore
+#    branch: main
+#    schedule: "*/10 * * * *"  # 10분마다
+#    dockerCommand: >
+#      curl -sS -X POST "$APP_BASE_URL/api/internal/tick"
+#      -H "Content-Type: application/json"
+#      -H "X-Internal-Tick-Token: $INTERNAL_TICK_TOKEN"
+#      -d '{}'

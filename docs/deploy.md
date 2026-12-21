@@ -55,3 +55,26 @@ cd backend && uv run python scripts/smoke.py https://<배포 주소>
 - 로컬 확인: `GOOGLE_*`를 비우면 `/api/auth/google/login`이 stub 콜백으로 302 → `/api/me`까지 돈다. 실제 Google은 `APP_BASE_URL`과 위 redirect URI를 콘솔에 등록해야 한다
 - 업로드 원본 파일은 저장하지 않는다. 추출 초안(`pass_intake`)과 메모리·프로필·선호는 `docs` 테이블(jsonb)에 남는다
 - 문서 업로드 엔드포인트는 `python-multipart`가 필요하다(의존성 추가됨). 이미지/PDF 검증은 서버에서 확장자·MIME·크기를 모두 본다
+
+## Wave 2 배포 환경변수 (능동 실행 스케줄러 · Deep Agents)
+
+| env | 필수? | 설명 |
+|---|---|---|
+| `SCHEDULER_ENABLED` | 선택 | `true`면 웹 프로세스 안에서 asyncio 백그라운드 tick 루프가 돈다 (기본 `false`). Render Cron Job과 **둘 중 하나만** |
+| `SCHEDULER_INTERVAL_S` | 선택 | 백그라운드 루프 간격(초, 기본 300) |
+| `INTERNAL_TICK_TOKEN` | 운영 필수 | `POST /api/internal/tick`의 `X-Internal-Tick-Token`(또는 `INTERNAL_TICK_TOKEN`) 헤더와 비교한다. 비우면 로컬·테스트로 보고 헤더 없이도 허용 |
+| `SCHEDULER_PG_LOCK_KEY` | 선택 | Postgres advisory lock 이름(기본 `kch-scheduler-tick`). 여러 인스턴스·Cron이 동시에 불러도 한 번만 실행되게 한다 |
+
+- **켜는 방법은 둘 중 하나.** (A) 웹 서비스에서 `SCHEDULER_ENABLED=true` — 추가 서비스 없이 바로 돈다. (B) `render.yaml` 아래쪽에 주석으로 둔 Cron Job(`yaksokssi-tick`, 10분마다)을 풀고 `APP_BASE_URL`·`INTERNAL_TICK_TOKEN`을 넣는다. 둘 다 켜도 advisory lock·프로세스 lock·이벤트/알림 멱등성 때문에 중복 이벤트·알림은 0건이다
+- 수동 확인 (토큰이 있으면 헤더에 넣는다):
+
+```bash
+curl -sS -X POST "https://<배포 주소>/api/internal/tick" \
+  -H "Content-Type: application/json" -H "X-Internal-Tick-Token: <INTERNAL_TICK_TOKEN>" \
+  -d '{"as_of": "2026-12-21T09:00:00+09:00", "replay_id": null}'
+# → {"executed": true, "sessions": 2, "events_new": 1, "notifications_new": 1, "details": [...]}
+```
+
+- `as_of`(시간대 포함 ISO 8601)를 고정해 두 번 부르면 두 번째는 `events_new: 0, notifications_new: 0`이다. 시연 재생은 `replay_id`를 주면 실제 점검과 키가 분리된다
+- 저장 위치: 이벤트 장부 `docs(kind="events")`, 알림 `docs(kind="notification")`, 읽음 `docs(kind="notif_read")` — 모두 세션(사용자)별로 격리되고 `DATABASE_URL`이 있으면 재시작해도 남는다
+- `OPENAI_API_KEY`·`LANGSMITH_API_KEY`가 있으면 공지 그래프·Personal 판단·메인 에이전트 실행에 LangSmith 메타데이터(run_name·tags·pass_id·profile_version·memory_count 등)가 붙는다. 키가 없어도 Personal은 결정형 정책으로 폴백하고, 실행 실패·예산 초과는 HOLD로 승격한다

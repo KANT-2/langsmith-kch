@@ -71,6 +71,16 @@ class Settings(BaseSettings):
     max_requests_per_session: int = 30
     max_tokens_per_session: int = 200_000
 
+    # 능동 실행 스케줄러 (Wave 2 / 03)
+    # true면 웹 프로세스 안에서 asyncio 백그라운드 tick을 주기적으로 돌린다
+    # (Render Cron과 둘 중 하나만)
+    scheduler_enabled: bool = False
+    scheduler_interval_s: int = 300
+    # POST /api/internal/tick 헤더 검증 토큰. 비우면 로컬·테스트로 보고 허용한다
+    internal_tick_token: str = ""
+    # 여러 인스턴스가 동시에 tick을 호출해도 한 번만 돌게 하는 Postgres advisory lock 이름
+    scheduler_pg_lock_key: str = "kch-scheduler-tick"
+
     @model_validator(mode="after")
     def _check_proxy(self) -> "Settings":
         import ipaddress

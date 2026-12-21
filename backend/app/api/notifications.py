@@ -10,13 +10,14 @@
 from fastapi import APIRouter, HTTPException
 
 from app.loans import service as loans
+from app.notifications import store as notification_store
 from app.schemas import Decision, DraftStatus, NoticeType
 
 from .deps import Store
 
 router = APIRouter(prefix="/api", tags=["notifications"])
 
-READ = "notif_read"
+READ = notification_store.READ
 CONFIRM_TITLE = "확인이 필요해요"
 
 
@@ -96,7 +97,18 @@ def _reminder_on(store, loan_id: str) -> bool:
 
 
 def _all(store) -> list[dict]:
-    items = _notice_items(store) + _loan_items(store)
+    derived = _notice_items(store) + _loan_items(store)
+    derived_ids = {it["notification_id"] for it in derived}
+    # Wave 2: 스케줄러·이벤트 라우터가 저장한 알림을 합친다.
+    # - 같은 ID(ntf-{case_id})는 파생 항목을 우선한다 (거절·정정·알림 끔을 파생이 판단)
+    # - 사건·차용에 붙은 저장본은 파생이 보여 줄 때만 보인다 (파생이 빠지면 숨김 유지)
+    stored = [
+        it
+        for it in notification_store.list_items(store)
+        if it["notification_id"] not in derived_ids
+        and (it.get("target") or {}).get("type") not in ("case", "loan")
+    ]
+    items = derived + stored
     read = {doc_id for doc_id, _, _ in store.list_docs(READ)}
     for it in items:
         it["read"] = it["notification_id"] in read
