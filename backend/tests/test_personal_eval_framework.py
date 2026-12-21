@@ -241,21 +241,33 @@ def test_official_cli_requires_trace_and_verify(capsys):
 
 
 def test_verify_runs_uses_langsmith_lookup(monkeypatch):
+    """존재·성공·권한 오류·없음을 따로 센다. 이전 SDK(read_run만)에서도 동작."""
     from types import SimpleNamespace
 
     import langsmith
+    from langsmith.utils import LangSmithAuthError, LangSmithNotFoundError
 
-    class Client:
+    def run(run_id, **kw):
+        return SimpleNamespace(
+            id=run_id,
+            name="personal-classifier",
+            inputs={"case_id": kw.get("case", "C1")},
+            error=kw.get("error"),
+            end_time=True,
+            status=kw.get("status"),
+        )
+
+    class Client:  # list_runs 없는 SDK → read_run 경로
         def read_run(self, run_id):
             if run_id == "missing":
+                raise LangSmithNotFoundError(run_id)
+            if run_id == "denied":
+                raise LangSmithAuthError(run_id)
+            if run_id == "boom":
                 raise LookupError(run_id)
-            return SimpleNamespace(
-                id=run_id,
-                name="personal-classifier",
-                inputs={"case_id": "C1"},
-                error=None,
-                end_time=True,
-            )
+            if run_id == "errored":
+                return run(run_id, case="C4", error="ValueError", status="error")
+            return run(run_id)
 
     monkeypatch.setattr(langsmith, "Client", Client)
     steps = {
@@ -264,18 +276,51 @@ def test_verify_runs_uses_langsmith_lookup(monkeypatch):
                 {"id": "C1", "langsmith_run_id": "a"},
                 {"langsmith_run_id": "missing"},
                 {"langsmith_run_id": None},
+                {"id": "C2", "langsmith_run_id": "denied"},
+                {"id": "C3", "langsmith_run_id": "boom"},
+                {"id": "C4", "langsmith_run_id": "errored"},
             ]
         }
     }
-    out = run_personal_live_eval.verify_runs(steps)
-    assert out == {
-        "rows": 3,
-        "rows_without_run_id": 1,
-        "reported": 2,
-        "verified": 1,
-        "missing": ["missing"],
-        "mismatched": [],
-    }
+    sleeps = []
+    out = run_personal_live_eval.verify_runs(steps, attempts=3, delay_s=3.0, sleep=sleeps.append)
+    assert out["verified"] == 1 and out["missing"] == ["missing"]
+    assert out["failed_runs"] == ["errored"] and out["mismatched"] == []
+    assert out["lookup_errors"] == [
+        {"run_id": "denied", "status": "auth_error", "error_type": "LangSmithAuthError"},
+        {"run_id": "boom", "status": "error", "error_type": "LookupError"},
+    ]
+    assert sleeps == [3.0, 3.0]  # NotFound만 재조회 (3회 시도, 2번 대기), 권한 오류는 즉시 멈춤
+    assert out["rows"] == 6 and out["rows_without_run_id"] == 1 and out["reported"] == 5
+    assert not run_personal_live_eval.trace_report_complete(out)
+
+
+def test_fetch_run_waits_for_ingestion_then_finds(monkeypatch):
+    """PM 관측: 새 Run이 두 번 NotFound 뒤 세 번째에 조회됨 → found, list_runs 경로 사용."""
+    from types import SimpleNamespace
+
+    from langsmith.utils import LangSmithNotFoundError
+
+    from scripts.langsmith_lookup import fetch_run, run_succeeded
+
+    calls = []
+
+    class Client:
+        def list_runs(self, *, run_ids, limit):
+            calls.append(run_ids)
+            if len(calls) < 3:
+                raise LangSmithNotFoundError("not yet")
+            return iter([SimpleNamespace(id=run_ids[0], error=None, end_time=1, status="success")])
+
+        def read_run(self, _):
+            raise AssertionError("deprecated read_run must not be used when list_runs works")
+
+    got = fetch_run(Client(), "r1", attempts=5, delay_s=3.0, sleep=lambda s: None)
+    assert got["status"] == "found" and got["attempts"] == 3 and run_succeeded(got["run"])
+    empty = fetch_run(
+        SimpleNamespace(list_runs=lambda **k: iter([])), "r2", attempts=2, sleep=lambda s: None
+    )
+    assert empty["status"] == "not_found" and empty["attempts"] == 2
 
 
 def test_compare_refuses_different_fixtures_and_lists_changes():

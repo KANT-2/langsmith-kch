@@ -61,7 +61,7 @@ def test_offline_evidence_coverage(tmp_path, capsys):
     scenes = json.loads(files[0].read_text(encoding="utf-8"))["results"]
     report("scenes", {x["id"]:x["status"] for x in scenes})
     r = run("scripts/run_personal_live_eval.py", "--representative", "--dry-run",
-            "--model", "openai:gpt-4o-mini", "--max-cost-usd", "5")
+            "--model", "openai:gpt-6-luna", "--max-cost-usd", "5")
     report("dry_run_exit", r.returncode)
     dry = json.loads(r.stdout)
     report("dry_run_refusals", dry["cost"]["refusals"])

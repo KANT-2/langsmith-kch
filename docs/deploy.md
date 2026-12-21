@@ -49,7 +49,7 @@ cd backend && uv run python scripts/smoke.py https://<배포 주소>
 | `AUTH_SUCCESS_REDIRECT` | 선택 | 로그인 뒤 보낼 화면 주소. 비우면 `/api/me`(JSON)로 보낸다. 프론트가 있으면 `https://<front>/`로 설정 |
 | `AUTH_PROVIDER` | 선택 | `auto`(기본: Google 키가 모두 있으면 Google, 없으면 stub) · `google` · `stub`. 운영에서는 `auto` 그대로 두고 키를 넣는다 |
 | `MAX_UPLOAD_BYTES` | 선택 | 이용권 문서 업로드 최대 크기(기본 10MB). 확장자는 JPG/PNG/WEBP/PDF만 받는다 |
-| `OPENAI_VISION_MODEL` | 선택 | 문서 인식 Vision 모델(기본 `gpt-4o-mini`). `OPENAI_API_KEY`가 없으면 규칙 기반 추출 stub으로 돌아간다 |
+| `OPENAI_VISION_MODEL` | 선택 | 문서 인식 Vision 모델(기본 `gpt-6-luna`, 이미지 입력 지원 여부 미확인). `OPENAI_API_KEY`가 없으면 규칙 기반 추출 stub으로 돌아간다 |
 
 - 로그인 데이터 승계: 게스트 쿠키(`kch_session`)로 쓰던 사본·기억·프로필은 로그인할 때 계정의 기준 세션으로 합쳐진다. 로그아웃은 쿠키만 끊고 계정 데이터는 남긴다(다음 로그인에서 이어 쓰기). 미로그인 게스트 흐름은 예전과 100% 같다
 - 로컬 확인: `GOOGLE_*`를 비우면 `/api/auth/google/login`이 stub 콜백으로 302 → `/api/me`까지 돈다. 실제 Google은 `APP_BASE_URL`과 위 redirect URI를 콘솔에 등록해야 한다

@@ -10,7 +10,7 @@
 | 변수 | 값 | 용도 |
 |---|---|---|
 | `OPENAI_API_KEY` | 본인 키 | 공지 분류·요청서 작성·Personal 판단·Deep Agents 교차 검토 |
-| `OPENAI_MODEL` | `gpt-4o-mini` (기본값) | 비용 상한 기준 모델 |
+| `OPENAI_MODEL` | `gpt-6-luna` (기본값, 학원 API 허용 모델) | gpt-4o-mini는 권한 오류 |
 | `LANGSMITH_API_KEY` | 본인 키 | 추적 |
 | `LANGSMITH_TRACING` | `true` | 추적 켜기 |
 | `LANGSMITH_PROJECT` | 예: `ttedon-live-1221` | Run ID를 모을 프로젝트 |
@@ -40,7 +40,7 @@ $env:LANGSMITH_TRACING="true"; $env:LANGSMITH_PROJECT="ttedon-live-1221"
 $env:PYTHONUTF8="1"
 $start = (Get-Date).ToString("yyyy-MM-ddTHH:mm:sszzz")
 # ① 비용 없이 환경만 확인 (Personal 평가 dry-run)
-uv run python scripts/run_personal_live_eval.py --model openai:gpt-4o-mini --representative --dry-run --max-cost-usd 5
+uv run python scripts/run_personal_live_eval.py --model openai:gpt-6-luna --price-per-mtok IN,OUT --representative --dry-run --max-cost-usd 5
 # ② 심사 장면 전체를 실모델로 (장면 10개, 공지마다 모델 호출 여러 번)
 uv run python -m scripts.submission_scenarios --out ../docs/submission/runs
 # ③ 실제로 남은 Run ID만 기록
@@ -53,16 +53,16 @@ bash (macOS·Linux):
 cd backend && uv sync
 export OPENAI_API_KEY=... LANGSMITH_API_KEY=... LANGSMITH_TRACING=true LANGSMITH_PROJECT=ttedon-live-1221 PYTHONUTF8=1
 start=$(date +%Y-%m-%dT%H:%M:%S%:z)
-uv run python scripts/run_personal_live_eval.py --model openai:gpt-4o-mini --representative --dry-run --max-cost-usd 5
+uv run python scripts/run_personal_live_eval.py --model openai:gpt-6-luna --price-per-mtok IN,OUT --representative --dry-run --max-cost-usd 5
 uv run python -m scripts.submission_scenarios --out ../docs/submission/runs
 uv run python -m scripts.list_langsmith_runs --since "$start" --out ../docs/traces
 ```
 
-선택: Personal 대표 5건 실모델 평가 `uv run python scripts/run_personal_live_eval.py --model openai:gpt-4o-mini --representative --trace --max-cost-usd 5 --out ../docs/traces/personal-live.json`
+선택: Personal 대표 5건 실모델 평가 `uv run python scripts/run_personal_live_eval.py --model openai:gpt-6-luna --price-per-mtok IN,OUT --representative --trace --max-cost-usd 5 --out ../docs/traces/personal-live.json`
 
 ## 4. 비용
 
-- 모델은 `gpt-4o-mini`, Personal 평가는 `--max-cost-usd 5` 상한이 있어요.
+- 모델은 `gpt-6-luna`(가격 미확인 → `--price-per-mtok 입력,출력`을 학원 안내 단가로 넣어야 시작), Personal 평가는 `--max-cost-usd 5` 상한이 있어요.
 - 심사 장면 스크립트에는 비용 상한이 없어요. 공지 1건에 분류 1번, Personal 1번, 요청서 경로별 1~2번, Deep Agents 7~10번 정도 모델을 불러요. 이 숫자는 코드 구조로 셈한 값이고 실측이 아니에요.
 - Deep Agents 비용을 빼고 싶으면 `DEEP_AGENT_NOTICE_REVIEW=false`로 돌리면 돼요. 그러면 DA 장면은 not_run이에요.
 

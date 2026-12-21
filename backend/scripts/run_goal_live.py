@@ -39,6 +39,9 @@ def _runs(goal_id: str, project: str | None, wait_s: int = 30) -> list[dict]:
         from langsmith import Client
     except Exception:
         return []
+    from scripts.langsmith_lookup import AUTH, RETRYABLE, flush_traces, run_succeeded
+
+    flush_traces()
     client, deadline = Client(), time.monotonic() + wait_s
     while True:
         try:
@@ -50,14 +53,20 @@ def _runs(goal_id: str, project: str | None, wait_s: int = 30) -> list[dict]:
                     limit=20,
                 )
             )
-        except Exception as e:
-            return [{"error": type(e).__name__}]
+        except Exception as e:  # noqa: BLE001
+            name = type(e).__name__
+            if name in AUTH or name not in RETRYABLE or time.monotonic() > deadline:
+                kind = "auth_error" if name in AUTH else "error"
+                return [{"error": name, "kind": kind}]
+            time.sleep(3)
+            continue
         if rows or time.monotonic() > deadline:
             return [
                 {
                     "run_id": str(r.id),
                     "name": r.name,
                     "status": r.status,
+                    "succeeded": run_succeeded(r),
                     "start_time": str(r.start_time),
                 }
                 for r in rows
@@ -107,7 +116,7 @@ def main() -> int:
         review["status"] == "done"
         and res.get("delegations", 0) >= 3
         and {"get_contract", "read_source"} <= set(res.get("verified_reads", []))
-        and any("run_id" in r for r in runs)
+        and any("run_id" in r and r.get("succeeded") for r in runs)
     )
     out = {
         "ran": True,

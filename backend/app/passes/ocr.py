@@ -299,7 +299,7 @@ class OpenAIVisionParser(DocumentParser):
     endpoint = "https://api.openai.com/v1/chat/completions"
 
     def __init__(
-        self, api_key: str, model: str = "gpt-4o-mini", timeout_s: float = 30.0, opener: Any = None
+        self, api_key: str, model: str = "gpt-6-luna", timeout_s: float = 30.0, opener: Any = None
     ) -> None:
         self.api_key = api_key
         self.model = model
@@ -381,5 +381,5 @@ class OpenAIVisionParser(DocumentParser):
 def make_parser(settings: Any) -> DocumentParser:
     key = getattr(settings, "openai_api_key", "") or ""
     if key:
-        return OpenAIVisionParser(key, getattr(settings, "openai_vision_model", "gpt-4o-mini"))
+        return OpenAIVisionParser(key, getattr(settings, "openai_vision_model", "gpt-6-luna"))
     return RuleBasedParser()

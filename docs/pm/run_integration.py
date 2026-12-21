@@ -294,7 +294,8 @@ def main(argv=None) -> int:
     have_key = not missing
     sel = {"representative": "--representative", "safety": "--safety", "full": "--official",
            "repeat3": "--official --repeat 3"}  # fmt: skip
-    base = "PYTHONPATH=. uv run python scripts/run_personal_live_eval.py --model openai:gpt-4o-mini"
+    base = ("PYTHONPATH=. uv run python scripts/run_personal_live_eval.py --model openai:"
+            + os.environ.get("OPENAI_MODEL", "gpt-6-luna"))
     dry_rc = sh(f"{base} --representative --dry-run > {out}/live-dry-run.json", backend, log, live_env)
     live = "dry_run_only"
     live_rc = dry_rc

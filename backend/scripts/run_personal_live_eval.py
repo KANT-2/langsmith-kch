@@ -1,7 +1,8 @@
 """One command for the Personal LIVE evaluation.
 
-    PYTHONPATH=. python scripts/run_personal_live_eval.py --model openai:gpt-4o-mini \\
-        --trace --verify-runs --official --out ../docs/pm/runs/personal_live.json
+    PYTHONPATH=. python scripts/run_personal_live_eval.py --model openai:gpt-6-luna \\
+        --price-per-mtok IN,OUT --trace --verify-runs --official \\
+        --out ../docs/pm/runs/personal_live.json
 
 Steps (synthetic fixtures only; nothing is sent except to the model provider and,
 when opted in, LangSmith):
@@ -383,18 +384,31 @@ def trace_report_complete(runs):
         and runs.get("verified") == runs.get("reported") == runs.get("rows")
         and not runs.get("missing")
         and runs.get("mismatched") == []
+        and not runs.get("failed_runs")
+        and not runs.get("lookup_errors")
     )
 
 
-def verify_runs(steps):
-    """Look up every reported LangSmith run id; ids that do not resolve are counted."""
+def verify_runs(steps, *, attempts=5, delay_s=3.0, sleep=None):
+    """Look up every reported LangSmith run id after flushing pending traces.
+
+    Existence and success are judged separately: ``missing`` = not found after bounded
+    retries, ``lookup_errors`` = auth or other lookup failures (never counted as missing),
+    ``failed_runs`` = the run exists but errored or never ended, ``mismatched`` = identity
+    (id/name/case) does not match or the id was reported twice.
+    """
+    import time
+
     from langsmith import Client
 
+    from scripts.langsmith_lookup import fetch_run, flush_traces, run_succeeded
+
+    flushed = flush_traces()
     client = Client()
     rows = list(_trace_rows(steps))
     without_id = sum(1 for _, _, r in rows if not r.get("langsmith_run_id"))
     ids = Counter(r["langsmith_run_id"] for _, _, r in rows if r.get("langsmith_run_id"))
-    found, missing, mismatched = 0, [], []
+    found, missing, mismatched, failed, errors, tries = 0, [], [], [], [], 0
     for name, case_id, row in rows:
         run_id = row.get("langsmith_run_id")
         if not run_id:
@@ -402,19 +416,27 @@ def verify_runs(steps):
         if ids[run_id] != 1:
             mismatched.append(run_id)
             continue
-        try:
-            run = client.read_run(run_id)
-        except Exception:
+        got = fetch_run(
+            client, run_id, attempts=attempts, delay_s=delay_s, sleep=sleep or time.sleep
+        )
+        tries += got["attempts"]
+        if got["status"] == "not_found":
             missing.append(run_id)
             continue
+        if got["status"] != "found":
+            errors.append(
+                {"run_id": run_id, "status": got["status"], "error_type": got["error_type"]}
+            )
+            continue
+        run = got["run"]
         if (
             str(run.id) != run_id
             or run.name != name
             or (run.inputs or {}).get("case_id") != case_id
-            or run.error
-            or run.end_time is None
         ):
             mismatched.append(run_id)
+        elif not run_succeeded(run):
+            failed.append(run_id)
         else:
             found += 1
     return {
@@ -424,6 +446,10 @@ def verify_runs(steps):
         "verified": found,
         "missing": missing,
         "mismatched": mismatched,
+        "failed_runs": failed,
+        "lookup_errors": errors,
+        "lookup_attempts": tries,
+        "flushed_before_lookup": flushed,
     }
 
 
@@ -651,7 +677,7 @@ def run_once(model, args, ids=None):
 
 def main(argv=None):
     parser = argparse.ArgumentParser()
-    parser.add_argument("--model", required=True, help="provider:model, e.g. openai:gpt-4o-mini")
+    parser.add_argument("--model", required=True, help="provider:model, e.g. openai:gpt-6-luna")
     parser.add_argument("--trace", action="store_true", help="LangSmith traces (opt-in)")
     parser.add_argument("--verify-runs", action="store_true", help="Look up every run id")
     parser.add_argument("--upload-dataset", action="store_true")
@@ -688,7 +714,9 @@ def main(argv=None):
     )
     parser.add_argument(
         "--price-per-mtok",
-        help="in,out USD per 1M tokens for a model without a price in PRICES_PER_MTOK",
+        default=os.environ.get("LIVE_PRICE_PER_MTOK"),
+        help="in,out USD per 1M tokens for a model without a price in PRICES_PER_MTOK "
+        "(or env LIVE_PRICE_PER_MTOK). gpt-6-luna has no verified public price here.",
     )
     parser.add_argument(
         "--budget-ledger",

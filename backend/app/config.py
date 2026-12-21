@@ -16,7 +16,8 @@ class Settings(BaseSettings):
     )
 
     openai_api_key: str = ""
-    openai_model: str = "gpt-4o-mini"
+    # 학원 API 허용 모델: gpt-6-luna · text-embedding-3-small · text-embedding-3-large
+    openai_model: str = "gpt-6-luna"
     # 폐업 공지 흐름의 Deep Agents 교차 검토 (키가 있을 때만 돈다). false면 끈다
     deep_agent_notice_review: bool = True
     openai_embedding_model: str = "text-embedding-3-small"
@@ -42,7 +43,7 @@ class Settings(BaseSettings):
 
     # 이용권 문서 인식 (Wave 1 / 05)
     max_upload_bytes: int = 10 * 1024 * 1024  # 10MB
-    openai_vision_model: str = "gpt-4o-mini"
+    openai_vision_model: str = "gpt-6-luna"
 
     # 법·규정 코퍼스 폴더 (app/rag). <category>/<source_id>.json
     rag_sources_dir: Path = ROOT_DIR / "data" / "sources"
