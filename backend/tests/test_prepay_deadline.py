@@ -260,7 +260,7 @@ def followups(as_of: datetime, *, passes=None, cases=None, drafts_=None, outbox=
         cases=cases if cases is not None else [make_case()],
         drafts=drafts_ if drafts_ is not None else [make_draft(status="mock_sent")],
         outbox=outbox if outbox is not None else [make_outbox()],
-        **kw,
+        **({"replay_id": "followup-test"} | kw),
     )
 
 
@@ -303,6 +303,7 @@ def test_followup_skips_when_resolution_recorded_after_sending():
                 Resolution(
                     kind=ResolutionKind.REFUND_RECEIVED,
                     route=Route.BUSINESS,
+                    settles_all=True,
                     recorded_at=at("2026-12-18"),
                     note="입금",
                 )
@@ -379,7 +380,9 @@ def test_api_mock_sent_outbox_triggers_followup(client):
     sent_at = datetime.fromisoformat(outbox[0]["saved_at"])
     due = sent_at + timedelta(days=7)
     as_of = due.replace(hour=9, minute=0, second=0, microsecond=0)
-    out = _tick(client, as_of.isoformat())
+    live = _tick(client, as_of.isoformat())
+    assert not [e for e in live["events"] if e["kind"] == "prepay_followup"]
+    out = _tick(client, as_of.isoformat(), replay_id="mock-followup")
     follow = [e for e in out["events"] if e["kind"] == "prepay_followup"]
     assert len(follow) == 1
     assert draft["draft_id"] in follow[0]["source_ref"]
@@ -392,3 +395,13 @@ def test_api_sent_rejects_rejected_draft(client):
     r = client.post(f"/api/drafts/{draft['draft_id']}/sent", json={})
     assert r.status_code == 409
     assert client.post("/api/drafts/nope/sent", json={}).status_code == 404
+
+
+def test_live_followup_requires_actual_send():
+    assert followups(at("2026-12-22"), replay_id=None) == []
+    [event] = followups(
+        at("2026-12-23"),
+        replay_id=None,
+        sent_by_draft={"draft-1": at("2026-12-16")},
+    )
+    assert event.source_ref.endswith(":2026-12-16")
