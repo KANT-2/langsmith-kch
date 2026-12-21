@@ -852,6 +852,13 @@ async def draft(st: State, config: RunnableConfig) -> State:
         snap = snapshot.take(store, pass_id, notice_id)
         draft_ids = []
         for w in res.output.drafts:
+            body = w.body
+            if plan.kind == Kind.SUCCESSION:
+                goal = st.get("confirmed_goal")
+                if goal == "continue_using":
+                    body += "\n\n남은 이용 횟수와 기한, 예약 가능 조건을 우선 확인 부탁드립니다."
+                elif goal == "want_to_end":
+                    body += "\n\n이용 종료 선택 가능 여부와 환급 조건 및 절차를 우선 확인 부탁드립니다."
             missing = list(w.missing_info)
             if ev is not None and not w.citation_ids and MISSING_EVIDENCE not in missing:
                 missing.append(MISSING_EVIDENCE)  # 근거 없는 요청서는 승인되지 않게 (서버 규칙)
@@ -862,7 +869,7 @@ async def draft(st: State, config: RunnableConfig) -> State:
                 case_id=case_id,
                 route=w.route,
                 title=w.title,
-                body=w.body,
+                body=body,
                 citations=[c for c in inp.citations if c.citation_id in w.citation_ids],
                 evidence=w.evidence,
                 missing_info=blocking,
