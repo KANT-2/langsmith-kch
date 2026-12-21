@@ -537,6 +537,8 @@ def _notify(store, goal: dict, now: datetime, code: str, title: str, body: str) 
     """사용자 행동이 필요한 상태에서만, 계획 버전·단계마다 한 번 (같은 id는 다시 만들지 않음)."""
     from app.notifications import store as nstore
 
+    if not goal.get("limits", {}).get("notify", True):
+        return
     nid = f"ntf-goal-{goal['goal_id']}-v{goal['plan_version']}-{code}"
     rec = nstore.NotificationRecord(
         notification_id=nid,
@@ -606,6 +608,13 @@ def advance(
         version, goal = hit
         if goal["status"] in FINAL or goal["status"] == "paused":
             return goal
+        if restricted(goal, now):
+            goal["paused_from"] = goal["status"]
+            goal["status"] = "paused"
+            goal["updated_at"] = _iso(now)
+            _log(goal, now, "위임 범위 또는 기한에 따라 멈췄어요")
+            _save(store, goal, version)
+            return goal
         if trigger and trigger in goal["triggers_seen"]:
             return goal
         obs = _observe(store, goal)
@@ -646,6 +655,13 @@ def advance(
         for step in goal["steps"]:
             if step["status"] in ("done", "skipped", "cancelled"):
                 continue
+            if step["status"] == "failed" and not goal.get("limits", {}).get("retry", True):
+                goal["paused_from"] = "retrying"
+                goal["status"] = "paused"
+                goal["updated_at"] = _iso(now)
+                _log(goal, now, "재시도를 허용하지 않아 멈췄어요")
+                _save(store, goal, version)
+                return goal
             if step["status"] == "failed" and step["attempts"] >= MAX_STEP_ATTEMPTS:
                 if step["kind"] == "agent_review":
                     continue
@@ -719,6 +735,8 @@ def set_paused(
         else:
             if goal["status"] != "paused" and goal["status"] != "on_hold":
                 return goal
+            if restricted(goal, now):
+                raise GoalError("restricted", "위임 범위와 종료일을 먼저 확인해 주세요")
             goal["status"] = goal.pop("paused_from", None) or "waiting_external"
             goal["resume_requested"] = True
             goal["last_signature"] = None  # 다시 관측해서 이어 가기
@@ -776,6 +794,9 @@ def view(goal: dict, version: int | None = None) -> dict:
         )
     }
     steps = goal["steps"]
+    from .insights import report
+
+    out["report"] = report(goal)
     out["progress"] = {
         "done": sum(s["status"] in ("done", "skipped") for s in steps),
         "total": len(steps),
@@ -787,3 +808,33 @@ def view(goal: dict, version: int | None = None) -> dict:
     if version is not None:
         out["version"] = version
     return out
+
+
+def set_limits(store, goal_id, version, limits, now):
+    with store.lock:
+        hit = get_goal(store, goal_id)
+        if not hit:
+            raise GoalError("goal_not_found", "맡긴 일을 찾지 못했어요", 404)
+        current, g = hit
+        if current != version or g["status"] in FINAL:
+            raise GoalError("stale", "최신 상태를 다시 확인해 주세요")
+        g["limits"] = limits
+        g["updated_at"] = _iso(now)
+        _log(g, now, "위임 범위를 변경했어요")
+        if restricted(g, now) and g["status"] != "paused":
+            g["paused_from"] = g["status"]
+            g["status"] = "paused"
+            _log(g, now, "위임 범위에 따라 멈췄어요")
+        _save(store, g, current)
+
+
+def restricted(g, now):
+    from app.approval.store import KST
+
+    limits = g.get("limits")
+    if not limits:
+        return False
+    until = limits["until"]
+    return not all(limits[k] for k in ("read", "search", "prepare", "track")) or bool(
+        until and now.astimezone(KST).date().isoformat() > until
+    )

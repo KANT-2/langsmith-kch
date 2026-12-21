@@ -20,7 +20,7 @@ export function ActiveGoals() {
       return <Link key={g.goal_id} className="card tight press" href={`/goals/${encodeURIComponent(g.goal_id)}`}>
         <div className="row" style={{ gap: 10, alignItems: "center" }}>
           <span style={{ width: 40, height: 40, flex: "none" }}><Face k={st.face} /></span>
-          <div style={{ minWidth: 0, flex: 1 }}><div className="row" style={{ gap: 6 }}><Chip tone={st.tone} sm>{st.label}</Chip><span className="cap">할 일 {g.progress.done}/{g.progress.total}</span></div>
+          <div style={{ minWidth: 0, flex: 1 }}><div className="row" style={{ gap: 6 }}><Chip tone={st.tone} sm>{st.label}</Chip><span className="cap">생략 포함 {g.progress.done}/{g.progress.total}</span></div>
             <p className="sub" style={{ marginTop: 4 }}>{g.needs_approval ? "승인을 기다리고 있어요" : g.next_check_on ? `다음 확인 ${g.next_check_on.replaceAll("-", ".")}` : st.line}</p></div>
         </div></Link>; })}</div>
   </div>;
