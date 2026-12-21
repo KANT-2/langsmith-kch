@@ -41,6 +41,9 @@ def _notice_items(store) -> list[dict]:
     for c in store.list_cases():
         if c.decision is Decision.SILENT or store.successor_case(c.case_id) is not None:
             continue  # 조용히 / 정정으로 새 사건이 생기면 이전 것은 빼고 최신만
+        p = store.get_pass(c.pass_id)
+        if p is None or p.is_settled():
+            continue
         drafts = store.drafts_of(c)
         if drafts and all(d.status is DraftStatus.REJECTED for d in drafts):
             continue  # 사용자가 모두 거절
@@ -124,6 +127,8 @@ def _refund_items(store) -> list[dict]:
     for chk in list_checks(store):
         if chk.status is not RefundCheckStatus.WAITING or chk.checked_event_id is None:
             continue  # 응답했거나 아직 예정일이 지나지 않음
+        if store.successor_case(chk.case_id) is not None:
+            continue
         p = store.get_pass(chk.pass_id)
         if p is None or p.is_settled():
             continue  # 해결된 이용권은 조용히
