@@ -4,6 +4,10 @@
 - 호출 전에 ① 서버에 선언된 도구인지 ② 허용목록(allowlist)에 있는지 ③ 읽기 전용인지
   (이름·설명·위험도) 검사한다. 위험 도구(발송·쓰기·삭제·결제 등)는 절대 호출하지 않는다
 - URL은 https 또는 로컬·테스트용 stub:// 만 허용한다 (사설 IP·localhost·http 차단)
+  · 숫자 축약 IPv4(127.1, 2130706433 등)·IPv4-mapped IPv6도 공인(global) 주소만
+  · 실제 호출 직전에 DNS로 푼 주소도 모두 공인 주소인지 다시 본다 (도메인→내부 IP 우회 차단)
+  · 리다이렉트는 따라가지 않는다 (내부 주소로 튕기기·인증 토큰을 다른 호스트로 넘기기 차단)
+  · 남는 위험: 검사와 연결 사이 DNS 재바인딩 (운영에서는 송신 방화벽으로 사설 대역 차단 권장)
 - 서버 인증 토큰은 암호화 저장하고 응답에는 마스킹 값만 보여 준다
 - 실제 호출은 HTTP JSON-RPC 2.0 `tools/call`. stub:// 서버는 네트워크 없이 같은 모양의 응답
 """
@@ -13,6 +17,7 @@ from __future__ import annotations
 import ipaddress
 import json
 import re
+import socket
 import time
 import urllib.error
 import urllib.parse
@@ -127,6 +132,60 @@ def blocked_reason(name: str, risk: str | None = None) -> str | None:
     return None
 
 
+def _blocked_ip(ip: ipaddress.IPv4Address | ipaddress.IPv6Address) -> bool:
+    if isinstance(ip, ipaddress.IPv6Address) and ip.ipv4_mapped is not None:
+        ip = ip.ipv4_mapped
+    return not ip.is_global or ip.is_multicast
+
+
+def _literal_ip(host: str) -> ipaddress.IPv4Address | ipaddress.IPv6Address | None:
+    """IP 주소 모양이면 그 주소. inet_aton은 127.1·0x7f.1·2130706433 같은 축약형도 푼다."""
+    try:
+        return ipaddress.ip_address(host)
+    except ValueError:
+        pass
+    try:
+        return ipaddress.IPv4Address(socket.inet_aton(host))
+    except (OSError, ValueError):
+        return None
+
+
+def check_resolved_host(host: str, port: int, resolver: Any = None) -> None:
+    """DNS로 푼 주소가 하나라도 공인 주소가 아니면 거절한다 (호출 직전)."""
+    resolve = resolver or socket.getaddrinfo
+    try:
+        infos = resolve(host, port, type=socket.SOCK_STREAM)
+    except (OSError, UnicodeError) as e:
+        raise MCPError(502, "mcp_call_failed", "MCP 서버 주소를 찾지 못했어요") from e
+    addrs = {info[4][0] for info in infos}
+    if not addrs:
+        raise MCPError(502, "mcp_call_failed", "MCP 서버 주소를 찾지 못했어요")
+    for addr in addrs:
+        try:
+            ip = ipaddress.ip_address(addr.split("%", 1)[0])
+        except ValueError:
+            ip = None
+        if ip is None or _blocked_ip(ip):
+            raise MCPError(422, "invalid_server_url", "내부 주소로는 연결할 수 없어요")
+
+
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    """3xx를 따라가지 않는다 → HTTPError(URLError)로 끝난다."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):  # noqa: ANN001
+        return None
+
+
+_NO_REDIRECT_OPENER = urllib.request.build_opener(_NoRedirect)
+
+
+def _guarded_open(req: urllib.request.Request, timeout: float):
+    """기본 전송: 호출 직전 DNS 검사 + 리다이렉트 없음."""
+    parts = urllib.parse.urlsplit(req.full_url)
+    check_resolved_host(parts.hostname or "", parts.port or 443)
+    return _NO_REDIRECT_OPENER.open(req, timeout=timeout)
+
+
 def validate_server_url(url: str) -> tuple[str, str]:
     """(transport, url). https 또는 stub:// 만 허용, 사설 IP·localhost·자격증명 차단."""
     raw = (url or "").strip()
@@ -141,17 +200,18 @@ def validate_server_url(url: str) -> tuple[str, str]:
         )
     if not parsed.hostname or parsed.username or parsed.password:
         raise MCPError(422, "invalid_server_url", "MCP 서버 주소에 호스트만 넣어 주세요")
-    host = parsed.hostname.lower()
-    if host in ("localhost", "127.0.0.1", "::1", "0.0.0.0") or host.endswith(".local"):
-        raise MCPError(422, "invalid_server_url", "내부 주소로는 연결할 수 없어요")
-    try:
-        ip = ipaddress.ip_address(host)
-    except ValueError:
-        ip = None
-    if ip is not None and (
-        ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_reserved or ip.is_multicast
+    host = parsed.hostname.lower().rstrip(".")
+    if host in ("localhost", "127.0.0.1", "::1", "0.0.0.0") or host.endswith(
+        (".local", ".localhost", ".internal")
     ):
         raise MCPError(422, "invalid_server_url", "내부 주소로는 연결할 수 없어요")
+    ip = _literal_ip(host)
+    if ip is not None and _blocked_ip(ip):
+        raise MCPError(422, "invalid_server_url", "내부 주소로는 연결할 수 없어요")
+    try:
+        parsed.port  # noqa: B018 — 잘못된 포트면 ValueError
+    except ValueError as e:
+        raise MCPError(422, "invalid_server_url", "MCP 서버 포트가 올바르지 않아요") from e
     return "http", raw
 
 
@@ -336,6 +396,7 @@ def call_tool(
             "elapsed_ms": int((time.monotonic() - started) * 1000),
         }
 
+    validate_server_url(str(server.get("url", "")))  # 규칙이 바뀌기 전에 저장된 주소도 다시 본다
     auth_token = None
     if server.get("auth_encrypted"):
         try:
@@ -354,7 +415,7 @@ def call_tool(
     if auth_token:
         headers["Authorization"] = f"Bearer {auth_token}"
     req = urllib.request.Request(server["url"], data=payload, headers=headers, method="POST")
-    open_fn = opener or urllib.request.urlopen
+    open_fn = opener or _guarded_open
     try:
         with open_fn(req, timeout=timeout_s) as resp:
             raw = resp.read(max_response_bytes + 1)

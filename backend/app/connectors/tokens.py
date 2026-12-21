@@ -3,7 +3,9 @@
 - 저장 위치: 세션(사용자) 저장소의 docs(kind=`connector_token`, doc_id=provider)
 - 액세스·리프레시 토큰은 암호화해서만 저장한다 (표준 라이브러리 HMAC-SHA256 스트림 + HMAC 태그)
 - 응답·로그에는 마스킹된 값(``ya29…9f2c``)만 보여 준다. 복호화는 서버 내부 호출에만 쓴다
-- 키는 ``CONNECTOR_TOKEN_KEY`` → 없으면 ``GOOGLE_OAUTH_CLIENT_SECRET`` → 로컬 고정 키 순서
+- 키는 ``CONNECTOR_TOKEN_KEY`` → 없으면 ``GOOGLE_OAUTH_CLIENT_SECRET`` → 로컬 고정 키 순서.
+  단 운영(PRODUCTION_MODE)에서는 ``CONNECTOR_TOKEN_KEY``(32바이트 이상, OAuth 비밀과 다름)만 쓰고,
+  없으면 저장·복호화를 거절한다 (대체 키·평문 저장 없음)
 """
 
 from __future__ import annotations
@@ -31,11 +33,19 @@ class TokenBundle:
     connected_at: datetime | None = None
 
 
+class ConnectorKeyMissing(RuntimeError):
+    """운영에서 연결 토큰 암호화 키가 없거나 약함 → 503 (토큰을 저장·사용하지 않는다)."""
+
+
 def connector_key(settings: Any) -> str:
-    key = getattr(settings, "connector_token_key", "") or ""
+    key = (getattr(settings, "connector_token_key", "") or "").strip()
+    secret = (getattr(settings, "google_oauth_client_secret", "") or "").strip()
+    if getattr(settings, "production_mode", False):
+        if len(key.encode("utf-8")) < 32 or key == secret:
+            raise ConnectorKeyMissing("CONNECTOR_TOKEN_KEY required in production")
+        return key
     if key:
         return key
-    secret = getattr(settings, "google_oauth_client_secret", "") or ""
     if secret:
         return secret
     return _LOCAL_FALLBACK_KEY
@@ -92,7 +102,7 @@ def mask_token(token: str | None) -> str | None:
     """원문을 응답에 절대 넣지 않는다. 앞 4·뒤 4글자만 남긴다."""
     if not token:
         return None
-    if len(token) <= 8:
+    if len(token) < 16:  # 짧은 비밀은 앞뒤 8글자만으로도 대부분이 드러난다
         return "••••"
     return f"{token[:4]}…{token[-4:]}"
 
