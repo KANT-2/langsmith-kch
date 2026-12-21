@@ -69,6 +69,21 @@ def _scan_one(
     reason_key = reason.value if reason is not None else "none"
     doc_key = f"{p.pass_id}:{status_key}:{reason_key}"
 
+    with store.lock:
+        current = store.get_pass(p.pass_id)
+        if current is None or current.is_settled() or current.business != p.business:
+            return {
+                "pass_id": p.pass_id,
+                "biz_reg_no": lookup.biz_reg_no,
+                "status": None,
+                "lookup_ok": lookup.ok,
+                "decision": Decision.SILENT.value,
+                "reason": None,
+                "message": "이용권 상태가 바뀌어 조회 결과를 적용하지 않았어요",
+                "case_id": None,
+                "created": False,
+            }
+
     if verdict.decision is Decision.SILENT:
         with store.lock:
             active = store.get_doc(ACTIVE_DOC, p.pass_id)
@@ -183,7 +198,7 @@ def scan_business_status(
             targets = [p]
         else:
             targets = sorted(store.list_passes(), key=lambda x: x.pass_id)
-        checked = [p for p in targets if p.business.biz_reg_no]
+        checked = [p for p in targets if p.business.biz_reg_no and not p.is_settled()]
     results = [_scan_one(store, p, provider, day) for p in checked]
     return {
         "as_of": day.isoformat(),
