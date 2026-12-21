@@ -48,6 +48,7 @@ def test_offline_evidence_coverage(tmp_path, capsys):
                                   if v["status"] in ("fail","execution_error")})
         report(mode + "_gaps", {i: v.get("missing", v.get("unobserved", [])) for i,v in by_id.items()
                                 if i in safety and v["status"] != "pass"})
+        report(mode + "_passed_ids", [i for i,v in by_id.items() if v["status"] == "pass"])
         if mode == "tcp":
             report("named", {k: v["passed"] for k,v in result["named_checks"].items()})
     r = run("-m", "scripts.p0_repro.run_all")
@@ -62,4 +63,7 @@ def test_offline_evidence_coverage(tmp_path, capsys):
     r = run("scripts/run_personal_live_eval.py", "--representative", "--dry-run",
             "--model", "openai:gpt-4o-mini", "--max-cost-usd", "5")
     report("dry_run_exit", r.returncode)
-    assert r.returncode == 0, r.stderr[-600:]
+    dry = json.loads(r.stdout)
+    report("dry_run_refusals", dry["cost"]["refusals"])
+    assert r.returncode == 2 and not dry["ready_for_live"]
+    assert dry["passed"] is None and "provider_key_missing" in dry["cost"]["refusals"]
