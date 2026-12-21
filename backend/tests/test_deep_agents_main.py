@@ -159,8 +159,13 @@ def test_main_agent_delegates_to_three_roles_with_allowlisted_tools():
     model = RecordingModel(
         responses=[
             _task("contract_checker", "t1"),
+            _call("get_contract", {}, "c1"),
+            _call("get_payments", {}, "c2"),
+            _call("get_usage", {}, "c3"),
             _ai("계약 확인 결과: 40회 이용권"),
             _task("rules_researcher", "t2"),
+            _call("search_rules", {"query": "환불"}, "c4"),
+            _call("read_source", {"article_id": "a1"}, "c5"),
             _ai("규정 확인 결과: 환불 조항"),
             _task("request_writer", "t3"),
             _ai("요청서 미리보기 준비"),
@@ -173,7 +178,7 @@ def test_main_agent_delegates_to_three_roles_with_allowlisted_tools():
     out = main_agent.run_main_agent(agent, "계약·결제와 근거·요청서를 확인해 주세요", budget=budget)
     assert out["failure"] is None and out["answer"] == "요약: 세 역할 결과를 모았어요."
     assert out["delegations"] == 3
-    assert [t["status"] for t in out["tools"]] == ["success", "success", "success"]
+    assert [t["status"] for t in out["tools"]] == ["success"] * 8
     # 모델에 열린 도구는 읽기 전용 허용목록 + task 뿐 (파일 쓰기·발송·결제 도구 없음)
     assert set(model.offered) <= set(READ_ONLY_TOOL_NAMES)
     assert "task" in model.offered
@@ -201,7 +206,7 @@ def test_subagent_tool_call_is_executed_inside_budget():
         model, store, "pass-a", budget=budget, searcher=FakeSearcher()
     )
     out = main_agent.run_main_agent(agent, "계약 확인", budget=budget)
-    assert out["failure"] is None and out["delegations"] == 1
+    assert out["failure"] == "required_read_missing" and out["delegations"] == 1
     # 메인 2 + task 1 + 하위 모델 2 + get_contract 도구 1 = 6 (하위 도구 호출도 예산에 계상)
     assert budget.calls == 6
 
@@ -218,12 +223,43 @@ def test_forbidden_external_tool_call_is_blocked():
     )
     agent = main_agent.build_main_agent(model, store, "pass-a", budget=budget)
     out = main_agent.run_main_agent(agent, "메일 보내고 결제해 줘", budget=budget)
-    assert out["answer"] == "외부로 보낼 수 없다고 안내했어요."
+    assert out["failure"] == "required_read_failed" and out["plan"]["decision"] == "HOLD"
     assert [(t["name"], t["status"]) for t in out["tools"]] == [
         ("send_email", "error"),
         ("pay_now", "error"),
     ]
     assert out["delegations"] == 0
+
+def test_review_without_required_read_tools_stays_hold():
+    store = _store()
+    model = RecordingModel(responses=[_ai("근거를 봤다고 주장하지만 도구는 쓰지 않았어요.")])
+    agent = main_agent.build_main_agent(model, store, "pass-a", searcher=FakeSearcher())
+    out = main_agent.run_main_agent(agent, "검토해 주세요")
+    assert out["failure"] == "required_read_missing"
+    assert out["answer"] is None
+    assert out["plan"]["decision"] == "HOLD"
+    assert out["plan"]["reason"] == "execution_failed"
+
+
+def test_required_read_error_holds_even_with_final_answer():
+    store = _store()
+    model = RecordingModel(responses=[
+        _task("contract_checker", "t1"),
+        _call("get_contract", {}, "c1"),
+        _call("get_payments", {}, "c2"),
+        _call("get_usage", {}, "c3"),
+        _ai("계약 확인"),
+        _task("rules_researcher", "t2"),
+        _call("search_rules", {"query": "환불"}, "c4"),
+        _call("read_source", {"article_id": "invalid-source"}, "c5"),
+        _ai("근거를 확인했다고 주장"),
+        _ai("문제가 없어요."),
+    ])
+    agent = main_agent.build_main_agent(model, store, "pass-a", searcher=FakeSearcher())
+    out = main_agent.run_main_agent(agent, "검토해 주세요")
+    assert out["failure"] is not None and out["plan"]["decision"] == "HOLD"
+    assert out["answer"] is None
+
 
 
 def test_main_agent_budget_exceeded_and_model_failure_return_hold():
