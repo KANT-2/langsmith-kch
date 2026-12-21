@@ -3,7 +3,7 @@
 > 미리 낸 필라테스 이용권의 센터가 문을 닫으면, 내가 돌려받을 수 있는 돈과 요청서를 대신 준비해 주는 AI 비서
 > Advanced RAG 기반 Personal AI Agent — LangChain · LangGraph · Deep Agents · LangSmith
 
-**팀 머스크와 아이들** · 2026 LangChain Personal Agent Hackathon (제출 12/21 20:00) · 수업 프로젝트 최종 발표 (12/24 15:00)
+**팀 머스크와 아이들** · 2026 LangChain Personal Agent Hackathon (제출 **12/22(화) 20:00**, 운영진 공지로 하루 연장) · 수업 프로젝트 최종 발표 (12/24 15:00)
 
 > 기준 문서: 팀 기획안 v1.2와 주제 정리 최종본 (12/14). 화면의 숫자와 업체는 모두 가상이며, 법 조건과 환불 계산식은 원문 확인 전입니다.
 
@@ -125,8 +125,8 @@ A필라테스 연남점 운영 종료 · 준비했어요
 1. **공지 도착:** 센터 공지를 "전달하기"로 받거나 예제를 재생
 2. **장부 확인:** 처음 보는 공지인가? 같은 내용 재수신이면 SILENT
 3. **사전 차단 (AI 호출 없이):** 다른 지점? 이용권 다 씀? 해결 기록 있음? 그러면 SILENT
-4. **AI 판단:** Deep Agents가 "운영 종료인가, 짧은 휴업인가"를 구분하고 계약서와 법령·고시에서 적용 조항을 찾음
-5. **원본 재확인 (P1):** 사업자 상태 조회를 위 규칙대로 대조
+4. **판단:** 공지 분류는 키가 있으면 AI(LangChain 구조화 출력), 없으면 규칙. 적용 조항은 **경로별 필수 조항표**(`app/graph/evidence.py` `required_clauses`)에서 정하고 원문 파일에서 인용. 검색기(`app/rag`)는 그 조항이 검색 상위에 오는지 **확인용**으로 기록
+5. **원본 재확인 (P1):** 사업자 상태 조회 — 제출 후보에는 **들어 있지 않음** (PR #49, 머지 전)
 6. **금액 계산 (코드):** 받지 못한 수업 금액과 남은 할부 원금을 따로 계산
 7. **서버 검증:** 인용한 조항이 진짜 원문에 있나, 날짜·버전을 제대로 읽었나. 부족하면 HOLD
 8. **결과:** 알림 카드 + 요청서 초안 + 증빙 목록 (ACTION)
@@ -136,13 +136,18 @@ A필라테스 연남점 운영 종료 · 준비했어요
 
 ### 에이전트 구조
 
-| 담당 | 하는 일 | 도구 예시 | 코드 위치 |
+> **제출 기준(12/21) 실제 구현.** 처음 설계한 "Deep Agents 메인 + 하위 3개" 구조는 폐업 공지 흐름에 **들어가 있지 않습니다**. 아래 표는 지금 코드가 실제로 하는 일입니다.
+
+| 단계 | 실제로 하는 것 | 코드 위치 | 키 없을 때 |
 |---|---|---|---|
-| 메인 에이전트 | 계획 → 하위 셋에게 위임 → 보고서 조립 | `create_deep_agent` | `backend/app/agents/` |
-| ① 계약·결제 확인 | 계약 조항, 결제 방식, 납부·이용 기록 | `get_contract`, `get_payments`, `get_usage` | `backend/app/passes/` |
-| ② 규정 조사 | 법령·표준약관·기관 안내 검색과 원문 확인 | `search_rules`, `read_source` | `backend/app/rag/` |
-| ③ 요청서 작성 | 경로별 요청서 초안과 증빙 목록 | `draft_request`, `build_evidence_list` | `backend/app/agents/` |
-| 서버 코드 (AI 아님) | 금액 계산, 할부 요건, 인용 존재, 버전 확인 | `calculate_unused_value`, `check_installment_terms`, `validate_citations`, `check_version` | `backend/app/verify/` |
+| 공지 그래프 (LangGraph) | precheck → classify → order → triage → contract → personal → rules_search → draft, 판정이 나면 즉시 종료 | `backend/app/graph/notice_graph.py` | 그대로 동작 |
+| 공지 분류 | 운영 종료·휴업·정정·소문 분류 | `backend/app/graph/classify.py` | 규칙 분류 (기록에 "규칙 (AI 키 없음)") |
+| Personal 판단 보조 (#20) | 서버가 확인한 사실로 SILENT·HOLD 낮추기만, ACTION을 새로 만들지 않음 | `backend/app/graph/personal_step.py` | **실행 안 함** (기록에 "Personal 미실행") |
+| 근거 | 필수 조항표 → 원문 인용 → 인용 검증, 검색은 확인용 | `backend/app/graph/evidence.py`, `app/rag`, `app/verify/citations.py` | BM25만 (Dense 미사용) |
+| 요청서 | 경로별 초안 + 필수 빈칸 | `backend/app/graph/writer.py`, `app/agents/request_writer.py` | 규칙 문장 |
+| 승인 | 최신 공지·계약·인용을 다시 확인, 모의 발송함 1건 | `backend/app/approval/service.py` | 그대로 동작 |
+| Deep Agents | **차용 판단의 "왜" 설명에만** 사용 (`create_deep_agent`, 정책 도구 1개, 쓰기 금지) | `backend/app/loans/explain.py` → `app/agents/personal_skill.py` | 실행 안 함 |
+| 서버 코드 (AI 아님) | 금액 계산, 인용 존재·시점, 버전 확인 | `backend/app/verify/` | 그대로 동작 |
 
 ## 7. 쓰는 자료와 기술
 
@@ -152,8 +157,8 @@ A필라테스 연남점 운영 종료 · 준비했어요
 |---|---|
 | LangChain | 법령·고시·계약서를 조항 단위로 잘라 저장하고 검색 (Dense + BM25, 업종·시점 필터) |
 | LangGraph | 장부 → 사전 차단 → 판단 → 재확인 → 검증 흐름, ACTION/SILENT/HOLD 분기, 승인 대기 중 저장과 재개 |
-| Deep Agents | 메인 에이전트가 하위 3개(계약·결제 / 규정 / 요청서)에 일을 나눔 |
-| LangSmith | 어떤 공지를 받아 어떤 조항을 찾고 왜 말했거나 침묵했는지 기록. 개선 전후 정확도와 Hit@3 비교 |
+| Deep Agents | 차용 판단 설명(`app/loans/explain.py`)에만 연결. 폐업 공지 흐름에는 아직 없음 (아래 알려진 한계) |
+| LangSmith | 그래프 실행에 run_name·태그·메타데이터를 붙여 둠. **키가 없어 제출 후보에서 trace를 남기지 못함** |
 
 ## 8. 검증 시나리오 S01~S13
 
@@ -179,7 +184,7 @@ A필라테스 연남점 운영 종료 · 준비했어요
 
 ## 9. 이번에 하는 것과 나중에 할 것
 
-| 이번 범위 (12/21까지) | 나중에 (시간 남으면) |
+| 이번 범위 (12/22 제출까지) | 나중에 (시간 남으면) |
 |---|---|
 | 이벤트 1종: 운영 종료·영업 중단 공지 | 장기 휴업, 가격 인상, 약관 변경 공지 |
 | 업종 1개: 필라테스 | 헬스장, 학원, 여행 상품 등 |
@@ -286,7 +291,25 @@ docs/              설계 자료(design/: UX/UI) · 실행 기록(traces/: 테�
 
 ---
 
-## 📍 지금 어디까지 왔나 (2026-12-15 기준)
+## 📍 제출 기준 현황 (2026-12-21)
+
+| 상태 | 무엇 |
+|---|---|
+| ✅ 동작·검증 | 폐업 공지 → 계약 조회 → 판정(ACTION/HOLD/SILENT) → 필수 조항 원문 인용·검증 → 요청서 → 승인·거절 → 처리 기록. 심사 장면 S1~S6 실행 통과 ([실행 기록](docs/submission/README.md)) |
+| ✅ 동작 | 원문 코퍼스 9종 123조항(#32), BM25+Dense 검색기(#30, 키 없으면 BM25만), 인용 검증(#29), Postgres 저장소(#34) |
+| ⚠️ 미검증 | 실모델(OpenAI) 분류·작성·Personal, LangSmith trace, Dense·Hybrid 검색 품질 — **키가 없어 실행 못 함** |
+| ❌ 제출 후보에 없음 | 폐업 공지 흐름의 Deep Agents, 사업자 상태 조회(#49), 환불 예정일 경과 확인(#50), 계정·이용권 등록(#51), 환불 회차 추적(#36) — 모두 머지 전 PR |
+| ❌ 없음 | 실제 문자·메일·전화·달력 연동, 증빙 원본 저장, 법률 판단 확정 (요청서는 초안이고 발송은 모의 발송함) |
+
+### 알려진 한계
+
+- **Deep Agents:** 설계의 "메인 + 하위 3개"는 구현되지 않았습니다. PR #52 설명의 `agents/main_agent.py`·`app/scheduler/`는 PR head(#51과 같은 커밋)에 들어 있지 않습니다
+- **규칙 모드:** 키가 없으면 분류·요청서는 규칙으로, Personal 판단 보조는 건너뜁니다. 처리 기록에 그렇게 남고, 규칙 결과를 AI 결과로 표시하지 않습니다
+- **근거:** 인용은 필수 조항표에서 고릅니다. 검색은 확인용이라 검색이 놓쳐도(예: 카드사 경로에서 16조 ①을 상위 8에 못 올림) 인용은 표대로 붙습니다. 원문 일치·시행 시점은 코드가 검증하지만, "이 상황에 맞는 조항인가"는 표를 만든 사람의 판단입니다
+- **법률:** 변호사가 아니라 비서입니다. 요가·필라테스는 체육시설업이 아니라서 분쟁해결기준 대신 표준약관을 인용합니다. 방문판매법은 후보 근거입니다
+
+<details><summary>12/15 기준 기록 (보관)</summary>
+
 
 | 상태 | 무엇 |
 |---|---|
@@ -309,6 +332,8 @@ Windows에서 백엔드가 `DLL load failed` 에러로 안 뜨면 [가이드 4�
 - [ ] OpenAI 키 관리 방식, LangSmith 가입 (**12/16 오전까지**) — [#3](https://github.com/KANT-2/langsmith-kch/issues/3)
 - [ ] 배포처 (백엔드: Render / Railway / Fly.io, DB: Neon / Supabase)
 
+</details>
+
 ## 일정
 
 | 날짜 | 끝낼 것 |
@@ -317,8 +342,8 @@ Windows에서 백엔드가 `DLL load failed` 에러로 안 뜨면 [가이드 4�
 | 12/16–17 | 원문 수집·검색, 금액·요건 검증 코드, 장부, 프론트 연결, 첫 Trace |
 | 12/18–19 | Deep Agents·승인 통합, S01~S09 실행과 기록 대조 |
 | 12/20 (일) 밤 | **기능 동결.** 비교 평가, README, 설명서, 3분 영상 |
-| 12/21 (월) 18:00 | 팀 내부 마감 |
-| 12/21 (월) 20:00 | **공모전 제출 마감** |
+| 12/21 (월) 18:00 | 팀 내부 마감 (연장 전 기준, 팀이 다시 정함) |
+| ~~12/21 (월) 20:00~~ → 12/22 (화) 20:00 | **공모전 제출 마감** ([운영진 공지](https://aifactory.space/task/9326/notice/272)로 하루 연장) |
 | 12/22–23 | 접근성·화면 보강, 공개 배포 |
 | 12/24 (목) 15:00 | **수업 최종 발표, 라이브 데모** |
 
@@ -339,8 +364,15 @@ cp frontend/.env.example frontend/.env.local
 cd backend
 uv sync
 uv run uvicorn app.main:app --reload
-uv run pytest -q
+uv run pytest -q                 # Windows는 PYTHONUTF8=1 을 앞에 붙이세요
 uv run ruff check . && uv run ruff format .
+```
+
+**심사 장면 다시 돌리기** (키 없이 규칙 모드, 결과는 `docs/submission/runs/`)
+
+```bash
+cd backend
+uv run python -m scripts.submission_scenarios --out ../docs/submission/runs
 ```
 
 **프론트** (`http://localhost:3000`)
