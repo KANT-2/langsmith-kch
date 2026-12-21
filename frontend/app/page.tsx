@@ -1,18 +1,18 @@
 "use client";
 // H1 홈 · 오늘의 브리핑 (v1.5). 확인할 일·보류·조용히 지나간 일 숫자는 /api/cases, 알림은 /api/notifications,
-// 약속은 /api/passes · /api/loans 에서 그대로 가져와요.
+// 약속은 /api/passes · /api/loans, 이번 주 기한·환불은 /api/briefings/weekly 에서 그대로 가져와요.
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { ProductShell } from "@/components/product-shell";
 import { TdIcon } from "@/components/td/icon";
 import { LoanCard, PassCard, dLabel, daysUntil } from "@/components/td/promise-card";
 import { Chip, Face, Peek, SecT } from "@/components/td/ui";
-import { api, errorMessage, getCase, v15, type LoanView } from "@/lib/api";
+import { api, errorMessage, getCase, v15, wave, type LoanView, type WeeklyBriefing } from "@/lib/api";
 import { BRAND_TO } from "@/lib/brand";
 import { activeCases } from "@/lib/inbox";
 import type { Case, Pass } from "@/lib/types";
 
-type Data = { active: Case[]; all: Case[]; passes: Pass[]; loans: LoanView[]; name: string | null; today: string };
+type Data = { active: Case[]; all: Case[]; passes: Pass[]; loans: LoanView[]; name: string | null; today: string; week: WeeklyBriefing | null };
 
 export default function Home() {
   const [data, setData] = useState<Data | null>(null);
@@ -24,8 +24,9 @@ export default function Home() {
       api.records(signal).then(records => activeCases(records, id => getCase(id, signal), id => api.drafts(id, signal))),
       v15.cases(signal), api.passes(signal), v15.loans(signal),
       v15.profile(signal).catch(() => ({ display_name: null })),
-    ]).then(([active, all, passes, loans, profile]) => {
-      if (!signal.aborted) setData({ active, all, passes, loans, name: profile.display_name,
+      wave.weekly(signal).catch(() => null),
+    ]).then(([active, all, passes, loans, profile, week]) => {
+      if (!signal.aborted) setData({ active, all, passes, loans, name: profile.display_name, week,
         today: new Date().toLocaleDateString("ko-KR", { timeZone: "Asia/Seoul", month: "long", day: "numeric", weekday: "long" }) });
     }).catch(e => { if (!signal.aborted) setError(errorMessage(e)); });
     return () => abort.abort();
@@ -67,6 +68,13 @@ export default function Home() {
         </div>
         <Link className="why" href="/records"><TdIcon name="help" />왜 이것만 골랐는지 보기</Link>
       </div>
+
+      {data.week && (data.week.deadlines.length > 0 || data.week.counts.refunds_in_progress > 0) && <div className="card tight mt-16">
+        <div className="row" style={{ gap: 6 }}><Chip tone="line">이번 주 {data.week.week_start.slice(5).replace("-", ".")}~{data.week.week_end.slice(5).replace("-", ".")}</Chip>
+          {data.week.counts.refunds_partial > 0 && <Chip tone="amber">일부만 받은 환불 {data.week.counts.refunds_partial}건</Chip>}</div>
+        {data.week.deadlines.slice(0, 3).map((d, i) => <p key={i} className="sub mt-8"><b>{d.date.slice(5).replace("-", ".")}</b> · {d.title}</p>)}
+        {data.week.counts.refunds_in_progress > 0 && <p className="sub mt-8">환불 기다리는 중 {data.week.counts.refunds_in_progress}건</p>}
+      </div>}
 
       <SecT title="지금 확인할 일" />
       <div className="stack">
