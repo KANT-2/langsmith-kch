@@ -17,6 +17,7 @@ dependencies = [
     "psycopg[binary,pool]",
     "kiwipiepy>=0.26.0",
     "python-multipart>=0.0.37",
+    "pywebpush>=2.5.0",
 ]
 
 [dependency-groups]

@@ -132,7 +132,15 @@ from .personal import (
     QuietHours,
     Tone,
 )
-from .refund import RefundCheck, RefundCheckReply, RefundCheckStatus
+from .push import PushKeys, PushSubscription, PushSubscriptionIn
+from .refund import (
+    InstallmentDispute,
+    RefundCheck,
+    RefundCheckReply,
+    RefundCheckStatus,
+    RefundFollowUp,
+    RefundResponseRecord,
+)
 from .voice import (
     AgentChatRequest,
     AgentChatResponse,
@@ -201,6 +209,11 @@ EXPORTED_MODELS = [
     MCPToolView,
     MCPToolCallRequest,
     MCPToolCallResult,
+    # Wave 3: 환불 후속 · Web Push
+    RefundCheck,
+    RefundResponseRecord,
+    RefundFollowUp,
+    PushSubscription,
 ]
 
 __all__ = [
@@ -304,12 +317,18 @@ __all__ = [
     "ProgressEvent",
     "ProgressStep",
     "ProvidedInfo",
+    "InstallmentDispute",
+    "PushKeys",
+    "PushSubscription",
+    "PushSubscriptionIn",
     "ReasonCode",
     "RecommendationDecline",
     "Record",
     "RefundCheck",
     "RefundCheckReply",
     "RefundCheckStatus",
+    "RefundFollowUp",
+    "RefundResponseRecord",
     "RequestWriterInput",
     "RequestWriterOutput",
     "RecordKind",

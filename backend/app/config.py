@@ -103,6 +103,10 @@ class Settings(BaseSettings):
     mcp_max_servers: int = 10
     mcp_max_response_bytes: int = 256 * 1024
     mcp_timeout_s: float = 10.0
+    # Web Push (Wave 3 / 09). VAPID 키가 없으면 발송하지 않고 인앱 폴백
+    vapid_public_key: str = ""
+    vapid_private_key: str = ""
+    vapid_subject: str = "mailto:admin@example.com"
 
     @model_validator(mode="after")
     def _check_proxy(self) -> "Settings":

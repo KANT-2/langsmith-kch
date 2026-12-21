@@ -79,4 +79,4 @@ def test_invalid_source_trust_is_422(client):
 def test_community_hold_appears_in_inbox_as_confirm(client):
     notice(client, body=CLOSURE, source_trust="community")
     items = client.get("/api/notifications").json()["items"]
-    assert [(i["code"], i["kind"]) for i in items] == [("HOLD", "confirm")]
+    assert [(i["code"], i["kind"]) for i in items] == [("N24", "confirm")]

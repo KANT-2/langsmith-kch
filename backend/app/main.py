@@ -7,6 +7,7 @@ from app.api import (
     approvals,
     auth,
     bizstatus,
+    briefings,
     cases,
     connectors,
     cooldowns,
@@ -20,6 +21,7 @@ from app.api import (
     preferences,
     prepay,
     profile,
+    push,
     refunds,
     session,
     stream,
@@ -80,6 +82,9 @@ app.state.pass_parser = make_parser(settings)
 app.state.voice_provider = make_voice_provider(settings)
 # Google Workspace 연동: GOOGLE_OAUTH_*가 있으면 Google, 없으면 stub (app/connectors/google.py)
 app.state.workspace_provider = make_workspace_provider(settings)
+# Wave 3: 설정·Web Push transport (기본은 pywebpush, 테스트는 바꿔 끼운다)
+app.state.settings = settings
+app.state.push_transport = None
 # 스케줄러 실행기 + POST /api/internal/tick 토큰 (Wave 2). SCHEDULER_ENABLED일 때만 백그라운드 루프
 install_scheduler(app, settings)
 for r in (
@@ -97,6 +102,8 @@ for r in (
     notifications.router,
     bizstatus.router,
     cooldowns.router,
+    push.router,
+    briefings.router,
     profile.router,
     personal.router,
     memory.router,

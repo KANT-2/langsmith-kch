@@ -29,12 +29,40 @@ def _fail(e: reg.RegistrationError) -> JSONResponse:
     return JSONResponse({"error": e.code, "detail": e.detail, **e.extra}, status_code=e.status)
 
 
+def _emit_registered(
+    store, p: Pass, *, missing: list[str] | None = None, warning: str | None = None
+) -> None:
+    """N01 등록 완료 · N02 계약 정보 확인 (Wave 3 카탈로그 연결)."""
+    from app.notifications import emit
+
+    emit.emit_pass_registered(store, p, missing=missing, warning=warning)
+
+
+def _still_missing(p: Pass, keys: list[str]) -> list[str]:
+    """인식 초안에서 비어 있던 항목 중 확정된 이용권에도 아직 비어 있는 것만."""
+    data = p.model_dump(mode="json")
+    out = []
+    for key in keys:
+        node = data
+        ok = True
+        for part in key.split("."):
+            if not isinstance(node, dict) or part not in node:
+                ok = False
+                break
+            node = node[part]
+        if ok and node is None:
+            out.append(key)
+    return out
+
+
 @router.post("/passes", status_code=201, response_model=Pass)
 def create_pass(body: PassCreate, store: Store):
     try:
-        return reg.create_pass(store, body)
+        p = reg.create_pass(store, body)
     except reg.RegistrationError as e:
         return _fail(e)
+    _emit_registered(store, p)
+    return p
 
 
 @router.post("/passes/intake/uploads", status_code=201)
@@ -78,6 +106,15 @@ def confirm_intake(
         pass_, created = reg.confirm_intake(store, intake_id, body)
     except reg.RegistrationError as e:
         return _fail(e)
+    if created:
+        intake = reg.get_intake(store, intake_id)
+        warnings = list(intake.get("warnings") or [])
+        _emit_registered(
+            store,
+            pass_,
+            missing=_still_missing(pass_, list(intake.get("missing_fields") or [])),
+            warning=warnings[0] if warnings else None,
+        )
     response.status_code = 201 if created else 200
     return pass_
 

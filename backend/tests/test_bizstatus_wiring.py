@@ -236,7 +236,7 @@ def test_scan_suspension_creates_hold_with_checklist(client, status):
     case = client.get(f"/api/cases/{item['case_id']}").json()
     assert case["decision"] == "HOLD" and case["checklist"]
     inbox = client.get("/api/notifications").json()["items"]
-    assert [(i["code"], i["kind"]) for i in inbox] == [("HOLD", "confirm")]
+    assert [(i["code"], i["kind"]) for i in inbox] == [("N24", "confirm")]
 
 
 def test_scan_lookup_failure_holds(client, status):

@@ -9,6 +9,9 @@
 
 from __future__ import annotations
 
+import hashlib
+import json
+from datetime import datetime
 from typing import Any, Literal
 
 from pydantic import AwareDatetime, Field
@@ -17,7 +20,17 @@ from app.schemas.common import Schema
 
 NOTIFICATION = "notification"
 READ = "notif_read"
+# 유예/스누즈 영속 큐: doc_id = notification_id
+DEFER = "notif_defer"
+# 발송 기록: doc_id = "{notification_id}|{day}" (최소 간격·하루 한도 계산)
+DELIVERY = "notif_delivery"
+# 기존 알림 설정 문서 (Wave 3에서도 읽되 PersonalProfile/pass_pref가 우선)
+SETTINGS = "notif_settings"
+# Web Push 구독
+PUSH_SUBSCRIPTION = "push_subscription"
+PUSH_LOG = "push_log"
 KINDS = ("action", "confirm", "info")
+DEFER_REASONS = ("quiet_hours", "daily_limit", "user_snooze")
 
 
 class NotificationRecord(Schema):
@@ -121,3 +134,171 @@ def mark_read(store, notification_id: str) -> bool:
 
 def unread_count(store) -> int:
     return sum(not it["read"] for it in list_items(store))
+
+
+# ── 유예/스누즈 영속 큐 ─────────────────────────────────────────
+
+
+def _aware_iso(value: datetime | str) -> str:
+    if isinstance(value, str):
+        return value
+    return value.isoformat()
+
+
+def get_deferral(store, notification_id: str) -> dict[str, Any] | None:
+    hit = store.get_doc(DEFER, notification_id)
+    return dict(hit[1]) if hit else None
+
+
+def save_deferral(store, entry: dict[str, Any]) -> dict[str, Any]:
+    """유예 큐에 넣는다. 같은 알림은 한 줄만 유지한다 (doc_id=notification_id)."""
+    doc_id = str(entry["notification_id"])
+    body = {**entry, "defer_until": _aware_iso(entry["defer_until"])}
+    with store.lock:
+        store.put_doc(DEFER, doc_id, body)
+    return body
+
+
+def delete_deferral(store, notification_id: str) -> bool:
+    return store.delete_doc(DEFER, notification_id)
+
+
+def list_deferrals(store) -> list[dict[str, Any]]:
+    with store.lock:
+        rows = store.list_docs(DEFER)
+    out = [dict(body) for _doc_id, _version, body in rows]
+    return sorted(out, key=lambda e: str(e.get("defer_until", "")))
+
+
+def _parse_at(value: Any) -> datetime | None:
+    if isinstance(value, datetime):
+        return value
+    if isinstance(value, str) and value:
+        try:
+            return datetime.fromisoformat(value)
+        except ValueError:
+            return None
+    return None
+
+
+def active_deferrals(store, at: datetime) -> dict[str, dict[str, Any]]:
+    """at 시점에 아직 유예 중인 항목 (notification_id → entry)."""
+    out: dict[str, dict[str, Any]] = {}
+    for entry in list_deferrals(store):
+        until = _parse_at(entry.get("defer_until"))
+        if until is not None and until > at:
+            out[str(entry["notification_id"])] = entry
+    return out
+
+
+def due_deferrals(store, at: datetime) -> list[dict[str, Any]]:
+    """at 시점에 유예가 끝나 다시 볼 항목."""
+    out = []
+    for entry in list_deferrals(store):
+        until = _parse_at(entry.get("defer_until"))
+        if until is None or until <= at:
+            out.append(entry)
+    return out
+
+
+# ── 발송 기록 (최소 간격·하루 한도) ────────────────────────────
+
+
+def _target_key(target: Any) -> str:
+    return json.dumps(target or {}, sort_keys=True, ensure_ascii=False, default=str)
+
+
+def record_delivery(
+    store,
+    *,
+    notification_id: str,
+    code: str,
+    target: Any,
+    classification: str,
+    at: datetime,
+) -> None:
+    """보낸 알림 1건을 기록한다. 같은 알림·같은 날은 한 번만 남는다."""
+    day = at.date().isoformat()
+    body = {
+        "notification_id": notification_id,
+        "code": code,
+        "target": target or {},
+        "classification": classification,
+        "at": at.isoformat(),
+        "day": day,
+    }
+    with store.lock:
+        store.put_doc(DELIVERY, f"{notification_id}|{day}", body, expected_version=None)
+
+
+def delivery_records(store) -> list[dict[str, Any]]:
+    with store.lock:
+        rows = store.list_docs(DELIVERY)
+    out = []
+    for _doc_id, _version, body in rows:
+        at = _parse_at(body.get("at"))
+        if at is None:
+            continue
+        out.append({**body, "at_dt": at})
+    return sorted(out, key=lambda r: r["at_dt"], reverse=True)
+
+
+def was_delivered_on(store, notification_id: str, day: str) -> bool:
+    return store.get_doc(DELIVERY, f"{notification_id}|{day}") is not None
+
+
+def last_delivered(
+    store,
+    code: str,
+    target: Any,
+    *,
+    before: datetime | None = None,
+) -> datetime | None:
+    wanted = _target_key(target)
+    best: datetime | None = None
+    for rec in delivery_records(store):
+        if rec.get("code") != code or _target_key(rec.get("target")) != wanted:
+            continue
+        at: datetime = rec["at_dt"]
+        if before is not None and at > before:
+            continue
+        if best is None or at > best:
+            best = at
+    return best
+
+
+def delivered_general_on(store, day: str) -> int:
+    return sum(
+        1
+        for rec in delivery_records(store)
+        if rec.get("day") == day and rec.get("classification") == "general"
+    )
+
+
+# ── Web Push 구독 ────────────────────────────────────────────
+
+
+def subscription_id_for(endpoint: str) -> str:
+    return "sub-" + hashlib.sha256(endpoint.encode()).hexdigest()[:16]
+
+
+def get_push_subscription(store, subscription_id: str) -> dict[str, Any] | None:
+    hit = store.get_doc(PUSH_SUBSCRIPTION, subscription_id)
+    return dict(hit[1]) if hit else None
+
+
+def list_push_subscriptions(store) -> list[dict[str, Any]]:
+    with store.lock:
+        rows = store.list_docs(PUSH_SUBSCRIPTION)
+    return [dict(body) for _doc_id, _version, body in rows]
+
+
+def save_push_subscription(store, body: dict[str, Any]) -> dict[str, Any]:
+    doc_id = str(body["subscription_id"])
+    with store.lock:
+        store.put_doc(PUSH_SUBSCRIPTION, doc_id, body)
+    return body
+
+
+def delete_push_subscription(store, subscription_id: str) -> bool:
+    return store.delete_doc(PUSH_SUBSCRIPTION, subscription_id)

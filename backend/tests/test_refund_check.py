@@ -123,7 +123,10 @@ def test_received_or_in_progress_or_settled_is_skipped():
             {"kind": "refund_received", "route": "business", "recorded_at": AT.isoformat()}
         ]
     )
-    assert tick([partial], [make_check()], as_of)[0] == []  # 입금 확인 기록이 있으면 안 여쭤본다
+    # 일부 환불 기록(settles_all=False)만 있으면 남은 금액을 계속 챙긴다 (Wave 3 계약으로 통일).
+    # 전액 해결 기록이 있으면 위 settled처럼 묻지 않는다
+    [e] = tick([partial], [make_check()], as_of)[0]
+    assert e.kind == "prepay_refund_check"
 
 
 def test_replay_event_has_replay_prefix_and_id():

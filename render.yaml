@@ -75,9 +75,13 @@ services:
       - key: CONNECTOR_TOKEN_KEY
         sync: false
       - key: CONNECTOR_SUCCESS_REDIRECT
-        sync: false
       - key: MCP_MAX_SERVERS
         value: "10"
+      # Wave 3: Web Push (VAPID). 비우면 발송하지 않고 인앱 알림함으로 폴백한다
+      - key: VAPID_PUBLIC_KEY
+      - key: VAPID_PRIVATE_KEY
+      - key: VAPID_SUBJECT
+        value: mailto:admin@example.com
 
 # Wave 2 Render Cron Job placeholder (B안을 쓸 때만 주석을 풀고 INTERNAL_TICK_TOKEN을 둘 다에 맞춘다)
 #  - type: cron

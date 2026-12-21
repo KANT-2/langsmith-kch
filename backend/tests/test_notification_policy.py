@@ -188,7 +188,7 @@ def _risk_and_general(client):
         source_trust="community",
     )
     codes = {i["code"] for i in client.get("/api/notifications").json()["items"]}
-    assert codes == {"N20", "HOLD"}
+    assert codes == {"N20", "N24"}  # 확인 필요(HOLD)는 알림 카탈로그 N24
 
 
 def test_api_dispatch_night_delivers_risk_holds_general(client):
@@ -197,7 +197,7 @@ def test_api_dispatch_night_delivers_risk_holds_general(client):
     assert [d["code"] for d in out["delivered"]] == ["N20"]
     assert out["delivered"][0]["classification"] == "risk"
     [held] = out["held"]
-    assert held["code"] == "HOLD" and held["reason"] == "quiet_hours"
+    assert held["code"] == "N24" and held["reason"] == "quiet_hours"
     assert held["defer_until"] == "2026-12-22T09:00:00+09:00"
 
 
@@ -206,14 +206,17 @@ def test_api_dispatch_morning_delivers_general_once_per_day(client):
     morning = _dispatch(client, "2026-12-22T09:00:00+09:00")
     general = [d for d in morning["delivered"] if d["classification"] == "general"]
     assert len(general) == 1 and general[0]["reason"] == "ok"
-    assert morning["sent_general_today"] == 1  # 커밋 후 실제 발송 수
+    assert morning["sent_general_after"] == 1  # 커밋 후 실제 발송 수
 
+    # 같은 알림은 같은 날에도 다음 날에도 다시 보내지 않는다 (already_sent로만 남는다)
     again = _dispatch(client, "2026-12-22T10:00:00+09:00")
-    assert again["sent_general_today"] == 1
-    assert again["delivered"] == [] and again["held"] == []
+    assert again["sent_general_today"] == 1 and again["sent_general_after"] == 1
+    assert again["delivered"] == []
+    assert {h["reason"] for h in again["held"]} <= {"already_sent"}
     tomorrow = _dispatch(client, "2026-12-23T10:00:00+09:00")
-    assert tomorrow["sent_general_today"] == 0
-    assert tomorrow["delivered"] == [] and tomorrow["held"] == []
+    assert tomorrow["sent_general_today"] == 0 and tomorrow["sent_general_after"] == 0
+    assert tomorrow["delivered"] == []
+    assert {h["reason"] for h in tomorrow["held"]} <= {"already_sent"}
 
 
 def test_api_dispatch_commit_false_does_not_count(client):

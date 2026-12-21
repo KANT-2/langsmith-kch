@@ -1,15 +1,200 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$defs": {
+    "InstallmentDispute": {
+      "additionalProperties": false,
+      "description": "A13 카드 할부 항변에 필요한 남은 할부 정보. 할부가 아니면 None.",
+      "properties": {
+        "months": {
+          "minimum": 2,
+          "title": "Months",
+          "type": "integer"
+        },
+        "paid_count": {
+          "minimum": 0,
+          "title": "Paid Count",
+          "type": "integer"
+        },
+        "remaining_count": {
+          "minimum": 0,
+          "title": "Remaining Count",
+          "type": "integer"
+        },
+        "remaining_amount": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Remaining Amount"
+        },
+        "next_billing_on": {
+          "anyOf": [
+            {
+              "format": "date",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Next Billing On"
+        }
+      },
+      "required": [
+        "months",
+        "paid_count",
+        "remaining_count"
+      ],
+      "title": "InstallmentDispute",
+      "type": "object"
+    },
+    "RefundCheckReply": {
+      "description": "POST /api/cases/{case_id}/refund-check 의 응답 값 (H9 선택지 4개).",
+      "enum": [
+        "received",
+        "partial",
+        "not_received",
+        "later"
+      ],
+      "title": "RefundCheckReply",
+      "type": "string"
+    },
     "RefundCheckStatus": {
       "enum": [
         "waiting",
         "received",
         "partial",
-        "not_received"
+        "not_received",
+        "later",
+        "superseded"
       ],
       "title": "RefundCheckStatus",
       "type": "string"
+    },
+    "RefundFollowUp": {
+      "additionalProperties": false,
+      "description": "A12 후속 조치 한 단계 (재요청 → 카드사 → 소비자 상담).",
+      "properties": {
+        "step": {
+          "minimum": 1,
+          "title": "Step",
+          "type": "integer"
+        },
+        "kind": {
+          "title": "Kind",
+          "type": "string"
+        },
+        "code": {
+          "title": "Code",
+          "type": "string"
+        },
+        "title": {
+          "title": "Title",
+          "type": "string"
+        },
+        "detail": {
+          "title": "Detail",
+          "type": "string"
+        },
+        "action": {
+          "title": "Action",
+          "type": "string"
+        },
+        "available": {
+          "default": true,
+          "title": "Available",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "step",
+        "kind",
+        "code",
+        "title",
+        "detail",
+        "action"
+      ],
+      "title": "RefundFollowUp",
+      "type": "object"
+    },
+    "RefundResponseRecord": {
+      "additionalProperties": false,
+      "description": "이전 응답 이력. 새 예정일을 재등록해도 지난 응답을 남긴다.",
+      "properties": {
+        "response": {
+          "$ref": "#/$defs/RefundCheckReply"
+        },
+        "at": {
+          "format": "date-time",
+          "title": "At",
+          "type": "string"
+        },
+        "expected_refund_on": {
+          "anyOf": [
+            {
+              "format": "date",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Expected Refund On"
+        },
+        "received_amount": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Received Amount"
+        },
+        "remaining_amount": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Remaining Amount"
+        },
+        "snooze_until": {
+          "anyOf": [
+            {
+              "format": "date",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Snooze Until"
+        }
+      },
+      "required": [
+        "response",
+        "at"
+      ],
+      "title": "RefundResponseRecord",
+      "type": "object"
     },
     "Route": {
       "description": "요청 경로 = 요청서 종류.",
@@ -109,10 +294,76 @@
       "default": null,
       "title": "Responded At"
     },
-    "snoozed_until": {
+    "next_steps": {
+      "default": [],
+      "items": {
+        "type": "string"
+      },
+      "title": "Next Steps",
+      "type": "array"
+    },
+    "next_steps_detail": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/RefundFollowUp"
+      },
+      "title": "Next Steps Detail",
+      "type": "array"
+    },
+    "installment_dispute": {
       "anyOf": [
         {
-          "format": "date-time",
+          "$ref": "#/$defs/InstallmentDispute"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "expected_refund_amount": {
+      "anyOf": [
+        {
+          "minimum": 0,
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Expected Refund Amount"
+    },
+    "received_amount": {
+      "anyOf": [
+        {
+          "minimum": 0,
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Received Amount"
+    },
+    "remaining_amount": {
+      "anyOf": [
+        {
+          "minimum": 0,
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Remaining Amount"
+    },
+    "snooze_until": {
+      "anyOf": [
+        {
+          "format": "date",
           "type": "string"
         },
         {
@@ -120,14 +371,20 @@
         }
       ],
       "default": null,
-      "title": "Snoozed Until"
+      "title": "Snooze Until"
     },
-    "next_steps": {
+    "reask_count": {
+      "default": 0,
+      "minimum": 0,
+      "title": "Reask Count",
+      "type": "integer"
+    },
+    "history": {
       "default": [],
       "items": {
-        "type": "string"
+        "$ref": "#/$defs/RefundResponseRecord"
       },
-      "title": "Next Steps",
+      "title": "History",
       "type": "array"
     }
   },

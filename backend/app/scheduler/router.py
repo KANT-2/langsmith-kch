@@ -12,10 +12,11 @@ from __future__ import annotations
 from typing import Any
 
 from app.loans import service as loans
+from app.notifications import catalog as cat
 from app.notifications.store import NotificationRecord, notification_id_for
 from app.schemas import Decision, DraftStatus, EventEnvelope, EventKind, NoticeType
 
-CONFIRM_TITLE = "확인이 필요해요"
+CONFIRM_TITLE = cat.title_for("N24")
 
 
 def _loan_notification(store, ev: EventEnvelope) -> NotificationRecord | None:
@@ -36,7 +37,7 @@ def _loan_notification(store, ev: EventEnvelope) -> NotificationRecord | None:
         return None
     hold = case["decision"] == "HOLD"
     if hold:
-        code, kind, title = "HOLD", "confirm", CONFIRM_TITLE
+        code, kind, title = "N24", "confirm", CONFIRM_TITLE
     else:
         if loan.status.value != "active":
             return None
@@ -48,7 +49,7 @@ def _loan_notification(store, ev: EventEnvelope) -> NotificationRecord | None:
             return None
         code = "N37" if meta.get("offset") == 0 else "N36"
         kind = "action"
-        title = "오늘은 돈 얘기해도 되는 날" if code == "N37" else "상환 예정일까지 3일 남았어요"
+        title = cat.title_for(code)
     return NotificationRecord(
         notification_id=f"ntf-{case['case_id']}",
         code=code,
@@ -70,20 +71,36 @@ def _notice_notification(store, ev: EventEnvelope) -> NotificationRecord | None:
         return None
     if case.decision is Decision.SILENT or store.successor_case(case.case_id) is not None:
         return None
+    p = store.get_pass(pass_id)
+    if p is not None and p.is_settled():
+        return None  # 해결된 이용권의 옛 공지 알림은 뺸다
     drafts = store.drafts_of(case)
     if drafts and all(d.status is DraftStatus.REJECTED for d in drafts):
         return None
     closure = (
         case.classification is not None and case.classification.notice_type is NoticeType.CLOSURE
     )
-    if case.decision is Decision.ACTION and not closure:
-        return None  # 이번 범위의 공지 알림은 운영 종료(N20)만
     hold = case.decision is Decision.HOLD
+    notice = store.get_notice(case.notice_id)
+    corrected = notice is not None and notice.corrects_notice_id is not None
+    pending = [
+        d for d in drafts if d.status in (DraftStatus.PENDING_APPROVAL, DraftStatus.APPROVED)
+    ]
+    if corrected:
+        code, kind = "N23", ("confirm" if hold else "action")
+    elif hold:
+        code, kind = "N24", "confirm"
+    elif closure:
+        code, kind = "N20", "action"
+    elif case.decision is Decision.ACTION and pending:
+        code, kind = "N25", "confirm"
+    else:
+        return None  # 이번 범위의 공지 알림: N20 · N23 · N24 · N25
     return NotificationRecord(
         notification_id=f"ntf-{case.case_id}",
-        code="HOLD" if hold else "N20",
-        kind="confirm" if hold else "action",
-        title=CONFIRM_TITLE if hold else "이용 중인 곳이 운영을 종료한대요",
+        code=code,
+        kind=kind,
+        title=cat.title_for(code),
         body=case.summary,
         target={"type": "case", "case_id": case.case_id, "pass_id": case.pass_id},
         created_at=case.created_at,
@@ -106,7 +123,7 @@ def _loan_case_notification(store, ev: EventEnvelope) -> NotificationRecord | No
         return None
     return NotificationRecord(
         notification_id=f"ntf-{case['case_id']}",
-        code="HOLD",
+        code="N24",
         kind="confirm",
         title=CONFIRM_TITLE,
         body=case["summary"],
@@ -126,16 +143,17 @@ def _pass_expiry_notification(store, ev: EventEnvelope) -> NotificationRecord | 
     except (IndexError, ValueError):
         offset = 0
     biz = f"{p.business.name} {p.business.branch or ''}".strip()
-    if offset == 0:
-        title = "오늘 이용권 유효기간이 끝나요"
+    # 기존 PASS_EXPIRY → 카탈로그 N09(D-n) / N10(D0)
+    code = cat.catalog_code_for_legacy("PASS_EXPIRY", offset=offset)
+    if code == "N10":
+        title = cat.title_for("N10")
+        body = cat.body_for("N10", biz=biz)
     else:
-        title = f"이용권 유효기간이 {offset}일 남았어요"
-    body = (
-        f"{biz} {p.contract.product_name} 유효기간은 {p.contract.expires_on.isoformat()}까지예요."
-    )
+        title = cat.title_for("N09")
+        body = cat.body_for("N09", biz=biz, n=offset)
     return NotificationRecord(
         notification_id=notification_id_for("expiry", ev.event_id),
-        code="PASS_EXPIRY",
+        code=code,
         kind="info",
         title=title,
         body=body,
@@ -147,6 +165,46 @@ def _pass_expiry_notification(store, ev: EventEnvelope) -> NotificationRecord | 
     )
 
 
+def _prepay_followup_notification(store, ev: EventEnvelope) -> NotificationRecord | None:
+    """PREPAY_FOLLOWUP(7일 미답변) → N27 (업체 답변·재확인)."""
+    parts = ev.source_ref.split(":")
+    if len(parts) < 5:
+        return None
+    pass_id, draft_id = parts[1], parts[3]
+    sent_on = parts[4] if len(parts) > 4 else ""
+    p = store.get_pass(pass_id)
+    if p is None or p.is_settled():
+        return None
+    draft = store.get_draft(draft_id)
+    if draft is None or draft.status in (
+        DraftStatus.REJECTED,
+        DraftStatus.INVALIDATED,
+        DraftStatus.SUPERSEDED,
+    ):
+        return None
+    case = store.get_case(draft.case_id)
+    if case is None or store.successor_case(case.case_id) is not None:
+        return None
+    biz = f"{p.business.name} {p.business.branch or ''}".strip()
+    return NotificationRecord(
+        notification_id=f"ntf-N27-{ev.event_id}",
+        code="N27",
+        kind="confirm",
+        title="가게 답변이 아직 없어요",
+        body=f"{biz}에 보낸 요청서의 답변이 7일째 없어요({sent_on}). 다시 여쭤볼까요?",
+        target={
+            "type": "draft",
+            "draft_id": draft_id,
+            "case_id": case.case_id,
+            "pass_id": pass_id,
+        },
+        created_at=ev.received_at,
+        source_event_id=ev.event_id,
+        decision="HOLD",
+        meta={"draft_id": draft_id, "sent_on": sent_on},
+    )
+
+
 def notification_for_event(store, event: EventEnvelope) -> NotificationRecord | None:
     """이벤트 하나가 알림이 되는지 정한다. 알림이 아니면 None."""
     if event.kind is EventKind.DEADLINE:
@@ -155,6 +213,8 @@ def notification_for_event(store, event: EventEnvelope) -> NotificationRecord | 
         return _notice_notification(store, event)
     if event.kind is EventKind.PASS_EXPIRY:
         return _pass_expiry_notification(store, event)
+    if event.kind is EventKind.PREPAY_FOLLOWUP:
+        return _prepay_followup_notification(store, event)
     if event.kind in (EventKind.LOAN_RESPONSE, EventKind.REPAYMENT, EventKind.LOAN_MESSAGE):
         return _loan_case_notification(store, event)
     return None
