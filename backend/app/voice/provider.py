@@ -259,7 +259,17 @@ class OpenAIVoiceProvider(STTProvider, TTSProvider):
 
 
 def make_voice_provider(settings: Any) -> STTProvider & TTSProvider:
-    """OPENAI_API_KEY가 있으면 OpenAI, 없으면 stub."""
+    """VOICE_PROVIDER: auto(키 있으면 OpenAI, 없으면 stub) · openai · local(오픈소스) · stub."""
+    choice = getattr(settings, "voice_provider", "auto") or "auto"
+    if choice == "local":
+        from .local_provider import LocalVoiceProvider
+
+        return LocalVoiceProvider(
+            stt_model=getattr(settings, "voice_local_stt_model", "small"),
+            device=getattr(settings, "voice_local_device", "cpu"),
+        )
+    if choice == "stub":
+        return StubVoiceProvider()
     key = getattr(settings, "openai_api_key", "") or ""
     if key:
         return OpenAIVoiceProvider(

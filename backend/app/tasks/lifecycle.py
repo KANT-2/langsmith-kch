@@ -410,6 +410,13 @@ def _exec_step(store, goal: dict, step: dict, obs: dict, now: datetime, ctx: dic
             budget=budget,
             searcher=ctx.get("searcher"),
         )
+        # LangSmith에서 맡긴 일·계획 판·단계로 찾을 수 있게 (민감 정보 없음)
+        cfg = getattr(agent, "trace_config", None)
+        if isinstance(cfg, dict):
+            cfg.setdefault("metadata", {}).update(
+                goal_id=goal["goal_id"], plan_version=goal["plan_version"], step="agent_review"
+            )
+            cfg["tags"] = [*cfg.get("tags", []), "goal", f"goal:{goal['goal_id']}"]
         out = main_agent.run_main_agent(
             agent, "계약·결제와 근거 조항을 확인하고 요청서 방향을 검토해 주세요", budget=budget
         )

@@ -89,6 +89,10 @@ class Settings(BaseSettings):
     voice_stt_model: str = "gpt-4o-mini-transcribe"
     voice_tts_model: str = "gpt-4o-mini-tts"
     voice_tts_voice: str = "alloy"
+    # auto: 키 있으면 OpenAI·없으면 stub / local: faster-whisper + MeloTTS (선택 설치) / stub
+    voice_provider: Literal["auto", "openai", "local", "stub"] = "auto"
+    voice_local_stt_model: str = "small"  # tiny·base·small·medium (CPU int8)
+    voice_local_device: str = "cpu"
     voice_timeout_s: float = 60.0
     # 음성 인식·음성 브리핑(TTS) 호출 수 제한 (세션마다 한 시간 창). 넘으면 429
     voice_max_requests_per_hour: int = 60

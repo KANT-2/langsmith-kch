@@ -54,7 +54,22 @@ def _is_production(settings: Any) -> bool:
 
 
 def _not_configured(provider: Any, settings: Any) -> JSONResponse | None:
-    """운영에서 stub(키 없음)으로 답하지 않는다. 로컬·테스트는 stub 허용."""
+    """운영에서 stub(키 없음)으로 답하지 않는다. 로컬·테스트는 stub 허용.
+
+    local(오픈소스)인데 패키지가 없으면 어디서든 503 — 가짜 전사·무음으로 답하지 않는다."""
+    if getattr(provider, "name", "") == "local":
+        ready = provider.available()
+        if not all(ready.values()):
+            missing = [k for k, ok in ready.items() if not ok]
+            return JSONResponse(
+                {
+                    "error": "voice_local_unavailable",
+                    "detail": "로컬 음성 모델이 설치되지 않았어요. "
+                    "브라우저 음성이나 글로 이용해 주세요",
+                    "missing": missing,
+                },
+                status_code=503,
+            )
     if getattr(provider, "name", "") == "stub" and _is_production(settings):
         return JSONResponse(
             {

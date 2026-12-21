@@ -1,0 +1,5 @@
+# 오픈소스 로컬 음성 (선택). 기본 백엔드·Render 이미지에는 넣지 않아요 (uv.lock에 넣지 않음).
+# 사용자 PC나 별도 음성 서버에서:  uv pip install -r requirements-voice-local.txt
+# 처음 실행 때 Hugging Face에서 모델을 내려받아요 (faster-whisper small ≈ 0.5GB, MeloTTS KR ≈ 0.2GB+).
+faster-whisper>=1.1
+git+https://github.com/myshell-ai/MeloTTS.git
