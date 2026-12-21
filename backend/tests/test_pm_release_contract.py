@@ -72,6 +72,14 @@ def test_succession_with_contract_and_confirmed_goal(client, goal, hint):
     )["case"]
     assert case["decision"] == "ACTION"
     assert hint in case["summary"]
+    expected = {
+        "continue_using": "남은 횟수와 이용 기한이 그대로 승계되는지",
+        "want_to_end": "이용 종료를 선택할 수 있는지",
+    }
+    other = "want_to_end" if goal == "continue_using" else "continue_using"
+    assert expected[goal] in case["checklist"][0]
+    assert not any(expected[other] in item for item in case["checklist"])
+    assert len(case["draft_ids"]) == 1
 
 
 def test_refund_cannot_settle_for_one_won(client):
