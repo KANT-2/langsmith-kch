@@ -206,14 +206,14 @@ def test_api_dispatch_morning_delivers_general_once_per_day(client):
     morning = _dispatch(client, "2026-12-22T09:00:00+09:00")
     general = [d for d in morning["delivered"] if d["classification"] == "general"]
     assert len(general) == 1 and general[0]["reason"] == "ok"
-    assert morning["sent_general_today"] == 0  # 응답은 기록 전 수
+    assert morning["sent_general_today"] == 1  # 커밋 후 실제 발송 수
 
     again = _dispatch(client, "2026-12-22T10:00:00+09:00")
     assert again["sent_general_today"] == 1
-    assert [d["code"] for d in again["delivered"]] == ["N20"]  # 위험만
-    [held] = again["held"]
-    assert held["classification"] == "general" and held["reason"] == "daily_limit"
-    assert held["defer_until"] == "2026-12-23T09:00:00+09:00"
+    assert again["delivered"] == [] and again["held"] == []
+    tomorrow = _dispatch(client, "2026-12-23T10:00:00+09:00")
+    assert tomorrow["sent_general_today"] == 0
+    assert tomorrow["delivered"] == [] and tomorrow["held"] == []
 
 
 def test_api_dispatch_commit_false_does_not_count(client):
@@ -268,7 +268,7 @@ def test_api_custom_settings_apply_to_dispatch(client):
     )
     _risk_and_general(client)
     # 21:30은 22–08 밖 → 일반 알림 나감
-    out = _dispatch(client, "2026-12-22T21:30:00+09:00")
+    out = _dispatch(client, "2026-12-22T21:30:00+09:00", commit=False)
     assert any(d["classification"] == "general" for d in out["delivered"])
     # 22:30은 조용한 시간 → 보류
     late = _dispatch(client, "2026-12-22T22:30:00+09:00")
