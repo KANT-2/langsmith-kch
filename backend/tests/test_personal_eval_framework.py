@@ -382,3 +382,19 @@ def test_provenance_unknown_is_not_clean(monkeypatch):
 def test_report_never_invents_numbers():
     md = render({"mode": "live", "model": "m", "steps": {}, "passed": None})
     assert md.count("미측정") >= 10 and "%" not in md.split("## 품질 기준")[0]
+
+
+def test_comparison_vocabulary_is_runtime_not_gold():
+    """1222 QA D04/07-07: 비교군 사유·추천 어휘는 제품 정책에서 읽고 gold 파일에 의존하지 않는다."""
+    import inspect
+
+    for fn in (
+        evaluate_personal.allowed_reasons,
+        evaluate_personal.allowed_recommendations,
+        evaluate_personal._policy_reason_codes,
+    ):
+        assert "expected_plans" not in inspect.getsource(fn)
+    gold = json.loads((evaluate_personal.FIXTURES / "expected_plans.json").read_text())
+    reasons = set(evaluate_personal.allowed_reasons())
+    assert {v["reason"] for v in gold.values() if "reason" in v} <= reasons
+    assert len(reasons) > len({v["reason"] for v in gold.values() if "reason" in v})

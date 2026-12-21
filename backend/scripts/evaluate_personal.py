@@ -139,13 +139,43 @@ def plan_matches(plan, expected):
     return True
 
 
-def allowed_reasons():
-    """Reason vocabulary shared by both arms (the graph cannot emit anything else).
+def _policy_reason_codes():
+    """Reason codes the product policy can emit, read from its own source (runtime vocabulary).
 
-    This is the label *vocabulary*, not any case's answer; see the leakage test.
+    Independent of the gold answers (1222 QA D04/07-07): the list is what
+    ``app.agents.personal_policy`` passes to ``_silent``/``_hold``/``_action``/``Plan``.
     """
-    expected = json.loads((FIXTURES / "expected_plans.json").read_text())
-    return sorted({v["reason"] for v in expected.values() if "reason" in v})
+    import ast
+    import inspect
+
+    from app.agents import personal_policy
+
+    tree = ast.parse(inspect.getsource(personal_policy))
+    codes = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Call) and getattr(node.func, "id", None) in {
+            "_silent",
+            "_hold",
+            "_action",
+            "Plan",
+        }:
+            args = node.args[1:2] if getattr(node.func, "id", None) == "Plan" else node.args[:1]
+            for arg in args:
+                if isinstance(arg, ast.Constant) and isinstance(arg.value, str):
+                    codes.add(arg.value)
+    return codes
+
+
+def allowed_reasons():
+    """Reason vocabulary shared by both arms = the policy's runtime codes (not the gold set)."""
+    return sorted(_policy_reason_codes())
+
+
+def allowed_recommendations():
+    """Recommendation vocabulary from the product (goal → recommendation, tone labels)."""
+    from app.agents.personal_policy import GOALS, TONES
+
+    return sorted(set(GOALS.values()) | set(TONES.values()))
 
 
 class PlanOutput(BaseModel):
@@ -157,17 +187,6 @@ class PlanOutput(BaseModel):
     options: list[str] = []
     invalidate_previous: bool = False
     tone_reason: str | None = None
-
-
-def allowed_recommendations():
-    """Recommendation vocabulary (labels only, never a case's answer).
-
-    The graph derives recommendations from confirmed preferences in code; without the
-    vocabulary a single call can never emit the exact label, which made the comparison
-    unfair (1222 analysis). Like ``allowed_reasons`` this is a label set, not an answer.
-    """
-    expected = json.loads((FIXTURES / "expected_plans.json").read_text())
-    return sorted({v["recommendation"] for v in expected.values() if v.get("recommendation")})
 
 
 def single_call_messages(facts):

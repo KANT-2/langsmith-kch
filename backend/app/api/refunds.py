@@ -357,6 +357,15 @@ def respond_refund_check(case_id: str, body: RefundCheckIn, store: Store):
                 raise HTTPException(404, f"이용권 없음: {chk.pass_id}")
             prior = chk.received_amount or 0
             left = expected - prior if expected is not None else None
+            if expected is None and body.received_amount is None:
+                # 예상액도 입력 금액도 모르면 '전액 받음'을 확인할 근거가 없다 (1222 독립 QA)
+                return _unprocessable(
+                    "amount_required",
+                    "환불 예상액을 알 수 없어요. 받은 금액을 입력해 주세요",
+                    expected_refund_amount=None,
+                    received_amount=chk.received_amount,
+                    remaining_amount=None,
+                )
             if body.received_amount is not None:
                 rest: int | None = body.received_amount
                 # 남은 금액과 1원이라도 다르면 해결로 기록하지 않는다 (12/21 P0 r5).
