@@ -4,14 +4,12 @@ from pathlib import Path
 
 import sys
 
-import pytest
 
 sys.path.insert(0, str(Path(__file__).parent))
 import api_acceptance_v14 as tcp
 
 
 def test_tcp_quote_control(tmp_path):
-    pytest.importorskip("langgraph")
     backend = Path(__file__).resolve().parents[2] / "backend"
     evidence, checks = tcp.execute(backend, tmp_path)
     ids = evidence["S01"]["actual"]["verified_citations"]
