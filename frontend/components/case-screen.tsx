@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { Banner, Button, TextArea, Callout, Checklist, Chip, ConsultTable, DecisionChip, ProgressSteps, SectionHeader, Sheet, Stat, Stats, Tabs, TabPanel } from "@/components/ui";
 import { ProductShell } from "./product-shell";
 import { NoticeForm } from "./notice-form";
-import { api, API_BASE, ApiError, errorMessage, getCase } from "@/lib/api";
+import { api, API_BASE, ApiError, errorMessage, getCase, v15 } from "@/lib/api";
 import { monitorCase, STEPS } from "@/lib/case-monitor";
 import { canApprove, invalidatePending, DRAFT_LABEL, holdTitle, isPending, missingLabel, moneyLabel, ROUTE_LABEL } from "@/lib/presentation";
 import { MOCK_SEND_NOTICE, formatDate } from "@/lib/copy";
@@ -39,6 +39,8 @@ export function CaseScreen({ id }: { id: string }) {
       onReady: (value) => {
         setData(value);
         api.drafts(id, abort.signal).then(setDrafts).catch((e) => { if (!abort.signal.aborted) setError(errorMessage(e)); });
+        // 정정 공지로 새 사건이 생겼다면 옛 사건에서 먼저 알려요 (승인은 서버가 409 stale로도 막아요).
+        v15.cases(abort.signal).then((all) => { const next = all.find((c) => c.supersedes_case_id === id); if (next) setLatestCase(next.case_id); }).catch(() => {});
       },
       onError: setError, onFallback: () => setFallback(true),
     });
@@ -101,6 +103,8 @@ export function CaseScreen({ id }: { id: string }) {
         {" "}<Link className="sj-btn sj-btn--text" href={`/cases/${encodeURIComponent(id)}/refund`}>환불 예정일·받았는지 기록하기</Link></Callout></div>}
       {data.classification?.evidence_quote && <blockquote className="notice-quote"><strong>받은 소식 발췌</strong><p>{data.classification.evidence_quote}</p></blockquote>}
       {data.supersedes_case_id && <div className="product-section"><Banner title="정정 공지를 기준으로 다시 확인했어요.">이전 요청서는 사용할 수 없어요.</Banner></div>}
+      {latestCase && <div className="product-section"><Banner tone="warn" title="정정 공지로 다시 판단했어요.">이 사건의 요청서는 더 이상 승인할 수 없어요.
+        {" "}<Button variant="text" onClick={() => router.push(`/cases/${encodeURIComponent(latestCase)}`)}>최신 사건 확인하기</Button></Banner></div>}
       {data.decision !== "ACTION" ? <div className="product-section"><Banner tone={data.decision === "SILENT" ? "quiet" : "warn"} title={data.decision === "SILENT" ? "새 할 일을 만들지 않았어요." : holdTitle(data.reasons)}>{data.summary}</Banner>
         <Checklist items={(data.checklist || []).map((label) => ({ label: missingLabel(label), checked: false }))} />
         <Link href="/records" className="sj-btn sj-btn--text">이유와 처리 기록 보기</Link></div> : <>
