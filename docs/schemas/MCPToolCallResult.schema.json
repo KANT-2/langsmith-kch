@@ -1,0 +1,54 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "server_id": {
+      "title": "Server Id",
+      "type": "string"
+    },
+    "server_name": {
+      "title": "Server Name",
+      "type": "string"
+    },
+    "tool": {
+      "title": "Tool",
+      "type": "string"
+    },
+    "allowed": {
+      "title": "Allowed",
+      "type": "boolean"
+    },
+    "is_error": {
+      "title": "Is Error",
+      "type": "boolean"
+    },
+    "content": {
+      "items": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "title": "Content",
+      "type": "array"
+    },
+    "provider": {
+      "title": "Provider",
+      "type": "string"
+    },
+    "elapsed_ms": {
+      "minimum": 0,
+      "title": "Elapsed Ms",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "server_id",
+    "server_name",
+    "tool",
+    "allowed",
+    "is_error",
+    "provider",
+    "elapsed_ms"
+  ],
+  "title": "MCPToolCallResult",
+  "type": "object"
+}

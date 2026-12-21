@@ -7,9 +7,19 @@
         "sms",
         "manual",
         "replay",
-        "status_lookup"
+        "status_lookup",
+        "email"
       ],
       "title": "NoticeChannel",
+      "type": "string"
+    },
+    "NoticeSourceTrust": {
+      "description": "공지 출처를 얼마나 믿는지 — 외부 연결(Gmail)에서 표시한 값.",
+      "enum": [
+        "official",
+        "sms"
+      ],
+      "title": "NoticeSourceTrust",
       "type": "string"
     }
   },
@@ -78,6 +88,17 @@
       ],
       "default": null,
       "title": "Corrects Notice Id"
+    },
+    "source_trust": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/NoticeSourceTrust"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
     }
   },
   "required": [

@@ -1,0 +1,25 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "외부 발송·결제처럼 이 경로에서 실행하면 안 되는 요청.",
+  "properties": {
+    "reason": {
+      "enum": [
+        "external_send_blocked",
+        "payment_blocked"
+      ],
+      "title": "Reason",
+      "type": "string"
+    },
+    "detail": {
+      "title": "Detail",
+      "type": "string"
+    }
+  },
+  "required": [
+    "reason",
+    "detail"
+  ],
+  "title": "BlockedAction",
+  "type": "object"
+}

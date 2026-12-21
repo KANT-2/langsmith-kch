@@ -64,6 +64,20 @@ services:
       # (운영에서는 반드시 넣는다: Cron은 Authorization 대신 X-Internal-Tick-Token 헤더로 보낸다)
       - key: INTERNAL_TICK_TOKEN
         sync: false
+      # Wave 4: 음성 에이전트 · 외부 데이터 연결. 비우면 stub으로 돈다
+      - key: VOICE_MAX_UPLOAD_BYTES
+        value: "10485760"
+      - key: AGENT_CHAT_MAX_REQUESTS_PER_HOUR
+        value: "120"
+      - key: AGENT_CHAT_MAX_TOKENS_PER_HOUR
+        value: "60000"
+      # 연결 토큰 암호화 키(운영 필수). 비우면 GOOGLE_OAUTH_CLIENT_SECRET에서 파생
+      - key: CONNECTOR_TOKEN_KEY
+        sync: false
+      - key: CONNECTOR_SUCCESS_REDIRECT
+        sync: false
+      - key: MCP_MAX_SERVERS
+        value: "10"
 
 # Wave 2 Render Cron Job placeholder (B안을 쓸 때만 주석을 풀고 INTERNAL_TICK_TOKEN을 둘 다에 맞춘다)
 #  - type: cron

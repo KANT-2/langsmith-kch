@@ -1,0 +1,34 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "requests_used": {
+      "minimum": 0,
+      "title": "Requests Used",
+      "type": "integer"
+    },
+    "requests_limit": {
+      "minimum": 0,
+      "title": "Requests Limit",
+      "type": "integer"
+    },
+    "tokens_used": {
+      "minimum": 0,
+      "title": "Tokens Used",
+      "type": "integer"
+    },
+    "tokens_limit": {
+      "minimum": 0,
+      "title": "Tokens Limit",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "requests_used",
+    "requests_limit",
+    "tokens_used",
+    "tokens_limit"
+  ],
+  "title": "ChatBudget",
+  "type": "object"
+}

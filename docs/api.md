@@ -197,3 +197,54 @@ EventEnvelope를 `docs(kind="events")`에 영속 저장 ③ EventKind → Case/N
 - `app/agents/tools.py`: 읽기 전용 도구 `get_contract`, `get_payments`, `get_usage`, `get_preference`, `get_memories`, `get_profile`, `search_rules`, `read_source`, `draft_request`, `build_evidence_list`. 서버가 확인해 결속한 세션·이용권 값만 읽고, 기억은 확인된 것(`confirmed_at != None`, `active_memories`)만 돌려준다
 - Personal 통합(`graph/personal_step.py`, `graph/notice_graph.py`, `loans/service.py`): Wave 1 `PersonalProfile`·확인된 `pass_pref`/차용 선호·확인된 기억만 구조화된 사실로 판단 노드에 전달한다(미확인 기억·미확인 선호 goal은 제외). 모델 키가 없으면 결정형 정책(`personal_policy.py`/`personal_notice.py`)으로 폴백하고, 실행 실패·예산 초과는 `HOLD(execution_failed)`로 승격하며 판단 이유를 기록(`[차용 판단 이유]`, Personal note)에 남긴다
 - `OPENAI_API_KEY`·`LANGSMITH_API_KEY`가 있으면 `trace_config` 메타데이터(run_name·tags·pass_id·agreement_id·profile_version·preference_version·memory_count·model)가 붙는다
+
+## Wave 4 — 음성 에이전트 · 외부 데이터 연결 · MCP (07 · 08)
+
+### 07 음성 에이전트
+
+| 요청 | 성공 | 실패 |
+|---|---|---|
+| `POST /api/voice/transcribe` (multipart `file`) | 200 `VoiceTranscription` `{transcript, duration_s, provider, filename, content_type, size_bytes, format, language, warning}` | 400 `empty_file`, 413 `file_too_large`, 415 `unsupported_file_type`·`audio_format_mismatch`, 401(세션 없음) |
+| `POST /api/voice/briefing` `{scope:"today"\|"week", focus:"full"\|"notifications", voice?, include_audio?, response_format:"json"\|"audio", script?}` | 200 `VoiceBriefingResponse` `{scope, focus, script, provider, audio_content_type, audio_base64, audio_size_bytes, item_count, generated_at, warning}` 또는 `response_format:"audio"`면 원시 오디오(`audio/wav` 또는 `audio/mpeg`, 헤더 `X-Voice-Provider`) | 422 `audio_disabled`·입력 검증, 502 `tts_failed` |
+| `POST /api/agent/chat` `{message, channel:"text"\|"voice", pass_id?}` | 200 `AgentChatResponse` `{reply, intent, channel, tool_calls, data, pending_confirmation, blocked, budget}` | 404(모르는 `pass_id`), 422 `invalid_message`, 429 `request_budget_exceeded`·`token_budget_exceeded`(+`budget`) |
+
+- 오디오 업로드는 wav·mp3·m4a·webm·ogg만(기본 10MB `VOICE_MAX_UPLOAD_BYTES`). 확장자·MIME·**매직 바이트**를 모두 검증하고 원본 파일은 저장하지 않는다. `duration_s`는 WAV 헤더에서, 나머지는 어림값
+- provider: `OPENAI_API_KEY`가 있으면 `OpenAIVoiceProvider`(STT `/v1/audio/transcriptions`·TTS `/v1/audio/speech`, `VOICE_*` 설정), 없으면 `StubVoiceProvider`. OpenAI 호출 실패 시 `provider:"stub"` + `warning`으로 내려간다. 인터페이스는 `app/voice/provider.py`의 `STTProvider`/`TTSProvider`
+- 브리핑 대본은 모델 없이 결정적으로 만든다: 알림함(사건·차용 파생 + 저장 알림), 이용권 만료(D-0 / 7일), 차용 상환일, 대기 중 요청서 수를 말로 읽기 좋은 문장으로 잇는다. `script`를 보내면 그 문장을 TTS로 읽는다. TTS 스텁은 짧은 무음 WAV(`audio/wav`)
+- `/api/agent/chat`: 규칙 기반 의도 파악 → **읽기 도구**(`passes`·`cases`·`notifications`·`loans`, 기존 저장소 메서드)만 호출하고 `tool_calls`·`data`에 기록
+  - 실행·변경 요청(등록·추가·기록·수정·승인·거절·취소·삭제 등)은 **실행하지 않고** `pending_confirmation` 카드(`confirmation_id`, `action`, `summary`, `details`, `requires_confirmation:true`, `status:"pending"`, `expires_at`=기본 10분)만 만든다. 카드는 `docs(kind="pending_confirmation")`에 저장
+  - 외부 발송(메일·문자·전송)과 결제·송금·이체는 `blocked: {reason:"external_send_blocked"|"payment_blocked", detail}`로 차단하고 카드·발송함 기록을 만들지 않는다
+  - 예산: 세션마다 한 시간 창에 `AGENT_CHAT_MAX_REQUESTS_PER_HOUR`(기본 120)회·`AGENT_CHAT_MAX_TOKENS_PER_HOUR`(기본 60,000토큰 추정) 상한. 초과 시 429 (`docs(kind="agent_chat_usage")`), 메시지는 최대 2,000자
+
+### 08 외부 데이터 연결 — Google Workspace (읽기 전용)
+
+| 요청 | 성공 | 실패 |
+|---|---|---|
+| `GET /api/connectors/status` | 200 `{connectors:[{provider, connected, scopes, connected_at, expires_at, token_masked, has_refresh_token, needs_reauth, capabilities}], oauth_mode, mcp_servers}` | 401 |
+| `GET /api/connectors/google/connect` | 302 Google 동의 화면(키 없으면 stub 콜백). `state`는 HttpOnly `kch_connector_state` 쿠키(10분) | 401 |
+| `GET /api/connectors/google/callback` | 302 `CONNECTOR_SUCCESS_REDIRECT` 또는 `/api/connectors/status`. 코드 교환 → 토큰 암호화 저장 | 400 `invalid_state`·`oauth_denied`·`missing_code`·`invalid_code`, 502 `oauth_failed` |
+| `DELETE /api/connectors/{provider}` | 200 `{provider, disconnected:true}` | 404 `unknown_provider`·`not_connected` |
+| `POST /api/connectors/gmail/sync` `{pass_id?, query?, max_messages?}` | 200 `GmailSyncResponse` `{provider, checked, created, duplicates, ignored, unmatched, candidates:[{message_id, subject, sender, received_at, source_trust, status, reason?, pass_id?, notice_id?, case_id?, decision?, notice_type?}]}` | 409 `not_connected`·`reauth_required`, 404(모르는 `pass_id`), 502 `google_api_error` |
+| `GET /api/connectors/calendar/events?days=14&include_internal=true` | 200 `CalendarEventsResponse` `{provider, time_min, time_max, events, deadlines, count}` | 409 `not_connected`·`reauth_required`, 502 |
+| `GET /api/connectors/drive/files` | 200 `{provider, files:[{file_id, name, mime_type, modified_at, size_bytes}]}` | 409, 502 |
+| `POST /api/connectors/drive/import` `{file_id?, pass_id?}` | 201 인식 초안 (`passes/intake/uploads`와 같은 모양 + `source:"drive"`, `drive_file_id`, `pass_id`) → `POST /api/passes/intake/{id}/confirm`으로 확정 | 404 `file_not_found`, 413 `file_too_large`, 415 `unsupported_file_type`, 409, 502 |
+
+- 요청 스코프는 `gmail.readonly`·`calendar.readonly`·`drive.readonly` 3개뿐. `GOOGLE_OAUTH_CLIENT_ID/SECRET`이 있고 `AUTH_PROVIDER`가 `stub`이 아니면 실제 Google, 아니면 `StubWorkspaceProvider`. Google Cloud Console 승인된 redirect URI에 `${APP_BASE_URL}/api/connectors/google/callback`을 추가한다
+- 토큰 저장: 세션(사용자) 저장소 `docs(kind="connector_token", doc_id="google")`. 액세스·리프레시 토큰은 **암호화해서만** 저장하고(HMAC-SHA256 스트림 + HMAC 태그, 키는 `CONNECTOR_TOKEN_KEY`→`GOOGLE_OAUTH_CLIENT_SECRET`→로컬 고정 키), 응답에는 `token_masked`(앞 4·뒤 4글자)만 넣는다. 만료 임박 시 refresh token으로 갱신, 갱신 실패·리프레시 없음은 409 `reauth_required`
+- **Gmail → 공지**: 메일에서 공지 후보(`운영 종료·폐업·휴업·승계·환불` 등)를 고르고, 보낸이 주소로 `source_trust="official"`(업체 도메인) / `"sms"`(문자 전달·개인 메일)를 표시한 뒤 맞는 이용권을 찾아 `Notice(channel="email", source_trust=…)`로 기존 공지 그래프(`notice_graph.run`)를 돌린다. 광고·이벤트 메일은 `ignored`, 맞는 이용권이 없으면 `unmatched`. 같은 `message_id`는 다시 돌려도 `duplicate`(중복 사건 0건, `docs(kind="gmail_sync")`)
+- **Calendar**: Google Calendar 향후 일정(`events`, `source:"google_calendar"`)과 서버가 아는 기한(`deadlines`: 이용권 만료 `kind:"pass_expiry"`, 차용 상환일 `kind:"loan_due"`)을 합쳐 보여 준다
+- **Drive**: PDF·이미지를 내려받아 Wave 1 `ocr.validate_upload`(확장자·MIME·크기)→`DocumentParser`→`pass_intake` 초안으로 등록한다. 원본 파일은 저장하지 않는다
+
+### 08 MCP 클라이언트
+
+| 요청 | 성공 | 실패 |
+|---|---|---|
+| `POST /api/connectors/mcp/servers` `{name, url, transport?, tools:[{name, description?, risk?}], allowlist?, auth_token?}` | 201 `MCPServerView` (도구별 `read_only`·`allowed`·`reason`, `auth_masked`) | 422 `invalid_server_url`·`invalid_server`·`invalid_allowlist`, 409 `too_many_servers` |
+| `GET /api/connectors/mcp/servers` | 200 `{servers:[MCPServerView]}` | 401 |
+| `DELETE /api/connectors/mcp/servers/{id}` | 200 `{server_id, deleted:true}` | 404 |
+| `POST /api/connectors/mcp/{id}/call` `{tool, arguments?}` | 200 `MCPToolCallResult` `{server_id, server_name, tool, allowed, is_error, content, provider, elapsed_ms}` | 403 `dangerous_tool_blocked`·`write_tool_blocked`·`not_read_only`·`not_in_allowlist`·`unknown_tool`, 404, 413 `arguments_too_large`, 502 `mcp_call_failed` |
+
+- URL은 `https://` 또는 로컬·테스트용 `stub://<name>`만 허용(http·localhost·사설 IP·자격증명 포함 URL 차단). `stub://` 서버는 네트워크 없이 같은 모양의 응답을 돌려준다
+- 호출 전 ① 서버에 선언된 도구인지 ② 허용목록(allowlist, 비우면 읽기 전용 도구 전부)에 있는지 ③ 읽기 전용인지 검사한다. 도구 이름에 위험 토큰(`send`·`delete`·`update`·`create`·`write`·`pay`·`transfer`·`run`·`exec` 등)이 있거나 `risk`가 `read`가 아니면 차단한다. `risk:"read"`여도 이름이 위험하면 차단
+- 호출은 HTTP JSON-RPC 2.0 `tools/call`(시간제한 `MCP_TIMEOUT_S`, 응답 상한 `MCP_MAX_RESPONSE_BYTES`). `auth_token`은 암호화 저장하고 응답에는 마스킹만 노출. 세션마다 서버 `MCP_MAX_SERVERS`(기본 10)개
+- 스키마: `uv run python -m app.schemas.export` → 48개 모델(`VoiceTranscription`·`VoiceBriefingRequest/Response`·`AgentChatRequest/Response`·`PendingConfirmation`·`ConnectorStatus(List)`·`GmailSyncResponse`·`NoticeCandidate`·`CalendarEventsResponse`·`DriveFile(List)`·`MCPServer*`·`MCPTool*` 추가, `Notice`에 `channel:"email"`·`source_trust` 추가)

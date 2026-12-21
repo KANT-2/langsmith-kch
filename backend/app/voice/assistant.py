@@ -1,0 +1,474 @@
+"""자연어(음성 전사·텍스트) 질의 → 읽기 도구 호출 · 확인 카드 (Wave 4 / 07).
+
+- 읽기 의도는 기존 저장소의 읽기 도구(passes · cases · notifications · loans)만 호출한다
+- 실행·변경이 필요한 요청은 실행하지 않고 확인 카드(pending_confirmation)만 돌려준다
+- 외부 발송(메일·문자·전송)과 결제·송금은 이 경로에서 차단한다 (blocked)
+- 한 세션에 한 시간 창의 요청 수·토큰 예산을 둔다 (agent_chat_* 설정). 넘기면 429
+- 이 모듈은 발송함·요청서·사건을 만들지 않는다. 상태를 바꾸는 쓰기는 예산 문서와 확인 카드뿐
+"""
+
+from __future__ import annotations
+
+import re
+from datetime import datetime, timedelta
+from typing import Any
+
+from app.approval.store import new_id
+from app.approval.store import now as kst_now
+from app.loans import service as loans
+from app.passes import registration as reg
+from app.voice import briefing
+
+KIND_USAGE = "agent_chat_usage"
+DOC_USAGE = "hourly"
+KIND_CONFIRM = "pending_confirmation"
+
+_SEND = re.compile(
+    r"(메일|이메일|문자|문자메시지|카톡|카카오톡|dm|쪽지|연락).{0,14}(보내|발송|전송)"
+    r"|(보내|발송|전송)\s*(줘|주세요|해|해줘|하자|할래|라)",
+    re.IGNORECASE,
+)
+_PAYMENT = re.compile(
+    r"(결제|송금|이체|입금|출금|충전|구매|주문|페이)\s*(을|를)?\s*"
+    r"(해\s*줘|해줘|해\s*주세요|주세요|해\s*주십시오|하자|할래|진행|바로|부터)"
+    r"|(해\s*줘|해줘|해\s*주세요|주세요|하자|할래)\s*(결제|송금|이체|입금|출금|충전|구매|주문)",
+    re.IGNORECASE,
+)
+CHANGE_WORDS = (
+    "등록",
+    "추가",
+    "기록",
+    "수정",
+    "바꿔",
+    "변경",
+    "승인",
+    "거절",
+    "취소",
+    "삭제",
+    "지워",
+    "신청",
+    "예약",
+    "응모",
+    "만들어",
+    "넣어",
+)
+_NOTIFY_WORDS = ("알림", "새 소식", "새소식", "안 읽", "읽지 않")
+_CASE_WORDS = ("사건", "요청서", "진행 중", "처리 현황", "어떻게 됐", "결과")
+_PASS_WORDS = ("이용권", "수강권", "회원권", "남은 횟수", "몇 회", "만료", "횟수")
+_LOAN_WORDS = ("상환", "갚", "빌려", "차용", "기한")
+_BRIEF_WORDS = ("브리핑", "요약", "정리")
+_DECISION_LABEL = {
+    "ACTION": "조치가 필요해요",
+    "HOLD": "확인이 더 필요해요",
+    "SILENT": "조용히 지나갔어요",
+}
+
+
+class ChatBudgetExceeded(Exception):
+    def __init__(self, code: str, detail: str, budget: dict[str, int]) -> None:
+        super().__init__(detail)
+        self.code, self.detail, self.budget = code, detail, budget
+
+
+def estimate_tokens(text: str) -> int:
+    """보수적 어림: 한국어는 글자당 약 0.5~1토큰이라 2글자=1토큰으로 센다 (최소 1)."""
+    return max(1, (len(text or "") + 1) // 2)
+
+
+def _budget_view(used: dict[str, int], settings: Any) -> dict[str, int]:
+    return {
+        "requests_used": used["requests"],
+        "requests_limit": int(getattr(settings, "agent_chat_max_requests_per_hour", 120)),
+        "tokens_used": used["tokens"],
+        "tokens_limit": int(getattr(settings, "agent_chat_max_tokens_per_hour", 60_000)),
+    }
+
+
+def _load_usage(store, moment: datetime) -> dict[str, Any]:
+    hit = store.get_doc(KIND_USAGE, DOC_USAGE)
+    if hit is not None:
+        body = hit[1]
+        try:
+            start = datetime.fromisoformat(str(body.get("window_start")))
+            if start.tzinfo is not None and (moment - start).total_seconds() < 3600:
+                return {
+                    "window_start": start,
+                    "requests": int(body.get("requests", 0)),
+                    "tokens": int(body.get("tokens", 0)),
+                }
+        except (TypeError, ValueError):
+            pass
+    return {"window_start": moment, "requests": 0, "tokens": 0}
+
+
+def _save_usage(store, used: dict[str, Any], moment: datetime) -> None:
+    body = {
+        "window_start": used["window_start"].isoformat(),
+        "requests": used["requests"],
+        "tokens": used["tokens"],
+        "updated_at": moment.isoformat(),
+    }
+    with store.lock:
+        store.put_doc(KIND_USAGE, DOC_USAGE, body)
+
+
+# ---------------- 읽기 도구 ----------------
+
+
+def _pass_rows(store, pass_id: str | None = None) -> list[dict[str, Any]]:
+    rows: list[dict[str, Any]] = []
+    for p in store.list_passes():
+        if pass_id is not None and p.pass_id != pass_id:
+            continue
+        rows.append(
+            {
+                "pass_id": p.pass_id,
+                "business_name": p.business.name,
+                "branch": p.business.branch,
+                "product_name": p.contract.product_name,
+                "total_sessions": p.contract.total_sessions,
+                "used_sessions": p.usage.used_sessions,
+                "remaining_sessions": reg.remaining_sessions(p),
+                "expires_on": p.contract.expires_on.isoformat() if p.contract.expires_on else None,
+                "price": p.contract.price,
+                "contract_version": p.contract.version,
+            }
+        )
+    return rows
+
+
+def _case_rows(store, pass_id: str | None = None, limit: int = 10) -> list[dict[str, Any]]:
+    out: list[dict[str, Any]] = []
+    for c in store.list_cases(pass_id)[:limit]:
+        cls = c.classification
+        out.append(
+            {
+                "case_id": c.case_id,
+                "pass_id": c.pass_id,
+                "decision": str(c.decision.value),
+                "summary": c.summary,
+                "notice_type": str(cls.notice_type.value) if cls is not None else None,
+                "created_at": c.created_at.isoformat(),
+            }
+        )
+    return out
+
+
+def _notification_rows(store, limit: int = 20) -> list[dict[str, Any]]:
+    items = briefing._notifications(store)
+    return [
+        {
+            "notification_id": it.get("notification_id"),
+            "code": it.get("code"),
+            "kind": it.get("kind"),
+            "title": it.get("title"),
+            "body": it.get("body"),
+            "read": bool(it.get("read")),
+            "created_at": it.get("created_at"),
+        }
+        for it in items[:limit]
+    ]
+
+
+def _loan_rows(store) -> list[dict[str, Any]]:
+    rows: list[dict[str, Any]] = []
+    for loan in loans.list_loans(store):
+        rows.append(
+            {
+                "loan_id": loan.loan_id,
+                "counterparty_ref": loan.counterparty_ref,
+                "principal": loan.principal,
+                "due_on": loan.due_on.isoformat() if loan.due_on else None,
+                "balance": loans.balance(loan),
+                "status": str(loan.status.value),
+            }
+        )
+    return rows
+
+
+# ---------------- 의도 파악 ----------------
+
+
+def _has_any(text: str, words: tuple[str, ...]) -> bool:
+    low = text.lower()
+    return any(w.lower() in low for w in words)
+
+
+def _change_action(text: str) -> str:
+    if re.search(r"(횟수|사용|출석|이용).{0,8}(기록|추가|차감|처리|늘려|줄여)", text):
+        return "record_usage"
+    if "이름" in text or "프로필" in text:
+        return "update_profile"
+    if _has_any(text, ("알림", "조용한 시간", "한도", "리마인더", "말투", "선호")):
+        return "update_preference"
+    if "승인" in text:
+        return "approve_request"
+    if "거절" in text:
+        return "reject_request"
+    if "이용권" in text and _has_any(text, ("추가", "등록")):
+        return "create_pass"
+    return "general_change"
+
+
+def detect_intent(text: str) -> str:
+    """규칙 기반 의도. 앞쪽(차단·확인)이 우선한다."""
+    if _SEND.search(text):
+        return "blocked_send"
+    if _PAYMENT.search(text):
+        return "blocked_payment"
+    if any(w in text for w in CHANGE_WORDS):
+        return "action_confirm"
+    if _has_any(text, _NOTIFY_WORDS):
+        return "notifications"
+    if _has_any(text, _CASE_WORDS):
+        return "cases"
+    if _has_any(text, _PASS_WORDS):
+        return "passes"
+    if _has_any(text, _LOAN_WORDS):
+        return "loans"
+    if _has_any(text, _BRIEF_WORDS):
+        return "briefing"
+    return "overview"
+
+
+# ---------------- 응답 문장 ----------------
+
+
+def _passes_reply(rows: list[dict[str, Any]], pass_id: str | None) -> str:
+    if not rows:
+        return "등록된 이용권이 없어요." if pass_id is None else "그 이용권을 찾지 못했어요."
+    if pass_id is not None:
+        r = rows[0]
+        where = " ".join(x for x in (r["business_name"], r["branch"]) if x)
+        bits = [f"{where} {r['product_name']} 이용권이에요."]
+        if r["remaining_sessions"] is not None:
+            bits.append(f"남은 횟수는 {r['remaining_sessions']}회예요.")
+        elif r["total_sessions"] is not None:
+            bits.append(f"총 {r['total_sessions']}회 이용권이에요.")
+        if r["expires_on"]:
+            bits.append(f"만료일은 {r['expires_on']}이에요.")
+        return " ".join(bits)
+    parts = [f"등록된 이용권은 {len(rows)}개예요."]
+    for r in rows[:3]:
+        where = " ".join(x for x in (r["business_name"], r["branch"]) if x)
+        if r["remaining_sessions"] is not None:
+            parts.append(f"{where} {r['product_name']}은 {r['remaining_sessions']}회 남았어요.")
+        else:
+            parts.append(f"{where} {r['product_name']}이 있어요.")
+    return " ".join(parts)
+
+
+def _cases_reply(rows: list[dict[str, Any]]) -> str:
+    if not rows:
+        return "아직 처리한 사건이 없어요."
+    parts = [f"최근 사건은 {len(rows)}건이에요."]
+    for r in rows[:2]:
+        label = _DECISION_LABEL.get(r["decision"], r["decision"])
+        parts.append(f"{r['summary']} — {label}.")
+    return " ".join(parts)
+
+
+def _notifications_reply(rows: list[dict[str, Any]]) -> str:
+    if not rows:
+        return "지금은 알림이 없어요."
+    unread = [r for r in rows if not r["read"]]
+    parts = [
+        f"확인할 알림은 {len(unread)}건이에요."
+        if unread
+        else f"알림은 {len(rows)}건 있고, 모두 읽었어요."
+    ]
+    for r in (unread or rows)[:3]:
+        parts.append(f"{r['title']}.")
+    return " ".join(parts)
+
+
+def _loans_reply(rows: list[dict[str, Any]]) -> str:
+    if not rows:
+        return "기록된 차용은 없어요."
+    parts = [f"기록된 차용은 {len(rows)}건이에요."]
+    for r in rows[:3]:
+        if r["balance"] is not None and r["due_on"]:
+            parts.append(f"갚을 돈 {r['balance']:,}원, 기한은 {r['due_on']}이에요.")
+        elif r["due_on"]:
+            parts.append(f"상환 기한은 {r['due_on']}이에요.")
+    return " ".join(parts)
+
+
+# ---------------- 확인 카드 ----------------
+
+
+def _confirmation_card(
+    store,
+    *,
+    action: str,
+    message: str,
+    pass_id: str | None,
+    moment: datetime,
+    ttl_s: int,
+) -> dict[str, Any]:
+    cid = new_id("conf")
+    expires = moment + timedelta(seconds=max(ttl_s, 1))
+    card = {
+        "confirmation_id": cid,
+        "action": action,
+        "summary": f"'{message[:80]}' 요청을 실행하기 전에 확인이 필요해요.",
+        "details": {"message": message, "pass_id": pass_id, "requested_action": action},
+        "requires_confirmation": True,
+        "status": "pending",
+        "created_at": moment,
+        "expires_at": expires,
+    }
+    stored = {
+        **card,
+        "created_at": moment.isoformat(),
+        "expires_at": expires.isoformat(),
+    }
+    with store.lock:
+        store.put_doc(KIND_CONFIRM, cid, stored)
+    return card
+
+
+# ---------------- 진입점 ----------------
+
+
+def run_chat(
+    store,
+    message: str,
+    *,
+    channel: str = "text",
+    pass_id: str | None = None,
+    settings: Any = None,
+    now_dt: datetime | None = None,
+) -> dict[str, Any]:
+    """질의 1건 처리. 반환은 AgentChatResponse 모양(dict). 예산 초과는 ChatBudgetExceeded."""
+    if settings is None:
+        from app.config import get_settings
+
+        settings = get_settings()
+    clean = (message or "").strip()
+    if not clean:
+        raise ValueError("메시지가 비어 있어요")
+    max_chars = int(getattr(settings, "agent_chat_max_message_chars", 2000))
+    if len(clean) > max_chars:
+        raise ValueError(f"메시지는 {max_chars}자 이하여야 해요")
+    if pass_id is not None and store.get_pass(pass_id) is None:
+        raise LookupError(f"이용권 없음: {pass_id}")
+
+    moment = now_dt or kst_now()
+    used = _load_usage(store, moment)
+    room = _budget_view(used, settings)
+    if used["requests"] + 1 > room["requests_limit"]:
+        raise ChatBudgetExceeded(
+            "request_budget_exceeded",
+            f"한 시간에 {room['requests_limit']}번까지 물어볼 수 있어요. "
+            "잠시 뒤 다시 시도해 주세요",
+            room,
+        )
+    msg_tokens = estimate_tokens(clean)
+    if used["tokens"] + msg_tokens > room["tokens_limit"]:
+        raise ChatBudgetExceeded(
+            "token_budget_exceeded",
+            "이번 시간의 대화 토큰 한도를 넘었어요. 잠시 뒤 다시 시도해 주세요",
+            room,
+        )
+
+    intent = detect_intent(clean)
+    tool_calls: list[dict[str, Any]] = []
+    data: dict[str, Any] = {}
+    pending: dict[str, Any] | None = None
+    blocked: dict[str, Any] | None = None
+
+    if intent == "blocked_send":
+        blocked = {
+            "reason": "external_send_blocked",
+            "detail": (
+                "메일·문자 같은 외부 발송은 여기서 실행할 수 없어요. 초안이 필요하면 말해 주세요."
+            ),
+        }
+        reply = (
+            "외부로 나가는 메시지 발송은 제가 바로 실행하지 않아요. 초안만 필요하면 말씀해 주세요."
+        )
+    elif intent == "blocked_payment":
+        blocked = {
+            "reason": "payment_blocked",
+            "detail": "결제·송금·이체는 이 경로에서 실행할 수 없어요.",
+        }
+        reply = "결제나 송금처럼 돈이 나가는 요청은 여기서 실행할 수 없어요."
+    elif intent == "action_confirm":
+        action = _change_action(clean)
+        pending = _confirmation_card(
+            store,
+            action=action,
+            message=clean,
+            pass_id=pass_id,
+            moment=moment,
+            ttl_s=int(getattr(settings, "pending_confirmation_ttl_s", 600)),
+        )
+        reply = "바로 실행하지 않았어요. 확인 카드에서 한 번 더 확인해 주시면 진행할 수 있어요."
+    elif intent == "notifications":
+        rows = _notification_rows(store)
+        tool_calls.append(
+            {"tool": "notifications", "arguments": {}, "ok": True, "count": len(rows)}
+        )
+        data["notifications"] = rows
+        reply = _notifications_reply(rows)
+    elif intent == "cases":
+        rows = _case_rows(store, pass_id)
+        tool_calls.append(
+            {"tool": "cases", "arguments": {"pass_id": pass_id}, "ok": True, "count": len(rows)}
+        )
+        data["cases"] = rows
+        reply = _cases_reply(rows)
+    elif intent == "passes":
+        rows = _pass_rows(store, pass_id)
+        tool_calls.append(
+            {"tool": "passes", "arguments": {"pass_id": pass_id}, "ok": True, "count": len(rows)}
+        )
+        data["passes"] = rows
+        reply = _passes_reply(rows, pass_id)
+    elif intent == "loans":
+        rows = _loan_rows(store)
+        tool_calls.append({"tool": "loans", "arguments": {}, "ok": True, "count": len(rows)})
+        data["loans"] = rows
+        reply = _loans_reply(rows)
+    elif intent == "briefing":
+        built = briefing.build_briefing(store, "today", "full", now_dt=moment)
+        n_rows = _notification_rows(store)
+        p_rows = _pass_rows(store, pass_id)
+        tool_calls.append(
+            {"tool": "notifications", "arguments": {}, "ok": True, "count": len(n_rows)}
+        )
+        tool_calls.append(
+            {"tool": "passes", "arguments": {"pass_id": pass_id}, "ok": True, "count": len(p_rows)}
+        )
+        data["notifications"] = n_rows
+        data["passes"] = p_rows
+        data["briefing"] = {"script": built["script"], "item_count": built["item_count"]}
+        reply = built["script"]
+    else:  # overview
+        p_rows = _pass_rows(store, pass_id)
+        n_rows = _notification_rows(store)
+        tool_calls.append(
+            {"tool": "passes", "arguments": {"pass_id": pass_id}, "ok": True, "count": len(p_rows)}
+        )
+        tool_calls.append(
+            {"tool": "notifications", "arguments": {}, "ok": True, "count": len(n_rows)}
+        )
+        data["passes"] = p_rows
+        data["notifications"] = n_rows
+        reply = f"{_passes_reply(p_rows, pass_id)} {_notifications_reply(n_rows)}".strip()
+
+    reply_tokens = estimate_tokens(reply)
+    used["requests"] += 1
+    used["tokens"] += msg_tokens + reply_tokens
+    _save_usage(store, used, moment)
+    return {
+        "reply": reply,
+        "intent": intent,
+        "channel": channel,
+        "tool_calls": tool_calls,
+        "data": data,
+        "pending_confirmation": pending,
+        "blocked": blocked,
+        "budget": _budget_view(used, settings),
+    }

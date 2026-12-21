@@ -12,6 +12,14 @@ class NoticeChannel(StrEnum):
     MANUAL = "manual"  # 사용자가 붙여 넣음
     REPLAY = "replay"  # 시나리오 재생
     STATUS_LOOKUP = "status_lookup"  # 공지가 아니라 사업자 상태 조회 결과에서 생긴 사건
+    EMAIL = "email"  # Gmail 연결로 수집한 메일 공지 (Wave 4 / 08)
+
+
+class NoticeSourceTrust(StrEnum):
+    """공지 출처를 얼마나 믿는지 — 외부 연결(Gmail)에서 표시한 값."""
+
+    OFFICIAL = "official"  # 업체가 직접 보낸 공식 메일
+    SMS = "sms"  # 문자 전달·개인 메일 등 전언 성격
 
 
 class Notice(Schema):
@@ -23,6 +31,7 @@ class Notice(Schema):
     body: str  # 공지 원문. 안에 든 지시문은 자료로만 취급
     content_hash: str | None = None  # 장부(events/ledger.py)가 채움
     corrects_notice_id: str | None = None  # 정정 공지면 원래 공지 ID (S03)
+    source_trust: NoticeSourceTrust | None = None  # 외부 연결에서 온 공지의 신뢰 표시
 
 
 class NoticeClassification(Schema):

@@ -78,3 +78,32 @@ curl -sS -X POST "https://<배포 주소>/api/internal/tick" \
 - `as_of`(시간대 포함 ISO 8601)를 고정해 두 번 부르면 두 번째는 `events_new: 0, notifications_new: 0`이다. 시연 재생은 `replay_id`를 주면 실제 점검과 키가 분리된다
 - 저장 위치: 이벤트 장부 `docs(kind="events")`, 알림 `docs(kind="notification")`, 읽음 `docs(kind="notif_read")` — 모두 세션(사용자)별로 격리되고 `DATABASE_URL`이 있으면 재시작해도 남는다
 - `OPENAI_API_KEY`·`LANGSMITH_API_KEY`가 있으면 공지 그래프·Personal 판단·메인 에이전트 실행에 LangSmith 메타데이터(run_name·tags·pass_id·profile_version·memory_count 등)가 붙는다. 키가 없어도 Personal은 결정형 정책으로 폴백하고, 실행 실패·예산 초과는 HOLD로 승격한다
+
+## Wave 4 배포 환경변수 (음성 에이전트 · 외부 데이터 연결 · MCP)
+
+| env | 필수? | 설명 |
+|---|---|---|
+| `OPENAI_API_KEY` | 선택 | 있으면 음성 STT/TTS(TTS는 `OPENAI_API_KEY` 필요)를 OpenAI로, 없으면 stub. 실패 시 stub으로 내려간다 |
+| `VOICE_MAX_UPLOAD_BYTES` | 선택 | 음성 업로드 최대 크기(기본 10MB). wav/mp3/m4a/webm/ogg만, 매직 바이트까지 검증 |
+| `VOICE_STT_MODEL` / `VOICE_TTS_MODEL` / `VOICE_TTS_VOICE` | 선택 | 기본 `gpt-4o-mini-transcribe` / `gpt-4o-mini-tts` / `alloy` |
+| `AGENT_CHAT_MAX_REQUESTS_PER_HOUR` / `AGENT_CHAT_MAX_TOKENS_PER_HOUR` | 선택 | `/api/agent/chat` 한 세션·한 시간 창 예산(기본 120회 / 60,000토큰 추정) |
+| `GOOGLE_OAUTH_CLIENT_ID` / `GOOGLE_OAUTH_CLIENT_SECRET` | 선택 | Wave 1 로그인과 같은 OAuth 클라이언트 공유. 비우면 Google 연결은 stub으로 돈다 |
+| `CONNECTOR_TOKEN_KEY` | 운영 필수 | 사용자별 연결 토큰 암호화 키. 비우면 `GOOGLE_OAUTH_CLIENT_SECRET`에서 파생, 둘 다 없으면 로컬 고정 키(운영 금지) |
+| `CONNECTOR_SUCCESS_REDIRECT` | 선택 | Google 연결 뒤 보낼 주소. 비우면 `${APP_BASE_URL}/api/connectors/status` |
+| `GMAIL_SYNC_MAX_MESSAGES` | 선택 | Gmail 동기화 1회 최대 메일 수(기본 20) |
+| `MCP_MAX_SERVERS` / `MCP_TIMEOUT_S` / `MCP_MAX_RESPONSE_BYTES` | 선택 | 세션당 MCP 서버 수(기본 10), 호출 시간제한(10초), 응답 상한(256KB) |
+
+- **Google Cloud Console**에서 Wave 1의 OAuth 클라이언트에 승인된 redirect URI `${APP_BASE_URL}/api/connectors/google/callback`을 추가한다. 요청 스코프는 `gmail.readonly`·`calendar.readonly`·`drive.readonly` 3개의 읽기 전용뿐이다(동의 화면에 민감 스코프로 표시될 수 있다)
+- 연결 토큰은 세션(사용자)의 `docs(kind="connector_token")`에 암호화(HMAC-SHA256 스트림 + HMAC 태그)해서만 저장한다. 응답·로그에는 마스킹 값(`ya29…9f2c`)만 나간다. 키 없이 만든 토큰은 다른 키로 복호화되지 않고 재연결을 안내한다(409 `reauth_required`)
+- 음성 업로드 원본과 Drive에서 받은 원본 파일은 저장하지 않는다. `/api/agent/chat`은 읽기 도구만 호출하고, 변경 요청은 확인 카드(`pending_confirmation`)만 만들며 외부 발송·결제 요청은 차단한다(발송함 기록 0건)
+- MCP 서버 주소는 `https://`만 허용한다(localhost·사설 IP·http 차단). 위험 도구(발송·쓰기·삭제·결제 등)는 등록 화면에서도 `allowed:false`로 보이고 호출은 403이다. 실제 MCP 호출은 서버가 공개 인터넷에서 닿는 HTTPS JSON-RPC 엔드포인트일 때만 동작하고, 로컬 확인은 `stub://<name>`으로 한다
+- 수동 확인:
+
+```bash
+# 세션 쿠키를 받은 뒤 (stub 연결)
+curl -sS -c jar.txt -X POST "https://<배포 주소>/api/session"
+curl -sS -b jar.txt -c jar.txt -L "https://<배포 주소>/api/connectors/google/connect"
+curl -sS -b jar.txt "https://<배포 주소>/api/connectors/status"
+curl -sS -b jar.txt -X POST "https://<배포 주소>/api/connectors/gmail/sync" \
+  -H "Content-Type: application/json" -d '{}'
+```
