@@ -56,7 +56,7 @@ export function RecordsView({ initial }: { initial: F }) {
       </div>
       <button type="button" className="agent-strip mt-16" style={{ background: "rgba(255,255,255,.7)" }} onClick={() => setF("outbox")}><TdIcon name="mail" /><span><b>모의 보낸 편지함</b> · 승인한 요청서 {data.outbox.length}건</span><TdIcon name="right" /></button>
     </div>
-    <div className="filters wrap mt-20" role="tablist" aria-label="기록 종류">
+    <div className="filters wrap mt-24" role="tablist" aria-label="기록 종류">
       {([["all", "전체 기록"], ["ACTION", "알림 보냄"], ["HOLD", "보류"], ["SILENT", "조용히 지나감"], ["outbox", `모의 발송함 ${data.outbox.length}`]] as [F, string][])
         .map(([v, l]) => <button key={v} type="button" role="tab" aria-selected={f === v} onClick={() => setF(v)}>{l}</button>)}
     </div>

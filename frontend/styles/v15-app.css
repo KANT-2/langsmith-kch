@@ -159,7 +159,7 @@
 .td .filters{display:flex;gap:8px;overflow-x:auto;padding:2px var(--g) 6px;margin:0 calc(var(--g)*-1);scrollbar-width:none}
 .td .filters::-webkit-scrollbar{display:none}
 /* 칩이 화면 끝에서 잘리지 않게 두 줄로 (처리 기록처럼 칩이 많은 곳) */
-.td .filters.wrap{flex-wrap:wrap;overflow:visible;row-gap:8px;margin:0;padding:2px 0 6px}
+.td .filters.wrap{flex-wrap:wrap;overflow:visible;row-gap:8px;margin:24px 0 0;padding:2px 0 6px}
 .td .filters :is(button,a){height:36px;padding:0 15px;border-radius:999px;background:#fff;border:1px solid var(--line);font-size:14px;font-weight:700;color:var(--ink-3);white-space:nowrap;flex:none}
 .td .filters :is(button,a)[aria-pressed=true],.td .filters :is(button,a)[aria-selected=true]{background:var(--forest-700);border-color:var(--forest-700);color:#fff}
 .td .list{background:#fff;border-radius:var(--r-lg);box-shadow:var(--sh-1);border:1px solid rgba(227,231,221,.7);overflow:hidden}
@@ -544,3 +544,12 @@
 .td .file-pick.has .fp-name{color:var(--ink);font-weight:600}
 .td .file-pick input[type=file]{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none}
 .td .file-pick[aria-disabled=true]{opacity:.6;cursor:default}
+/* 설정·기억 화면의 드롭다운: 입력칸(.inp)과 같은 높이·테두리, 화살표는 오른쪽에서 16px 안쪽 */
+.td .td-dd .sj-field > span{font-size:13.5px;font-weight:700;color:var(--ink-2);margin-bottom:8px}
+.td .td-dd .sj-dd > button{min-height:56px;padding:0 16px;border:1.5px solid var(--line);border-radius:14px;background:#fff;font-size:16px;font-weight:600}
+.td .td-dd .sj-dd > button > svg{flex:none;margin-right:2px}
+.td .td-dd .sj-dd[data-open] > button{border-color:var(--forest-600);box-shadow:0 0 0 4px rgba(42,140,81,.12)}
+.td .td-dd .sj-dd ul{border-radius:16px;padding:8px;box-shadow:var(--sh-3);border-color:var(--line-2, var(--line))}
+.td .td-dd .sj-dd li button{min-height:46px;padding:10px 14px;border-radius:10px;font-size:15px}
+.td .td-dd .sj-dd li button[aria-selected=true]{background:var(--mint-50);color:var(--forest-800);font-weight:700}
+.td .td-dd .sj-dd li button svg{color:var(--forest-600)}

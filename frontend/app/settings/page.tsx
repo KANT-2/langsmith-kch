@@ -11,6 +11,7 @@ import { Failed, Loading, useAction, useServer } from "@/components/td/state";
 import { Chip, Face, Guard } from "@/components/td/ui";
 import { ApiError, errorMessage, loginUrl, wave, type ConnectorStatus, type Me, type NotificationSettings, type PersonalProfile, type ProfilePatch } from "@/lib/api";
 import { BRAND } from "@/lib/brand";
+import { Dropdown } from "@/components/ui";
 import { TONES, formProblem, limitLabel, quietLabel, sameForm, toForm, type NotifyForm } from "@/lib/settings";
 
 type Data = { p: PersonalProfile; eff: NotificationSettings | null; me: Me | null; conn: ConnectorStatus | null };
@@ -106,10 +107,10 @@ export default function Settings() {
         <div className="field"><label htmlFor="qh-e">끝</label><input id="qh-e" type="time" className="inp" value={f.quiet.end} disabled={!!busy} onChange={(e) => setQuiet({ end: e.target.value })} /></div>
       </div>}
       <p className="help mt-8">조용한 시간에는 일반 알림을 아침으로 미뤄요. 운영 종료·환불 예정일 같은 위험 알림은 바로 보내요.</p>
-      <div className="field mt-16"><label htmlFor="lim">하루 알림 수 (일반 알림)</label>
-        <select id="lim" className="inp" value={f.limit} disabled={!!busy} onChange={(e) => setForm({ ...f, limit: Number(e.target.value) })}>
-          {Array.from({ length: 11 }, (_, n) => <option key={n} value={n}>{limitLabel(n)}</option>)}
-        </select></div>
+      {/* 브라우저 기본 목록 대신 디자인 시스템 드롭다운(열린 목록도 같은 모양) */}
+      <div className="sj td-dd mt-16"><Dropdown label="하루 알림 수 (일반 알림)" value={String(f.limit)} disabled={!!busy}
+        options={Array.from({ length: 11 }, (_, n) => ({ value: String(n), label: limitLabel(n) }))}
+        onChange={(v) => setForm({ ...f, limit: Number(v) })} /></div>
       {problem && <p className="help err mt-8" role="alert">{problem}</p>}
       <div className="btn-row mt-12">
         <button type="button" className="btn sec sm" disabled={!!busy || sameForm(f, saved)} onClick={() => setForm(null)}>되돌리기</button>

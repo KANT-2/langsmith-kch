@@ -200,11 +200,13 @@ export function Dropdown({
   options,
   value,
   onChange,
+  disabled,
 }: {
   label: string;
   options: Option[];
   value: string;
   onChange: (v: string) => void;
+  disabled?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const [up, setUp] = useState(false);
@@ -281,6 +283,7 @@ export function Dropdown({
           aria-expanded={open}
           aria-controls={listId}
           aria-labelledby={`${labelId} ${listId}-value`}
+          disabled={disabled}
           onClick={toggle}
         >
           <span id={`${listId}-value`}>
