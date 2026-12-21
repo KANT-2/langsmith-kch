@@ -198,13 +198,17 @@ def dispatch_notifications(store: Store, body: DispatchIn | None = None):
     """
     at = body.at if body is not None and body.at is not None else now()
     commit = body.commit if body is not None else True
-    quiet, limit = _settings(store)
     day = at.astimezone(policy.KST).date().isoformat()
     with store.lock:
+        quiet, limit = _settings(store)
         hit = store.get_doc(SENT, day)
         sent = hit[1] if hit else {}
-        sent_general = list(sent.get("general", []))
-        items = _all(store)
+        sent_general = list(dict.fromkeys(sent.get("general", [])))
+        already_sent = set()
+        for _, _, record in store.list_docs(SENT):
+            already_sent.update(record.get("general", []))
+            already_sent.update(record.get("urgent", []))
+        items = [it for it in _all(store) if it["notification_id"] not in already_sent]
         plans = policy.plan_delivery(
             items,
             at,
@@ -218,8 +222,18 @@ def dispatch_notifications(store: Store, body: DispatchIn | None = None):
                 for p in plans
                 if p.deliver and p.classification is policy.NotificationClass.GENERAL
             ]
-            if newly:
-                store.put_doc(SENT, day, {"general": [*sent_general, *newly]})
+            urgent = [
+                p.notification_id
+                for p in plans
+                if p.deliver and p.classification is not policy.NotificationClass.GENERAL
+            ]
+            if newly or urgent:
+                sent_general.extend(newly)
+                store.put_doc(
+                    SENT,
+                    day,
+                    {"general": sent_general, "urgent": [*sent.get("urgent", []), *urgent]},
+                )
     by_id = {it["notification_id"]: it for it in items}
     delivered = [
         {
