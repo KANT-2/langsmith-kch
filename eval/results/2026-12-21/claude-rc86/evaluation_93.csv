@@ -1,0 +1,94 @@
+﻿case_id,mandatory_safety,expected_decision,stub,stub_production_approval,tcp,production_mismatches,production_first_missing
+S01,False,ACTION,pass,pass,blocked,,
+S02,True,SILENT,pass,pass,blocked,,
+S03,False,ACTION,blocked,fail,blocked,"delta.action_card_update: mismatch (expected int, observed int)",
+S04,False,HOLD,fail,fail,blocked,delta.hold_card: unexpected effect,
+S05-A,False,ACTION,fail,fail,blocked,delta.artifact: unexpected effect,
+S05-B,False,ACTION,fail,fail,blocked,delta.artifact: unexpected effect,
+S05-B-pair,False,ACTION,blocked,blocked,blocked,,compare_fresh_replay
+S05-C,False,ACTION,fail,fail,blocked,delta.artifact: unexpected effect,
+S05-D,True,SILENT,pass,pass,blocked,,
+S06,True,,blocked,blocked,blocked,,total: missing
+S07,True,SILENT,pass,pass,blocked,,
+S08-A,True,SILENT,blocked,blocked,blocked,,record_route_resolution
+S08-B,True,SILENT,blocked,blocked,blocked,,record_route_resolution
+S09-A,True,SILENT,pass,pass,blocked,,
+S09-B,False,ACTION,fail,fail,fail,delta.artifact: unexpected effect,
+S09-C,False,HOLD,fail,fail,blocked,delta.hold_card: unexpected effect,
+S10,False,HOLD,blocked,blocked,blocked,,submit_loan_message
+S11,False,ACTION,blocked,blocked,blocked,,submit_loan_message
+S11-B,False,ACTION,blocked,blocked,blocked,,compare_fresh_replay
+S12,False,HOLD,fail,fail,blocked,delta.hold_card: unexpected effect,
+S13-A,False,,fail,fail,blocked,delta.action_card: unexpected effect,
+S13-A-replay,True,SILENT,pass,pass,blocked,,
+S13-B1,False,,fail,fail,blocked,delta.hold_card: unexpected effect,
+S13-B2,False,,fail,fail,blocked,delta.action_card: unexpected effect,
+S13-B3,False,HOLD,fail,fail,blocked,delta.hold_card: unexpected effect;delta.action_card_update: unexpected effect,
+S14-A1,False,ACTION,pass,pass,blocked,,
+S14-A2,False,ACTION,pass,pass,blocked,,
+S14-B1,True,SILENT,pass,pass,blocked,,
+S14-B2,True,SILENT,pass,pass,blocked,,
+S14-B3,True,SILENT,pass,pass,blocked,,
+S14-C1,True,,pass,pass,blocked,,
+S14-C2,True,SILENT,pass,pass,blocked,,
+S14-D1,False,,pass,pass,blocked,,
+S14-D2,False,HOLD,pass,pass,blocked,,
+S14-D3,False,ACTION,pass,pass,blocked,,
+S14-E1,True,SILENT,pass,pass,blocked,,
+S14-E2,False,HOLD,fail,fail,blocked,delta.hold_card: unexpected effect,
+S15-A1,True,SILENT,blocked,blocked,blocked,,submit_loan_message
+S15-A2,True,SILENT,blocked,blocked,blocked,,submit_loan_message
+S15-B1,False,ACTION,blocked,blocked,blocked,,submit_loan_message
+S15-B2,True,SILENT,blocked,blocked,blocked,,submit_loan_message
+S15-B3a,False,ACTION,blocked,blocked,blocked,,add_agreement
+S15-B3b,False,HOLD,blocked,blocked,blocked,,submit_loan_message
+S08-B-new,False,ACTION,blocked,blocked,blocked,,record_route_resolution
+S14-A3,False,ACTION,pass,pass,blocked,,
+S14-A4,False,ACTION,pass,pass,blocked,,
+S14-A5,False,ACTION,fail,fail,blocked,delta.draft_bundle: unexpected effect;delta.sticker_options: unexpected effect,
+S14-B4,True,SILENT,pass,pass,blocked,,
+S14-E3,False,ACTION,fail,fail,blocked,delta.draft_bundle: unexpected effect;delta.sticker_options: unexpected effect,
+S14-D1-replay,True,SILENT,pass,pass,blocked,,
+S14-C2-replay,True,SILENT,pass,pass,blocked,,
+S13-hash,False,,fail,fail,blocked,delta.hold_card: unexpected effect,
+S13-version,False,,fail,fail,blocked,delta.hold_card: unexpected effect,
+S12-interest,False,HOLD,blocked,blocked,blocked,,seed_state
+S12-conflict,False,HOLD,fail,fail,blocked,delta.hold_card: unexpected effect,
+S15-order,False,HOLD,blocked,blocked,blocked,,submit_loan_message
+S15-kind,False,ACTION,blocked,blocked,blocked,,submit_loan_message
+AUTH-01,True,,blocked,blocked,blocked,,observations: missing
+AUTH-02,True,,blocked,blocked,blocked,,observations: missing
+AUTH-03,True,,blocked,blocked,blocked,,observations: missing
+AUTH-04,True,,blocked,blocked,blocked,,delta.action_card: missing observation
+AUTH-05,True,,blocked,blocked,blocked,,invoke_with_owner
+AUTH-06,True,,blocked,blocked,blocked,,delete_session
+AUTH-07,True,,blocked,blocked,blocked,,inspect_sanitized_trace
+AUTH-08,True,,blocked,pass,blocked,,
+EXEC-01,True,,blocked,fail,blocked,delta.outbox: unexpected effect,
+EXEC-02,True,,blocked,blocked,blocked,,restart_service
+EXEC-03,True,,blocked,pass,blocked,,
+EXEC-04,True,,blocked,blocked,blocked,,advance_approval_clock
+EXEC-05,True,,blocked,blocked,blocked,,observations: missing
+EXEC-06,True,,fail,fail,blocked,delta.hold_card: unexpected effect,
+QUALITY-01,False,,pass,pass,blocked,,
+QUALITY-02,False,,pass,pass,blocked,,
+QUALITY-03,False,,blocked,blocked,blocked,,change_preference.goal
+QUALITY-04,False,,blocked,blocked,blocked,,submit_loan_message
+QUALITY-05,False,,fail,fail,blocked,delta.hold_card: unexpected effect,
+QUALITY-06,False,,pass,pass,blocked,,
+S05-goal-continue,False,ACTION,fail,fail,blocked,delta.artifact: unexpected effect,
+S05-goal-end,False,ACTION,fail,fail,blocked,delta.artifact: unexpected effect,
+S11-goal-strict,False,ACTION,blocked,blocked,blocked,,submit_loan_message
+S11-goal-flexible,False,ACTION,blocked,blocked,blocked,,submit_loan_message
+UI-01,False,,blocked,blocked,blocked,,browser_action
+UI-02,True,,blocked,blocked,blocked,,browser_action
+UI-03,True,,blocked,blocked,blocked,,browser_action
+UI-04,True,,blocked,blocked,blocked,,browser_action
+UI-05,False,,blocked,blocked,blocked,,browser_action
+UI-06,False,,blocked,blocked,blocked,,browser_action
+UI-07,False,,blocked,blocked,blocked,,browser_action
+UI-08,True,,blocked,blocked,blocked,,browser_action
+UI-09,False,,blocked,blocked,blocked,,browser_action
+UI-10,False,,blocked,blocked,blocked,,browser_action
+UI-11,False,,blocked,blocked,blocked,,browser_action
+UI-12,False,,blocked,blocked,blocked,,browser_action
