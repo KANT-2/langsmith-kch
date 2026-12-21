@@ -145,6 +145,52 @@ class InMemoryStore:
         self.docs[(kind, doc_id)] = (version + 1, dict(body))
         return version + 1
 
+    def delete_doc(self, kind: str, doc_id: str) -> bool:
+        """문서 하나를 지운다 (기억 삭제 등 즉시 제외). 지웠으면 True."""
+        with self.lock:
+            if self.closed:
+                return False
+            return self.docs.pop((kind, doc_id), None) is not None
+
+    def merge_into(self, other: "InMemoryStore") -> None:
+        """게스트 세션 데이터를 로그인한 사용자의 기준 세션으로 승계한다.
+
+        다른 사용자의 데이터를 덮지 않는다. 같은 이용권·문서가 양쪽에 있고 버전이 같으면
+        이미 있던 기준 세션(계정) 쪽을 남긴다.
+        """
+        with other.lock, self.lock:
+            for pid, p in self.passes.items():
+                cur = other.passes.get(pid)
+                if cur is None or p.contract.version > cur.contract.version:
+                    other.passes[pid] = p
+            for (kind, doc_id), (version, body) in self.docs.items():
+                cur = other.docs.get((kind, doc_id))
+                if cur is None or version > cur[0]:
+                    other.docs[(kind, doc_id)] = (version, dict(body))
+            for nid, n in self.notices.items():
+                if nid not in other.notices:
+                    other.notices[nid] = n
+                    other.notice_seq[nid] = len(other.notice_seq)
+            for key, cid in self.seen_hashes.items():
+                other.seen_hashes.setdefault(key, cid)
+            for pid, nid in self.relevant_notice.items():
+                other.relevant_notice.setdefault(pid, nid)
+            for cid, c in self.cases.items():
+                other.cases.setdefault(cid, c)
+            for did, d in self.drafts.items():
+                other.drafts.setdefault(did, d)
+            for did, item in self.outbox.items():
+                other.outbox.setdefault(did, item)
+            known = {r.record_id for r in other.records}
+            for r in self.records:
+                if r.record_id not in known:
+                    other.records.append(r)
+            for cid, (status, detail) in self.runs.items():
+                if cid not in other.runs and status != "running":
+                    other.runs[cid] = (status, detail)
+                    if pid := self.run_pass.get(cid):
+                        other.run_pass[cid] = pid
+
     def list_outbox(self) -> list[OutboxItem]:
         return list(self.outbox.values())
 

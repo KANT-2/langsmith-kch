@@ -14,6 +14,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict
 
 from app.approval.store import VersionConflict
+from app.personal import service as personal
 
 from .deps import Store
 
@@ -65,9 +66,14 @@ def patch_profile(body: ProfileIn, store: Store):
         except ValueError as e:
             return JSONResponse({"error": "invalid_name", "detail": str(e)}, status_code=422)
     try:
-        version = store.put_doc(
-            KIND, DOC, {"display_name": name}, expected_version=body.expected_version
-        )
+        with store.lock:
+            current = _current(store)["profile_version"]
+            if current != body.expected_version:
+                raise VersionConflict(current)
+            personal.patch_profile(store, {"display_name": name})
+            version = _current(store)["profile_version"]
+    except personal.PersonalError as e:
+        return JSONResponse({"error": e.code, "detail": e.detail}, status_code=e.status)
     except VersionConflict:
         return JSONResponse(
             {

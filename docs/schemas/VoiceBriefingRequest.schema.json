@@ -1,0 +1,67 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "scope": {
+      "default": "today",
+      "enum": [
+        "today",
+        "week"
+      ],
+      "title": "Scope",
+      "type": "string"
+    },
+    "focus": {
+      "default": "full",
+      "enum": [
+        "full",
+        "notifications"
+      ],
+      "title": "Focus",
+      "type": "string"
+    },
+    "voice": {
+      "anyOf": [
+        {
+          "maxLength": 40,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Voice"
+    },
+    "include_audio": {
+      "default": true,
+      "title": "Include Audio",
+      "type": "boolean"
+    },
+    "response_format": {
+      "default": "json",
+      "enum": [
+        "json",
+        "audio"
+      ],
+      "title": "Response Format",
+      "type": "string"
+    },
+    "script": {
+      "anyOf": [
+        {
+          "maxLength": 4000,
+          "minLength": 1,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Script"
+    }
+  },
+  "title": "VoiceBriefingRequest",
+  "type": "object"
+}

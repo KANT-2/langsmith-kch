@@ -65,6 +65,7 @@ matching_uncertain order_uncertain older_than_latest correction_verified evidenc
 missing_evidence evidence_conflict exact_duplicate semantic_duplicate related
 all_routes_resolved no_new_facts previously_handled impact_unknown no_impact fully_used
 completed inactive reschedule_requested payment_check_required repayment_verified verified_impact
+paid_claim_pending
 """.split()
 )
 
@@ -237,6 +238,13 @@ def evaluate(facts: dict) -> Plan:
         key = cycle_key(
             facts["owner_id"], facts["agreement_id"], facts["terms_version"], facts["due_on"]
         )
+        if payment_check and facts.get("paid_claim_pending") is True:
+            # S14-E2: 상대가 '갚았다'고만 하고 증빙이 없는 채 상환일이 됨. 연체로 단정하지 않고,
+            # 이미 보낸 알림(sent)이 있어도 조용히 넘기지 않는다. 요청서·발송은 만들지 않는다
+            return _hold(
+                "paid_claim_unverified",
+                "상대가 갚았다고 했지만 증빙이 아직 없어요. 입금 내역을 확인해 주세요.",
+            )
         if key in map(tuple, facts.get("declined_cycles", [])):
             return _silent("declined_this_cycle")
         if key in map(tuple, facts.get("responded_cycles", [])):

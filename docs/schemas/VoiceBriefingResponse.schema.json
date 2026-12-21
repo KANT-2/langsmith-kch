@@ -1,0 +1,92 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "scope": {
+      "enum": [
+        "today",
+        "week"
+      ],
+      "title": "Scope",
+      "type": "string"
+    },
+    "focus": {
+      "enum": [
+        "full",
+        "notifications"
+      ],
+      "title": "Focus",
+      "type": "string"
+    },
+    "script": {
+      "title": "Script",
+      "type": "string"
+    },
+    "provider": {
+      "title": "Provider",
+      "type": "string"
+    },
+    "audio_content_type": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Audio Content Type"
+    },
+    "audio_base64": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Audio Base64"
+    },
+    "audio_size_bytes": {
+      "default": 0,
+      "minimum": 0,
+      "title": "Audio Size Bytes",
+      "type": "integer"
+    },
+    "item_count": {
+      "default": 0,
+      "minimum": 0,
+      "title": "Item Count",
+      "type": "integer"
+    },
+    "generated_at": {
+      "format": "date-time",
+      "title": "Generated At",
+      "type": "string"
+    },
+    "warning": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Warning"
+    }
+  },
+  "required": [
+    "scope",
+    "focus",
+    "script",
+    "provider",
+    "generated_at"
+  ],
+  "title": "VoiceBriefingResponse",
+  "type": "object"
+}

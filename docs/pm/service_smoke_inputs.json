@@ -1,0 +1,66 @@
+{
+  "closure": {
+    "pass_id": "pass-a",
+    "body": "안녕하세요 A필라테스 연남점입니다. 사정으로 12월 15일부로 운영을 종료합니다.",
+    "channel": "group_chat"
+  },
+  "correction": {
+    "pass_id": "pass-a",
+    "body": "정정: B스튜디오가 회원권을 승계합니다. 남은 횟수는 그대로 이용 가능합니다.",
+    "channel": "manual",
+    "source_trust": "official"
+  },
+  "expected_money": {
+    "unused_value": 1920000,
+    "remaining_installment_principal": 1600000
+  },
+  "expected_routes": [
+    "business",
+    "card_company"
+  ],
+  "variants": {
+    "pass-b": {
+      "payment": {
+        "installment": {
+          "months": 2,
+          "paid_count": 2,
+          "next_billing_on": null
+        }
+      }
+    },
+    "pass-c": {
+      "payment": {
+        "method": "bank_transfer",
+        "installment": null,
+        "card_label": null
+      }
+    },
+    "pass-d": {
+      "usage": {
+        "used_sessions": 40
+      }
+    },
+    "pass-missing": {
+      "contract": {
+        "total_sessions": null
+      }
+    }
+  },
+  "suspension_tests": [
+    {
+      "id": "S09-A",
+      "body": "A필라테스 연남점 공지: 하루 휴업합니다. 기존 예약과 이용 기한에 영향 없습니다.",
+      "decision": "SILENT"
+    },
+    {
+      "id": "S09-B",
+      "body": "A필라테스 연남점 공지: 장기 휴업합니다. 예약 취소와 이용 기한 단축이 확정되었습니다.",
+      "decision": "ACTION"
+    },
+    {
+      "id": "S09-C",
+      "body": "A필라테스 연남점 공지: 휴업합니다. 기존 예약과 이용 기한에 영향이 있는지는 아직 정해지지 않았습니다.",
+      "decision": "HOLD"
+    }
+  ]
+}

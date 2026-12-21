@@ -17,6 +17,8 @@ class Settings(BaseSettings):
 
     openai_api_key: str = ""
     openai_model: str = "gpt-4o-mini"
+    # 폐업 공지 흐름의 Deep Agents 교차 검토 (키가 있을 때만 돈다). false면 끈다
+    deep_agent_notice_review: bool = True
     openai_embedding_model: str = "text-embedding-3-small"
 
     langsmith_tracing: bool = False
@@ -27,6 +29,20 @@ class Settings(BaseSettings):
     nts_service_key: str = ""
 
     database_url: str = ""
+
+    # OAuth 로그인 (Wave 1 / 06). 키가 없으면 로컬·테스트용 stub provider로 돈다
+    google_oauth_client_id: str = ""
+    google_oauth_client_secret: str = ""
+    app_base_url: str = ""  # 비우면 요청의 base_url을 쓴다. 예: https://api.example.com
+    auth_provider: Literal["auto", "google", "stub"] = "auto"
+    auth_success_redirect: str = ""  # 로그인 뒤 보낼 화면 주소. 비우면 /api/me
+    stub_oauth_subject: str = "stub-user"
+    stub_oauth_email: str = "stub@example.local"
+    stub_oauth_name: str = "테스트 사용자"
+
+    # 이용권 문서 인식 (Wave 1 / 05)
+    max_upload_bytes: int = 10 * 1024 * 1024  # 10MB
+    openai_vision_model: str = "gpt-4o-mini"
 
     # 법·규정 코퍼스 폴더 (app/rag). <category>/<source_id>.json
     rag_sources_dir: Path = ROOT_DIR / "data" / "sources"
@@ -56,6 +72,94 @@ class Settings(BaseSettings):
     session_cookie_samesite: Literal["lax", "strict", "none"] = "lax"
     max_requests_per_session: int = 30
     max_tokens_per_session: int = 200_000
+
+    # 능동 실행 스케줄러 (Wave 2 / 03)
+    # true면 웹 프로세스 안에서 asyncio 백그라운드 tick을 주기적으로 돌린다
+    # (Render Cron과 둘 중 하나만)
+    scheduler_enabled: bool = False
+    scheduler_interval_s: int = 300
+    # POST /api/internal/tick 헤더 검증 토큰. 비우면 로컬·테스트로 보고 허용한다
+    internal_tick_token: str = ""
+    # 여러 인스턴스가 동시에 tick을 호출해도 한 번만 돌게 하는 Postgres advisory lock 이름
+    scheduler_pg_lock_key: str = "kch-scheduler-tick"
+
+    # 음성 에이전트 (Wave 4 / 07)
+    # OPENAI_API_KEY가 있으면 OpenAI STT/TTS를 쓰고, 없으면 로컬·테스트용 stub
+    voice_max_upload_bytes: int = 10 * 1024 * 1024  # 10MB
+    voice_stt_model: str = "gpt-4o-mini-transcribe"
+    voice_tts_model: str = "gpt-4o-mini-tts"
+    voice_tts_voice: str = "alloy"
+    voice_timeout_s: float = 60.0
+    # 음성 인식·음성 브리핑(TTS) 호출 수 제한 (세션마다 한 시간 창). 넘으면 429
+    voice_max_requests_per_hour: int = 60
+    # /api/agent/chat의 예산·토큰 제한 (세션마다 한 시간 창)
+    agent_chat_max_requests_per_hour: int = 120
+    agent_chat_max_tokens_per_hour: int = 60_000
+    agent_chat_max_message_chars: int = 2000
+    pending_confirmation_ttl_s: int = 600  # 확인 카드 유효 시간(10분)
+
+    # 외부 데이터 연결 (Wave 4 / 08)
+    # 사용자별 연결 토큰 암호화 키. 비우면 GOOGLE_OAUTH_CLIENT_SECRET에서 파생하고,
+    # 둘 다 없으면 로컬·테스트용 고정 키를 쓴다 (운영에서는 반드시 따로 넣는다)
+    connector_token_key: str = ""
+    connector_success_redirect: str = ""  # 연결 뒤 보낼 주소. 비우면 /api/connectors/status
+    gmail_sync_max_messages: int = 20
+    mcp_max_servers: int = 10
+    mcp_max_response_bytes: int = 256 * 1024
+    mcp_timeout_s: float = 10.0
+    # Web Push (Wave 3 / 09). VAPID 키가 없으면 발송하지 않고 인앱 폴백
+    vapid_public_key: str = ""
+    vapid_private_key: str = ""
+    vapid_subject: str = "mailto:admin@example.com"
+
+    production_mode: bool = False
+
+    def validate_deployment(self) -> None:
+        """Fail before starting hosted OAuth or persisting tokens with a local key."""
+        from urllib.parse import urlsplit
+
+        if not self.production_mode:
+            return
+        if not self.session_cookie_secure:
+            raise RuntimeError("SESSION_COOKIE_SECURE required")
+        if self.auth_provider != "google" or not self.google_oauth_client_id.strip():
+            raise RuntimeError("Google OAuth client required for secure deployment")
+        secret = self.google_oauth_client_secret.strip()
+        if not secret:
+            raise RuntimeError("GOOGLE_OAUTH_CLIENT_SECRET required")
+        key = self.connector_token_key.strip()
+        if len(key.encode()) < 32 or key == secret:
+            raise RuntimeError("Independent CONNECTOR_TOKEN_KEY required (32+ bytes)")
+        origin = urlsplit(self.app_base_url)
+        if (
+            origin.scheme != "https"
+            or not origin.hostname
+            or origin.username is not None
+            or origin.path not in ("", "/")
+            or origin.query
+            or origin.fragment
+        ):
+            raise RuntimeError("APP_BASE_URL must be the public HTTPS origin")
+        # 쿠키(allow_credentials)와 함께 쓰는 CORS: '*'면 Starlette가 요청 Origin을 그대로
+        # 돌려줘 어느 사이트든 로그인한 사용자의 API를 부를 수 있다. 정확한 origin만 허용한다
+        for o in self.cors_origins:
+            u = urlsplit(o)
+            if (
+                o.strip() in ("*", "null")
+                or u.scheme not in ("http", "https")
+                or not u.hostname
+                or "*" in o
+                or u.username is not None
+                or u.path not in ("", "/")
+                or u.query
+                or u.fragment
+            ):
+                raise RuntimeError(f"CORS_ORIGINS must list exact origins: {o!r}")
+            if self.session_cookie_samesite == "none" and u.scheme != "https":
+                # SameSite=None이면 다른 사이트 요청에도 쿠키가 실린다: https origin만
+                raise RuntimeError(f"SameSite=None needs HTTPS CORS origins: {o!r}")
+        if self.allow_incomplete_approval:
+            raise RuntimeError("ALLOW_INCOMPLETE_APPROVAL must be false in production")
 
     @model_validator(mode="after")
     def _check_proxy(self) -> "Settings":

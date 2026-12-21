@@ -63,6 +63,8 @@ GET  /api/outbox · /api/records?case_id= · /api/passes
 
 정정 공지는 `"corrects_notice_id": "<원래 notice_id>"`를 붙입니다. 지점은 `branch_text`로, 없으면 본문 속 "OO점"으로 비교해 내 지점이 아니면 SILENT(`other_branch`)입니다.
 
+**소식 출처 신뢰도**: `"source_trust": "official" | "sms" | "community"` (기본 `official` — 기존 요청과 호환). 공식 근거 없이 `community`(커뮤니티 글)만 있으면 요청서를 만들지 않고 HOLD(`missing_notice_source`)로 보류합니다. 같은 내용의 공식 공지가 나중에 오면 그때 정상 판단합니다.
+
 **관련 공지**(종료·승계 공지, 또는 정정 공지)가 처리되면 그 이용권의 대기 중 요청서는 무효(`invalidated`)가 되고, 새 사건의 `supersedes_case_id`에 옛 사건이 들어갑니다 (S03). 가격 안내·휴업·소문은 기존 요청서를 건드리지 않습니다.
 공지가 거의 동시에 여러 건 와도 **나중에 접수된 관련 공지가 기준**입니다. 먼저 접수됐는데 늦게 끝난 공지는 요청서를 만들지 않고 SILENT(`newer_notice_exists`)로 끝납니다.
 
@@ -108,3 +110,274 @@ GET  /api/outbox · /api/records?case_id= · /api/passes
 - 센터: 항상
 - 보증기관: `prepayment_guarantee`가 `verified`/`stated`면 포함, `not_stated`면 제외 + `checklist`에 "센터에 가입 여부 묻기", `unknown`이면 `checklist`에 "계약서에서 확인"
 - 승계 공지면 승계 업체 경로 추가. 이미 해결·신청한 경로는 제외
+
+## 사업자 상태 조회 (국세청 · 가짜 명부)
+
+- 공지 그래프: 종료 공지에 사업자번호(`business.biz_reg_no`)가 있으면 상태를 조회합니다. 종료일이 지났는데 아직 정상 영업이거나, 휴업이거나, 조회 실패·없는 번호면 HOLD(`status_conflict` · `execution_failed` · `impact_unknown`). 종료일 전 정상 영업·폐업 일치는 공지 판단 그대로 요청서를 만듭니다. 사업자번호가 없으면 기존 흐름 그대로입니다
+- `POST /api/bizstatus/scan` `{"as_of": "YYYY-MM-DD", "pass_id": "…"}` (둘 다 선택)
+  - 공지 없이 조회만으로 **잠수 폐업 → ACTION**(`status_closed_no_notice`, 알림 N20) · **휴업 → HOLD**(`impact_unknown`) · 조회 실패 → HOLD(`execution_failed`) · 정상 영업 → SILENT(사건 없음)
+  - 응답 `{"as_of", "checked", "created", "results": [{pass_id, biz_reg_no, status, decision, reason, message, case_id, created}]}`
+  - 같은 이용권·같은 조회 결과는 다시 사건을 만들지 않습니다(`created: false`, 같은 `case_id`)
+
+## 선결제 기한 점검
+
+- `POST /api/passes/prepay-deadlines` `{"as_of": "2026-12-22T09:00:00+09:00", "replay_id": null}`
+  - ① 카드 할부 다음 청구일: D-3 · D-0 (`prepay_deadline` 이벤트). 기본 D-3·D-0, 이용권 선호가 있으면 그 설정
+  - ② 요청서 발송 후 7일 미답변 재확인: 모의 발송함 또는 `POST /api/drafts/{id}/sent`(‘보냈어요’) 뒤 7일 (`prepay_followup` 이벤트). 해결 기록·정정·거절은 제외
+  - 응답 `{"as_of", "count", "events": [EventEnvelope…]}`. 같은 키는 다시 만들지 않음
+- `GET /api/passes/prepay-deadlines` → `{"seen": [키…]}`
+- `POST /api/drafts/{id}/sent` `{"sent_at": "…"}` (선택) → `{"draft_id", "sent_at", "recorded": true}`. 거절·무효 요청서는 409
+
+## 알림 발송 정책 (조용한 시간 · 하루 1번)
+
+- `GET /api/notifications/settings` · `PUT /api/notifications/settings` `{"quiet_hours": {"enabled": true, "start": "21:00", "end": "09:00"}, "daily_notification_limit": 1}`
+  - 기본 조용한 시간 21:00~09:00(KST), 일반 알림 하루 1회. `PersonalProfile.quiet_hours` · `Preference.quiet_hours` · `PersonalProfile.daily_notification_limit` 스키마도 있음
+- `POST /api/notifications/dispatch` `{"at": "…", "commit": true}` (둘 다 선택)
+  - 위험 알림(운영 종료·잠수 폐업, 코드 `N20`)은 조용한 시간과 일일 한도를 건너뛰고 바로 발송(`risk_exempt`)
+  - 일반 알림은 조용한 시간이면 다음 09:00으로(`quiet_hours`), 오늘 한도를 채웠으면 다음 날로(`daily_limit`) 미룸. `commit: true`면 오늘 보낸 일반 알림 수를 기록
+  - 응답 `{"at", "quiet_hours", "daily_notification_limit", "sent_general_today", "delivered": […], "held": [{…, "defer_until"}]}`
+
+## H9 환불 예정일 경과 확인 (`H9` · S17 · 알림 N28)
+
+"약속한 날이 지났어요. 계좌를 보지 않아요 · 미확인 ≠ 받지 못함 · 앱 안에서 여쭤봐요: 받으셨나요?"
+
+- `PUT /api/cases/{case_id}/refund-plan` `{"expected_refund_on": "2026-12-25", "route": "business"}` (route 선택)
+  - 발송·진행 중인(요청서 경로가 있는) 선결제 사건에 환불 예정일을 기록합니다. `GET`으로 조회, 기록 전이면 404
+  - 요청서 경로가 없는 사건(SILENT) → 409 `not_refund_case`, 이미 해결된 이용권 → 409 `already_resolved`, 이미 응답한 사건 → 409 `already_answered`
+  - 예정일을 바꾸면 지난 확인은 지우고 새 예정일로 다시 점검합니다(새 키)
+- `POST /api/passes/refund-checks` `{"as_of": "2026-12-26T09:00:00+09:00", "replay_id": null}` (둘 다 선택)
+  - `as_of`(KST 날짜)가 예정일을 **지났는데**(예정일 당일은 아님) 입금 확인 기록(`ResolutionKind.REFUND_RECEIVED`)이 없으면 `prepay_refund_check` 이벤트(EventEnvelope) 1건을 만듭니다. 같은 이용권·사건·예정일·계약 버전 키는 다시 만들지 않음
+  - 응답 `{"as_of", "count", "events": [EventEnvelope…]}` · `GET /api/passes/refund-checks` → `{"seen": [키…]}`
+  - 알림함(`GET /api/notifications`)에 코드 `N28` "환불 예정일이 지났어요" (`kind: "confirm"`, `target.type: "refund"`)로 보입니다. 응답하면 알림함에서 빠집니다
+- `POST /api/cases/{case_id}/refund-check` `{"response": "received" | "not_received", "at": "…"(선택)}`
+  - 예정일 경과 확인 전이면 409 `not_due`, 예정일 기록이 없으면 409 `no_refund_plan`
+  - `received`(받았어요) → 이용권에 `refund_received` 해결 기록(`settles_all: true`) · `status: "received"` → **해결 완료, 이후 SILENT** (이후 공지는 `already_resolved`, 확인 요청·알림 없음). 두 번 눌러도 같은 결과
+  - `not_received`(아직 못 받았어요) → `status: "not_received"` + `next_steps`(A12: 가게에 다시 요청 → 카드사 할부 항변 → 1372 소비자상담센터). 나중에 실제로 받으면 `received`로 바꿀 수 있음
+  - 응답 `{"case_id", "pass_id", "expected_refund_on", "response", "status": "resolved"|"follow_up", "silent_after", "next_steps", "responded_at"}`
+
+## 거절한 추천 7일 쿨다운 (`S.memory`)
+
+"거절한 추천 · 같은 조건이면 다시 권하지 않기 · 7일"
+
+- 요청서 거절 `POST /api/drafts/{draft_id}/reject` `{"at": "…"(선택)}` → 거절한 사건의 **공지 종류**(`closure` · `transfer` · `suspension`)를 조건으로 쿨다운을 기록합니다(`source: "draft_reject"`). `at`을 비우면 지금
+- 추천 거절 `POST /api/passes/{pass_id}/declines` `{"condition": "closure" | "transfer" | "suspension" | "*", "route": "business"(선택), "at": "…"(선택)}` · `GET /api/passes/{pass_id}/declines`
+  - 응답 `RecommendationDecline` `{"pass_id", "condition", "route", "source", "declined_at", "declined_until"}`. `declined_until = declined_at + 7일`
+  - `condition: "*"`는 모든 조건을 막음. 같은 이용권의 다른 조건(새로운 위험)은 막지 않음
+- 쿨다운 중 같은 이용권·같은 조건의 공지가 오면 요청서·알림을 만들지 않고 SILENT(`recommend_declined`, "거절한 추천이라 같은 조건은 OO까지 다시 권하지 않아요"). `declined_until`이 지나면 다시 `ACTION`으로 요청서를 만듭니다
+- 판단 기준 시각은 `app.state.status_as_of`(시험·재생용 날짜)가 있으면 그 날 끝, 없으면 지금(KST)
+## Wave 1 — 계정·이용권 등록·Personal (기반)
+
+### 계정·로그인 (06)
+
+| 요청 | 성공 | 설명 |
+|---|---|---|
+| `GET /api/auth/google/login` | 302 | OAuth 동의 화면(Google 키가 없으면 로컬 stub)으로 보낸다. `state`는 HttpOnly `kch_oauth_state` 쿠키(10분) |
+| `GET /api/auth/google/callback` | 302 + `kch_session` 쿠키 | `state` 확인 → 코드 교환 → 계정 연결. 게스트 데이터를 계정 기준 세션으로 승계하고 `/api/me`(또는 `AUTH_SUCCESS_REDIRECT`)로 보낸다. `state` 불일치 400 `invalid_state`, provider 오류 502 `oauth_failed` |
+| `POST /api/auth/logout` | 200 `{"logged_out": true}` | 쿠키를 끊는다. 로그인 사용자의 데이터는 계정에 남아 다음 로그인에서 이어진다. 게스트 세션은 삭제 |
+| `GET /api/me` | 200 | `{"authenticated", "user": {user_id,email,name,provider,created_at}|null, "user_id", "email", "name"}`. 게스트도 세션 쿠키가 있으면 200(authenticated=false), 쿠키가 없으면 401 |
+
+- 미로그인 게스트 쿠키(`kch_session`) 흐름은 기존과 100% 같다
+- `users`·`oauth_accounts`·`sessions.user_id`는 `DATABASE_URL`이 있으면 Postgres에 남는다. 같은 OAuth 신원은 같은 `user_id`·같은 기준 세션으로 이어진다
+- 다른 사용자의 세션으로 로그인해도 데이터를 섞지 않는다(새 세션 배정)
+
+### 이용권 등록·수정·사용량 (05)
+
+| 요청 | 성공 | 실패 |
+| `POST /api/passes` | 201 `Pass` | 409 `pass_exists`, 422(입력 검증) |
+| `GET /api/passes/{pass_id}` | 200 `Pass` | 404 `not_found` |
+| `PATCH /api/passes/{pass_id}` `{"expected_version": 1, "contract": {…}, "payment": {…}, "business": {…}, "usage": {…}}` | 200 `Pass` (`contract.version` +1) | 409 `stale`(`current_version`, `latest`), 422 `invalid_pass`, 404 |
+| `POST /api/passes/{pass_id}/usage` `{"delta": 1}` · `{"sessions": 1}` · `{"used_sessions": 9}` (빈 본문 = 1회) | 200 `Pass` | 422 `invalid_usage`(0 미만·총 횟수 초과·모르는 사용 횟수에 증가 기록), 409 `stale`(`expected_version`을 보냈을 때) |
+
+- `POST /api/passes` 본문은 중첩(`member`·`business`·`contract`·`payment`·`usage`) 또는 납작한 폼 필드(`business_name`, `product_name`, `total_sessions`, `payment_method` …)를 받는다. `pass_id`·`member`·`usage`를 비우면 서버가 만든다(사용 횟수 기본 0)
+- `PATCH`는 보낸 키만 깊게 합친다. `expected_version`은 필수이며 지금 `contract.version`과 다르면 409 `stale`(데이터는 바뀌지 않음). 성공하면 `contract.version`이 +1
+- 사용량 기록은 `contract.version`을 올리지 않는다(PR #49 선결제 기한 중복 키 `c{contract.version}` 보호)
+
+#### 문서 인식 intake
+
+| `POST /api/passes/intake/uploads` (multipart `file`) | 201 `{intake_id, status:"draft", filename, content_type, size_bytes, parser, draft, extracted, missing_fields, warnings, text_preview, created_at}` | 400 `empty_file`, 413 `file_too_large`, 415 `unsupported_file_type` |
+| `POST /api/passes/intake/{intake_id}/confirm` (본문 선택) | 201 `Pass` (이미 확정한 초안은 200 같은 `Pass`) | 404, 422 `missing_fields`(`errors`) |
+
+- 업로드: JPG/JPEG/PNG/WEBP/PDF, 기본 10MB(`MAX_UPLOAD_BYTES`). 확장자·MIME·크기를 모두 검증하고 원본 파일은 저장하지 않는다
+- `passes/ocr.py`의 `DocumentParser`를 갈아 끼울 수 있다. `OPENAI_API_KEY`가 있으면 Vision 모델(`OPENAI_VISION_MODEL`), 없으면 규칙 기반 stub(`parser:"rule"`)이 업체명·상품명·횟수·금액·날짜·결제방식·할부·사용 횟수를 뽑는다. 모르는 값은 비워 두고 `missing_fields`에 표시
+- confirm 본문으로 추출 초안을 고쳐 보낼 수 있다: `{"contract": {"price": 1200000}, "payment": {…}, "draft": {…}}`
+
+### Personal 프로필·기억·선호 (02a)
+
+- `GET /api/personal/profile` → `PersonalProfile` 모양(`owner_id`, `profile_version`, `display_name`, `default_tone`, `quiet_hours`, `daily_notification_limit`, `preferences`, `updated_at`). 아직 저장 전이면 `profile_version: 0`과 기본값(조용한 시간 21:00~09:00, 일일 한도 1)
+- `PATCH /api/personal/profile` `{"display_name"|"name", "default_tone", "quiet_hours": {"enabled", "start", "end"}, "daily_notification_limit", "expected_version"}` → 200. `expected_version`이 다르면 409 `stale`(`current_version`, `latest`), 이름 422 `invalid_name`, 조용한 시간 422 `invalid_quiet_hours`, 한도 422 `invalid_daily_limit`
+- 이름은 기존 `/api/profile`의 `display_name`과 같은 값으로 맞춰진다. 조용한 시간은 자정을 넘는 구간(예: 21:00~09:00)을 지원하고 `start == end`는 422
+- `GET /api/memories?scope=&pass_id=&confirmed=&usable=&tier=&kind=` → 목록. 각 항목에 `active_for_judgment`(확인 완료 여부)가 붙는다
+- `POST /api/memories` `{"scope": "global"|"pass", "pass_id"(scope=pass), "tier"?("M1"|"M2"), "kind", "content", "confirmed"? / "confirmed_at"?}` → 201 `Memory`. `confirmed_at`이 없으면 목록에는 보이지만 판단(`active_memories`)에는 넘기지 않는다. scope=pass는 그 이용권이 있어야 한다(없으면 404)
+- `PATCH /api/memories/{id}` 부분 수정. `{"confirmed": true}`면 지금 시각으로 `confirmed_at`을 남기고, `{"confirmed": false}`/`{"confirmed_at": null}`이면 미확인으로 되돌린다
+- `DELETE /api/memories/{id}` → 204. 지우는 즉시 목록·판단 경로에서 빠진다
+- `GET /api/passes/{pass_id}/preference` → 저장된 `Preference` 모양. 없으면 `version: 0` 기본값
+- `PUT /api/passes/{pass_id}/preference` `{"reminder_enabled", "reminder_days": 0|3, "quiet_hours", "tone", "goal", "expected_version"?}` (또는 `{"reminder": "d3"|"d0"|"off"}` 단축값) → 200 `Preference`
+  - 저장 위치는 `docs`의 `kind="pass_pref"`, `doc_id=pass_id` (PR #49 선결제 기한 점검이 읽는 경로). `PersonalProfile.preferences`도 함께 맞춘다
+  - `reminder_enabled: true`에는 `reminder_days`(0|3)가 필요하고, 껐을 때는 넣지 않는다(422 `invalid_preference`). `expected_version` 불일치 409 `stale`
+
+### 스키마
+- `cd backend && uv run python -m app.schemas.export`로 `docs/schemas/`를 갱신한다 (`PersonalProfile`에 `QuietHours`·`display_name` 추가, `Memory`·`PassCreate`·`PassPatch`·`UsageRecordIn` 추가)
+
+## Wave 2 — 능동 실행 스케줄러 · Deep Agents (02b · 03)
+
+### 내부 tick (스케줄러)
+
+`POST /api/internal/tick` — Render Cron Job·외부 워커가 호출한다. 모든 활성 세션(사용자)에 대해
+① 차용 기한 점검(`check_deadlines`) ② 이용권 만료(`PASS_EXPIRY`)·공지(`NOTICE`) 능동 스캔 →
+EventEnvelope를 `docs(kind="events")`에 영속 저장 ③ EventKind → Case/Notification 라우터
+(`app/notifications/store.py`, `docs(kind="notification")`)를 차례로 돌린다.
+
+| 항목 | 내용 |
+|---|---|
+| 헤더 | `X-Internal-Tick-Token`(또는 `INTERNAL_TICK_TOKEN`). 서버 `INTERNAL_TICK_TOKEN`이 비어 있으면 헤더 없이 허용, 설정돼 있고 다르면 401 |
+| 본문(선택) | `{"as_of": "2026-12-21T09:00:00+09:00", "replay_id": null, "session_ids": null}` (`as_of`는 시간대 포함, 비우면 지금 KST) |
+| 성공 응답 | 200 `{"executed": true, "as_of", "replay_id", "sessions", "deadlines_new", "pass_expiry_events", "notice_events", "refund_check_events", "prepay_followup_events", "intake_nudges_new", "events_new", "notifications_new", "details": [{session_id, ...}]}` (Wave 3에서 환불 확인·7일 재확인·등록 초안·주간 브리핑 단계 추가) |
+| 중복 실행 방지 | 이미 도는 tick이 있으면 `{"executed": false, "reason": "busy"}`, Postgres advisory lock을 다른 인스턴스가 쥐고 있으면 `{"executed": false, "reason": "locked_elsewhere"}` (200) |
+| 멱등성 | 같은 `as_of`를 두 번 돌려도 중복 이벤트·알림 0건. `replay_id`를 주면 재생 이벤트는 실제 점검과 키가 분리된다 |
+
+- 이벤트는 `EventEnvelope` 모양 그대로 `docs(kind="events", doc_id=event_id)`에 남는다.
+  새 `EventKind.PASS_EXPIRY`(이용권 유효기간 도래, `AgreementKind.PASS`) 추가 → `docs/schemas/EventEnvelope.schema.json` 갱신
+- `PASS_EXPIRY` 알림: 카탈로그 코드 `N09`(D-n, 제목 "우리 사이에 유효기간이 있대." · 본문 "{업체} 이용 기한까지 N일 남았어요.") / 기한 당일 `N10`("오늘이 마지막 날이에요" · "{업체} 이용 기한이 오늘까지예요."). `target: {"type": "pass", "pass_id"}`. 발송 시점은 pass_pref가 확인돼 있으면 그 설정(`reminder_days`·0), 없으면 D-7·D-3·D-0
+
+### 알림함 연동
+
+- `GET /api/notifications`는 기존 사건·차용 파생 항목과 스케줄러·라우터가 저장한 알림(`docs(kind="notification")`)을 합쳐 돌려준다. 같은 `notification_id`(`ntf-{case_id}`)는 파생 항목을 우선해 이중 표시가 없다
+- `POST /api/notifications/{notification_id}/read`는 저장된 알림에도 같은 `notif_read` 문서로 읽음을 남긴다
+
+### Deep Agents 메인 · Personal 통합
+
+- `app/agents/main_agent.py`: `create_deep_agent` 메인 + 하위 3역할(`contract_checker` 계약·결제 확인, `rules_researcher` 규정·근거 조사, `request_writer` 요청서 미리보기·증빙). 모든 모델·도구 호출은 `personal_budget` 미들웨어(`ExecutionBudget`)로 상한을 걸고, 도구 허용목록 밖이거나 외부 발송·결제·쓰기 도구(`is_forbidden_tool`)는 도구 목록에서 빼고 호출도 거부한다. 실패·예산 초과는 `HOLD(execution_failed)`로 닫는다
+- `app/agents/tools.py`: 읽기 전용 도구 `get_contract`, `get_payments`, `get_usage`, `get_preference`, `get_memories`, `get_profile`, `search_rules`, `read_source`, `draft_request`, `build_evidence_list`. 서버가 확인해 결속한 세션·이용권 값만 읽고, 기억은 확인된 것(`confirmed_at != None`, `active_memories`)만 돌려준다
+- Personal 통합(`graph/personal_step.py`, `graph/notice_graph.py`, `loans/service.py`): Wave 1 `PersonalProfile`·확인된 `pass_pref`/차용 선호·확인된 기억만 구조화된 사실로 판단 노드에 전달한다(미확인 기억·미확인 선호 goal은 제외). 모델 키가 없으면 결정형 정책(`personal_policy.py`/`personal_notice.py`)으로 폴백하고, 실행 실패·예산 초과는 `HOLD(execution_failed)`로 승격하며 판단 이유를 기록(`[차용 판단 이유]`, Personal note)에 남긴다
+- `OPENAI_API_KEY`·`LANGSMITH_API_KEY`가 있으면 `trace_config` 메타데이터(run_name·tags·pass_id·agreement_id·profile_version·preference_version·memory_count·model)가 붙는다
+
+## Wave 4 — 음성 에이전트 · 외부 데이터 연결 · MCP (07 · 08)
+
+### 07 음성 에이전트
+
+| `POST /api/voice/transcribe` (multipart `file`) | 200 `VoiceTranscription` `{transcript, duration_s, provider, filename, content_type, size_bytes, format, language, warning}` | 400 `empty_file`, 413 `file_too_large`, 415 `unsupported_file_type`·`audio_format_mismatch`, 401(세션 없음), 429 `voice_budget_exceeded`, 502 `stt_failed`, 503 `voice_not_configured` |
+| `POST /api/voice/briefing` `{scope:"today"\|"week", focus:"full"\|"notifications", voice?, include_audio?, response_format:"json"\|"audio", script?}` | 200 `VoiceBriefingResponse` `{scope, focus, script, provider, audio_content_type, audio_base64, audio_size_bytes, item_count, generated_at, warning}` 또는 `response_format:"audio"`면 원시 오디오(`audio/wav` 또는 `audio/mpeg`, 헤더 `X-Voice-Provider`) | 422 `audio_disabled`·입력 검증, 429 `voice_budget_exceeded`, 502 `tts_failed`, 503 `voice_not_configured` |
+| `POST /api/agent/chat` `{message, channel:"text"\|"voice", pass_id?}` | 200 `AgentChatResponse` `{reply, intent, channel, tool_calls, data, pending_confirmation, blocked, budget}` | 404(모르는 `pass_id`), 422 `invalid_message`, 429 `request_budget_exceeded`·`token_budget_exceeded`(+`budget`) |
+
+- 오디오 업로드는 wav·mp3·m4a·webm·ogg만(기본 10MB `VOICE_MAX_UPLOAD_BYTES`). 확장자·MIME·**매직 바이트**를 모두 검증하고 원본 파일은 저장하지 않는다. `duration_s`는 WAV 헤더에서, 나머지는 어림값
+- provider: `OPENAI_API_KEY`가 있으면 `OpenAIVoiceProvider`(STT `/v1/audio/transcriptions`·TTS `/v1/audio/speech`, `VOICE_*` 설정), 없으면 `StubVoiceProvider`(로컬·테스트 한정). **실패를 성공처럼 보이지 않는다**: OpenAI 호출 실패·빈 응답은 502 `stt_failed` / `tts_failed`(가짜 전사·무음으로 대체하지 않음). 운영(`PRODUCTION_MODE` 또는 `SESSION_COOKIE_SECURE`)에서 키가 없으면 503 `voice_not_configured`. 로컬·테스트 stub 응답은 `provider:"stub"`으로 구분하고 화면이 시험 모드로 안내한다. 인터페이스는 `app/voice/provider.py`의 `STTProvider`/`TTSProvider`
+- 음성 인식·브리핑(TTS)은 세션마다 한 시간 창에 `VOICE_MAX_REQUESTS_PER_HOUR`(기본 60)번까지. 넘으면 429 `voice_budget_exceeded`(`budget:{requests_used, requests_limit}`). 글 대본만 받는 `include_audio:false` 브리핑은 한도에 넣지 않는다
+- 브리핑 대본은 모델 없이 결정적으로 만든다: 알림함(사건·차용 파생 + 저장 알림), 이용권 만료(D-0 / 7일), 차용 상환일, 대기 중 요청서 수를 말로 읽기 좋은 문장으로 잇는다. `script`를 보내면 그 문장을 TTS로 읽는다. TTS 스텁은 짧은 무음 WAV(`audio/wav`)
+- `/api/agent/chat`: 규칙 기반 의도 파악 → **읽기 도구**(`passes`·`cases`·`notifications`·`loans`, 기존 저장소 메서드)만 호출하고 `tool_calls`·`data`에 기록
+  - 실행·변경 요청(등록·추가·기록·수정·승인·거절·취소·삭제 등)은 **실행하지 않고** `pending_confirmation` 카드(`confirmation_id`, `action`, `summary`, `details`, `requires_confirmation:true`, `status:"pending"`, `expires_at`=기본 10분)만 만든다. 카드는 `docs(kind="pending_confirmation")`에 저장
+  - 외부 발송(메일·문자·전송)과 결제·송금·이체는 `blocked: {reason:"external_send_blocked"|"payment_blocked", detail}`로 차단하고 카드·발송함 기록을 만들지 않는다
+  - 예산: 세션마다 한 시간 창에 `AGENT_CHAT_MAX_REQUESTS_PER_HOUR`(기본 120)회·`AGENT_CHAT_MAX_TOKENS_PER_HOUR`(기본 60,000토큰 추정) 상한. 초과 시 429 (`docs(kind="agent_chat_usage")`), 메시지는 최대 2,000자
+
+### 08 외부 데이터 연결 — Google Workspace (읽기 전용)
+
+| `GET /api/connectors/status` | 200 `{connectors:[{provider, connected, scopes, connected_at, expires_at, token_masked, has_refresh_token, needs_reauth, capabilities}], oauth_mode, mcp_servers}` | 401 |
+| `GET /api/connectors/google/connect` | 302 Google 동의 화면(키 없으면 stub 콜백). `state`는 HttpOnly `kch_connector_state` 쿠키(10분) | 401 |
+| `GET /api/connectors/google/callback` | 302 `CONNECTOR_SUCCESS_REDIRECT` 또는 `/api/connectors/status`. 코드 교환 → 토큰 암호화 저장 | 400 `invalid_state`·`oauth_denied`·`missing_code`·`invalid_code`, 502 `oauth_failed` |
+| `DELETE /api/connectors/{provider}` | 200 `{provider, disconnected:true}` | 404 `unknown_provider`·`not_connected` |
+| `POST /api/connectors/gmail/sync` `{pass_id?, query?, max_messages?}` | 200 `GmailSyncResponse` `{provider, checked, created, duplicates, ignored, unmatched, candidates:[{message_id, subject, sender, received_at, source_trust, status, reason?, pass_id?, notice_id?, case_id?, decision?, notice_type?}]}` | 409 `not_connected`·`reauth_required`, 404(모르는 `pass_id`), 502 `google_api_error` |
+| `GET /api/connectors/calendar/events?days=14&include_internal=true` | 200 `CalendarEventsResponse` `{provider, time_min, time_max, events, deadlines, count}` | 409 `not_connected`·`reauth_required`, 502 |
+| `GET /api/connectors/drive/files` | 200 `{provider, files:[{file_id, name, mime_type, modified_at, size_bytes}]}` | 409, 502 |
+| `POST /api/connectors/drive/import` `{file_id?, pass_id?}` | 201 인식 초안 (`passes/intake/uploads`와 같은 모양 + `source:"drive"`, `drive_file_id`, `pass_id`) → `POST /api/passes/intake/{id}/confirm`으로 확정 | 404 `file_not_found`, 413 `file_too_large`, 415 `unsupported_file_type`, 409, 502 |
+
+- 요청 스코프는 `gmail.readonly`·`calendar.readonly`·`drive.readonly` 3개뿐. `GOOGLE_OAUTH_CLIENT_ID/SECRET`이 있고 `AUTH_PROVIDER`가 `stub`이 아니면 실제 Google, 아니면 `StubWorkspaceProvider`. Google Cloud Console 승인된 redirect URI에 `${APP_BASE_URL}/api/connectors/google/callback`을 추가한다
+- 토큰 저장: 세션(사용자) 저장소 `docs(kind="connector_token", doc_id="google")`. 액세스·리프레시 토큰은 **암호화해서만** 저장하고(HMAC-SHA256 스트림 + HMAC 태그, 키는 `CONNECTOR_TOKEN_KEY`→`GOOGLE_OAUTH_CLIENT_SECRET`→로컬 고정 키), 응답에는 `token_masked`(앞 4·뒤 4글자)만 넣는다. 만료 임박 시 refresh token으로 갱신, 갱신 실패·리프레시 없음은 409 `reauth_required`
+- **Gmail → 공지**: 메일에서 공지 후보(`운영 종료·폐업·휴업·승계·환불` 등)를 고르고, 보낸이 주소로 `source_trust="official"`(업체 도메인) / `"sms"`(문자 전달·개인 메일)를 표시한 뒤 맞는 이용권을 찾아 `Notice(channel="email", source_trust=…)`로 기존 공지 그래프(`notice_graph.run`)를 돌린다. 광고·이벤트 메일은 `ignored`, 맞는 이용권이 없으면 `unmatched`. 같은 `message_id`는 다시 돌려도 `duplicate`(중복 사건 0건, `docs(kind="gmail_sync")`)
+- **Calendar**: Google Calendar 향후 일정(`events`, `source:"google_calendar"`)과 서버가 아는 기한(`deadlines`: 이용권 만료 `kind:"pass_expiry"`, 차용 상환일 `kind:"loan_due"`)을 합쳐 보여 준다
+- **Drive**: PDF·이미지를 내려받아 Wave 1 `ocr.validate_upload`(확장자·MIME·크기)→`DocumentParser`→`pass_intake` 초안으로 등록한다. 원본 파일은 저장하지 않는다
+
+### 08 MCP 클라이언트
+
+| `POST /api/connectors/mcp/servers` `{name, url, transport?, tools:[{name, description?, risk?}], allowlist?, auth_token?}` | 201 `MCPServerView` (도구별 `read_only`·`allowed`·`reason`, `auth_masked`) | 422 `invalid_server_url`·`invalid_server`·`invalid_allowlist`, 409 `too_many_servers` |
+| `GET /api/connectors/mcp/servers` | 200 `{servers:[MCPServerView]}` | 401 |
+| `DELETE /api/connectors/mcp/servers/{id}` | 200 `{server_id, deleted:true}` | 404 |
+| `POST /api/connectors/mcp/{id}/call` `{tool, arguments?}` | 200 `MCPToolCallResult` `{server_id, server_name, tool, allowed, is_error, content, provider, elapsed_ms}` | 403 `dangerous_tool_blocked`·`write_tool_blocked`·`not_read_only`·`not_in_allowlist`·`unknown_tool`, 404, 413 `arguments_too_large`, 502 `mcp_call_failed` |
+
+- URL은 `https://` 또는 로컬·테스트용 `stub://<name>`만 허용(http·localhost·사설 IP·자격증명 포함 URL 차단). `stub://` 서버는 네트워크 없이 같은 모양의 응답을 돌려준다
+- 호출 전 ① 서버에 선언된 도구인지 ② 허용목록(allowlist, 비우면 읽기 전용 도구 전부)에 있는지 ③ 읽기 전용인지 검사한다. 도구 이름에 위험 토큰(`send`·`delete`·`update`·`create`·`write`·`pay`·`transfer`·`run`·`exec` 등)이 있거나 `risk`가 `read`가 아니면 차단한다. `risk:"read"`여도 이름이 위험하면 차단
+- 호출은 HTTP JSON-RPC 2.0 `tools/call`(시간제한 `MCP_TIMEOUT_S`, 응답 상한 `MCP_MAX_RESPONSE_BYTES`). `auth_token`은 암호화 저장하고 응답에는 마스킹만 노출. 세션마다 서버 `MCP_MAX_SERVERS`(기본 10)개
+- 스키마: `uv run python -m app.schemas.export` → 48개 모델(`VoiceTranscription`·`VoiceBriefingRequest/Response`·`AgentChatRequest/Response`·`PendingConfirmation`·`ConnectorStatus(List)`·`GmailSyncResponse`·`NoticeCandidate`·`CalendarEventsResponse`·`DriveFile(List)`·`MCPServer*`·`MCPTool*` 추가, `Notice`에 `channel:"email"`·`source_trust` 추가)
+## Wave 3 — 알림 50종·유예 큐·주간 브리핑·Web Push (09) · S17 환불 후속 완성 (10)
+
+### 알림 50종 카탈로그 (`app/notifications/catalog.py`)
+
+PM `떼돈_v1.5_PM반영.html`의 PUSH 표 N01–N50을 그대로 옮겼다. 각 항목은 코드·영역(선결제/차용)·상황·시점·우선순위 P0–P4·채널(인앱/인앱 우선/푸시/조건부/선택적)·제목/본문 템플릿·조건부 규칙·최소 간격(일)·분류(`risk`/`general`)를 갖는다. `risk`는 운영 종료(N20)·환불 신청 기한(N19)·환불 예정일 확인(N28)으로 조용한 시간·일일 한도 예외다.
+
+- 기존 코드 매핑: `HOLD → N24`, `PASS_EXPIRY → N09`(D-n) / `N10`(D0). N20·N28·N36·N37은 같은 코드
+- **지금 데이터로 발행하는 코드(16종)**: N01·N02·N03·N09·N10·N20·N23·N24·N25·N26·N27·N28·N29·N30·N36·N37
+  - N01/N02: `POST /api/passes`·문서 인식 confirm 직후 (빠진 정보가 있으면 N02)
+  - N03: 24시간 넘게 남은 문서 인식 초안 (스케줄러 tick)
+  - N09/N10: 이용권 유효기간 (스케줄러 tick의 PASS_EXPIRY 이벤트 → 카탈로그 코드)
+  - N20: 운영 종료 공지 ACTION · N23: 정정 공지 사건 · N24: 확인 필요(HOLD) · N25: 요청서 초안 준비(다른 ACTION·다시 요청서) · N26: 정정으로 초안 무효화
+  - N27: `PREPAY_FOLLOWUP`(요청서 발송 7일 미답변)
+  - N28: H9 환불 예정일 경과 · N29: 일부 환불 · N30: 환불·이용 완료
+  - N36/N37: 차용 상환 D-3/D0
+- `GET /api/notifications` 항목 모양(`notification_id`, `code`, `kind`, `title`, `body`, `target`, `created_at`, `read`)과 `{items, unread}` 계약은 그대로다. `?at=<ISO8601>`을 주면 그 시각 기준으로 `user_snooze` 중인 항목을 숨긴다
+- 정정·대체된 사건의 옛 N20·N28은 자동으로 빠진다. H9 '받았어요'(전체 해결)나 해결 기록이 생기면 그 이용권의 옛 공지·기한 알림(N20·N09·N10)도 알림함에서 빠진다
+
+### 유예/스누즈 영속 큐 · 알림 설정 · dispatch
+
+| 요청 | 성공 | 설명 |
+|---|---|---|
+| `POST /api/notifications/{id}/snooze` `{"reason": "user_snooze"\|"quiet_hours"\|"daily_limit", "days"?: 1–30, "until"?: ISO8601, "at"?: ISO8601}` | 200 `{notification_id, reason, defer_until, code, title, queued, duplicate}` | `user_snooze` 기본 7일(7일 안 재요청은 더 짧게 당기지 않음·중복 한 줄), `quiet_hours`는 조용한 시간 끝(아침) 또는 다음 조용한 시간 시작, `daily_limit`은 다음 브리핑(아침). 끝난 시각보다 이른 `until`은 422 `invalid_until` |
+| `DELETE /api/notifications/{id}/snooze` | 200 `{notification_id, cleared}` | 유예 취소 |
+| `GET /api/notifications/queue?at=` | 200 `{at, items, active, due}` | 영속 큐(docs kind `notif_defer`) 조회 |
+| `GET /api/notifications/settings` | 200 `{quiet_hours, daily_notification_limit, effective, profile_version}` | 기존 설정 문서 + 실제 적용값 요약 |
+| `PUT /api/notifications/settings` | 200 | 기존 알림 설정 문서 저장. Wave 1 `PersonalProfile`·`pass_pref`가 있으면 그쪽이 우선 |
+| `POST /api/notifications/dispatch` `{"at"?: ISO8601, "commit"?: true, "push"?: true}` | 200 `{at, quiet_hours, daily_notification_limit, overrides, sent_general_today, delivered[], held[], queue[], push[]}` | 아래 규칙으로 발송 판단 |
+
+dispatch 규칙 (`app/notifications/policy.py`):
+- 설정 우선순위: `pass_pref.quiet_hours`(그 이용권 알림) → `PersonalProfile.quiet_hours`·`daily_notification_limit` → 기존 `notif_settings` → 기본값(21–09, 하루 1회)
+- `risk` 알림은 조용한 시간·일일 한도를 건너뛰고 바로(`reason: risk_exempt`)
+- 일반 알림은 조용한 시간이면 `quiet_hours`(아침 9시로), 하루 한도를 채웠으면 `daily_limit`(다음 아침)로 미루고 `notif_defer` 큐에 남긴다
+- 같은 알림을 같은 날 또 보내지 않고(`already_sent`), 같은 코드·같은 대상은 카탈로그 `min_interval_days`(예: N09 7일) 안에 다시 보내지 않는다(`min_interval`, `defer_until`=마지막 발송+간격). 발송 기록은 docs kind `notif_delivery`
+- `commit=true`면 발송 기록·큐 저장, false면 계획만 돌려준다
+- 보낸 알림 중 카탈로그 채널이 인앱 전용이 아니면 Web Push를 시도한다. 키 미설정·구독 없음·발송 실패는 `push[].fallback: "in_app"`으로 표시하고 알림함 항목은 그대로 둔다
+
+### 주간 브리핑 (`GET /api/briefings/weekly?as_of=`)
+
+`as_of`가 속한 주(월요일~일요일, KST) 요약을 돌려준다. 응답: `{week_start, week_end, as_of, generated_at, summary, counts{deadlines,refunds_in_progress,refunds_waiting,refunds_received,refunds_partial,refunds_not_received,refunds_later,resolved,notifications_delivered}, deadlines[](pass_expiry·installment·refund_expected·loan_due), refunds{counts, items[]}, resolved{count, items[]}, notifications{delivered, risk, general}}`.
+- 스케줄러 tick은 같은 주 브리핑을 docs kind `weekly_briefing`(doc_id=월요일 날짜)에 주당 한 번 저장한다(`weekly_briefing_saved`)
+
+### Web Push (`app/api/push.py` · `app/notifications/push.py`)
+
+| `GET /api/push/vapid-public-key` | 200 `{public_key, configured, subject}` | 키가 없으면 `configured:false` |
+| `POST /api/push/subscriptions` (브라우저 `PushSubscription.toJSON()`: `{endpoint, keys:{p256dh, auth}, expiration_time?, user_agent?}`) | 201 새 구독 / 200 같은 endpoint 갱신 | `subscription_id`는 endpoint 해시(`sub-…`). endpoint는 https만, 422 검증 |
+| `GET /api/push/subscriptions` | 200 `{items: [{subscription_id, endpoint, created_at, updated_at}]}` | 내 세션 구독 목록 |
+| `DELETE /api/push/subscriptions/{subscription_id}` | 200 `{subscription_id, deleted: true}` | 없으면 404 |
+
+- env: `VAPID_PUBLIC_KEY`(Application Server Key base64url) · `VAPID_PRIVATE_KEY`(PEM) · `VAPID_SUBJECT`(mailto:…). `uv run vapid --gen` / `uv run vapid --applicationServerKey`로 만든다
+- 발송은 pluggable transport(`PyWebPushTransport`는 `pywebpush` 사용). 404/410 구독은 지우고, 그 밖의 실패·키 미설정은 인앱 폴백. 발송 로그는 docs kind `push_log`
+
+### S17 환불 후속 완성 (`app/api/refunds.py` · `app/schemas/refund.py`)
+
+| 요청 | 성공 | 실패 / 규칙 |
+| `PUT /api/cases/{case_id}/refund-plan` `{"expected_refund_on": "YYYY-MM-DD", "route"?: Route}` | 200 `RefundCheck` | 경로가 없는 사건 409 `not_refund_case`, 해결된 이용권·`received` 사건 409 `already_resolved`, 정정·대체 사건 409 `superseded`, 사건 경로가 아닌 `route` 422 `invalid_route`. `not_received`·`partial`·`later` 뒤에는 새 예정일 재등록 허용(이전 응답은 `history`에 보존) |
+| `GET /api/cases/{case_id}/refund-plan` | 200 `RefundCheck` | 기록 전 404 |
+| `POST /api/passes/refund-checks` `{"as_of"?: ISO8601, "replay_id"?: str}` | 200 `{as_of, count, events[], checks[{case_id, round, event_id}]}` | 예정일이 지나고 입금 확인이 없는 건(WAITING, 또는 `later` 유예 종료)에 `prepay_refund_check` 이벤트 생성. 정정·대체된 사건은 자동 제외하고 대기 중 확인을 새 사건으로 옮기거나 `superseded`로 접는다. 같은 키는 한 번만 |
+| `GET /api/passes/refund-checks` | 200 `{seen[], checks[]}` | 점검 키와 확인 문서 목록 |
+| `POST /api/cases/{case_id}/refund-check` `{"response": "received"\|"partial"\|"not_received"\|"later", "received_amount"?: int, "at"?: ISO8601}` | 200 `{case_id, pass_id, expected_refund_on, route, response, status, settles_all, silent_after, next_steps[], next_steps_detail[], installment_dispute, expected_refund_amount, received_amount, remaining_amount, snooze_until, responded_at, notifications[], catalog_codes[]}` | 아래 4분기 |
+| `POST /api/cases/{case_id}/re-request` | 201 새 `Draft` (`pending_approval`, `supersedes_draft_id`=보낸 초안) | 보낸 요청서가 없으면 409 `no_sent_draft`, 이미 다시 준비한 초안이 있으면 409 `pending_draft`(`draft_id`), 해결·대체 409 |
+
+H9 4분기:
+- **`received`** (네, 다 받았어요): `REFUND_RECEIVED`·`settles_all=true` 해결 기록, `status: "resolved"`·`silent_after: true`, `N30` 알림. 같은 이용권의 옛 N20·N28은 알림함에서 빠지고 이후 공지는 SILENT(`already_resolved`). 다시 눌러도 같은 결과
+- **`partial`** (일부만 받았어요, `received_amount` 필수): `settles_all=false`, `remaining_amount`=계약 기준 금액−받은 금액, `N29` 알림. 이용권은 해결되지 않고 N20은 남는다. 남은 금액에 새 예정일을 등록해 계속 챙길 수 있고, 이후 다 받으면 `received_amount`는 누적 합계·N30
+- **`not_received`** (아직 못 받았어요): `status: "follow_up"`, A12 후속 조치 `next_steps`(문자열 3단계) + `next_steps_detail`(구조화: `re_request` A12 · `card_installment` A13 · `consumer_agency` A12) + `installment_dispute`(남은 할부 회차·금액·다음 청구일) 저장. 새 예정일 재등록 허용. 같은 응답을 다시 보내면 `responded_at`을 덮어쓰지 않는다
+- **`later`** (잘 모르겠어요 · 나중에): `status: "snoozed"`, `snooze_until`=응답일+3일. N28은 숨고 그날(당일 포함) tick이 새 라운드 키(`…|r1`)로 다시 묻는다
+- 계약 기준 금액보다 큰 `partial` 금액은 422 `invalid_amount`
+- 정정·대체된 사건의 옛 N28·N20은 알림함에서 즉시 빠진다. 정정 사건에 환불 경로가 있으면 확인 문서를 새 사건으로 옮기고, 없으면 `superseded`로 접는다
+- `PREPAY_FOLLOWUP`: 모의 발송함에 저장된 요청서의 발송일(KST)+7일이 지나도록 답이 없으면(해결 기록·H9 응답·정정·해결 이용권 제외) tick이 이벤트를 만들고 알림함에 `N27`(\"가게 답변이 아직 없어요\")으로 보인다
+- `POST /api/cases/{case_id}/re-request`: 보낸 요청서(모의 발송함) 본문의 날짜(ISO·점·슬래시·한글 날짜)만 오늘(KST)로 바꿔 새 초안을 만든다. 본문에 날짜가 없으면 `요청일: YYYY-MM-DD`를 덧붙인다. N25 알림을 남기고 원래 보낸 초안은 모의 발송 기록으로 남는다
+
+### 스키마
+- `cd backend && uv run python -m app.schemas.export` 실행 (`RefundCheck`·`RefundFollowUp`·`RefundResponseRecord`·`PushSubscription` 추가, `EventEnvelope`에 `prepay_followup`·`prepay_refund_check` 이벤트 종류 추가). 프론트·API 클라이언트용 `docs/schemas/` 갱신
+
+
+## Deep Agents 교차 검토 (폐업 공지 흐름)
+
+`POST /api/notices`로 들어온 공지가 결정형 경로(분류 → 사업자 상태 → 계약 → Personal → 근거 검증 → 쿨다운)를
+통과해 ACTION으로 요청서를 만들기 직전, `deep_review` 노드가 Deep Agents 메인 에이전트(하위 contract_checker ·
+rules_researcher · request_writer)를 실행한다 (`app/graph/notice_graph.py`, `app/agents/main_agent.py`).
+
+- `OPENAI_API_KEY`가 있고 `DEEP_AGENT_NOTICE_REVIEW=true`(기본)일 때만 돈다. 키가 없으면 처리 기록에 "실행하지 않았어요"만 남긴다
+- 낮추기만 한다: 실패·예산 초과·빈 응답 → 요청서 없이 HOLD(`execution_failed`). 성공해도 판정·금액·인용은 바꾸지 않는다
+- 결과는 세션 문서 `deep_review`(case_id)에 위임 수·도구 호출·요약으로 남고, LangSmith 추적 메타데이터 `deep_agents`가 붙는다

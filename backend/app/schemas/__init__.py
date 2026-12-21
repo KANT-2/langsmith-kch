@@ -9,6 +9,10 @@
 - event.py   EventEnvelope (공지·차용 대화·상대 응답·기한·상환을 담는 공통 이벤트 봉투)
 - loan.py    차용 LoanAgreement·Repayment, LoanCase, LoanArtifact, 양측 확인, 모의 발송함·응답
 - export.py  모델별 JSON Schema → docs/schemas/<모델>.schema.json (프론트 타입·fixtures 검사)
+- voice.py   VoiceTranscription·VoiceBriefingRequest/Response·AgentChatRequest/Response·
+             PendingConfirmation (Wave 4 / 07)
+- connectors.py ConnectorStatus·GmailSyncResponse·CalendarEventsResponse·DriveFile·
+             MCPServer*/MCPTool* (Wave 4 / 08)
 
 필드 이름은 영어 snake_case, 돈은 int(원), 날짜는 "YYYY-MM-DD".
 """
@@ -38,6 +42,30 @@ from .common import (
     Route,
     Won,
 )
+from .connectors import (
+    CalendarEvent,
+    CalendarEventsResponse,
+    ConnectorStatus,
+    ConnectorStatusList,
+    DriveFile,
+    DriveFileList,
+    DriveImportRequest,
+    GmailSyncRequest,
+    GmailSyncResponse,
+    MCPServerCreate,
+    MCPServerList,
+    MCPServerView,
+    MCPToolCallRequest,
+    MCPToolCallResult,
+    MCPToolSpec,
+    MCPToolView,
+    NoticeCandidate,
+)
+from .cooldown import (
+    CooldownCondition,
+    DeclineSource,
+    RecommendationDecline,
+)
 from .event import EventEnvelope, EventKind, SourceKind
 from .loan import (
     ActorRole,
@@ -62,7 +90,15 @@ from .loan import (
     RepaymentStatus,
     ResponseChoice,
 )
-from .notice import Notice, NoticeChannel, NoticeClassification
+from .memory import Memory, MemoryScope, MemoryTier
+from .notice import (
+    Notice,
+    NoticeChannel,
+    NoticeClassification,
+    NoticeSourceTrust,
+    SourceTrust,
+    strongest_trust,
+)
 from .pass_ import (
     Business,
     Contract,
@@ -76,7 +112,46 @@ from .pass_ import (
     ResolutionKind,
     Usage,
 )
-from .personal import AgreementKind, AgreementRef, Goal, PersonalProfile, Preference, Tone
+from .pass_intake import (
+    BusinessCreate,
+    ContractCreate,
+    IntakeConfirmIn,
+    MemberCreate,
+    PassCreate,
+    PassPatch,
+    PaymentCreate,
+    UsageCreate,
+    UsageRecordIn,
+)
+from .personal import (
+    AgreementKind,
+    AgreementRef,
+    Goal,
+    PersonalProfile,
+    Preference,
+    QuietHours,
+    Tone,
+)
+from .push import PushKeys, PushSubscription, PushSubscriptionIn
+from .refund import (
+    InstallmentDispute,
+    RefundCheck,
+    RefundCheckReply,
+    RefundCheckStatus,
+    RefundFollowUp,
+    RefundResponseRecord,
+)
+from .voice import (
+    AgentChatRequest,
+    AgentChatResponse,
+    AgentToolCall,
+    BlockedAction,
+    ChatBudget,
+    PendingConfirmation,
+    VoiceBriefingRequest,
+    VoiceBriefingResponse,
+    VoiceTranscription,
+)
 from .writer import RequestWriterInput, RequestWriterOutput, WriterDraft
 
 EXPORTED_MODELS = [
@@ -99,6 +174,46 @@ EXPORTED_MODELS = [
     LoanConfirmation,
     LoanOutboxItem,
     CounterpartyResponse,
+    RefundCheck,
+    RecommendationDecline,
+    # Wave 1: 이용권 입력·기억
+    Memory,
+    PassCreate,
+    PassPatch,
+    UsageRecordIn,
+    # Wave 4: 음성 에이전트
+    VoiceTranscription,
+    VoiceBriefingRequest,
+    VoiceBriefingResponse,
+    AgentChatRequest,
+    AgentChatResponse,
+    AgentToolCall,
+    PendingConfirmation,
+    BlockedAction,
+    ChatBudget,
+    # Wave 4: 외부 데이터 연결
+    ConnectorStatus,
+    ConnectorStatusList,
+    GmailSyncRequest,
+    GmailSyncResponse,
+    NoticeCandidate,
+    CalendarEvent,
+    CalendarEventsResponse,
+    DriveFile,
+    DriveFileList,
+    DriveImportRequest,
+    MCPServerCreate,
+    MCPServerView,
+    MCPServerList,
+    MCPToolSpec,
+    MCPToolView,
+    MCPToolCallRequest,
+    MCPToolCallResult,
+    # Wave 3: 환불 후속 · Web Push
+    RefundCheck,
+    RefundResponseRecord,
+    RefundFollowUp,
+    PushSubscription,
 ]
 
 __all__ = [
@@ -109,7 +224,9 @@ __all__ = [
     "ConfirmChoice",
     "ConfirmTargetKind",
     "ConfirmationState",
+    "CooldownCondition",
     "CounterpartyResponse",
+    "DeclineSource",
     "EventEnvelope",
     "EventKind",
     "FundedStatus",
@@ -125,12 +242,26 @@ __all__ = [
     "LoanRole",
     "LoanSnapshot",
     "LoanStatus",
+    "Memory",
+    "MemoryScope",
+    "MemoryTier",
     "PersonalProfile",
     "Preference",
+    "QuietHours",
+    "BusinessCreate",
+    "ContractCreate",
+    "IntakeConfirmIn",
+    "MemberCreate",
+    "PassCreate",
+    "PassPatch",
+    "PaymentCreate",
+    "UsageCreate",
+    "UsageRecordIn",
     "Repayment",
     "RepaymentStatus",
     "ResponseChoice",
     "SourceKind",
+    "SourceTrust",
     "Tone",
     "Business",
     "Case",
@@ -148,10 +279,37 @@ __all__ = [
     "Installment",
     "Member",
     "MoneySummary",
+    "AgentChatRequest",
+    "AgentChatResponse",
+    "AgentToolCall",
+    "BlockedAction",
+    "CalendarEvent",
+    "CalendarEventsResponse",
+    "ChatBudget",
+    "ConnectorStatus",
+    "ConnectorStatusList",
+    "DriveFile",
+    "DriveFileList",
+    "DriveImportRequest",
+    "GmailSyncRequest",
+    "GmailSyncResponse",
+    "MCPServerCreate",
+    "MCPServerList",
+    "MCPServerView",
+    "MCPToolCallRequest",
+    "MCPToolCallResult",
+    "MCPToolSpec",
+    "MCPToolView",
     "Notice",
+    "NoticeCandidate",
     "NoticeChannel",
     "NoticeClassification",
+    "NoticeSourceTrust",
     "NoticeType",
+    "PendingConfirmation",
+    "VoiceBriefingRequest",
+    "VoiceBriefingResponse",
+    "VoiceTranscription",
     "OutboxItem",
     "Pass",
     "Payment",
@@ -159,11 +317,22 @@ __all__ = [
     "ProgressEvent",
     "ProgressStep",
     "ProvidedInfo",
+    "InstallmentDispute",
+    "PushKeys",
+    "PushSubscription",
+    "PushSubscriptionIn",
     "ReasonCode",
+    "RecommendationDecline",
     "Record",
+    "RefundCheck",
+    "RefundCheckReply",
+    "RefundCheckStatus",
+    "RefundFollowUp",
+    "RefundResponseRecord",
     "RequestWriterInput",
     "RequestWriterOutput",
     "RecordKind",
+    "strongest_trust",
     "Resolution",
     "ResolutionKind",
     "Route",

@@ -1,0 +1,50 @@
+{
+  "pass": 6,
+  "fail": 1,
+  "cases": {
+    "reservation_only": {
+      "decision": true,
+      "only_business": true,
+      "single_c9_draft": true,
+      "describes_confirmed_effect_only": true,
+      "no_refund_or_installment": true,
+      "no_outbox_before_approval": true
+    },
+    "deadline_only": {
+      "decision": true,
+      "only_business": true,
+      "single_c9_draft": true,
+      "describes_confirmed_effect_only": true,
+      "no_refund_or_installment": true,
+      "no_outbox_before_approval": true
+    },
+    "sessions_only": {
+      "decision": true,
+      "only_business": true,
+      "single_c9_draft": true,
+      "describes_confirmed_effect_only": true,
+      "no_refund_or_installment": true,
+      "no_outbox_before_approval": true
+    },
+    "possibility": {
+      "decision": true,
+      "no_draft": true,
+      "no_outbox": true
+    },
+    "no_impact": {
+      "decision": true,
+      "no_draft": true,
+      "no_outbox": true
+    },
+    "contradiction": {
+      "decision": false,
+      "no_draft": false,
+      "no_outbox": true
+    },
+    "missing_c9": {
+      "decision": true,
+      "no_draft": true,
+      "no_outbox": true
+    }
+  }
+}

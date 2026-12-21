@@ -207,7 +207,7 @@ def test_exported_schema_accepts_valid_fixtures():
     [
         ("Pass", {"pass_id": 17, "extra": "x"}),  # 리뷰 003 반례
         ("Pass", {**load("pass_user_a.json"), "typo": 1}),
-        ("Notice", {**load("notice_closure.json"), "channel": "email"}),
+        ("Notice", {**load("notice_closure.json"), "channel": "fax"}),
         (
             "NoticeClassification",
             {"notice_type": "closed", "is_official": True, "evidence_quote": "x"},

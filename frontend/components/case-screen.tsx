@@ -85,8 +85,7 @@ export function CaseScreen({ id }: { id: string }) {
   }
   const clauses = pass?.contract.clauses?.filter(c => !c.text.includes("데이터·도메인이 채움"));
   const cites = drafts.flatMap((d) => d.citations || []).filter((c, i, all) => all.findIndex((other) => other.citation_id === c.citation_id) === i);
-  return <ProductShell current="/">
-    <Link href="/" className="sj-btn sj-btn--text">← 홈으로</Link>
+  return <ProductShell current="/" back="/" title="내 이용권 확인"><div className="sj td-sj">
     <SectionHeader level="display" eyebrow="내 이용권 확인" title={data?.summary || "내 이용권과 대조하고 있어요"} />
     {error && <div className="product-section" ref={el => { el?.scrollIntoView({ block: "nearest" }); }}><Banner title={error}>
       {missing.length > 0 && <Checklist items={missing.map((label) => ({ label: missingLabel(label), checked: false }))} />}
@@ -98,6 +97,8 @@ export function CaseScreen({ id }: { id: string }) {
       <ProgressSteps steps={events.filter((e) => STEPS.includes(e.step as typeof STEPS[number])).map((e) => ({ event: e.step, label: STEP_LABELS[STEPS.indexOf(e.step as typeof STEPS[number])], state: "done" }))} />
     </section> : <>
       <div className="product-section"><DecisionChip decision={data.decision} /> {pass?.member.display_name} · {pass?.contract.product_name}</div>
+      {data.decision === "ACTION" && !latestCase && <div className="product-section"><Callout lead="환불 확인">가게가 환불 날짜를 약속했다면 적어 두세요. 그날이 지나면 받았는지 여쭤볼게요.
+        {" "}<Link className="sj-btn sj-btn--text" href={`/cases/${encodeURIComponent(id)}/refund`}>환불 예정일·받았는지 기록하기</Link></Callout></div>}
       {data.classification?.evidence_quote && <blockquote className="notice-quote"><strong>받은 소식 발췌</strong><p>{data.classification.evidence_quote}</p></blockquote>}
       {data.supersedes_case_id && <div className="product-section"><Banner title="정정 공지를 기준으로 다시 확인했어요.">이전 요청서는 사용할 수 없어요.</Banner></div>}
       {data.decision !== "ACTION" ? <div className="product-section"><Banner tone={data.decision === "SILENT" ? "quiet" : "warn"} title={data.decision === "SILENT" ? "새 할 일을 만들지 않았어요." : holdTitle(data.reasons)}>{data.summary}</Banner>
@@ -143,5 +144,5 @@ export function CaseScreen({ id }: { id: string }) {
       <p>{selected?.title}</p>
       {!!selected?.missing_info?.length && <Callout lead="채워야 할 것">{selected.missing_info.map(missingLabel).join(" · ")}</Callout>}<div className="product-draft-body">{selected?.body}</div><Callout>{MOCK_SEND_NOTICE}</Callout>
     </Sheet>
-  </ProductShell>;
+  </div></ProductShell>;
 }

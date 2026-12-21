@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { activeCases, recordLabel } from "./inbox.ts";
+import { activeCases, activeCasesWithFailures, isLoanCaseId, recordDetail, recordLabel } from "./inbox.ts";
 import type { Case, Draft, Record as Log } from "./types.ts";
 import { api, deleteSession } from "./api.ts";
 
@@ -12,6 +12,34 @@ test("home hides quiet, replaced and resolved cases; keeps pending drafts and ho
     async id => [{status:id === "3" ? "mock_sent" : "pending_approval"} as Draft]);
   assert.deepEqual(result.map(c => c.case_id), ["4","1"]);
   assert.equal(recordLabel({kind:"decided",message:"ACTION: 준비"} as Log), "준비");
+});
+
+test("home skips loan cases and survives one failed case read", async () => {
+  // 빌려준 돈 사건(loancase-…)은 /api/cases 에 없으니 아예 부르지 않아요. 공지 사건 하나가 실패해도 나머지는 보여요.
+  const asked: string[] = [];
+  const logs = ["case-1", "loancase-9", "case-2"].map(case_id => ({ case_id, kind: "decided" } as Log));
+  const result = await activeCasesWithFailures(logs, async id => {
+    asked.push(id);
+    if (id === "case-1") throw new Error("404");
+    return { case_id: id, decision: "HOLD", supersedes_case_id: null } as Case;
+  }, async () => []);
+  assert.deepEqual(asked.sort(), ["case-1", "case-2"]);
+  assert.deepEqual(result.cases.map(c => c.case_id), ["case-2"]);
+  assert.equal(result.failed, 1);
+  assert.equal(isLoanCaseId("loancase-abc"), true);
+  assert.equal(isLoanCaseId("case-abc"), false);
+  assert.equal(isLoanCaseId(null), false);
+});
+
+test("record labels hide decision codes", () => {
+  assert.equal(recordLabel({ kind: "decided", message: "[차용 ACTION] 약속을 저장했어요" } as Log), "약속을 저장했어요");
+  assert.equal(recordLabel({ kind: "decided", message: "HOLD: 확인해 주세요" } as Log), "확인해 주세요");
+  const tech = { kind: "decided", message: "근거 조항 5건 확인 (card_company: 검색 상위 8에 필수 조항 2/3)" } as Log;
+  assert.equal(recordLabel(tech), "근거 조항 5건을 확인했어요");
+  assert.equal(recordDetail(tech), tech.message);
+  assert.equal(recordLabel({ kind: "decided", message: "Personal 미실행 (모델 키 없음)" } as Log), "내 기억과 설정을 정해진 규칙으로 확인했어요");
+  assert.equal(recordDetail({ kind: "decided", message: "ACTION: 준비" } as Log), null);
+  assert.equal(recordLabel({ kind: "decided", message: "H9 환불 확인: 일부만 받았어요 → 300,000원 받음" } as Log), "환불 확인 · 일부만 받았어요 · 300,000원 받음");
 });
 
 test("parallel reads share one session, expired approval is not replayed, DELETE supports 204", async t => {

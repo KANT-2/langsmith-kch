@@ -1,0 +1,149 @@
+"""스케줄러 실행기 (Wave 2 / 03).
+
+단일 실행 보장:
+- 프로세스 안: threading.Lock(비차단) — 이미 도는 tick이 있으면 건너뛴다
+- 프로세스 사이(Postgres): `pg_try_advisory_lock(hashtextextended(lock_key, 0))` —
+  여러 Render 인스턴스·Cron Job이 동시에 호출해도 한 번만 실행된다
+- Render Cron Job 또는 외부 워커는 `POST /api/internal/tick`을 호출한다
+  (헤더 `X-Internal-Tick-Token` 또는 `INTERNAL_TICK_TOKEN`, 서버 토큰 미설정 시 로컬/테스트 허용)
+- `SCHEDULER_ENABLED=true`이면 웹 프로세스 안에서 asyncio 백그라운드 루프가 같은 실행기를
+  주기적으로 부른다
+"""
+
+from __future__ import annotations
+
+import asyncio
+import hmac
+import logging
+import threading
+from collections.abc import Iterator
+from contextlib import contextmanager
+from typing import Any
+
+log = logging.getLogger(__name__)
+
+
+def token_allowed(provided: str | None, expected: str) -> bool:
+    """INTERNAL_TICK_TOKEN 검증. 서버에 토큰이 없으면 로컬·테스트로 보고 허용한다."""
+    if not expected:
+        return True
+    if not provided:
+        return False
+    return hmac.compare_digest(str(provided), str(expected))
+
+
+class TickRunner:
+    """단일 실행 보장 실행기. `run_once`가 실제 tick을 돌리고 요약을 돌려준다."""
+
+    def __init__(self, registry: Any, *, lock_key: str = "kch-scheduler-tick") -> None:
+        self.registry = registry
+        self.lock_key = lock_key
+        self._lock = threading.Lock()
+        self.last_report: dict[str, Any] | None = None
+
+    @contextmanager
+    def _advisory_lock(self) -> Iterator[bool]:
+        pool = getattr(self.registry, "pool", None)
+        if pool is None:  # 메모리 세션 레지스트리 → 프로세스 lock만
+            yield True
+            return
+        with pool.connection() as conn:
+            row = conn.execute(
+                "SELECT pg_try_advisory_lock(hashtextextended(%s, 0))", (self.lock_key,)
+            ).fetchone()
+            got = bool(row and row[0])
+            try:
+                yield got
+            finally:
+                if got:
+                    conn.execute(
+                        "SELECT pg_advisory_unlock(hashtextextended(%s, 0))", (self.lock_key,)
+                    )
+
+    def run_once(
+        self,
+        *,
+        as_of: Any = None,
+        replay_id: str | None = None,
+        session_ids: list[str] | None = None,
+    ) -> dict:
+        from app.scheduler import tick
+
+        if not self._lock.acquire(blocking=False):
+            return {"executed": False, "reason": "busy"}
+        try:
+            with self._advisory_lock() as got:
+                if not got:
+                    return {"executed": False, "reason": "locked_elsewhere"}
+                report = tick.run_tick(
+                    self.registry, as_of=as_of, replay_id=replay_id, session_ids=session_ids
+                )
+            out = {"executed": True, **report}
+            self.last_report = out
+            return out
+        finally:
+            self._lock.release()
+
+
+async def scheduler_loop(runner: TickRunner, interval_s: float, *, max_runs: int | None = None):
+    """SCHEDULER_ENABLED일 때 도는 asyncio 루프. 테스트는 max_runs로 한 바퀴만 돌린다."""
+    runs = 0
+    while max_runs is None or runs < max_runs:
+        try:
+            await asyncio.to_thread(runner.run_once)
+        except asyncio.CancelledError:
+            raise
+        except Exception:  # 한 번의 실패가 루프를 멈추지 않게
+            log.exception("스케줄러 tick 실패")
+        runs += 1
+        if max_runs is not None and runs >= max_runs:
+            break
+        await asyncio.sleep(max(1.0, float(interval_s)))
+
+
+def install(app, settings: Any = None) -> TickRunner:
+    """앱 시작 시 실행기를 만들고, SCHEDULER_ENABLED면 백그라운드 루프를 등록한다."""
+    if settings is None:
+        from app.config import get_settings
+
+        settings = get_settings()
+    runner = TickRunner(
+        app.state.sessions,
+        lock_key=getattr(settings, "scheduler_pg_lock_key", "kch-scheduler-tick"),
+    )
+    app.state.tick_runner = runner
+    app.state.internal_tick_token = getattr(settings, "internal_tick_token", "")
+    if not getattr(settings, "scheduler_enabled", False):
+        return runner
+
+    from contextlib import asynccontextmanager
+
+    @asynccontextmanager
+    async def _span():
+        task = asyncio.create_task(
+            scheduler_loop(runner, getattr(settings, "scheduler_interval_s", 300))
+        )
+        app.state.scheduler_task = task
+        try:
+            yield
+        finally:
+            task.cancel()
+            try:
+                await task
+            except (asyncio.CancelledError, Exception):
+                pass
+
+    async def _startup():
+        cm = _span()
+        await cm.__aenter__()
+        app.state._scheduler_cm = cm
+
+    async def _shutdown():
+        cm = getattr(app.state, "_scheduler_cm", None)
+        if cm is not None:
+            await cm.__aexit__(None, None, None)
+            app.state._scheduler_cm = None
+
+    app.add_event_handler("startup", _startup)
+    app.add_event_handler("shutdown", _shutdown)
+    return runner

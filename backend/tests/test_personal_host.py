@@ -27,11 +27,11 @@ def model():
     app.state.personal_model = None
 
 
-def test_without_model_personal_is_recorded_as_not_run(client):
+def test_without_model_personal_falls_back_to_deterministic_policy(client):
     app.state.personal_model = None
     case = notice(client)["case"]
     assert case["decision"] == "ACTION"
-    assert any("Personal 미실행" in m for m in _records(client, case["case_id"]))
+    assert any("Personal 결정형 폴백" in m for m in _records(client, case["case_id"]))
 
 
 def test_personal_is_called_on_the_http_path_and_action_stays(client, model):
@@ -51,12 +51,13 @@ def test_personal_hold_downgrades_and_no_drafts(client, model):
     assert client.get("/api/outbox").json() == []
 
 
-def test_personal_failure_is_recorded_but_does_not_block(client, model):
+def test_personal_failure_is_recorded_and_promotes_to_hold(client, model):
     model(TimeoutError("model timeout"))
     case = notice(client)["case"]
-    assert case["decision"] == "ACTION" and case["draft_ids"]
+    assert case["decision"] == "HOLD" and case["reasons"] == ["execution_failed"]
+    assert case["draft_ids"] == [] and client.get("/api/outbox").json() == []
     msgs = _records(client, case["case_id"])
-    assert any("Personal" in x and ("실패" in x or "execution_failed" in x) for x in msgs)
+    assert any("Personal" in x and "HOLD 승격" in x for x in msgs)
 
 
 def test_personal_never_upgrades_a_silent_or_hold(client, model):
@@ -71,7 +72,7 @@ def test_personal_never_upgrades_a_silent_or_hold(client, model):
     [
         ({"decision": "ACTION", "reason": "closure_with_remaining"}, False, None, None),
         ({"decision": "HOLD", "reason": "citation_not_verified"}, False, None, None),
-        ({"decision": "HOLD", "reason": "execution_failed"}, False, None, None),
+        ({"decision": "HOLD", "reason": "execution_failed"}, True, "HOLD", "execution_failed"),
         ({"decision": "HOLD", "reason": "impact_unknown"}, True, "HOLD", "impact_unknown"),
         ({"decision": "SILENT", "reason": "no_remaining_sessions"}, True, "SILENT", None),
         # 공용 이유가 아닌 SILENT는 HOLD로 (잘못된 SILENT 방지)
@@ -87,11 +88,12 @@ def test_to_verdict(plan, follow, decision, reason):
         assert [r.value for r in v.reasons] == [reason]
 
 
-def test_failure_never_follows():
+def test_failure_never_follows_as_action():
     v = personal_step.to_verdict(
         {"plan": {"decision": "HOLD", "reason": "impact_unknown"}, "failure": "TimeoutError"}
     )
-    assert v.follow is False
+    assert v.follow is True and v.decision.value == "HOLD"
+    assert [r.value for r in v.reasons] == ["execution_failed"]
 
 
 def test_input_is_server_verified():

@@ -119,6 +119,17 @@
           ],
           "default": null
         },
+        "quiet_hours": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/QuietHours"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
         "confirmed_at": {
           "anyOf": [
             {
@@ -146,6 +157,31 @@
       "title": "Preference",
       "type": "object"
     },
+    "QuietHours": {
+      "additionalProperties": false,
+      "description": "조용한 시간 (알림 정책 §시간). 기본 21:00~09:00, 이 시간에는 일반 알림을 보내지 않는다.\n\n자정을 넘는 구간(start > end)도 지원한다. start == end는 잘못된 설정이다.",
+      "properties": {
+        "enabled": {
+          "default": true,
+          "title": "Enabled",
+          "type": "boolean"
+        },
+        "start": {
+          "default": "21:00:00",
+          "format": "time",
+          "title": "Start",
+          "type": "string"
+        },
+        "end": {
+          "default": "09:00:00",
+          "format": "time",
+          "title": "End",
+          "type": "string"
+        }
+      },
+      "title": "QuietHours",
+      "type": "object"
+    },
     "Tone": {
       "description": "상대에게 보내는 문구의 말투. 추천 순서·표현만 바꾼다. 미정은 None.",
       "enum": [
@@ -169,6 +205,18 @@
       "title": "Profile Version",
       "type": "integer"
     },
+    "display_name": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Display Name"
+    },
     "default_tone": {
       "anyOf": [
         {
@@ -179,6 +227,16 @@
         }
       ],
       "default": null
+    },
+    "quiet_hours": {
+      "$ref": "#/$defs/QuietHours"
+    },
+    "daily_notification_limit": {
+      "default": 1,
+      "maximum": 10,
+      "minimum": 0,
+      "title": "Daily Notification Limit",
+      "type": "integer"
     },
     "preferences": {
       "default": [],

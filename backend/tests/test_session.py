@@ -52,7 +52,8 @@ def guest() -> TestClient:
 
 
 def finished_case(c: TestClient) -> dict:
-    acc = c.post("/api/notices", json={"pass_id": "pass-a", "body": CLOSURE}).json()
+    payload = {"pass_id": "pass-a", "body": CLOSURE, "source_trust": "official"}
+    acc = c.post("/api/notices", json=payload).json()
     case = c.get(acc["case_url"])
     assert case.status_code == 200, case.text
     return case.json()

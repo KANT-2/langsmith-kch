@@ -6,3 +6,6 @@ backend/.venv
 **/__pycache__
 **/.pytest_cache
 **/.ruff_cache
+# 로컬 비밀 파일은 이미지에 넣지 않는다 (Render는 대시보드 환경변수로 받는다)
+**/.env
+**/.env.*

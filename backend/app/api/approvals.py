@@ -17,10 +17,11 @@
 
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel, Field
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
 
 from app.approval import service
-from app.schemas import Draft
+from app.approval.store import now
+from app.schemas import Draft, DraftStatus
 
 from .deps import Store
 
@@ -40,6 +41,18 @@ class InfoValueIn(BaseModel):
 
 class InfoIn(BaseModel):
     items: list[InfoValueIn] = Field(min_length=1, max_length=20)
+
+
+class SentIn(BaseModel):
+    sent_at: AwareDatetime | None = None  # 사용자가 직접 보낸 시각. 비우면 지금
+
+
+class RejectIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    at: AwareDatetime | None = None  # 거절 시각. 비우면 지금. 거절한 추천 7일 쿨다운 기준
+
+
+SENT_DOC = "draft_sent"
 
 
 def _call(fn, store, draft_id: str, *args):
@@ -62,6 +75,32 @@ def get_draft(draft_id: str, store: Store) -> Draft:
     return d
 
 
+@router.post("/{draft_id}/sent")
+def mark_sent(draft_id: str, store: Store, body: SentIn | None = None):
+    """‘보냈어요’ — 사용자가 직접 보냈다고 알려 준 요청서. 7일 미답변 재확인에 쓴다.
+
+    모의 발송(approve)과 따로 기록한다. 실제 발송은 하지 않는다.
+    """
+    with store.lock:
+        d = store.get_draft(draft_id)
+        if d is None:
+            raise HTTPException(404, f"요청서 없음: {draft_id}")
+        if d.status in (DraftStatus.REJECTED, DraftStatus.INVALIDATED, DraftStatus.SUPERSEDED):
+            return JSONResponse(
+                {
+                    "error": d.status.value,
+                    "detail": "이미 끝난 요청서는 보냈어요로 기록할 수 없어요",
+                },
+                status_code=409,
+            )
+        hit = store.get_doc(SENT_DOC, draft_id)
+        if hit is not None:
+            return {"draft_id": draft_id, "sent_at": hit[1]["sent_at"], "recorded": True}
+        at = body.sent_at if body is not None and body.sent_at is not None else now()
+        store.put_doc(SENT_DOC, draft_id, {"draft_id": draft_id, "sent_at": at.isoformat()})
+    return {"draft_id": draft_id, "sent_at": at.isoformat(), "recorded": True}
+
+
 @router.post("/{draft_id}/approve", response_model=Draft)
 def approve(draft_id: str, store: Store, request: Request):
     """보내는 값 없음. 두 번 눌러도 같은 결과, 모의 발송함 1건."""
@@ -75,8 +114,10 @@ def approve(draft_id: str, store: Store, request: Request):
 
 
 @router.post("/{draft_id}/reject", response_model=Draft)
-def reject(draft_id: str, store: Store):
-    return _call(service.reject, store, draft_id)
+def reject(draft_id: str, store: Store, body: RejectIn | None = None):
+    """거절. 거절한 추천 7일 쿨다운(declined_until)을 같이 기록한다 (app/passes/cooldown.py)."""
+    at = body.at if body is not None else None
+    return _call(service.reject, store, draft_id, at)
 
 
 @router.put("/{draft_id}", response_model=Draft, status_code=201)

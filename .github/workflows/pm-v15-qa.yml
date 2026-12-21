@@ -1,0 +1,77 @@
+name: PM v15 isolated QA
+on:
+  pull_request:
+    branches: ['fix/pm-v15-release-qa']
+permissions:
+  contents: read
+jobs:
+  evaluate:
+    if: github.head_ref == 'qa/pm-v15-1221-95f59fb'
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v6
+      - run: cd backend && uv sync --frozen
+      - name: Compare main with identical inputs and runner
+        uses: actions/checkout@v4
+        with:
+          ref: d85cb51697e43b21fd22f0eb4921b9a7a8a288b3
+          path: baseline
+          persist-credentials: false
+      - name: Independent main observations
+        run: |
+          mv baseline "$RUNNER_TEMP/baseline"
+          cd "$RUNNER_TEMP/baseline/backend"
+          for task in stub_pack_runner api_acceptance_v14; do
+            code=0
+            "$GITHUB_WORKSPACE/backend/.venv/bin/python" "$GITHUB_WORKSPACE/docs/pm/$task.py" --backend . > /tmp/main-$task.json || code=$?
+            echo "baseline $task exit=$code"
+            python - "$task" <<'PY'
+          import sys,json
+          try:
+              d=json.load(open('/tmp/main-'+sys.argv[1]+'.json'))
+              print('BASE_TOTAL',d['counts'],d['candidate_head'])
+              print('BASE_ROWS',json.dumps({r.get('case_id',r.get('id')):r['status'] for r in d['rows']}))
+          except ValueError:
+              print('No baseline JSON')
+          PY
+          done
+      - name: Evaluate offline ASGI and TCP
+        working-directory: backend
+        run: |
+          for task in stub_pack_runner api_acceptance_v14; do
+            code=0
+            uv run python ../docs/pm/$task.py --backend . > /tmp/$task.json || code=$?
+            echo "$task exit=$code"
+            python - "$task" <<'PY'
+          import sys,json
+          d=json.load(open('/tmp/'+sys.argv[1]+'.json'))
+          print('PM_TOTAL',d['counts'],d.get('safety_counts',d.get('blockers',{}).get('mandatory_safety_counts')),d['manifest_sha256'])
+          print('PM_CHECKS',d.get('named_checks',{}))
+          assert len(d['rows'])==93
+          for row in d['rows']:
+              k=row.get('case_id',row.get('id'))
+              if True:
+                  print('PM_ROW',k,json.dumps(row,ensure_ascii=False,separators=(',',':')))
+          PY
+          done
+          python - <<'PY'
+          import json
+          for task in ('stub_pack_runner','api_acceptance_v14'):
+              d=json.load(open('/tmp/'+task+'.json'))
+              if d['counts'].get('pass')!=93 or any(not x['passed'] for x in d.get('named_checks',{}).values()):
+                  raise SystemExit('Full acceptance incomplete. Review both reports above.')
+          PY
+  frontend-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: cd frontend && npm ci && npm test

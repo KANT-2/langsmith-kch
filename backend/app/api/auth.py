@@ -1,0 +1,168 @@
+"""계정 로그인 (Wave 1 / 06).
+
+흐름:
+  GET  /api/auth/google/login     → provider 동의 화면(로컬은 stub)으로 302
+  GET  /api/auth/google/callback  → 코드 교환 → 계정 연결 → 게스트 데이터 승계 → 세션 쿠키
+  POST /api/auth/logout           → 쿠키 끊기 (사용자 데이터는 계정에 남음)
+  GET  /api/me                    → 지금 로그인한 사용자 (게스트면 authenticated=false)
+
+게스트 흐름은 그대로다. 로그인하지 않으면 예전처럼 kch_session 쿠키 하나로 동작한다.
+"""
+
+import secrets
+
+from fastapi import APIRouter, Request, Response
+from fastapi.responses import JSONResponse, RedirectResponse
+
+from app.auth import OAuthError, make_provider, new_pkce_pair
+from app.config import get_settings
+from app.session import COOKIE
+
+from .deps import Store
+
+router = APIRouter(prefix="/api", tags=["auth"])
+
+STATE_COOKIE = "kch_oauth_state"
+NOT_CONFIGURED = {"error": "oauth_not_configured", "detail": "로그인 설정이 아직 없어요"}
+
+
+def split_state_cookie(raw: str) -> tuple[str, str]:
+    """state 쿠키 = "<state>.<PKCE verifier>". 둘 다 token_urlsafe라 '.'이 들어가지 않는다."""
+    state, _, verifier = raw.partition(".")
+    return state, verifier
+
+
+def _base_url(request: Request) -> str:
+    s = get_settings()
+    return (s.app_base_url or str(request.base_url)).rstrip("/")
+
+
+def _callback_url(request: Request) -> str:
+    return f"{_base_url(request)}/api/auth/google/callback"
+
+
+def _provider(request: Request):
+    return getattr(request.app.state, "oauth_provider", None) or make_provider(get_settings())
+
+
+def _set_cookie(response: Response, key: str, value: str, *, max_age: int | None = None) -> None:
+    s = get_settings()
+    response.set_cookie(
+        key,
+        value,
+        max_age=max_age,
+        httponly=True,
+        samesite=s.session_cookie_samesite,
+        secure=s.session_cookie_secure,
+        path="/",
+    )
+
+
+def _clear_cookie(response: Response, key: str) -> None:
+    s = get_settings()
+    response.delete_cookie(
+        key,
+        path="/",
+        httponly=True,
+        samesite=s.session_cookie_samesite,
+        secure=s.session_cookie_secure,
+    )
+
+
+@router.get("/auth/google/login")
+def google_login(request: Request):
+    """OAuth 동의 화면으로 보낸다. state·PKCE verifier는 HttpOnly 쿠키에 (CSRF·코드 주입 방지)."""
+    provider = _provider(request)
+    if not getattr(provider, "configured", True):
+        return JSONResponse(NOT_CONFIGURED, status_code=503)
+    state = secrets.token_urlsafe(24)
+    verifier, challenge = new_pkce_pair()
+    url = provider.authorization_url(state, _callback_url(request), challenge)
+    response = RedirectResponse(url, status_code=302)
+    _set_cookie(response, STATE_COOKIE, f"{state}.{verifier}", max_age=600)
+    return response
+
+
+@router.get("/auth/google/callback")
+def google_callback(request: Request):
+    """provider 콜백. state 확인 → 코드 교환 → 계정 연결 → 기준 세션 쿠키 설정."""
+    q = request.query_params
+    if err := q.get("error"):
+        return JSONResponse(
+            {"error": "oauth_denied", "detail": f"로그인이 취소됐거나 거부됐어요: {err}"},
+            status_code=400,
+        )
+    state = q.get("state") or ""
+    cookie_state, verifier = split_state_cookie(request.cookies.get(STATE_COOKIE) or "")
+    if (
+        not state
+        or not cookie_state
+        or not verifier
+        or not secrets.compare_digest(state, cookie_state)
+    ):
+        return JSONResponse(
+            {"error": "invalid_state", "detail": "로그인 요청이 만료됐거나 올바르지 않아요"},
+            status_code=400,
+        )
+    code = q.get("code")
+    if not code:
+        return JSONResponse(
+            {"error": "missing_code", "detail": "인가 코드가 없어요"}, status_code=400
+        )
+    provider = _provider(request)
+    if not getattr(provider, "configured", True):
+        return JSONResponse(NOT_CONFIGURED, status_code=503)
+    try:
+        identity = provider.exchange_code(code, _callback_url(request), verifier)
+    except OAuthError as e:
+        return JSONResponse({"error": "oauth_failed", "detail": str(e)}, status_code=e.status)
+
+    reg = request.app.state.sessions
+    try:
+        _user, session_id = reg.login_with_oauth(request.cookies.get(COOKIE), identity)
+    except Exception as e:  # CapacityFull 등
+        code_name = "capacity_full" if type(e).__name__ == "CapacityFull" else "login_failed"
+        return JSONResponse(
+            {"error": code_name, "detail": "지금은 로그인 세션을 만들 수 없어요"},
+            status_code=503,
+        )
+
+    s = get_settings()
+    target = s.auth_success_redirect or f"{_base_url(request)}/api/me"
+    response = RedirectResponse(target, status_code=302)
+    _set_cookie(response, COOKIE, session_id)
+    _clear_cookie(response, STATE_COOKIE)
+    return response
+
+
+@router.post("/auth/logout")
+def logout(request: Request):
+    """로그아웃. 사용자 데이터는 계정에 남겨 두고 쿠키만 끊는다."""
+    sid = request.cookies.get(COOKIE)
+    if sid:
+        request.app.state.sessions.logout(sid)
+    response = JSONResponse({"logged_out": True})
+    _clear_cookie(response, COOKIE)
+    return response
+
+
+@router.get("/me")
+def me(request: Request, store: Store):
+    """지금 세션의 주인. 게스트도 200을 돌려준다 (화면이 로그인 버튼을 그릴 수 있게)."""
+    sid = request.cookies.get(COOKIE)
+    user = request.app.state.sessions.user_for_session(sid)
+    if user is None:
+        return {
+            "authenticated": False,
+            "user": None,
+            "user_id": None,
+            "email": None,
+            "name": None,
+        }
+    return {
+        "authenticated": True,
+        "user": user.public(),
+        "user_id": user.user_id,
+        "email": user.email,
+        "name": user.name,
+    }
