@@ -3,6 +3,7 @@ import os
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
+from app.agents.main_agent import make_main_model
 from app.api import (
     approvals,
     auth,
@@ -71,6 +72,13 @@ app.state.evidence = EvidenceFinder(settings.rag_sources_dir)
 app.state.allow_incomplete = settings.allow_incomplete_approval
 # #20 Personal 판단 보조: 키가 있으면 공지 경로에서 부른다 (낮추기만, app/graph/personal_step.py)
 app.state.personal_model = make_personal_model(settings.openai_api_key, settings.openai_model)
+# Deep Agents 메인 + 하위 3역할: 키가 있고 DEEP_AGENT_NOTICE_REVIEW가 켜져 있으면 폐업 공지 흐름에서
+# 요청서를 만들기 직전에 교차 검토한다 (실패하면 HOLD로 낮추기만, app/graph/notice_graph.py)
+app.state.main_model = (
+    make_main_model(settings.openai_api_key, settings.openai_model)
+    if settings.deep_agent_notice_review
+    else None
+)
 # 사업자 상태 조회: NTS_SERVICE_KEY가 있으면 국세청, 없으면 가짜 명부 (app/bizstatus)
 app.state.status_provider = make_status_provider()
 app.state.status_as_of = None  # 시연·시험용 고정 날짜 (YYYY-MM-DD). None이면 오늘(KST)

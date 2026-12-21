@@ -369,3 +369,14 @@ H9 4분기:
 
 ### 스키마
 - `cd backend && uv run python -m app.schemas.export` 실행 (`RefundCheck`·`RefundFollowUp`·`RefundResponseRecord`·`PushSubscription` 추가, `EventEnvelope`에 `prepay_followup`·`prepay_refund_check` 이벤트 종류 추가). 프론트·API 클라이언트용 `docs/schemas/` 갱신
+
+
+## Deep Agents 교차 검토 (폐업 공지 흐름)
+
+`POST /api/notices`로 들어온 공지가 결정형 경로(분류 → 사업자 상태 → 계약 → Personal → 근거 검증 → 쿨다운)를
+통과해 ACTION으로 요청서를 만들기 직전, `deep_review` 노드가 Deep Agents 메인 에이전트(하위 contract_checker ·
+rules_researcher · request_writer)를 실행한다 (`app/graph/notice_graph.py`, `app/agents/main_agent.py`).
+
+- `OPENAI_API_KEY`가 있고 `DEEP_AGENT_NOTICE_REVIEW=true`(기본)일 때만 돈다. 키가 없으면 처리 기록에 "실행하지 않았어요"만 남긴다
+- 낮추기만 한다: 실패·예산 초과·빈 응답 → 요청서 없이 HOLD(`execution_failed`). 성공해도 판정·금액·인용은 바꾸지 않는다
+- 결과는 세션 문서 `deep_review`(case_id)에 위임 수·도구 호출·요약으로 남고, LangSmith 추적 메타데이터 `deep_agents`가 붙는다
