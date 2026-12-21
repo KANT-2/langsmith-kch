@@ -17,6 +17,7 @@ from .common import Route, Schema
 class RefundCheckStatus(StrEnum):
     WAITING = "waiting"  # 응답 전 (예정일 전이거나 예정일이 지나 확인을 여쭤본 상태)
     RECEIVED = "received"  # 받았어요 → 해결 완료, 이후 SILENT
+    PARTIAL = "partial"
     NOT_RECEIVED = "not_received"  # 아직 못 받았어요 → 후속 조치
 
 
@@ -24,6 +25,7 @@ class RefundCheckReply(StrEnum):
     """POST /api/cases/{case_id}/refund-check 의 응답 값."""
 
     RECEIVED = "received"
+    SNOOZE = "snooze"
     NOT_RECEIVED = "not_received"
 
 
@@ -41,4 +43,5 @@ class RefundCheck(Schema):
     checked_on: date | None = None  # 확인 요청을 만든 as_of 날짜
     checked_at: AwareDatetime | None = None  # 확인 요청(알림) 만든 시각
     responded_at: AwareDatetime | None = None  # 사용자가 응답한 시각
+    snoozed_until: AwareDatetime | None = None
     next_steps: list[str] = []  # '아직 못 받았어요' 후속 조치 (A12)
