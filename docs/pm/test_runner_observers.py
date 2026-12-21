@@ -88,3 +88,45 @@ def test_business_route_resolution_uses_refund_evidence_route_without_amount(tmp
     assert actual["business_refund_check"] == "resolved"
     assert sent == [{"response": "received"}]  # no adapter-supplied amount
     assert actual["effects"]["external_send"] == 0 and actual["effects"]["outbox"] == 0
+
+
+def test_restart_service_blocked_without_database(monkeypatch):
+    monkeypatch.delenv("RUNNER_DATABASE_URL", raising=False)
+    monkeypatch.delenv("TEST_DATABASE_URL", raising=False)
+    fixture = {"input": {"operations": [{"operation": "restart_service", "args": {}}]}}
+    assert runner.pass_missing(fixture) == ["restart_service"]
+
+
+def test_restart_service_rebuilds_registry_from_postgres(tmp_path, monkeypatch):
+    """EXEC-02: the restart drops the in-process registry/pool; the session and the
+    notice dedup survive only because they are in Postgres."""
+    import json
+    import os
+
+    import pytest
+
+    if not runner.runner_database_url():
+        pytest.skip("Postgres 없음")
+    monkeypatch.setattr(runner, "PRODUCTION_APPROVAL", True)
+    for key, value in {"STUB_STEP_DELAY_S": "0", "LANGSMITH_TRACING": "false",
+                       "ALLOW_INCOMPLETE_APPROVAL": "false", "OPENAI_API_KEY": ""}.items():
+        monkeypatch.setitem(os.environ, key, value)
+    from app.main import app
+    from app.session import PgSessionRegistry
+
+    built = []
+    original = PgSessionRegistry.__init__
+
+    def spy(self, *a, **kw):
+        built.append(self)
+        original(self, *a, **kw)
+
+    monkeypatch.setattr(PgSessionRegistry, "__init__", spy)
+    pack = json.loads((runner.ROOT / "acceptance_inputs.json").read_text())
+    ids = json.loads((runner.ROOT / "required_inventory.json").read_text())["cases"]
+    actual = runner.execute(runner.materialize(pack, ids)["EXEC-02"], app, tmp_path)
+    assert actual["restarted"] is True and len(built) == 2 and built[0] is not built[1]
+    assert built[0].pool is not built[1].pool and built[0].pool.closed
+    assert actual["http_statuses"] == [202, 202]  # same cookie accepted after restart
+    assert actual["decisions"] == ["ACTION", "SILENT"]
+    assert actual["effects"]["outbox"] == 0 and actual["effects"]["external_send"] == 0

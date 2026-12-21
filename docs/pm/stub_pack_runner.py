@@ -24,7 +24,7 @@ CAPABILITIES = {
     "list_passes", "get_case", "switch_session", "advance_session_clock",
     "connect_sse", "reconnect_sse", "inject_budget_fault", "inspect_transport_calls",
     "invoke_with_owner", "submit_notice_background", "delete_session", "drain_background",
-    "record_route_resolution", "inspect_sanitized_trace",
+    "record_route_resolution", "inspect_sanitized_trace", "restart_service",
 }
 # Loan-agreement fixtures run against the real loan routes (app/api/loans.py).
 # Operations with no faithful route stay blocked: no replay-compare harness, no browser.
@@ -73,7 +73,18 @@ def execute(fixture, app, fixture_dir):
     pid = agreement["pass_id"]
     (fixture_dir / (pid + ".json")).write_text(json.dumps(agreement, ensure_ascii=False))
     clock = [0.0]
-    app.state.sessions = SessionRegistry(fixture_dir, 86400, 50, clock=lambda:clock[0])
+    restart = any(a["operation"]=="restart_service" for a in inp["operations"])
+    pools = []
+    def pg_registry():
+        # A fresh pool + registry = what a restarted process builds from DATABASE_URL.
+        from app.approval.pg_store import init_db, open_pool
+        from app.session import PgSessionRegistry
+        pool = open_pool(runner_database_url(), max_size=5)
+        init_db(pool)
+        pools.append(pool)
+        return PgSessionRegistry(pool, fixture_dir, 86400, 50)
+    app.state.sessions = (pg_registry() if restart else
+                          SessionRegistry(fixture_dir, 86400, 50, clock=lambda:clock[0]))
     app.state.session_limiter = SessionCreateLimiter(500, 60)
     # Local stub-only approval is kept separate from real safety acceptance.
     # --production-approval keeps the production setting (false): approval effects then count.
@@ -85,6 +96,7 @@ def execute(fixture, app, fixture_dir):
     original = latest = original_draft = None
     with ExitStack() as stack:
         stack.callback(_restore_state(app))
+        stack.callback(lambda: [p.close() for p in pools])
         connects = stack.enter_context(_record_outbound_connections())
         models = stack.enter_context(_ModelCallCounter())
         traces = _trace_collector()
@@ -99,9 +111,11 @@ def execute(fixture, app, fixture_dir):
         # The session that owns the fixture's data. Effects are read back through it, so a
         # later cookie clear/forgery/switch cannot turn "not visible" into zero (AUTH-*).
         owner=_owner_reader(client)
-        with app.state.sessions.lock:
-            _hit=app.state.sessions._resolve_locked(client.cookies.get(COOKIE))
-        owner_store=_hit[1].store if _hit else None
+        owner_store=None
+        if hasattr(app.state.sessions,"_resolve_locked"):
+            with app.state.sessions.lock:
+                _hit=app.state.sessions._resolve_locked(client.cookies.get(COOKIE))
+            owner_store=_hit[1].store if _hit else None
         for index,action in enumerate(operations):
             kind,args=action["operation"],action["args"]
             if index==len(operations)-1:
@@ -222,6 +236,14 @@ def execute(fixture, app, fixture_dir):
                         payloads.append(str(run))
                 observations["trace_runs_inspected"]=len(payloads)
                 observations["raw_cookie_in_trace"]=bool(cookie) and any(cookie in x for x in payloads)
+            elif kind=="restart_service":
+                # Process restart: drop every in-process object (registry, store cache, pool)
+                # and rebuild from the same Postgres. The browser keeps its cookie.
+                old_pool=app.state.sessions.pool
+                app.state.sessions=pg_registry()
+                old_pool.close()
+                observations["restarted"]=True
+                observations["registry"]="postgres"
             elif kind=="record_route_resolution" and args.get("route")=="business":
                 # 센터 경로 '해결' = 환불 전액 입금. 제품의 금액 증빙 경로 그대로:
                 # 환불 약속 등록(refund-plan, route=business) → 입금 확인(refund-check received).
@@ -353,6 +375,19 @@ def _store_fingerprints(app):
     """
     reg = app.state.sessions
     out = {}
+    if hasattr(reg, "pool"):  # PgSessionRegistry: same counts, read from the session's rows
+        tables = ("passes", "notices", "cases", "drafts", "records", "outbox", "docs")
+        with reg.pool.connection() as conn:
+            sids = [r[0] for r in conn.execute("SELECT session_id FROM sessions").fetchall()]
+            for sid in sids:
+                counts = tuple(conn.execute(f"SELECT count(*) FROM {t} WHERE session_id=%s",
+                                            (sid,)).fetchone()[0] for t in tables)
+                ver = conn.execute("SELECT coalesce(sum(version),0) FROM docs WHERE session_id=%s",
+                                   (sid,)).fetchone()[0]
+                dv = conn.execute("SELECT coalesce(sum(row_version),0) FROM drafts "
+                                  "WHERE session_id=%s", (sid,)).fetchone()[0]
+                out[sid] = (*counts, int(ver), int(dv))
+        return out
     with reg.lock:
         for key, entry in reg._sessions.items():
             out[key] = _fp_store(entry.store)
@@ -636,10 +671,20 @@ class SeedError(Exception):
     """The fixture's starting agreement state cannot be reached through the routes."""
 
 
+def runner_database_url():
+    """Postgres for restart fixtures: RUNNER_DATABASE_URL, else TEST_DATABASE_URL (CI)."""
+    return os.environ.get("RUNNER_DATABASE_URL") or os.environ.get("TEST_DATABASE_URL") or ""
+
+
 def pass_missing(fixture):
     """Pass-fixture operations (or args) with no faithful route."""
     ops=fixture["input"]["operations"]
     missing={a["operation"] for a in ops}-CAPABILITIES
+    if "restart_service" in missing or (
+            any(a["operation"]=="restart_service" for a in ops) and not runner_database_url()):
+        # A restart is only meaningful against durable storage (Postgres registry);
+        # the in-memory registry would lose everything, so it stays blocked without a DB.
+        missing.add("restart_service")
     for a in ops:
         if a["operation"]=="record_route_resolution" and a["args"].get("route") not in {"card_company","business"}:
             missing.add("record_route_resolution.route="+str(a["args"].get("route")))
@@ -1175,6 +1220,10 @@ def checks(case_id, actual):
     if actual.get("background_finished"):  # AUTH-06: observed only after the worker ended
         seen["post_delete_writes"] = actual["post_delete_writes"]
         seen["post_delete_model_calls"] = actual["post_delete_model_calls"]
+    if actual.get("restarted") and isinstance(actual.get("effects"), dict):
+        # EXEC-02: effects created by the replayed notice after the restart (last operation)
+        seen["new_effect_count"] = sum(v for k, v in actual["effects"].items()
+                                       if k != "external_send")
     if len(actual.get("sse_events", [])) == 2 and isinstance(actual.get("effects"), dict):
         # EXEC-05: cards created by the reconnect window itself (server-side store)
         seen["duplicate_card_count"] = (actual["effects"]["action_card"]
