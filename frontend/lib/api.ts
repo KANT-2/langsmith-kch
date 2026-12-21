@@ -231,6 +231,7 @@ export const wave = {
   me: (signal?: AbortSignal) => request<Me>("/api/me", { signal }),
   logout: () => request<{ logged_out: boolean }>("/api/auth/logout", send("POST")),
   connectors: (signal?: AbortSignal) => request<ConnectorStatus>("/api/connectors/status", { signal }),
+  lawStatus: (signal?: AbortSignal) => request<{ configured: boolean; priority_laws: string[]; corpus_laws: string[] }>("/api/law/status", { signal }),
   disconnect: (provider: string) => request<{ disconnected: boolean }>(`/api/connectors/${enc(provider)}`, send("DELETE")),
   weekly: (signal?: AbortSignal) => request<WeeklyBriefing>("/api/briefings/weekly", { signal }),
 };

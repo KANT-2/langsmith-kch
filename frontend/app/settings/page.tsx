@@ -9,6 +9,7 @@ import { ProductShell } from "@/components/product-shell";
 import { TdIcon } from "@/components/td/icon";
 import { Failed, Loading, useAction, useServer } from "@/components/td/state";
 import { Chip, Face, Guard } from "@/components/td/ui";
+import { ConnectionStatus } from "@/components/connection-status";
 import { ApiError, errorMessage, wave, type ConnectorStatus, type Me, type NotificationSettings, type PersonalProfile, type ProfilePatch } from "@/lib/api";
 import { BRAND } from "@/lib/brand";
 import { Dropdown } from "@/components/ui";
@@ -140,6 +141,7 @@ export default function Settings() {
         <span>{data.conn == null ? "연결 상태를 불러오지 못했어요." : google?.connected ? `연결됨 · ${google.needs_reauth ? "다시 로그인이 필요해요" : "공지 메일과 일정만 읽어요"}` : stub ? "연결 안 됨 · 서버에 Google 키가 없어 지금은 연결할 수 없어요" : "연결 안 됨"}</span></span>
         {google?.connected ? <button type="button" className="btn xs sec" disabled={!!busy} onClick={() => disconnect("google")}>{busy === "dc-google" ? "끊는 중…" : "연결 끊기"}</button> : <Chip tone="line" sm>연결 안 됨</Chip>}
       </div>
+      <ConnectionStatus conn={data.conn} stub={stub} />
     </div>
     {stub && !data.me?.authenticated && <p className="cap mt-8" style={{ padding: "0 4px" }}>카카오·Google 로그인과 Google 연결은 서버에 앱 키를 넣어야 켜져요. 지금은 데모 모드라 게스트로 쓸 수 있어요.</p>}
 
