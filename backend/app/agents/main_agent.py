@@ -278,6 +278,22 @@ def run_main_agent(
         tools.append({"name": name, "status": m.status})
         if name == "task" and m.status != "error":
             delegations += 1
+    # A fluent final answer is not proof that required read tools succeeded.
+    # All subagent tool results must be successful and the core source tools
+    # must have actually been executed before allowing a review to pass.
+    failures = [t["name"] for t in tools if t["status"] != "success"]
+    required_reads = {"get_contract", "get_payments", "get_usage", "search_rules", "read_source"}
+    observed_successes = {t["name"] for t in tools if t["status"] == "success"}
+    missing_reads = required_reads - observed_successes
+    if failures or missing_reads:
+        return {
+            "answer": None,
+            "tools": tools,
+            "delegations": delegations,
+            "attempts": attempts,
+            "failure": "required_read_failed" if failures else "required_read_missing",
+            "plan": _hold_plan("필수 계약·결제·이용·근거 원문 조회를 확인하지 못했어요."),
+        }
     if not text.strip():
         return {
             "answer": None,
