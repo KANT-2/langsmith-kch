@@ -1,0 +1,21 @@
+{
+  "tier": "local-real-http-keyless-memory",
+  "case_id": "case-1f282ef783",
+  "notice": 202,
+  "approval": 409,
+  "outbox": 0,
+  "viewportWidths": [
+    320,
+    390,
+    1440
+  ],
+  "surfaces": [
+    "case",
+    "records"
+  ],
+  "keyboard": [
+    "approval-focus-trap",
+    "records-arrow-home-end"
+  ],
+  "pageErrors": []
+}

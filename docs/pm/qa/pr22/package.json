@@ -1,0 +1,6 @@
+{
+  "dependencies": {
+    "@sparticuz/chromium": "^158.0.1",
+    "playwright": "^1.66.1"
+  }
+}

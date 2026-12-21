@@ -1,0 +1,142 @@
+diff --git a/backend/app/approval/store.py b/backend/app/approval/store.py
+index 18df4eb..94e266e 100644
+--- a/backend/app/approval/store.py
++++ b/backend/app/approval/store.py
+@@ -62,6 +62,7 @@ class InMemoryStore:
+         self.outbox: dict[str, OutboxItem] = {}  # draft_id → 1건
+         self.events: dict[str, list[ProgressEvent]] = defaultdict(list)
+         self.runs: dict[str, tuple[RunStatus, str]] = {}  # case_id → (상태, 오류 이유)
++        self.notice_acceptance: dict[str, tuple[str, str]] = {}  # notice_id → (pass_id, case_id)
+         self.notice_seq: dict[str, int] = {}  # notice_id → 접수 순서
+         self.relevant_notice: dict[str, str] = {}  # pass_id → 기준 공지 (종료·승계·정정)
+         self.run_pass: dict[str, str] = {}  # case_id → pass_id (처리 중 확인용)
+@@ -157,6 +158,17 @@ class InMemoryStore:
+             None,
+         )
+ 
++    def prior_notice_case_id(self, pass_id: str, target: str, current: str) -> str | None:
++        """Resolve a correction target from acceptance, even if its graph has not finished."""
++        accepted = self.notice_acceptance.get(target)
++        if accepted is None or accepted[0] != pass_id:
++            return None
++        if self.notice_acceptance.get(current, (None, None))[0] != pass_id:
++            return None
++        if self.notice_seq[target] >= self.notice_seq[current]:
++            return None
++        return accepted[1]
++
+     def running_for_pass(self, pass_id: str) -> bool:
+         return any(
+             st == "running" and self.run_pass.get(cid) == pass_id
+@@ -171,6 +183,7 @@ class InMemoryStore:
+         case_id = new_id("case")
+         self.runs[case_id] = ("running", "")
+         self.run_pass[case_id] = pass_id
++        self.notice_acceptance[notice.notice_id] = (pass_id, case_id)
+         return case_id
+ 
+     def record(self, kind: RecordKind, message: str, case_id: str | None = None) -> None:
+diff --git a/backend/app/graph/notice_graph.py b/backend/app/graph/notice_graph.py
+index d5e6d58..299f2a3 100644
+--- a/backend/app/graph/notice_graph.py
++++ b/backend/app/graph/notice_graph.py
+@@ -227,7 +227,9 @@ async def precheck(st: State, config: RunnableConfig) -> State:
+     )
+     with store.lock:
+         corrected = (
+-            store.case_for_notice(pass_id, n.corrects_notice_id) if n.corrects_notice_id else None
++            store.prior_notice_case_id(pass_id, n.corrects_notice_id, n.notice_id)
++            if n.corrects_notice_id
++            else None
+         )
+         valid_correction = corrected is not None and evidence.correction_confirmed is True
+         h = snapshot.notice_hash(n)
+@@ -341,8 +343,7 @@ async def order(st: State, config: RunnableConfig) -> State:
+             store.set_relevant_notice(pass_id, notice_id)
+             superseded = _invalidate_pending(store, pass_id, notice_id)
+             if superseded is None and n.corrects_notice_id:
+-                corrected = store.case_for_notice(pass_id, n.corrects_notice_id)
+-                superseded = corrected.case_id if corrected else None
++                superseded = store.prior_notice_case_id(pass_id, n.corrects_notice_id, notice_id)
+     return {"superseded": superseded, "correction": correction}
+ 
+ 
+diff --git a/backend/tests/test_pm_s03_inflight_correction.py b/backend/tests/test_pm_s03_inflight_correction.py
+new file mode 100644
+index 0000000..c61ba01
+--- /dev/null
++++ b/backend/tests/test_pm_s03_inflight_correction.py
+@@ -0,0 +1,73 @@
++"""P02: an authenticated correction must supersede an accepted, unfinished notice."""
++
++import asyncio
++from pathlib import Path
++
++from app.approval.store import InMemoryStore, now
++from app.graph.notice_graph import run
++from app.graph.reviewed_notice import ReviewedEvidence
++from app.schemas import Notice
++
++
++def _notice(nid: str, body: str, target: str | None = None) -> Notice:
++    return Notice(
++        notice_id=nid,
++        body=body,
++        channel="manual",
++        received_at=now(),
++        business_id="biz-a-yeonnam",
++        branch_text="연남점",
++        corrects_notice_id=target,
++    )
++
++
++def test_confirmed_correction_overtakes_accepted_original_without_inventing_citations():
++    store = InMemoryStore()
++    assert store.load_passes(Path(__file__).with_name("fixtures"))
++    original = _notice("notice-original", "A필라테스 연남점은 운영을 종료합니다.")
++    correction = _notice(
++        "notice-correction", "A필라테스 연남점: 영업 종료를 철회합니다.", original.notice_id
++    )
++    first = store.accept_notice(original, "pass-a")
++    second = store.accept_notice(correction, "pass-a")
++
++    async def scenario():
++        # The resolver supplies only confirmed correction identity, not legal grounds.
++        await run(
++            store,
++            second,
++            correction.notice_id,
++            "pass-a",
++            0,
++            lookup_evidence=lambda n, p: ReviewedEvidence(correction_confirmed=True),
++        )
++        await run(store, first, original.notice_id, "pass-a", 0)
++
++    asyncio.run(scenario())
++    new = store.get_case(second)
++    old = store.get_case(first)
++    assert new is not None and old is not None
++    assert new.supersedes_case_id == first
++    assert new.decision == "HOLD"
++    assert new.reasons == ["correction_received"]
++    assert old.decision == "SILENT"
++    assert old.reasons == ["newer_notice_exists"]
++    assert store.relevant_notice_of("pass-a") == correction.notice_id
++    assert not store.list_outbox() and not store.pending_drafts_for_pass("pass-a")
++
++
++def test_correction_target_is_bound_to_pass_and_prior_acceptance_order():
++    store = InMemoryStore()
++    original = _notice("notice-original", "영업 종료")
++    target_id = store.accept_notice(original, "pass-a")
++    correction = _notice("notice-correction", "영업 종료 철회", original.notice_id)
++    store.accept_notice(correction, "pass-b")
++    assert store.prior_notice_case_id("pass-b", original.notice_id, correction.notice_id) is None
++    assert store.prior_notice_case_id("pass-a", original.notice_id, original.notice_id) is None
++    # This lookup is only valid for the receiving pass's own correction.
++    assert store.prior_notice_case_id("pass-a", original.notice_id, correction.notice_id) is None
++    same_pass = _notice("notice-correction-a", "영업 종료 철회", original.notice_id)
++    store.accept_notice(same_pass, "pass-a")
++    assert (
++        store.prior_notice_case_id("pass-a", original.notice_id, same_pass.notice_id) == target_id
++    )
