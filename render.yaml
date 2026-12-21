@@ -43,6 +43,8 @@ services:
       - key: DATABASE_URL
         sync: false
       # Wave 1: Google OAuth 로그인. 비우면 로컬용 stub provider로 돈다(운영은 반드시 키 입력)
+      - key: AUTH_PROVIDER
+        value: google
       - key: GOOGLE_OAUTH_CLIENT_ID
         sync: false
       - key: GOOGLE_OAUTH_CLIENT_SECRET
@@ -75,11 +77,14 @@ services:
       - key: CONNECTOR_TOKEN_KEY
         sync: false
       - key: CONNECTOR_SUCCESS_REDIRECT
+        sync: false
       - key: MCP_MAX_SERVERS
         value: "10"
       # Wave 3: Web Push (VAPID). 비우면 발송하지 않고 인앱 알림함으로 폴백한다
       - key: VAPID_PUBLIC_KEY
+        sync: false
       - key: VAPID_PRIVATE_KEY
+        sync: false
       - key: VAPID_SUBJECT
         value: mailto:admin@example.com
 
