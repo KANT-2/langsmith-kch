@@ -38,6 +38,12 @@ def test_production_manual_notice_cannot_self_certify(client, monkeypatch):
     assert not case["draft_ids"]
 
 
+def test_unspecified_manual_notice_holds(client):
+    case = notice(client, channel="manual", source_trust=None)["case"]
+    assert case["decision"] == "HOLD"
+    assert not case["draft_ids"]
+
+
 def test_profile_and_notification_roundtrip(client):
     profile = "/api/personal/profile"
     legacy = "/api/profile"
