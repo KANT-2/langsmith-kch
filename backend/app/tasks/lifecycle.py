@@ -22,8 +22,9 @@ import hashlib
 import json
 import uuid
 from collections.abc import Callable
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from typing import Any
+from zoneinfo import ZoneInfo
 
 KIND = "agent_goal"
 MAX_STEP_ATTEMPTS = 2
@@ -133,7 +134,12 @@ def _save(store, goal: dict, expected_version: int | None) -> int:
 
 
 def create_goal(
-    store, case_id: str, *, now: datetime, idempotency_key: str | None = None
+    store,
+    case_id: str,
+    *,
+    now: datetime,
+    idempotency_key: str | None = None,
+    start_paused: bool = False,
 ) -> tuple[dict, bool]:
     """사건 하나를 맡는다. 같은 사건에 끝나지 않은 목표가 있으면 그것을 돌려준다 (중복 방지).
 
@@ -171,6 +177,10 @@ def create_goal(
             "history": [],
         }
         _log(goal, now, "떼돈이 이 일을 맡았어요")
+        if start_paused:
+            goal["paused_from"] = "replan_needed"
+            goal["status"] = "paused"
+            _log(goal, now, "첫 실행 전에 위임 범위를 검토해 주세요")
         _save(store, goal, 0)
         return goal, True
 
@@ -267,6 +277,9 @@ def _detect_change(goal: dict, obs: dict) -> tuple[str, tuple[str, ...], bool] |
             BASE_PLAN,
             False,
         )
+    # 환불 일정 변경으로 미승인 경로를 건너뛰지 않는다.
+    if any(s["kind"] == "await_approval" and s["status"] != "done" for s in goal["steps"]):
+        return None
     r, pr = obs.get("refund"), prev.get("refund")
     if r and pr:
         if r["expected_refund_on"] != pr["expected_refund_on"] and r["status"] not in (
@@ -460,7 +473,7 @@ def _exec_step(store, goal: dict, step: dict, obs: dict, now: datetime, ctx: dic
         sent = sorted(wanted & set(obs["outbox_draft_ids"])) if valid else []
         goal["approval"]["approved_draft_ids"] = sent
         step["result"] = {"waiting_for": sorted(wanted - set(sent)), "mock_sent": sent}
-        if sent:
+        if wanted and set(sent) == wanted:
             return "done"
         _notify(
             store,
@@ -474,6 +487,18 @@ def _exec_step(store, goal: dict, step: dict, obs: dict, now: datetime, ctx: dic
     if kind == "track_refund":
         r = obs["refund"]
         if r is None:
+            # 응답 여부는 사용자가 확인한다. 확인일 경과만으로 미입금을 확정하지 않는다.
+            today = now.astimezone(ZoneInfo("Asia/Seoul")).date()
+            check = goal.setdefault(
+                "reply_check", {"on": (today + timedelta(days=7)).isoformat(), "asked": False}
+            )
+            goal["next_check_on"] = check["on"]
+            if today.isoformat() >= check["on"]:
+                if not check["asked"]:
+                    check["asked"] = True
+                    _log(goal, now, "환불 예정일이 아직 없어요. 업체 답변을 확인해 주세요")
+                step["result"] = {"need": "check_reply"}
+                return "waiting_external"
             step["result"] = {
                 "need": "refund_plan",
                 "note": "가게가 알려 준 환불 예정일을 적어 주시면 그날까지 지켜볼게요",
@@ -622,7 +647,14 @@ def advance(
         waiting = goal["status"] in ("waiting_approval", "waiting_external", "partial", "on_hold")
         if trigger:
             goal["triggers_seen"] = (goal["triggers_seen"] + [trigger])[-50:]
-        if sig == goal.get("last_signature") and waiting and goal["steps"]:
+        reply = goal.get("reply_check")
+        due = (
+            reply
+            and not reply["asked"]
+            and not obs["refund"]
+            and now.astimezone(ZoneInfo("Asia/Seoul")).date().isoformat() >= reply["on"]
+        )
+        if not due and sig == goal.get("last_signature") and waiting and goal["steps"]:
             if trigger:
                 _save(store, goal, version)
             return goal
@@ -637,6 +669,8 @@ def advance(
         elif change is not None:
             reason, steps, keep = change
             if obs["superseded_from"]:
+                goal.pop("reply_check", None)
+                goal["next_check_on"] = None
                 goal["case_ids"].append(obs["case_id"])
                 goal["approval"] = {"draft_ids": [], "plan_version": None, "approved_draft_ids": []}
             _replan(goal, now, reason, steps, keep_done=keep)

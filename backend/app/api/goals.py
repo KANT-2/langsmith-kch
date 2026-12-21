@@ -27,6 +27,7 @@ router = APIRouter(prefix="/api", tags=["goals"])
 class GoalIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
     case_id: str = Field(min_length=1, max_length=80)
+    start_paused: StrictBool = False
     idempotency_key: str | None = Field(default=None, max_length=80)
 
 
@@ -55,9 +56,13 @@ def _out(store, goal_id: str) -> dict:
 def create_goal(body: GoalIn, request: Request, store: Store):
     try:
         goal, created = lc.create_goal(
-            store, body.case_id, now=now(), idempotency_key=body.idempotency_key
+            store,
+            body.case_id,
+            now=now(),
+            idempotency_key=body.idempotency_key,
+            start_paused=body.start_paused,
         )
-        if created:
+        if created and not body.start_paused:
             lc.advance(store, goal["goal_id"], now=now(), trigger="start", model=_model(request))
     except lc.GoalError as e:
         return _err(e)

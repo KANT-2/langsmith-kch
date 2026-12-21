@@ -32,6 +32,7 @@ export function stepSummary(kind: string, r: Record<string, unknown>): string | 
   if (kind === "agent_review") return r.reason === "no_model_key" ? "AI 키가 없어 건너뛰었어요" : typeof r.delegations === "number" ? `하위 에이전트 ${r.delegations}곳에 맡겨 확인` : null;
   if (kind === "await_approval") return Array.isArray(r.mock_sent) && r.mock_sent.length ? `${r.mock_sent.length}건 모의 발송함에 저장` : null;
   if (kind === "track_refund") {
+    if (r.need === "check_reply") return "업체 답변을 확인해 주세요. 답이 없다면 요청 기록을 보관하고 상담을 검토하세요.";
     if (r.need === "refund_plan") return "환불 예정일을 알려 주시면 그날까지 지켜볼게요";
     return [r.expected_refund_on && `예정일 ${String(r.expected_refund_on).replaceAll("-", ".")}`, won(r.received) && `받은 ${won(r.received)}`, won(r.remaining) && `남은 ${won(r.remaining)}`].filter(Boolean).join(" · ") || null;
   }

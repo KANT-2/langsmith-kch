@@ -129,3 +129,59 @@ def test_other_owner(registry):  # noqa: F811
         until=None,
     )
     assert b.put("/api/goals/" + g["goal_id"] + "/limits", json=body).status_code == 404
+
+
+def test_partial_approval_even_after_schedule_change(client):
+    from tests.test_goal_lifecycle import _plan_refund
+
+    url, g, _ = setup_goal(client)
+    ids = g["approval"]["draft_ids"]
+    assert len(ids) > 1
+    assert client.post(f"/api/drafts/{ids[0]}/approve").is_success
+    for day in ["2027-01-04", "2027-01-05"]:
+        _plan_refund(client, g["case_ids"][-1], day)
+        result = client.post(url + "/advance").json()
+        assert result["status"] == "waiting_approval"
+        assert result["approval"]["approved_draft_ids"] == ids[:1]
+        assert len(client.get("/api/outbox").json()) == 1
+
+
+def test_reply_check_without_promised_date(client):
+    from tests.test_goal_lifecycle import _approve_all
+
+    url, g, _ = setup_goal(client)
+    _approve_all(client, g)
+    t = now()
+    store = _store()
+    before = len(store.list_outbox())
+    first = lc.advance(store, g["goal_id"], now=t)
+    assert first["next_check_on"] == str(t.date() + timedelta(days=7))
+    for day in (6, 7, 31, 60):
+        lc.advance_all(store, as_of=t + timedelta(days=day))
+        result = client.get(url).json()
+        assert result["reply_check"]["asked"] == (day >= 7)
+        assert result["status"] == "waiting_external"
+        assert len(store.list_outbox()) == before
+    assert sum("업체 답변" in h["message"] for h in result["history"]) == 1
+
+
+def test_start_paused_before_first_tool(client):
+    case = _action_case(client)
+    g = client.post("/api/goals", json={"case_id": case["case_id"], "start_paused": True}).json()
+    assert g["status"] == "paused" and g["report"]["calls"] == 0
+    lc.advance_all(_store(), as_of=now())
+    url = "/api/goals/" + g["goal_id"]
+    assert client.get(url).json() == g
+    assert client.post(url + "/resume").json()["report"]["calls"] >= 5
+
+
+def test_pg_limits_survive_store_restart(new_pg_store, client):
+    _, g, body = setup_goal(client)
+    store = new_pg_store("limits-owner")
+    version = lc._save(store, g, 0)
+    limits = {k: v for k, v in body.items() if k not in ("version", "confirmed")}
+    limits["track"] = False
+    lc.set_limits(store, g["goal_id"], version, limits, now())
+    restored = new_pg_store("limits-owner")
+    assert lc.advance(restored, g["goal_id"], now=now())["status"] == "paused"
+    assert lc.get_goal(new_pg_store("different-owner"), g["goal_id"]) is None
