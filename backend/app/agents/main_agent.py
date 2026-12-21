@@ -100,16 +100,15 @@ def tool_gate_middleware(allowed: set[str] | frozenset[str], audit: list | None 
         def wrap_tool_call(self, request, handler):
             name = request.tool_call["name"]
             call_id = request.tool_call["id"]
-            if is_forbidden_tool(name):
+            if is_forbidden_tool(name) or name not in allowed:
+                if audit is not None:
+                    audit.append({"name": name, "status": "error"})
                 return ToolMessage(
-                    content="forbidden: external send, payment or write tools are not available",
-                    tool_call_id=call_id,
-                    name=name,
-                    status="error",
-                )
-            if name not in allowed:
-                return ToolMessage(
-                    content="tool not available",
+                    content=(
+                        "forbidden: external send, payment or write tools are not available"
+                        if is_forbidden_tool(name)
+                        else "tool not available"
+                    ),
                     tool_call_id=call_id,
                     name=name,
                     status="error",
@@ -287,12 +286,21 @@ def run_main_agent(
         tools.append({"name": name, "status": m.status})
         if name == "task" and m.status != "error":
             delegations += 1
-    # A fluent final answer is not proof that required read tools succeeded.
-    # All subagent tool results must be successful and the core source tools
-    # must have actually been executed before allowing a review to pass.
+    if not text.strip():
+        return {
+            "answer": None,
+            "tools": tools,
+            "delegations": delegations,
+            "attempts": attempts,
+            "failure": "invalid_agent_response",
+            "plan": _hold_plan("에이전트 응답이 비어 있어요. 다시 시도해 주세요."),
+        }
+    # Review success requires real tool execution evidence, not merely fluent text.
+    # The host already checks money and verified legal citations; the agent must
+    # additionally read the contract and a primary source within the 12-call cap.
     observed_tool_results = audit if isinstance(audit, list) else tools
     failures = [t["name"] for t in observed_tool_results if t["status"] != "success"]
-    required_reads = {"get_contract", "get_payments", "get_usage", "search_rules", "read_source"}
+    required_reads = {"get_contract", "read_source"}
     observed_successes = {t["name"] for t in observed_tool_results if t["status"] == "success"}
     missing_reads = required_reads - observed_successes
     if failures or missing_reads:
@@ -302,16 +310,7 @@ def run_main_agent(
             "delegations": delegations,
             "attempts": attempts,
             "failure": "required_read_failed" if failures else "required_read_missing",
-            "plan": _hold_plan("필수 계약·결제·이용·근거 원문 조회를 확인하지 못했어요."),
-        }
-    if not text.strip():
-        return {
-            "answer": None,
-            "tools": tools,
-            "delegations": delegations,
-            "attempts": attempts,
-            "failure": "invalid_agent_response",
-            "plan": _hold_plan("에이전트 응답이 비어 있어요. 다시 시도해 주세요."),
+            "plan": _hold_plan("필수 계약·법령 원문 조회를 확인하지 못했어요."),
         }
     return {
         "answer": text,
