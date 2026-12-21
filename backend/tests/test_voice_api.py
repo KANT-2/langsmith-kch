@@ -14,6 +14,7 @@ from app.voice.provider import (
     STTProvider,
     StubVoiceProvider,
     TTSProvider,
+    VoiceProviderError,
     make_voice_provider,
 )
 from tests.test_flow import CLOSURE, notice
@@ -97,19 +98,19 @@ def test_transcribe_requires_session():
         assert r.status_code == 401
 
 
-def test_openai_provider_falls_back_to_stub_on_network_error():
+def test_openai_provider_raises_instead_of_stub_on_network_error():
+    """실제 호출이 실패하면 가짜 전사·무음으로 대체하지 않는다 (API가 502로 돌려준다)."""
+
     def boom(req, timeout):
         raise urllib.error.URLError("offline")
 
     provider = OpenAIVoiceProvider("sk-test-key", opener=boom)
-    res = provider.transcribe(audio.stub_payload("테스트 문장"), "audio/wav", "a.wav", family="wav")
-    assert res.provider == "stub"
-    assert res.transcript == "테스트 문장"
-    assert res.warning and "실패" in res.warning
-    speech = provider.synthesize("안녕하세요")
-    assert speech.provider == "stub"
-    assert speech.audio[:4] == b"RIFF"
-    assert speech.warning and "실패" in speech.warning
+    with pytest.raises(VoiceProviderError) as stt:
+        provider.transcribe(audio.stub_payload("테스트 문장"), "audio/wav", "a.wav", family="wav")
+    assert stt.value.code == "stt_failed"
+    with pytest.raises(VoiceProviderError) as tts:
+        provider.synthesize("안녕하세요")
+    assert tts.value.code == "tts_failed"
 
 
 # ---------------- 브리핑 ----------------

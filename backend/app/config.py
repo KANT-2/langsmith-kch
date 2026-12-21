@@ -90,6 +90,8 @@ class Settings(BaseSettings):
     voice_tts_model: str = "gpt-4o-mini-tts"
     voice_tts_voice: str = "alloy"
     voice_timeout_s: float = 60.0
+    # 음성 인식·음성 브리핑(TTS) 호출 수 제한 (세션마다 한 시간 창). 넘으면 429
+    voice_max_requests_per_hour: int = 60
     # /api/agent/chat의 예산·토큰 제한 (세션마다 한 시간 창)
     agent_chat_max_requests_per_hour: int = 120
     agent_chat_max_tokens_per_hour: int = 60_000
