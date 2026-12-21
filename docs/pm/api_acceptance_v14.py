@@ -34,6 +34,9 @@ def writer(inp):
     def generate(_messages):
         out = template_writer(inp).output
         for d in out.drafts:
+            # Keep the incomplete-approval control. Select only retrieved evidence for this route.
+            d.citation_ids = [c.citation_id for c in inp.citations
+                              if c.citation_id.startswith(d.route.value + "/")]
             for key in ("unused_value", "remaining_installment_principal"):
                 amount = getattr(inp.case.money, key)
                 if amount is not None:
@@ -70,6 +73,8 @@ def start(backend, root):
               "OPENAI_API_BASE", "OPENAI_BASE_URL", "LANGCHAIN_ENDPOINT"):
         env[k] = ""
     env.update(
+        DATABASE_URL="",
+        PRODUCTION_MODE="false",
         PYTHONPATH=os.pathsep.join((str(child), str(backend))),
         FIXTURES_DIR=str(root / "fixtures"),
         ALLOW_INCOMPLETE_APPROVAL="false",
@@ -111,6 +116,36 @@ def matrix(expected, evidence):
                        "full_scope": facts["full_scope"],
                        "observed_reasons": facts.get("observed_reasons")})
     return result
+
+
+def verified_ids(backend, fixture, drafts):
+    """Recheck returned quotes against the candidate corpus and contract, outside the server."""
+    verify = r"""
+import json, sys
+from app.schemas import Citation, Pass
+from app.rag.search import today_kst
+from app.verify.citations import (
+    FileCorpus, ContractCorpus, default_sources_dir, contract_source_id, validate_citations,
+)
+fixture, drafts = json.load(sys.stdin)
+p = Pass.model_validate(fixture)
+files, contract = FileCorpus(default_sources_dir()), ContractCorpus.from_pass(p)
+seen = {}
+for draft in drafts:
+    for row in draft.get("citations", []):
+        c = Citation.model_validate(row)
+        if not c.citation_id.startswith(draft["route"] + "/"):
+            raise ValueError("Citation route mismatch")
+        corpus = contract if c.source_id == contract_source_id(p.pass_id) else files
+        if not validate_citations([c], as_of=today_kst(), corpus=corpus).passed:
+            raise ValueError("Quote did not match original source")
+        seen.setdefault((c.source_id, c.article, c.quote), c.citation_id)
+print(json.dumps(sorted(set(seen.values()))))
+"""
+    return json.loads(subprocess.check_output(
+        [sys.executable, "-c", verify], cwd=backend,
+        input=json.dumps([fixture, drafts]), text=True,
+    ))
 
 
 def execute(backend, root):
@@ -201,8 +236,7 @@ def execute(backend, root):
                 "unused_value": amounts["unused_value"], "remaining_installment_principal": amounts["remaining_installment_principal"],
                 "draft_routes": sorted(d["route"] for d in drafts),
             }, "delta": {"artifact": len(drafts), "outbox": outbox}}
-            if not any(d.get("citations") for d in drafts):
-                actual["verified_citations"] = []  # zero exposed means zero verified; no positive attestation
+            actual["verified_citations"] = verified_ids(backend, fixture, drafts)
             record("S01", actual, case)
             if not drafts:
                 raise RuntimeError("Positive writer control did not produce drafts")
