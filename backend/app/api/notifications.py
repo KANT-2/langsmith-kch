@@ -135,7 +135,7 @@ def _refund_items(store) -> list[dict]:
         name = f"{p.business.name} {p.business.branch or ''}".strip()
         out.append(
             {
-                "notification_id": f"ntf-refund-{chk.case_id}",
+                "notification_id": f"ntf-refund-{chk.checked_event_id}",
                 "code": "N28",
                 "kind": "confirm",
                 "title": "환불 예정일이 지났어요",
