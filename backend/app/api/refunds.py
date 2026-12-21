@@ -92,14 +92,17 @@ def put_refund_plan(case_id: str, body: RefundPlanIn, store: Store):
         return _conflict("already_resolved", "이미 해결된 이용권이에요")
     with store.lock:
         cur = get_check(store, case_id)
-        if cur is not None and cur.status is not RefundCheckStatus.WAITING:
+        if cur is not None and cur.status is RefundCheckStatus.RECEIVED:
             return _conflict("already_answered", "이미 환불 수령 여부를 응답한 사건이에요")
         at = now()
         route = body.route or (Route.BUSINESS if Route.BUSINESS in case.routes else case.routes[0])
         checked_event_id = cur.checked_event_id if cur else None
         checked_on = cur.checked_on if cur else None
         checked_at = cur.checked_at if cur else None
-        if cur is not None and cur.expected_refund_on != body.expected_refund_on:
+        if cur is not None and (
+            cur.expected_refund_on != body.expected_refund_on
+            or cur.status is not RefundCheckStatus.WAITING
+        ):
             # 예정일이 바뀌면 지난 확인은 지우고 새 예정일로 다시 점검한다 (키에 예정일이 들어감)
             checked_event_id, checked_on, checked_at = None, None, None
         check = RefundCheck(
