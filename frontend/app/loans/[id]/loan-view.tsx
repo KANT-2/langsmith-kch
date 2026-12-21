@@ -8,6 +8,7 @@ import { LoanGoal } from "@/components/loan-goal";
 import { LoanTalk } from "@/components/loan-talk";
 import { Chip, Dec, Guard, Kv, Peek, SecT, man } from "@/components/td/ui";
 import { errorMessage, v15, type LoanView } from "@/lib/api";
+import { TONES } from "@/lib/settings";
 
 const REMIND = { d3: "3일 전", d0: "당일", off: "끔" } as const;
 
@@ -57,6 +58,10 @@ export function LoanDetail({ id }: { id: string }) {
     {!done && <div className="seg mt-12" role="group" aria-label="상환 알림">
       {(["d3", "d0", "off"] as const).map((r) => <button key={r} type="button" disabled={busy} aria-pressed={v.preference.reminder === r}
         onClick={() => run(() => v15.preference(L.loan_id, r, v.preference.tone, v.preference.version), `알림을 ${REMIND[r]}(으)로 바꿨어요.`)}>{REMIND[r]}</button>)}
+    </div>}
+    {!done && v.preference.reminder && <div className="seg mt-8" role="group" aria-label="이 약속 말투">
+      {TONES.map((t) => <button key={t.value} type="button" disabled={busy} aria-pressed={v.preference.tone === t.value}
+        onClick={() => run(() => v15.preference(L.loan_id, v.preference.reminder!, t.value, v.preference.version), `말투를 '${t.label}'로 바꿨어요.`)}>{t.label}</button>)}
     </div>}
     <SecT title="도장판" />
     <div className="stamps">{[...L.repayments.map((r) => r.amount), ...Array(Math.max(0, 4 - L.repayments.length)).fill(0)].slice(0, Math.max(4, L.repayments.length))

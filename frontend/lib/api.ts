@@ -2,7 +2,7 @@ import type { Case, Draft, OutboxItem, Pass, Record as ProcessingRecord } from "
 
 export const API_BASE = (process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000").replace(/\/$/, "");
 export type Failure = { error?: string; detail?: unknown; current_version?: number; latest?: unknown; draft?: Draft; new_case_id?: string | null;
-  new_draft_id?: string | null; missing_info?: string[]; retry_after_s?: number; words?: string[] };
+  new_draft_id?: string | null; missing_info?: string[]; retry_after_s?: number; words?: string[]; info_issues?: string[] };
 export class ApiError extends Error {
   status: number;
   data: Failure;

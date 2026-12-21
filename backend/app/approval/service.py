@@ -33,6 +33,7 @@ from app.verify.citations import CONTRACT_SOURCE_PREFIX, ContractCorpus, validat
 from app.verify.wording import find_banned_words
 
 from . import snapshot
+from .body_check import edited_body_issues
 from .info import InfoKind, check_value, classify_info, split_missing
 from .store import InMemoryStore, KeepWrites, new_id, now
 
@@ -242,6 +243,8 @@ def approve(
                 for p in d.provided_info
                 if (why := _provided_issue(p.label, p.value))
             ]
+            # 고친 본문은 원래 본문의 검증된 금액을 그대로 담아야 한다 (UI-08)
+            info_issues += edited_body_issues(store, d)
             if issues or blocking or info_issues:
                 raise DraftError(
                     "incomplete",

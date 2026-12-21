@@ -70,6 +70,8 @@ export function CaseScreen({ id }: { id: string }) {
         if (fail.draft) setDrafts((old) => old.map((d) => d.draft_id === fail.draft!.draft_id ? fail.draft! : d));
         setMissing(fail.missing_info || fail.draft?.missing_info || []);
         if (fail.error === "incomplete" && !fail.draft?.citations?.length) setMissing((old) => [...old, "검증된 근거 인용"]);
+        // 고친 본문이 확인된 금액을 빠뜨리거나 확인되지 않은 금액을 넣으면 서버가 이유를 돌려줘요 (UI-08)
+        if (fail.error === "incomplete" && fail.info_issues?.length) setMissing((old) => [...old, ...fail.info_issues!]);
         if (fail.error === "stale") {
           setEditing(null);
           setLatestCase(fail.new_case_id || null);
