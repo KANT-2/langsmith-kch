@@ -194,7 +194,9 @@ def patch_profile(store, updates: dict, expected_version: int | None = None) -> 
         except VersionConflict as e:
             raise VersionConflict(e.current) from e
         if "display_name" in updates or "name" in updates:
-            store.put_doc(LEGACY_PROFILE, LEGACY_PROFILE_DOC, {"display_name": body["display_name"]})
+            store.put_doc(
+                LEGACY_PROFILE, LEGACY_PROFILE_DOC, {"display_name": body["display_name"]}
+            )
         return get_profile(store)
 
 
