@@ -39,6 +39,8 @@ def post_tick(
     settings = get_settings()
     expected = getattr(request.app.state, "internal_tick_token", settings.internal_tick_token)
     provided = x_internal_tick_token if x_internal_tick_token is not None else internal_tick_token
+    if settings.session_cookie_secure and not expected:
+        raise HTTPException(503, "internal tick is not configured")
     if not token_allowed(provided, expected):
         raise HTTPException(401, "invalid internal tick token")
     runner = getattr(request.app.state, "tick_runner", None)
