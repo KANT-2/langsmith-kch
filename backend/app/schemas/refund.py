@@ -68,6 +68,7 @@ class RefundResponseRecord(Schema):
     remaining_amount: Won | None = Field(default=None, ge=0)  # 이 응답 뒤 남은 금액
     received_total: Won | None = Field(default=None, ge=0)  # 이 응답까지 받은 누적 금액
     snooze_until: date | None = None
+    request_id: str | None = None  # 이 응답을 보낸 화면의 요청 id (같은 입금 두 번 기록 방지)
 
 
 class RefundCheck(Schema):

@@ -191,8 +191,8 @@ export const wave = {
   refundChecks: (signal?: AbortSignal) => request<{ seen: string[]; checks: RefundCheck[] }>("/api/passes/refund-checks", { signal }),
   refundPlan: (caseId: string, signal?: AbortSignal) => request<RefundCheck>(`/api/cases/${enc(caseId)}/refund-plan`, { signal }),
   saveRefundPlan: (caseId: string, expected_refund_on: string) => request<RefundCheck>(`/api/cases/${enc(caseId)}/refund-plan`, send("PUT", { expected_refund_on })),
-  answerRefund: (caseId: string, response: RefundReply, received_amount?: number) =>
-    request<{ status: string; remaining_amount: number | null }>(`/api/cases/${enc(caseId)}/refund-check`, send("POST", { response, ...(received_amount ? { received_amount } : {}) })),
+  answerRefund: (caseId: string, response: RefundReply, received_amount?: number, client_request_id?: string) =>
+    request<{ status: string; remaining_amount: number | null }>(`/api/cases/${enc(caseId)}/refund-check`, send("POST", { response, ...(received_amount ? { received_amount } : {}), ...(client_request_id ? { client_request_id } : {}) })),
   reRequest: (caseId: string) => request<Draft>(`/api/cases/${enc(caseId)}/re-request`, send("POST")),
   pass: (id: string, signal?: AbortSignal) => request<Pass>(`/api/passes/${enc(id)}`, { signal }),
   createPass: (body: PassDraft) => request<Pass>("/api/passes", send("POST", body)),

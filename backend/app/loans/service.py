@@ -819,6 +819,22 @@ def add_repayment(store, loan_id: str, req: dict) -> dict:
             p, i = amount, 0  # 무이자 명시면 전액 원금
         if p is not None and i is not None and p + i != amount:
             return _amount_conflict(store, loan, req, p, i)
+        # 같은 날·같은 금액·같은 증빙이면 같은 입금을 두 번 적은 것으로 본다 (QA-P1-02)
+        if any(
+            r.status is RepaymentStatus.CONFIRMED
+            and r.amount == amount
+            and str(r.on) == str(req["on"])
+            and r.evidence_ref == req["evidence_ref"]
+            for r in loan.repayments
+        ):
+            raise LoanError(
+                409, "duplicate_repayment", "같은 날·같은 금액·같은 증빙의 상환이 이미 있어요"
+            )
+        left = balance(loan)
+        if p is not None and left is not None and p > left:
+            raise LoanError(
+                422, "overpaid", f"남은 원금 {left:,}원보다 많은 금액은 원금으로 기록할 수 없어요"
+            )
         try:
             row = Repayment(
                 repayment_id=new_id("repay"),
@@ -882,6 +898,11 @@ def revoke_repayment(store, loan_id: str, repayment_id: str) -> dict:
         loan = get_loan(store, loan_id)
         if not any(r.repayment_id == repayment_id for r in loan.repayments):
             raise LoanError(404, "not_found", f"상환 기록 없음: {repayment_id}")
+        if any(
+            r.repayment_id == repayment_id and r.status is RepaymentStatus.REVERSED
+            for r in loan.repayments
+        ):
+            raise LoanError(409, "already_revoked", "이미 취소한 상환 기록이에요")
         rows = [
             r.model_copy(update={"status": RepaymentStatus.REVERSED})
             if r.repayment_id == repayment_id

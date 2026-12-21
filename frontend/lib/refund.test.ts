@@ -71,3 +71,10 @@ test("a corrected case is shown as superseded even if the server still says part
   assert.ok(!v.canAnswer && !v.canReplan);
   assert.equal(refundViewFor({ ...base, status: "partial" } as RefundCheck, null).stage, "partial");
 });
+
+test("환불 응답 요청 id는 매번 다르고 서버 길이 제한(8~80자) 안이에요", async () => {
+  const { newRequestId } = await import("./refund.ts");
+  const a = newRequestId(), b = newRequestId();
+  assert.notEqual(a, b);
+  for (const x of [a, b]) assert.ok(x.length >= 8 && x.length <= 80);
+});

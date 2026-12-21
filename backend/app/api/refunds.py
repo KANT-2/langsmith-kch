@@ -81,6 +81,10 @@ class RefundCheckIn(BaseModel):
     response: RefundCheckReply
     received_amount: int | None = Field(default=None, ge=0)  # partial일 때 필수
     at: AwareDatetime | None = None  # 응답 시각. 비우면 지금(KST)
+    # 화면이 누를 때마다 새로 만드는 요청 id. 같은 id는 같은 응답(두 번 누름·재전송),
+    # 다른 id는 같은 금액이라도 새 입금으로 센다 (QA-P1-01).
+    # id가 없으면 예전처럼 같은 금액을 한 번으로 본다
+    client_request_id: str | None = Field(default=None, min_length=8, max_length=80)
 
     @model_validator(mode="after")
     def _partial_needs_amount(self) -> RefundCheckIn:
@@ -325,10 +329,15 @@ def respond_refund_check(case_id: str, body: RefundCheckIn, store: Store):
         want = body.response
         at = body.at or now()
         p = store.get_pass(chk.pass_id)
+        rid = body.client_request_id
+        seen = rid is not None and any(h.request_id == rid for h in chk.history)
         # 같은 응답을 두 번 눌러도 같은 결과 (responded_at을 덮어쓰지 않는다)
-        if chk.status.value == want.value and (
-            want is not RefundCheckReply.PARTIAL
-            or body.received_amount == _last_partial_amount(chk)
+        if seen or (
+            chk.status.value == want.value
+            and (
+                want is not RefundCheckReply.PARTIAL
+                or (rid is None and body.received_amount == _last_partial_amount(chk))
+            )
         ):
             codes = (
                 ["N30"]
@@ -386,6 +395,7 @@ def respond_refund_check(case_id: str, body: RefundCheckIn, store: Store):
                     received_amount=rest,
                     remaining_amount=0,
                     received_total=total_received,
+                    request_id=rid,
                 )
             )
             chk = chk.model_copy(
@@ -454,6 +464,7 @@ def respond_refund_check(case_id: str, body: RefundCheckIn, store: Store):
                     received_amount=amount,
                     remaining_amount=remaining,
                     received_total=total,
+                    request_id=rid,
                 )
             )
             chk = chk.model_copy(

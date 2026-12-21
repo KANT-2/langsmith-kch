@@ -3,12 +3,12 @@
 // GET·PUT /api/cases/{id}/refund-plan, POST /api/cases/{id}/refund-check (받았어요/일부/못 받았어요/나중에),
 // POST /api/cases/{id}/re-request (다시 요청서 초안만 만들어요 — 보내는 건 사건 화면에서 직접 모의 발송).
 import Link from "next/link";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { ProductShell } from "@/components/product-shell";
 import { Failed, Loading, useAction, useServer } from "@/components/td/state";
 import { Chip, Guard, Hdr, Kv, man } from "@/components/td/ui";
 import { api, ApiError, errorMessage, getCase, v15, wave, type RefundCheck, type RefundReply } from "@/lib/api";
-import { NOT_ADDITIVE_NOTE, REPLY_LABEL, latestSuccessor, partialProblem, refundAmounts, refundViewFor } from "@/lib/refund";
+import { NOT_ADDITIVE_NOTE, REPLY_LABEL, latestSuccessor, newRequestId, partialProblem, refundAmounts, refundViewFor } from "@/lib/refund";
 import type { Case, Pass } from "@/lib/types";
 
 type Data = { c: Case | null; plan: RefundCheck | null; pass?: Pass; successor: string | null };
@@ -44,9 +44,12 @@ export function RefundScreen({ id }: { id: string }) {
       if (e instanceof ApiError && e.status === 409) await refresh(); // 서버 상태가 바뀌었으면 최신으로
     }
   }); };
+  // 한 번 기록하는 동안은 같은 요청 id(두 번 눌러도 한 번), 기록이 끝나면 새 id(같은 금액의 다음 입금도 따로 셈)
+  const requestId = useRef(newRequestId());
   const answer = (reply: RefundReply) => act(reply, async () => {
     const n = reply === "partial" ? Number(amount.replace(/[^\d]/g, "")) : undefined;
-    await wave.answerRefund(id, reply, n);
+    await wave.answerRefund(id, reply, n, requestId.current);
+    requestId.current = newRequestId();
     await refresh();
     setPicked(null); setAmount("");
     return reply === "received" ? "다 받은 걸로 기록했어요. 이 약속은 해결됐어요."

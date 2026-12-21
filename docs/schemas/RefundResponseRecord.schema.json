@@ -88,6 +88,18 @@
       ],
       "default": null,
       "title": "Snooze Until"
+    },
+    "request_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Request Id"
     }
   },
   "required": [

@@ -78,3 +78,9 @@ export function latestSuccessor(id: string, cases: { case_id: string; supersedes
     seen.add(next.case_id); cur = next.case_id;
   }
 }
+
+// 환불 응답 한 번에 하나씩 쓰는 요청 id (서버 client_request_id, 8~80자). 같은 id는 같은 응답으로 봐요.
+export function newRequestId(): string {
+  const c = (globalThis as { crypto?: { randomUUID?: () => string } }).crypto;
+  return c?.randomUUID ? c.randomUUID() : `req-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+}
