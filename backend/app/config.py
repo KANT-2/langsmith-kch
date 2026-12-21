@@ -138,6 +138,26 @@ class Settings(BaseSettings):
             or origin.fragment
         ):
             raise RuntimeError("APP_BASE_URL must be the public HTTPS origin")
+        # 쿠키(allow_credentials)와 함께 쓰는 CORS: '*'면 Starlette가 요청 Origin을 그대로
+        # 돌려줘 어느 사이트든 로그인한 사용자의 API를 부를 수 있다. 정확한 origin만 허용한다
+        for o in self.cors_origins:
+            u = urlsplit(o)
+            if (
+                o.strip() in ("*", "null")
+                or u.scheme not in ("http", "https")
+                or not u.hostname
+                or "*" in o
+                or u.username is not None
+                or u.path not in ("", "/")
+                or u.query
+                or u.fragment
+            ):
+                raise RuntimeError(f"CORS_ORIGINS must list exact origins: {o!r}")
+            if self.session_cookie_samesite == "none" and u.scheme != "https":
+                # SameSite=None이면 다른 사이트 요청에도 쿠키가 실린다: https origin만
+                raise RuntimeError(f"SameSite=None needs HTTPS CORS origins: {o!r}")
+        if self.allow_incomplete_approval:
+            raise RuntimeError("ALLOW_INCOMPLETE_APPROVAL must be false in production")
 
     @model_validator(mode="after")
     def _check_proxy(self) -> "Settings":
