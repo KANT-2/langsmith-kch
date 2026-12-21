@@ -99,6 +99,8 @@ class Case(Schema):
     # 사용자가 확인할 것. HOLD면 필수, ACTION이면 참고 (예: 보증 가입 확인)
     checklist: list[str] = []
     draft_ids: list[str] = []
+    # 확인된 목표에 따른 추천 (예: 승계 공지의 계속 이용/이용 종료). 추정하지 않고 없으면 None
+    recommendation: str | None = None
     supersedes_case_id: str | None = None  # 정정으로 다시 판단한 경우 이전 사건
     created_at: datetime
 

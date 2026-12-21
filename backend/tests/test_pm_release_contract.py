@@ -99,6 +99,50 @@ def test_succession_with_contract_and_confirmed_goal(client, goal, hint):
     }
     assert hints[goal] in body
     assert hints[other] not in body
+    expected_recommendation = {
+        "continue_using": "continuation_terms",
+        "want_to_end": "refund_review",
+    }
+    assert case["recommendation"] == expected_recommendation[goal]
+
+
+def test_succession_without_confirmed_goal_stays_neutral(client):
+    case = notice(
+        client,
+        body="정정: B스튜디오가 회원권을 승계합니다. 남은 횟수는 그대로 이용 가능합니다.",
+        channel="group_chat",
+    )["case"]
+    assert case["decision"] == "ACTION"
+    assert case["recommendation"] is None
+    assert "계속 이용하려면" not in case["summary"]
+    assert "이용을 끝내려면" not in case["summary"]
+    joined = " ".join(case["checklist"])
+    assert "남은 횟수와 이용 기한이 그대로 승계되는지" not in joined
+    assert "이용 종료를 선택할 수 있는지" not in joined
+    assert len(case["draft_ids"]) == 1
+    body = client.get(f"/api/cases/{case['case_id']}/drafts").json()[0]["body"]
+    assert "예약 가능 조건을 우선 확인" not in body
+    assert "환급 조건 및 절차를 우선 확인" not in body
+
+
+def test_correction_preserves_old_processing_records(client):
+    first = notice(
+        client,
+        body="안녕하세요 A필라테스 연남점입니다. 사정으로 12월 15일부로 운영을 종료합니다.",
+    )
+    old_case = first["case"]["case_id"]
+    before = client.get("/api/records", params={"case_id": old_case}).json()
+    correction = notice(
+        client,
+        body="정정: B스튜디오가 회원권을 승계합니다. 남은 횟수는 그대로 이용 가능합니다.",
+        channel="manual",
+        source_trust="official",
+        corrects_notice_id=first["notice_id"],
+    )["case"]
+    assert correction["decision"] == "ACTION"
+    after = client.get("/api/records", params={"case_id": old_case}).json()
+    assert {r["record_id"] for r in before} <= {r["record_id"] for r in after}
+    assert any(r["kind"] == "invalidated" for r in after)
 
 
 def test_refund_cannot_settle_for_one_won(client):

@@ -48,6 +48,7 @@ class PersonalVerdict:
     decision: Decision | None = None
     reasons: tuple[ReasonCode, ...] = ()
     checklist: tuple[str, ...] = ()
+    recommendation: str | None = None
     note: str = ""
     source: str = "model"  # model | deterministic_fallback | guard
     facts: dict[str, Any] = field(default_factory=dict)
@@ -160,13 +161,15 @@ def _hold_failure(note: str, source: str = "guard") -> PersonalVerdict:
 def to_verdict(result: dict[str, Any]) -> PersonalVerdict:
     plan, failure = result.get("plan") or {}, result.get("failure")
     decision, reason = plan.get("decision"), plan.get("reason") or ""
+    recommendation = plan.get("recommendation")
+    recommendation = recommendation if isinstance(recommendation, str) else None
     facts = result.get("facts") or {}
     note = f"Personal: {decision} {reason}" + (f" (실패: {failure})" if failure else "")
     if failure or reason == "execution_failed":
         # 예산 초과·모델 오류·그래프 실패 → HOLD 승격 (기록만 하지 않는다)
         return _hold_failure(note)
     if decision == "ACTION" or reason in ADVISORY_ONLY:
-        return PersonalVerdict(follow=False, note=note, facts=facts)
+        return PersonalVerdict(follow=False, recommendation=recommendation, note=note, facts=facts)
     try:
         code = resolve_case_reason(reason, ReasonCode, kind="notice")
     except (ReasonContractPending, ValueError):
@@ -176,6 +179,7 @@ def to_verdict(result: dict[str, Any]) -> PersonalVerdict:
             Decision.HOLD,
             (ReasonCode.CLASSIFICATION_UNCERTAIN,),
             ("Personal 판단이 확인을 요청했어요. 공지 내용을 확인해 주세요",),
+            None,
             note + " → HOLD (공용 이유 아님)",
             facts=facts,
         )
@@ -184,6 +188,7 @@ def to_verdict(result: dict[str, Any]) -> PersonalVerdict:
         Decision(decision),
         (code,),
         tuple(plan.get("checklist") or ()),
+        recommendation,
         note,
         facts=facts,
     )

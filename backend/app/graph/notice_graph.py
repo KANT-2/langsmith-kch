@@ -214,6 +214,7 @@ class State(TypedDict, total=False):
     superseded: str | None
     evidence: RouteEvidence  # 경로마다 검증을 통과한 인용 (근거 검색을 했을 때만)
     confirmed_goal: str | None
+    recommendation: str | None  # 확인된 목표에서만 나온 추천 (추정하지 않음)
     done: bool  # 판정이 나서 끝
 
 
@@ -623,7 +624,10 @@ async def personal(st: State, config: RunnableConfig) -> State:
     with d.store.lock:
         d.store.record(RecordKind.DECIDED, v.note, case_id)
     if not v.follow or v.decision is None:
-        return {"confirmed_goal": inp.goal if inp.goal_confirmed else None}
+        return {
+            "confirmed_goal": inp.goal if inp.goal_confirmed else None,
+            "recommendation": v.recommendation,
+        }
     return _finish(
         d,
         st,
@@ -785,9 +789,11 @@ async def draft(st: State, config: RunnableConfig) -> State:
     reasons = [plan.reason, *st["correction"]]
     facts = st.get("changes", []) if plan.kind == Kind.SUSPENSION else []
     summary = _SUMMARY[plan.kind].format(biz=biz, n=len(routes), changes=", ".join(facts))
+    recommendation = st.get("recommendation")
     if plan.kind == Kind.SUCCESSION:
         if st.get("confirmed_goal") == "continue_using":
             summary += " · 계속 이용하려면 승계 조건을 먼저 확인해 주세요"
+            recommendation = recommendation or "continuation_terms"
             plan.checklist = [
                 "남은 횟수와 이용 기한이 그대로 승계되는지 서면으로 확인해 주세요",
                 "예약 가능 시간과 추가 비용 여부를 확인해 주세요",
@@ -795,6 +801,7 @@ async def draft(st: State, config: RunnableConfig) -> State:
             ]
         elif st.get("confirmed_goal") == "want_to_end":
             summary += " · 이용을 끝내려면 환불 조건을 먼저 확인해 주세요"
+            recommendation = recommendation or "refund_review"
             plan.checklist = [
                 "이용 종료를 선택할 수 있는지 서면으로 확인해 주세요",
                 "남은 이용료 환급 조건과 신청 절차를 확인해 주세요",
@@ -812,6 +819,7 @@ async def draft(st: State, config: RunnableConfig) -> State:
         routes=routes,
         excluded_routes=plan.excluded,
         checklist=plan.checklist,
+        recommendation=recommendation,
         **common,
     )
     inp = RequestWriterInput(
@@ -838,13 +846,8 @@ async def draft(st: State, config: RunnableConfig) -> State:
             if suffix:
                 for item in result.output.drafts:
                     if item.route == Route.SUCCESSOR:
-                        if d.writer is template_writer:
-                            item.body = (
-                                f"{p.business.name} 회원권 승계 안내를 받았습니다.\n\n"
-                                + suffix
-                            )
-                        else:
-                            item.body = suffix + "\n\n" + item.body
+                        # 목적별 문장을 앞에 붙이되 원래 요청서 본문(계약·근거 안내)은 유지한다
+                        item.body = suffix + "\n\n" + item.body
         return result
 
     res = await write(goal_writer, inp)

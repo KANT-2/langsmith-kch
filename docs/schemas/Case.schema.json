@@ -302,6 +302,18 @@
       "title": "Draft Ids",
       "type": "array"
     },
+    "recommendation": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Recommendation"
+    },
     "supersedes_case_id": {
       "anyOf": [
         {
