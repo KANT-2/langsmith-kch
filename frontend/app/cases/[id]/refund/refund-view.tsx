@@ -70,7 +70,7 @@ export function RefundScreen({ id }: { id: string }) {
   const c = data.c, plan = data.plan, v = refundView(plan);
   const name = data.pass ? `${data.pass.business.name} ${data.pass.business.branch ?? ""}`.trim() : "이 이용권";
   if (c.decision !== "ACTION" && !plan) return shell(<>
-    <Hdr face="E14" eyebrow="환불 확인 · H9" title="이 사건은 환불을 챙기지 않아요" sub="요청서를 준비한 사건에서만 환불 예정일을 적을 수 있어요." sm />
+    <Hdr face="E14" eyebrow="환불 확인" title="이 사건은 환불을 챙기지 않아요" sub="요청서를 준비한 사건에서만 환불 예정일을 적을 수 있어요." sm />
     <Link className="btn sec mt-16" href={`/cases/${encodeURIComponent(id)}`}>사건으로 돌아가기</Link>
   </>);
   const problem = picked === "partial" ? partialProblem(amount, plan?.expected_refund_amount ?? null) : null;
@@ -117,9 +117,9 @@ export function RefundScreen({ id }: { id: string }) {
     </>}
 
     {steps.length > 0 && <>
-      <p className="cap" style={{ fontWeight: 700, margin: "24px 4px 8px" }}>다음 행동 (A12{steps.some((s) => s.code === "A13") ? " · A13" : ""})</p>
+      <p className="cap" style={{ fontWeight: 700, margin: "24px 4px 8px" }}>다음 행동</p>
       <div className="set">{steps.map((s) => <div key={s.step} className="sr2" style={{ alignItems: "flex-start", flexDirection: "column" }}>
-        <span className="tx" style={{ width: "100%" }}><b>{s.step}. {s.title} <Chip tone="line" sm>{s.code}</Chip></b><span>{s.detail}</span></span>
+        <span className="tx" style={{ width: "100%" }}><b>{s.step}. {s.title}</b><span>{s.detail}</span></span>
         {s.kind === "re_request" ? (draftReady
           ? <Link className="btn xs pri" href={`/cases/${encodeURIComponent(id)}`}>사건에서 요청서 확인</Link>
           : <button type="button" className="btn xs sec" disabled={!!busy || !s.available} onClick={reRequest}>{busy === "re" ? "준비하는 중…" : s.action}</button>)

@@ -5,8 +5,8 @@ import { useEffect, useState } from "react";
 import { ProductShell } from "@/components/product-shell";
 import { TdIcon } from "./icon";
 import { Chip, Dec, Peek } from "./ui";
-import { api, errorMessage, v15 } from "@/lib/api";
-import { recordLabel } from "@/lib/inbox";
+import { api, errorMessage, v15, type LoanView } from "@/lib/api";
+import { isDecisionLine, isLoanCaseId, recordDetail, recordLabel } from "@/lib/inbox";
 import { ROUTE_LABEL } from "@/lib/presentation";
 import { MOCK_SEND_NOTICE } from "@/lib/copy";
 import type { Case, OutboxItem, Record as Log } from "@/lib/types";
@@ -15,14 +15,31 @@ type F = "all" | "ACTION" | "HOLD" | "SILENT" | "outbox";
 const day = (iso: string) => new Date(iso).toLocaleDateString("ko-KR", { timeZone: "Asia/Seoul", month: "long", day: "numeric", weekday: "short" });
 const time = (iso: string) => new Date(iso).toLocaleTimeString("ko-KR", { timeZone: "Asia/Seoul", hour: "2-digit", minute: "2-digit", hour12: false });
 
+// 기록 한 줄이 갈 화면. 공지 사건은 사건 화면, 빌려준 돈 사건은 그 약속 화면, 어느 약속인지 모르면 링크 없음.
+function recordHref(caseId: string | null | undefined, loanOf: Map<string, string>) {
+  if (!caseId) return null;
+  if (!isLoanCaseId(caseId)) return `/cases/${encodeURIComponent(caseId)}`;
+  const loanId = loanOf.get(caseId);
+  return loanId ? `/loans/${encodeURIComponent(loanId)}` : null;
+}
+
 export function RecordsView({ initial }: { initial: F }) {
-  const [data, setData] = useState<{ logs: Log[]; cases: Case[]; outbox: OutboxItem[] } | null>(null);
+  const [data, setData] = useState<{ logs: Log[]; cases: Case[]; outbox: OutboxItem[]; loanOf: Map<string, string> } | null>(null);
   const [error, setError] = useState("");
   const [f, setF] = useState<F>(initial);
   useEffect(() => {
     const abort = new AbortController();
-    Promise.all([api.records(abort.signal), v15.cases(abort.signal), api.outbox(abort.signal)])
-      .then(([logs, cases, outbox]) => { if (!abort.signal.aborted) setData({ logs: logs.slice().reverse(), cases, outbox: outbox.slice().reverse() }); })
+    // 빌려준 돈 목록은 기록의 loancase-… 를 해당 차용 화면으로 잇는 데만 써요. 못 불러와도 기록은 보여 줘요.
+    // 목록(/api/loans)에는 사건이 없어서, 약속마다 상세(/api/loans/{id})를 한 번씩 읽어요. 빌려준 돈은 보통 몇 건뿐이에요.
+    const quiet = <T,>(job: Promise<T>, fallback: T) => job.catch((e) => { if (e instanceof DOMException && e.name === "AbortError") throw e; return fallback; });
+    const loans = quiet(v15.loans(abort.signal), [] as LoanView[])
+      .then((list) => Promise.all(list.map((v) => quiet(v15.loan(v.loan.loan_id, abort.signal), v))));
+    Promise.all([api.records(abort.signal), v15.cases(abort.signal), api.outbox(abort.signal), loans])
+      .then(([logs, cases, outbox, loanViews]) => {
+        const loanOf = new Map<string, string>();
+        for (const v of loanViews) for (const c of v.cases ?? []) loanOf.set(c.case.case_id, v.loan.loan_id);
+        if (!abort.signal.aborted) setData({ logs: logs.slice().reverse(), cases, outbox: outbox.slice().reverse(), loanOf });
+      })
       .catch((e) => { if (!abort.signal.aborted) setError(errorMessage(e)); });
     return () => abort.abort();
   }, []);
@@ -54,8 +71,9 @@ export function RecordsView({ initial }: { initial: F }) {
           {head && <span className="cap" style={{ display: "block", fontWeight: 700, padding: "14px 0 2px" }}>{d}</span>}
           <div className="audit-row" style={{ display: "grid", gridTemplateColumns: "48px 1fr", gap: 10, padding: "12px 0", borderTop: "1px solid var(--line-2)" }}>
             <time className="cap num">{time(r.at)}</time>
-            <div><b style={{ fontSize: 14 }}>{r.case_id ? <Link href={`/cases/${encodeURIComponent(r.case_id)}`}>{recordLabel(r)}</Link> : recordLabel(r)}</b>
-              {r.kind === "decided" && k && <div className="srow" style={{ marginTop: 6 }}><Dec d={k} /></div>}</div>
+            <div><b style={{ fontSize: 14 }}>{(() => { const href = recordHref(r.case_id, data.loanOf); return href ? <Link href={href}>{recordLabel(r)}</Link> : recordLabel(r); })()}</b>
+              {isDecisionLine(r) && k && <div className="srow" style={{ marginTop: 6 }}><Dec d={k} /></div>}
+              {recordDetail(r) && <details className="rec-detail"><summary>자세한 기록</summary><p>{recordDetail(r)}</p></details>}</div>
           </div></li>; })}</ul>
         : <p className="td-empty">{data.logs.length ? "이 조건에 맞는 기록이 없어요." : "아직 처리 기록이 없어요."}</p>}
     </div>}

@@ -5,7 +5,7 @@ import { useEffect, useState } from "react";
 import { ProductShell } from "@/components/product-shell";
 import { TdIcon } from "@/components/td/icon";
 import { LoanCard, PassCard } from "@/components/td/promise-card";
-import { Peek, SecT } from "@/components/td/ui";
+import { Li, Peek, SecT } from "@/components/td/ui";
 import { api, errorMessage, v15, type LoanView } from "@/lib/api";
 import type { Case, Pass } from "@/lib/types";
 
@@ -41,6 +41,7 @@ export default function Passes() {
     {(f === "all" || f === "use") && use.length > 0 && <><SecT title="이용 중" /><div className="stack">{use.map(p => <PassCard key={p.pass_id} p={p} />)}</div></>}
     {(f === "all" || f === "done") && done.length > 0 && <><SecT title="완료" /><div className="stack">{done.map(l => <LoanCard key={l.loan.loan_id} v={l} />)}</div></>}
     {!count && <p className="td-empty">등록된 약속이 없어요.</p>}
+    <div className="list mt-24"><Li icon="cal" title="환불 달력" sub="돌려받을 돈을 날짜별 장부로 봐요" href="/refunds" /></div>
     <Link className="btn ghost mt-24" href="/register"><TdIcon name="plus" />약속 등록하기</Link>
   </ProductShell>;
 }

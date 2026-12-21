@@ -23,7 +23,7 @@ test("partial refund is never shown as resolved", () => {
   const v = refundView({ ...base, status: "partial", received_amount: 100000, remaining_amount: 1820000 });
   assert.equal(v.resolved, false);
   assert.equal(v.tone, "amber");
-  assert.match(v.title, /남은 1,820,000원/);
+  assert.match(v.title, /남은 182만 원/);
   assert.ok(v.canAnswer);
 });
 

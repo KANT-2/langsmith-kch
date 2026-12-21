@@ -354,14 +354,15 @@ def s9_loan_deadline(run: Run) -> Result:
         got0 = {r["case"]["loan_id"]: (r["case"]["decision"], r["case"]["reasons"][0]) for r in d0}
         ok = (
             got.get(on) == ("ACTION", "deadline_reminder_due")
-            and off not in got
+            # 끈 약속은 알림 없이 조용한 이유만 SILENT로 남는다 (D-3·D0 모두 카드·초안 0)
+            and got.get(off) == ("SILENT", "reminder_off")
             and (got0.get(off) == ("SILENT", "reminder_off"))
         )
         return Result(
             "S9",
             "차용 상환일 D-3 능동 판단 (알림 켬 / 끔)",
             {"due_on": "2027-01-25", "reminder": ["d3·warm", "off"]},
-            "알림 켠 약속은 D-3에 ACTION(문구 준비), 끈 약속은 D-3에 없음·D0에 SILENT reminder_off",
+            "알림 켠 약속은 D-3에 ACTION(문구 준비), 끈 약속은 D-3·D0 모두 SILENT reminder_off",
             f"D-3: {got} · D0: {got0}",
             "pass" if ok else "fail",
         )

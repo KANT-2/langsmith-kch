@@ -51,7 +51,7 @@ export default function Notifications() {
         <button type="button" className="tx" style={{ textAlign: "left" }} onClick={() => open(n)}>
           <b>{n.title}{!n.read && <i style={{ display: "inline-block", width: 7, height: 7, borderRadius: "50%", background: "var(--coral)", verticalAlign: "middle", marginLeft: 6 }} aria-label="안 읽음" />}</b>
           <span>{n.body}</span>
-          <span className="srow" style={{ marginTop: 6 }}>{n.kind === "confirm" ? <Dec d="HOLD" /> : <span className="pg P1">{n.code}</span>}<span className="cap">{new Date(n.created_at).toLocaleString("ko-KR", { timeZone: "Asia/Seoul" })}</span></span>
+          <span className="srow" style={{ marginTop: 6 }}>{n.kind === "confirm" ? <Dec d="HOLD" /> : <span className="pg P1" title={n.code}>{n.kind === "action" ? "꼭 확인" : "안내"}</span>}<span className="cap">{new Date(n.created_at).toLocaleString("ko-KR", { timeZone: "Asia/Seoul" })}</span></span>
         </button>
         <span className="end" style={{ flexDirection: "column", alignItems: "flex-end", gap: 8 }}>
           <button type="button" className="btn xs sec" disabled={!!busy} aria-label={`${n.title} 7일 미루기`} onClick={() => snooze(n)}>{busy === `s-${n.notification_id}` ? "미루는 중…" : "7일 미루기"}</button>

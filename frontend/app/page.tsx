@@ -9,10 +9,27 @@ import { LoanCard, PassCard, dLabel, daysUntil } from "@/components/td/promise-c
 import { Chip, Face, Peek, SecT } from "@/components/td/ui";
 import { api, errorMessage, getCase, v15, wave, type LoanView, type WeeklyBriefing } from "@/lib/api";
 import { BRAND_TO } from "@/lib/brand";
-import { activeCases } from "@/lib/inbox";
+import { activeCasesWithFailures } from "@/lib/inbox";
 import type { Case, Pass } from "@/lib/types";
 
-type Data = { active: Case[]; all: Case[]; passes: Pass[]; loans: LoanView[]; name: string | null; today: string; week: WeeklyBriefing | null };
+type Data = { active: Case[]; all: Case[]; passes: Pass[]; loans: LoanView[]; name: string | null; today: string; week: WeeklyBriefing | null; partial: boolean };
+
+// 한 가지 자료를 못 불러와도 홈 전체가 깨지지 않게, 자료마다 따로 받아요.
+// 중단(AbortError)만 그대로 올리고, 나머지 오류는 기본값으로 바꾼 뒤 partial 로 알려요.
+function part<T>(job: Promise<T>, fallback: T, onFail: (e: unknown) => void): Promise<T> {
+  return job.catch(e => {
+    if (e instanceof DOMException && e.name === "AbortError") throw e;
+    onFail(e); return fallback;
+  });
+}
+
+// 오늘의 브리핑 한 줄. 알릴 일이 0개일 때 "0개만 골랐고"처럼 어색하게 나오지 않게 경우를 나눠요.
+function briefLine(action: number, silent: number) {
+  if (!action && !silent) return <>지금은 알릴 일이 없어요.<br />새 소식이 오면 먼저 살펴볼게요.</>;
+  if (!action) return <>지금은 알릴 일이 없어요.<br />{silent}개는 조용히 지켜보고 있어요.</>;
+  if (!silent) return <>꼭 알려 드릴 일 {action}개를<br />골라 두었어요.</>;
+  return <>알릴 일 {action}개만 골랐고,<br />{silent}개는 조용히 지켜봤어요.</>;
+}
 
 export default function Home() {
   const [data, setData] = useState<Data | null>(null);
@@ -20,13 +37,20 @@ export default function Home() {
   useEffect(() => {
     const abort = new AbortController();
     const signal = abort.signal;
+    const failures: unknown[] = [];
+    const fail = (e: unknown) => { failures.push(e); };
     Promise.all([
-      api.records(signal).then(records => activeCases(records, id => getCase(id, signal), id => api.drafts(id, signal))),
-      v15.cases(signal), api.passes(signal), v15.loans(signal),
+      part(api.records(signal).then(records => activeCasesWithFailures(records, id => getCase(id, signal), id => api.drafts(id, signal))),
+        { cases: [], failed: 0 }, fail),
+      part(v15.cases(signal), [] as Case[], fail), part(api.passes(signal), null as Pass[] | null, fail), part(v15.loans(signal), null as LoanView[] | null, fail),
       v15.profile(signal).catch(() => ({ display_name: null })),
       wave.weekly(signal).catch(() => null),
     ]).then(([active, all, passes, loans, profile, week]) => {
-      if (!signal.aborted) setData({ active, all, passes, loans, name: profile.display_name, week,
+      if (signal.aborted) return;
+      // 이용권과 빌려준 돈을 둘 다 못 불러왔으면 보여 줄 게 없어서 전체 오류로 알려요.
+      if (passes === null && loans === null) { setError(errorMessage(failures[0])); return; }
+      setData({ active: active.cases, all, passes: passes ?? [], loans: loans ?? [], name: profile.display_name, week,
+        partial: failures.length > 0 || active.failed > 0,
         today: new Date().toLocaleDateString("ko-KR", { timeZone: "Asia/Seoul", month: "long", day: "numeric", weekday: "long" }) });
     }).catch(e => { if (!signal.aborted) setError(errorMessage(e)); });
     return () => abort.abort();
@@ -56,11 +80,14 @@ export default function Home() {
     <div className="stagger">
       <div className="mt-8"><p className="sub">{data.today}</p>
         <h2 className="h-xl" style={{ marginTop: 2 }}>{todo ? <>{who}, 확인할 일이<br /><span className="hl-forest">{todo}개</span> 있어요</> : <>{who}은 알릴 일이 없어요</>}</h2></div>
+      {data.partial && <div className="td-note mt-12" role="status">
+        <span>일부 소식을 불러오지 못했어요. 보이는 내용은 그대로 확인할 수 있어요.</span>
+        <button type="button" className="btn xs ghost" onClick={() => window.location.reload()}>다시 불러오기</button></div>}
       <Link className="askbar mt-16" href="/agent"><span className="av"><Face k="E06" /></span><span className="q"><b>{BRAND_TO} 물어보기</b><small>“친구 B 언제 갚기로 했지?”</small></span><span className="go"><TdIcon name="mic" /></span></Link>
       <div className="brief mt-28">
         <span className="bm bob" aria-hidden="true"><Face k={todo ? "E07" : "E11"} /></span>
         <div className="bh"><span className="dotl" />오늘의 브리핑</div>
-        <h2>알릴 일 {n.action}개만 골랐고,<br />{n.silent}개는 조용히 지켜봤어요.</h2>
+        <h2>{briefLine(n.action, n.silent)}</h2>
         <div className="cnt">
           <Link href="/notifications"><b className="num">{n.action}</b><span>확인 필요</span></Link>
           <Link href="/records?f=HOLD"><b className="num">{n.hold}</b><span>보류 중</span></Link>

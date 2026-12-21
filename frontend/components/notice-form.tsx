@@ -30,8 +30,12 @@ export function NoticeForm({ correctsNoticeId, passId }: { correctsNoticeId?: st
     {loading ? <p role="status">이용권을 불러오고 있어요.</p> : passes.length ? <>
       <Dropdown label="확인할 이용권" value={selected} onChange={setSelected} options={passes.filter((p) => !passId || p.pass_id === passId).map((p) => ({ value: p.pass_id, label: `${p.member.display_name} · ${p.contract.product_name}`, description: `${p.business.name} ${p.business.branch || ""}` }))} />
       <div className="product-section"><TextArea label={correctsNoticeId ? "정정 공지 원문" : "받은 공지 원문"} placeholder="센터에서 받은 공지를 그대로 붙여 넣어 주세요." value={body} onChange={(e) => setBody(e.target.value)} disabled={pending} maxLength={10000} /></div>
-      {!correctsNoticeId && <Button variant="text" disabled={pending || !!body} onClick={() => setBody("A필라테스 연남점은 12월 15일부로 운영을 종료합니다.")}>연습용 공지 채우기</Button>}
-      <Button onClick={submit} disabled={pending || !selected || !body.trim()}>{pending ? "공지를 전달하고 있어요…" : correctsNoticeId ? "정정 공지 확인하기" : "내 이용권과 대조하기"}</Button>
+      {/* 두 버튼이 붙어 보이지 않게 세로로 나누고, 연습용 버튼도 버튼 모양(테두리)으로 보여요. */}
+      <div className="notice-actions">
+        {!correctsNoticeId && <Button variant="outline" size="sm" disabled={pending || !!body} onClick={() => setBody("A필라테스 연남점은 12월 15일부로 운영을 종료합니다.")}>연습용 공지 채우기</Button>}
+        <Button block onClick={submit} disabled={pending || !selected || !body.trim()}>{pending ? "공지를 전달하고 있어요…" : correctsNoticeId ? "정정 공지 확인하기" : "내 이용권과 대조하기"}</Button>
+        {!pending && !body.trim() && <p className="notice-hint">공지 원문을 넣으면 내 이용권과 대조할 수 있어요.</p>}
+      </div>
     </> : <p>등록된 이용권이 없어요. 약속이 등록되면 소식을 확인할 수 있어요.</p>}
   </section>;
 }

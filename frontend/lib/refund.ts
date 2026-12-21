@@ -6,7 +6,9 @@ export type RefundStage = "none" | "scheduled" | "asking" | "received" | "partia
 export type RefundView = { stage: RefundStage; tone: "forest" | "amber" | "coral" | "line"; title: string; sub: string;
   resolved: boolean; canAnswer: boolean; canReplan: boolean };
 
-const won = (n: number | null | undefined) => n == null ? "확인 필요" : `${n.toLocaleString("ko-KR")}원`;
+// 카드의 금액 표기(192만 원)와 같은 모양으로 맞춰요. 만 원 단위로 안 떨어지면 원 단위 그대로.
+const won = (n: number | null | undefined) => n == null ? "확인 필요"
+  : n >= 10000 && n % 10000 === 0 ? `${(n / 10000).toLocaleString("ko-KR")}만 원` : `${n.toLocaleString("ko-KR")}원`;
 const day = (d: string | null | undefined) => d ? d.replaceAll("-", ".") : "미정";
 
 export function refundView(c: RefundCheck | null): RefundView {
@@ -25,7 +27,7 @@ export function refundView(c: RefundCheck | null): RefundView {
     default:
       return c.checked_event_id
         ? { stage: "asking", tone: "amber", title: `약속한 날(${day(c.expected_refund_on)})이 지났어요`, sub: "계좌는 보지 않아요. 받으셨는지 알려 주세요.", resolved: false, canAnswer: true, canReplan: true }
-        : { stage: "scheduled", tone: "line", title: `${day(c.expected_refund_on)}이 지나면 여쭤볼게요`, sub: "그때까지는 조용히 기다려요. 날짜가 바뀌면 고쳐 주세요.", resolved: false, canAnswer: false, canReplan: true };
+        : { stage: "scheduled", tone: "line", title: `약속한 날(${day(c.expected_refund_on)})이 지나면 여쭤볼게요`, sub: "그때까지는 조용히 기다려요. 날짜가 바뀌면 고쳐 주세요.", resolved: false, canAnswer: false, canReplan: true };
   }
 }
 
