@@ -196,9 +196,7 @@ def to_verdict(result: dict[str, Any]) -> PersonalVerdict:
     )
 
 
-def deterministic_fallback(
-    inp: PersonalNoticeInput, notice_type: NoticeType | str | None
-) -> PersonalVerdict:
+def deterministic_plan(inp: PersonalNoticeInput, notice_type: NoticeType | str | None) -> dict:
     """모델이 없을 때: 서버 공지 분류로 후보를 만들고 결정형 정책을 그대로 통과시킨다."""
     from app.agents.personal_classifier import Candidate, negates_event
     from app.agents.personal_notice import evaluate_notice_candidate
@@ -233,6 +231,14 @@ def deterministic_fallback(
         semantic_duplicate=inp.semantic_duplicate,
         correction_verified=inp.correction_verified,
     ).as_dict()
+    return plan
+
+
+def deterministic_fallback(
+    inp: PersonalNoticeInput, notice_type: NoticeType | str | None
+) -> PersonalVerdict:
+    """모델이 없을 때: 서버 공지 분류로 후보를 만들고 결정형 정책을 그대로 통과시킨다."""
+    plan = deterministic_plan(inp, notice_type)
     verdict = to_verdict({"plan": plan, "failure": None})
     note = f"Personal 결정형 폴백: {verdict.note.removeprefix('Personal: ')}"
     verdict.note = note

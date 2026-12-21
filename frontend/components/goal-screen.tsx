@@ -1,6 +1,7 @@
 "use client";
 // 맡긴 일 상세 (후속 고도화 04·05). 모든 진행 상태는 GET /api/goals/{id}의 서버 단계 상태 그대로예요(화면이 꾸미지 않음).
 // 승인은 여기서 하지 않고 사건의 요청서 검토 화면으로 보내요. 다시 확인·멈춤·재개·취소만 이 화면에서 해요.
+import { GoalControls } from "./goal-controls";
 import Link from "next/link";
 import { useState } from "react";
 import { ProductShell } from "@/components/product-shell";
@@ -36,13 +37,14 @@ export function GoalScreen({ id }: { id: string }) {
 
     <div className="card tight mt-16" aria-label="진행 정도">
       <div className="row" style={{ justifyContent: "space-between", alignItems: "baseline" }}>
-        <b>할 일 {g.progress.done}/{g.progress.total}</b><span className="cap">계획 {g.plan_version}판 · {when(g.updated_at)} 확인</span></div>
+        <b>생략 포함 {g.progress.done}/{g.progress.total}</b><span className="cap">계획 {g.plan_version}판 · {when(g.updated_at)} 확인</span></div>
       <div role="progressbar" aria-valuemin={0} aria-valuemax={g.progress.total} aria-valuenow={g.progress.done}
         style={{ height: 6, background: "var(--line, #e3e6e1)", borderRadius: 3, marginTop: 8, overflow: "hidden" }}>
         <div style={{ width: `${g.progress.total ? (g.progress.done / g.progress.total) * 100 : 0}%`, height: "100%", background: "var(--forest-500, #2f6b4f)" }} /></div>
       {g.next_check_on && !final && <p className="cap mt-8">다음 확인 · {g.next_check_on.replaceAll("-", ".")}</p>}
     </div>
 
+    <GoalControls g={g} update={setData}/>
     {g.needs_approval && <Guard tone="amber" icon="lock">승인이 필요해요. <Link href={`/cases/${encodeURIComponent(caseId)}`}>요청서 검토하러 가기</Link></Guard>}
     {fail && <div className="td-err mt-12" role="alert">{fail}</div>}
 

@@ -8,13 +8,16 @@
 승인·발송은 여기서 하지 않는다 (기존 /api/drafts/{id}/approve만).
 """
 
+from datetime import date
+
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt
 
 from app.approval.store import now
 from app.config import get_settings
 from app.tasks import lifecycle as lc
+from app.tasks.insights import compare, priority
 
 from .deps import Store
 
@@ -24,6 +27,7 @@ router = APIRouter(prefix="/api", tags=["goals"])
 class GoalIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
     case_id: str = Field(min_length=1, max_length=80)
+    start_paused: StrictBool = False
     idempotency_key: str | None = Field(default=None, max_length=80)
 
 
@@ -52,9 +56,13 @@ def _out(store, goal_id: str) -> dict:
 def create_goal(body: GoalIn, request: Request, store: Store):
     try:
         goal, created = lc.create_goal(
-            store, body.case_id, now=now(), idempotency_key=body.idempotency_key
+            store,
+            body.case_id,
+            now=now(),
+            idempotency_key=body.idempotency_key,
+            start_paused=body.start_paused,
         )
-        if created:
+        if created and not body.start_paused:
             lc.advance(store, goal["goal_id"], now=now(), trigger="start", model=_model(request))
     except lc.GoalError as e:
         return _err(e)
@@ -64,7 +72,8 @@ def create_goal(body: GoalIn, request: Request, store: Store):
 
 @router.get("/goals")
 def list_goals(store: Store):
-    return [lc.view(g) for g in lc.list_goals(store)]
+    today = now().date()
+    return sorted([lc.view(g) for g in lc.list_goals(store)], key=lambda g: priority(g, today))
 
 
 @router.get("/goals/{goal_id}")
@@ -114,3 +123,38 @@ def cancel_goal(goal_id: str, store: Store):
     except lc.GoalError as e:
         return _err(e)
     return _out(store, goal_id)
+
+
+class Limits(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    version: StrictInt
+    confirmed: StrictBool
+    read: StrictBool
+    search: StrictBool
+    prepare: StrictBool
+    track: StrictBool
+    notify: StrictBool
+    retry: StrictBool
+    until: date | None
+
+
+@router.put("/goals/{goal_id}/limits")
+def change_limits(goal_id: str, body: Limits, store: Store):
+    if not body.confirmed:
+        return JSONResponse({"error": "confirmation_required"}, status_code=422)
+    try:
+        lc.set_limits(
+            store,
+            goal_id,
+            body.version,
+            body.model_dump(mode="json", exclude={"version", "confirmed"}),
+            now(),
+        )
+    except lc.GoalError as e:
+        return _err(e)
+    return _out(store, goal_id)
+
+
+@router.get("/decision-lab")
+def lab():
+    return compare()
