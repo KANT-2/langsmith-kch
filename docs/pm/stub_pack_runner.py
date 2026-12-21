@@ -304,7 +304,12 @@ def _loan_snapshot(client):
             artifacts[aid]=client.get(f"/api/loan-artifacts/{aid}").json()
     loans={x["loan"]["loan_id"]:x for x in client.get("/api/loans").json()}
     outbox=client.get("/api/loan-outbox").json()
-    return {"cases":cases,"artifacts":artifacts,"loans":loans,"outbox":outbox}
+    response=client.get("/api/notifications")
+    response.raise_for_status()
+    notifications={item["notification_id"]:item for item in response.json()["items"]
+                   if item.get("target", {}).get("type")=="loan"}
+    return {"cases":cases,"artifacts":artifacts,"loans":loans,"outbox":outbox,
+            "notifications":notifications}
 
 
 def _loan_effects(before,after,sockets):
@@ -422,6 +427,13 @@ def execute_loan(fixture,app,fixture_dir):
                                 "kind":r["meta"]["kind"],"recommendation":r["meta"].get("recommendation"),
                                 "checklist":r["case"]["checklist"]} for r in new]
             step["effects"]=effects
+            # Separate visible inbox observations from legacy case-based card counts.
+            # Do not use these diagnostics to relax the frozen acceptance contract.
+            step["inbox_observation"]={
+                "added":[after["notifications"][k] for k in sorted(after["notifications"].keys()-before["notifications"].keys())],
+                "removed":sorted(before["notifications"].keys()-after["notifications"].keys()),
+                "visible_total":len(after["notifications"]),
+            }
             steps.append(step)
         final=_loan_snapshot(client)
         loan=final["loans"][loan_id]
