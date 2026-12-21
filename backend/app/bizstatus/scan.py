@@ -171,7 +171,7 @@ def scan_business_status(
         else:
             targets = sorted(store.list_passes(), key=lambda x: x.pass_id)
         checked = [p for p in targets if p.business.biz_reg_no]
-        results = [_scan_one(store, p, provider, day) for p in checked]
+    results = [_scan_one(store, p, provider, day) for p in checked]
     return {
         "as_of": day.isoformat(),
         "checked": len(checked),
