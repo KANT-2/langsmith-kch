@@ -4,7 +4,7 @@
 @import "../styles/product.css";
 
 /*
- * 선결제 지킴이 디자인 시스템 — Tailwind 연결
+ * 약속씨 디자인 시스템 v1.5 · 소프트 포레스트 — Tailwind 연결
  * 토큰 원본은 styles/tokens.css, 컴포넌트 스타일은 styles/sj.css (sj- 클래스).
  * 화면에서는 components/ui 의 React 컴포넌트를 먼저 쓰고, 레이아웃만 Tailwind 유틸리티로 잡습니다.
  * 예: bg-surface-2, text-ink-sub, border-line, text-brand. 모서리·그림자는 sj- 클래스나 var(--radius-lg) 등 토큰을 직접 씁니다.
@@ -28,6 +28,41 @@
   --color-quiet-tint: var(--quiet-tint);
   --color-quiet-hover: var(--quiet-hover);
   --color-danger: var(--danger);
+  --color-danger-tint: var(--danger-tint);
+  --color-hold: var(--hold);
+  --color-hold-tint: var(--hold-tint);
+  /* v1.5 소프트 포레스트 원본 색 (bg-forest-700, text-coral-ink, bg-mint-100 …) */
+  --color-bg: var(--bg);
+  --color-bg-2: var(--bg-2);
+  --color-card: var(--card);
+  --color-line-2: var(--line-2);
+  --color-mint-50: var(--mint-50);
+  --color-mint-100: var(--mint-100);
+  --color-mint-200: var(--mint-200);
+  --color-mint-300: var(--mint-300);
+  --color-forest-500: var(--forest-500);
+  --color-forest-600: var(--forest-600);
+  --color-forest-700: var(--forest-700);
+  --color-forest-800: var(--forest-800);
+  --color-forest-900: var(--forest-900);
+  --color-forest-950: var(--forest-950);
+  --color-lime: var(--lime);
+  --color-lime-100: var(--lime-100);
+  --color-lime-ink: var(--lime-ink);
+  --color-coral: var(--coral);
+  --color-coral-ink: var(--coral-ink);
+  --color-coral-50: var(--coral-50);
+  --color-coral-100: var(--coral-100);
+  --color-amber: var(--amber);
+  --color-amber-ink: var(--amber-ink);
+  --color-amber-100: var(--amber-100);
+  --color-red: var(--red);
+  --color-red-100: var(--red-100);
+  --color-ink-2: var(--ink-2);
+  --color-ink-3: var(--ink-3);
+  --color-ink-4: var(--ink-4);
+  --color-ink-5: var(--ink-5);
+  --color-focus: var(--focus);
   --color-background: var(--surface);
   --color-foreground: var(--ink);
   --font-sans: var(--font-pretendard), -apple-system, "Apple SD Gothic Neo", sans-serif;
