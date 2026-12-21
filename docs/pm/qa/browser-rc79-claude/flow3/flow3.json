@@ -1,0 +1,14 @@
+{
+ "url": "http://127.0.0.1:13106/loans/loan-dc03c0306d",
+ "loans": [
+  {
+   "who": "친구 B",
+   "principal": 1000000,
+   "due": "2027-01-25",
+   "status": "active",
+   "interest": "none_explicit",
+   "balance": 1000000
+  }
+ ],
+ "errs": []
+}
