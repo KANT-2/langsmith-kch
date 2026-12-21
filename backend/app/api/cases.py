@@ -100,6 +100,71 @@ def correction_impact(case_id: str, store: Store):
     }
 
 
+def claim_conflicts(claims: list[dict]) -> list[dict]:
+    """대체되지 않은·분류된 주장만 비교. 공식끼리 다르면 보류, 미검증이 다르면 공식 유지."""
+    live = [x for x in claims if not x["superseded"] and x["claim"]]
+    verified = {x["claim"] for x in live if x["source_trust"] == "official"}
+    unverified = {x["claim"] for x in live if x["source_trust"] != "official"}
+    out = []
+    if len(verified) > 1:
+        out.append(
+            {
+                "kind": "official_vs_official",
+                "claims": sorted(verified),
+                "action": "공식 공지끼리 다름 — 판단을 보류하고 원문 확인",
+            }
+        )
+    if verified and unverified - verified:
+        out.append(
+            {
+                "kind": "unverified_differs",
+                "claims": sorted(unverified - verified),
+                "action": "미검증 주장이 공식과 다름 — 공식 기준 유지, 미검증은 근거로 쓰지 않음",
+            }
+        )
+    if not verified and len(unverified) > 1:
+        out.append(
+            {
+                "kind": "unverified_only",
+                "claims": sorted(unverified),
+                "action": "공식 공지 없이 주장이 엇갈림 — 공식 확인 전까지 보류",
+            }
+        )
+    return out
+
+
+@router.get("/passes/{pass_id}/source-claims")
+def source_claims(pass_id: str, store: Store):
+    """N07 출처별 주장 지도: 이 이용권에 들어온 공지들이 무엇을 주장하는지 출처 신뢰도별로.
+
+    검증된 출처(official)와 미검증(sms·community)을 나누고, 서로 다른 주장이면 충돌로 표시한다.
+    판단은 바꾸지 않는다(각 사건의 판단은 기존 정책 그대로, 공식 근거 없으면 HOLD).
+    """
+    if store.get_pass(pass_id) is None:
+        raise HTTPException(404, f"이용권 없음: {pass_id}")
+    superseded = {c.supersedes_case_id for c in store.list_cases(pass_id) if c.supersedes_case_id}
+    claims = []
+    for c in store.list_cases(pass_id):
+        n = store.get_notice(c.notice_id)
+        cls = getattr(c, "classification", None)
+        claims.append(
+            {
+                "case_id": c.case_id,
+                "notice_id": c.notice_id,
+                "source_trust": str(n.source_trust.value) if n is not None else None,
+                "claim": str(cls.notice_type.value) if cls is not None else None,
+                "effective_on": str(cls.effective_on)
+                if cls is not None and cls.effective_on
+                else None,
+                "decision": str(c.decision.value),
+                "superseded": c.case_id in superseded,
+                "received_at": n.received_at.isoformat() if n is not None else None,
+            }
+        )
+    conflicts = claim_conflicts(claims)
+    return {"pass_id": pass_id, "claims": claims, "conflicts": conflicts}
+
+
 @router.get("/records", response_model=list[Record])
 def records(store: Store, case_id: str | None = None):
     return store.list_records(case_id)
