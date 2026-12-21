@@ -616,6 +616,7 @@ async def personal(st: State, config: RunnableConfig) -> State:
         correction=bool(n.corrects_notice_id),
         previous_artifact=bool(prev and prev.draft_ids),
         context=ctx,
+        verified_source=n.source_trust is not SourceTrust.COMMUNITY and cls.is_official,
     )
     v = await personal_step.consult(d.personal_model, inp, notice_type=cls.notice_type, context=ctx)
     with d.store.lock:
