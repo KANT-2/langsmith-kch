@@ -86,6 +86,15 @@ def test_succession_with_contract_and_confirmed_goal(client, goal, hint):
     assert expected[goal] in case["checklist"][0]
     assert not any(expected[other] in item for item in case["checklist"])
     assert len(case["draft_ids"]) == 1
+    response = client.get(f"/api/cases/{case['case_id']}/drafts")
+    assert response.status_code == 200
+    body = response.json()[0]["body"]
+    hints = {
+        "continue_using": "예약 가능 조건을 우선 확인",
+        "want_to_end": "환급 조건 및 절차를 우선 확인",
+    }
+    assert hints[goal] in body
+    assert hints[other] not in body
 
 
 def test_refund_cannot_settle_for_one_won(client):
