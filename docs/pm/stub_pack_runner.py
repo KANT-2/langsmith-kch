@@ -44,6 +44,20 @@ LOAN_OP_ARGS = {
 }
 
 
+def seed_pass_goal(client, pid, preference):
+    """Only fixture inputs are sent. Verify the same guest's persisted choice."""
+    if not preference or preference.get("goal") is None:
+        return
+    if preference.get("confirmed") is not True:
+        raise SeedError("unconfirmed goal cannot be seeded as a confirmed choice")
+    path = f"/api/passes/{pid}/preference"
+    goal = preference["goal"]
+    _ok(client.put(path, json={"goal": goal}), "set pass goal")
+    saved = _ok(client.get(path), "read pass goal")
+    if saved.get("goal") != goal or not saved.get("confirmed_at"):
+        raise SeedError("pass goal not confirmed by readback")
+
+
 def execute(fixture, app, fixture_dir):
     from concurrent.futures import ThreadPoolExecutor
     from contextlib import ExitStack
@@ -72,6 +86,7 @@ def execute(fixture, app, fixture_dir):
             c.post("/api/session").raise_for_status()
             return c
         client=guest()
+        seed_pass_goal(client, pid, inp.get("preference"))
         for action in inp["operations"]:
             kind,args=action["operation"],action["args"]
             if kind=="submit_notice":
@@ -89,6 +104,8 @@ def execute(fixture, app, fixture_dir):
                 if original_draft is None and drafts:
                     original_draft=drafts[0]["draft_id"]
                 observations["decisions"].append(case["decision"])
+                observations["last_reasons"] = case.get("reasons")
+                observations["last_recommendation"] = case.get("recommendation")
                 observations["draft_counts"].append(len(drafts))
                 observations["route_sets"].append(sorted(d["route"] for d in drafts))
                 if case.get("money"):
@@ -647,6 +664,13 @@ def checks(case_id, actual):
     if actual["decisions"]:
         observed["decision"] = actual["decisions"][-1]
         checked.append("decision")
+        reasons = actual.get("last_reasons")
+        if isinstance(reasons, list) and len(reasons) == 1 and isinstance(reasons[0], str):
+            observed["reason"] = reasons[0]
+            checked.append("reason")
+        if isinstance(actual.get("last_recommendation"), str):
+            observed["recommendation"] = actual["last_recommendation"]
+            checked.append("recommendation")
     if actual.get("route_sets"):
         checked.append("draft_routes")
     if actual.get("outbox_ids") is not None:
@@ -695,7 +719,8 @@ def checks(case_id, actual):
         "status": "fail" if mismatches else "blocked",
         "checked": checked,
         "mismatches": sorted(set(mismatches)),
-        "missing": sorted(set(absent)) if not mismatches else sorted(set(absent)),
+        "missing": sorted(set(absent)),
+        "observed": observed,
         "observation_scope": "partial_stub_api",
     }
 

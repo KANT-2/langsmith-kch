@@ -1,4 +1,5 @@
 import unittest
+from unittest.mock import Mock
 
 from stub_pack_runner import (
     EXIT_COMPLETE,
@@ -9,6 +10,8 @@ from stub_pack_runner import (
     checks,
     loan_checks,
     new_repayment_id,
+    seed_pass_goal,
+    SeedError,
 )
 
 
@@ -98,6 +101,26 @@ class AcceptanceExitTests(unittest.TestCase):
 
 
 class StrictStubObservationTests(unittest.TestCase):
+    def test_goal_uses_only_confirmed_input_and_checks_readback(self):
+        client = Mock()
+        client.put.return_value.status_code = client.get.return_value.status_code = 200
+        pref = {"goal": "continue_using", "confirmed": True}
+        with self.assertRaises(SeedError):
+            seed_pass_goal(client, "p", dict(pref, confirmed=False))
+        client.put.assert_not_called()
+        client.get.return_value.json.return_value = {"goal": "continue_using", "confirmed_at": "now"}
+        seed_pass_goal(client, "p", pref)
+        client.put.assert_called_once_with("/api/passes/p/preference", json={"goal": "continue_using"})
+        with self.assertRaises(SeedError):
+            seed_pass_goal(client, "p", dict(pref, goal="want_to_end"))
+
+    def test_goal_recommendation_is_not_inferred(self):
+        data = {"decisions": ["ACTION"], "draft_counts": [], "last_reasons": ["a", "b"]}
+        row = checks("S05-goal-continue", data)
+        self.assertEqual(row["observed"], {"decision": "ACTION"})
+        self.assertIn("recommendation: missing", row["missing"])
+        self.assertEqual(checks("S05-goal-continue", dict(data, last_recommendation="wrong"))["status"], "fail")
+
     def test_s09_action_with_unobserved_delta_cannot_pass(self):
         observed = {
             "decisions": ["ACTION"],
