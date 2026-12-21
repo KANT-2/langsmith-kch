@@ -1,9 +1,43 @@
-# 음성 3·4·5단계 — 구현 상태와 기술 비교 (2026-12-21 밤, 브랜치 `claude/v15-voice-stages`)
+# 음성 3·4·5단계 — 구현 상태와 기술 비교 (2026-12-22, 브랜치 `integration/v15-final-agent-voice`, PR #90)
 
-키가 없어 **실제 OpenAI 음성(STT·TTS)은 한 번도 호출하지 않았어요.** 아래 "실측"은 전부 비어 있고, 화면·서버 계약·브라우저 흐름만 검증했어요.
+학교 OpenAI 키로는 음성 모델(gpt-4o-mini-tts·gpt-4o-mini-transcribe·whisper-1·gpt-realtime)이 404여서, 기존 OpenAI Provider는 **그대로 두고** 무료 대안을 추가했어요. 이 작업 환경에서는 **실제 소리를 듣거나 실제 음성 모델을 돌린 적이 없어요**(브라우저 음성 엔진 없음, Hugging Face 차단). 아래 "실측"은 PM PC에서 채울 칸이에요.
 
-## 현재 설정 (코드 값 확인)
-STT `gpt-4o-mini-transcribe` · TTS `gpt-4o-mini-tts` · 기본 목소리 `alloy` · 업로드 10MB · 타임아웃 60초 · 세션당 시간당 음성 60회 — 지시서 값과 같아요. 여기에 서비스 전체 하루 음성 500회 한도를 더했어요(`SERVICE_DAILY_VOICE_CALLS`).
+## Provider 표
+
+| Provider | STT | TTS | 어디서 도나 | 비용 | 개인정보 | 상태 (이 PR) |
+|---|---|---|---|---|---|---|
+| OpenAI (기존) | gpt-4o-mini-transcribe | gpt-4o-mini-tts | OpenAI 서버 | 유료 (서비스 하루 500회 한도) | 음성이 OpenAI로 전송 | 코드 유지. 학교 키 404 → 자동 대체 |
+| 브라우저 Web Speech | `SpeechRecognition` | `speechSynthesis` | 사용자 브라우저 | 0원 | **STT는 브라우저 업체 서버(예: Chrome→Google)를 거칠 수 있음** — 설정 화면에 안내 | 구현·단위 테스트. 실제 소리 미청취 |
+| 로컬 오픈소스 | faster-whisper (ko, CPU int8, VAD) | MeloTTS KR | 우리 서버/PC | 0원 (CPU·RAM) | 외부 전송 없음, 임시 wav 즉시 삭제 | 구현·Mock 테스트. 모델 실행 미검증 |
+| whisper.cpp | ggml small/base | — | PC | 0원 | 외부 전송 없음 | 비교 후보(코드 미연결) |
+| Silero VAD | 발화 구간 | — | 브라우저(ONNX)·서버 | 0원 | — | 후보. 현재는 자체 음량 VAD(테스트 4건) + faster-whisper vad_filter |
+| OpenVoice V2 | — | 목소리 변환 | PC | 0원 | — | **보류**: MIT 라이선스이나 음성 복제는 직접 녹음·권한 확보 음성만 가능 → 캐릭터 목소리 녹음 확보 전 미연결 |
+| LiveKit OSS / WebSocket | 실시간 전송 | 실시간 전송 | 자체 서버 | 0원(자체 호스팅) | — | 비교만. LiveKit Cloud 가입 안 함 |
+
+재생 순서(`frontend/lib/voice-play.ts`): 서버 TTS가 실제 오디오를 주면 재생 → 아니면(키 없음·404·대체) 브라우저 음성 → 둘 다 없으면 글로만. 자동 재생 없음(버튼을 눌렀을 때만), 음성으로 승인·발송·금전 이동 불가.
+
+## 실행 명령 (PM PC)
+
+```bash
+# 1) 브라우저 음성: 별도 설치 없음. Chrome/Edge/Safari에서 설정 → '브라우저 음성'에서 한국어 목소리 선택
+# 2) 로컬 오픈소스 (선택 설치, uv.lock·배포 이미지에는 넣지 않음)
+cd backend
+uv pip install -r requirements-voice-local.txt
+uv run python scripts/voice_local_check.py --out ../eval/results/voice-local.json   # 샘플 wav·지연·RSS 기록, 패키지 없으면 종료 코드 2
+VOICE_PROVIDER=local uv run uvicorn app.main:app
+```
+
+Pickle 같은 "켜 두면 말로 이어지는" 경험을 **목표로 한 UX**이며, 같은 기술을 쓴다고 주장하지 않아요.
+
+## 비용·배포 비교
+
+| 항목 | OpenAI | 브라우저 | 로컬(faster-whisper+MeloTTS) |
+|---|---|---|---|
+| 1회 비용 | 유료(분·문자 비례) | 0 | 0 |
+| Render 무료 배포 | 가능(키 필요) | 가능(서버 무관) | 어려움 — small 모델+torch로 메모리 1GB 이상 예상(미측정), 무료 인스턴스 한도 초과 가능 |
+| 한국어 품질 | 미측정(404) | 브라우저·OS 목소리에 따라 다름 | 미측정 |
+| 지연 | 미측정 | 미측정 | 미측정 (`voice_local_check.py`로 측정) |
+| 제출 권장 | 키 정상화 시 | **기본 대체** | 로컬 시연용 |
 
 ## V3-02 한국어 목소리 후보 비교 (실측 대기)
 같은 대본: "안녕하세요, 떼돈이에요. 미리 낸 돈과 약속한 날짜, 제가 같이 챙길게요." (`app/voice/preferences.py` `PREVIEW_SCRIPT`)
@@ -39,9 +73,9 @@ STT `gpt-4o-mini-transcribe` · TTS `gpt-4o-mini-tts` · 기본 목소리 `alloy
 | V3-02 | 후보 3종 이상 비교 | 부분 | 후보 4종·대본 고정, 실측 표 비어 있음 |
 | V3-03 | 첫 만남에서 목소리 선택 | 완료 | `components/first-meet.tsx`, 브라우저 `v2_first_meet_voice.png` |
 | V3-04 | 설정에서 변경 | 완료 | `components/voice-settings.tsx`, `v3_settings_voice.png`, 새로고침 후 유지 |
-| V3-05 | 미리 듣기·중복 재생 방지 | 부분 | 재생은 한 번에 하나, 키 없어 실제 소리 미확인(시험 모드 안내 표시 확인) |
+| V3-05 | 미리 듣기·중복 재생 방지 | 부분 | 재생은 한 번에 하나, 서버 실패 시 브라우저 음성으로 대체(`voice-play.ts`). 실제 소리 미확인 |
 | V3-06 | 사용자별 저장·격리 | 완료 | `test_session.py::test_voice_preferences_isolated_between_sessions` (메모리·Postgres) |
-| V3-07 | 실제 TTS 반영 | 부분 | 서버가 목록 값만 TTS에 전달(테스트), 실제 OpenAI 호출 미검증 |
+| V3-07 | 실제 TTS 반영 | 부분 | 서버 목소리·말하기 방식 전달(테스트) + 브라우저 목소리·속도·높낮이 매핑(`browser-voice.ts` 테스트). 실제 호출·청취 미검증 |
 | V3-08 | 모바일·오류·접근성 | 부분 | 320~430px 넘침 0, 키보드로 목소리 선택 확인. 실기기 미확인 |
 | V4-01 | 능동 음성 정책 | 완료 | P0·P1 알림만, 동의 시에만 (`/api/voice/proactive`, 테스트 3건) |
 | V4-02 | 첫 만남 음성 인사 | 부분 | 첫 만남 카드에서 미리 듣기로 인사(자동 재생 없음), 실제 소리 미확인 |
@@ -58,12 +92,12 @@ STT `gpt-4o-mini-transcribe` · TTS `gpt-4o-mini-tts` · 기본 목소리 `alloy
 | V5-01 | 연속 대화 UX | 완료 | 대화 패널(시작·상태·끝내기), `v4_talk_panel.png`·`v5_talking.png` |
 | V5-02 | 시작한 동안만 마이크 | 완료 | 시작 버튼으로만, 녹음 중 표시, 끝내기 시 트랙 정지 |
 | V5-03 | VAD | 완료 | 음량 상태 기계(테스트 4건) + 가짜 마이크로 발화 감지 → STT 호출 확인 |
-| V5-04 | 자동 대화 루프 | 부분 | 발화 끝 → STT 호출까지 브라우저 확인. 키 없어 Agent·TTS 턴은 시험 모드에서 정직하게 멈춤 |
-| V5-05 | 대화 문맥 유지 | 미완료 | 턴마다 독립 질의. 대화 내 문맥 요약은 아직 |
+| V5-04 | 자동 대화 루프 | 부분 | 서버 모드: 발화 끝→STT까지 브라우저 확인. 서버 STT가 없으면 브라우저 모드(듣기→Agent→말하기 반복)로 전환하는 코드·테스트. 실제 소리 미확인 |
+| V5-05 | 대화 문맥 유지 | 부분 | 최근 3턴을 질의에 붙임(`voice-agent.ts` `contextual`, 테스트). 브라우저 실사용 미확인 |
 | V5-06 | 중지·재시작 | 완료 | 끝내기 후 다시 시작 브라우저 확인, 마이크·분석기·재생 정리 |
 | V5-07 | 기술 비교·선정 | 부분 | 위 표(정성 비교). 실측 없음 |
 | V5-08 | 스트리밍 | 미완료 | 답을 다 만든 뒤 읽음 |
-| V5-09 | 말 시작 시 재생 중단 | 부분 | 끼어들기 로직·테스트, 실제 소리로 미확인 |
+| V5-09 | 말 시작 시 재생 중단 | 부분 | 서버 모드 끼어들기 + 브라우저 모드 '말 끊기' 버튼. 실제 소리로 미확인 |
 | V5-10 | 에코 방지 | 부분 | echoCancellation + 재생 중 문턱 2.2배(테스트), 실제 스피커 미확인 |
 | V5-11 | 연결 복구 | 부분 | 일시 오류 2회까지 다시 듣기, 429·503·401은 종료 안내(테스트) |
 | V5-12 | 대화 중 도구 호출 | 부분 | 기존 Agent 읽기 도구 그대로. 실제 음성으로 미확인 |
@@ -71,4 +105,4 @@ STT `gpt-4o-mini-transcribe` · TTS `gpt-4o-mini-tts` · 기본 목소리 `alloy
 | V5-14 | 비용·사용량 제한 | 완료 | 화면 5분·20턴·1분 무응답 + 서버 세션·서비스 전체 한도 |
 | V5-15 | 실제 모바일·장시간 | 미완료 | 실기기·이어폰·장시간 검증 안 함 |
 
-요약: 완료 15 · 부분 17 · 미완료 3 (35개). 실제 음성 API가 필요한 항목은 키를 넣기 전까지 "부분"으로 남아요.
+요약: **완료 15 · 부분 18 · 미완료 2** (35개, 12-21 대비 V5-05가 미완료→부분). 실제 소리를 들어 확인해야 하는 항목은 PM PC에서 확인하기 전까지 "부분"으로 남아요. 완료로 올린 항목은 없어요.

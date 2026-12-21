@@ -116,6 +116,10 @@ def run_dataset(baseline_model=None, trace=False, ids=None):
     if baseline_model is not None:
         single = [r["single_call"] for r in rows]
         result["single_call_summary"] = summarize(single)
+        # 판단(ACTION/HOLD/SILENT)만 맞았는지 따로 — 엄격 비교(전 필드)와 섞지 않음
+        result["single_call_decision_summary"] = summarize(
+            single, ok=lambda r: r.get("decision_match") is True
+        )
         result["single_call_failures"] = failure_analysis(single)
     return result
 
@@ -155,6 +159,17 @@ class PlanOutput(BaseModel):
     tone_reason: str | None = None
 
 
+def allowed_recommendations():
+    """Recommendation vocabulary (labels only, never a case's answer).
+
+    The graph derives recommendations from confirmed preferences in code; without the
+    vocabulary a single call can never emit the exact label, which made the comparison
+    unfair (1222 analysis). Like ``allowed_reasons`` this is a label set, not an answer.
+    """
+    expected = json.loads((FIXTURES / "expected_plans.json").read_text())
+    return sorted({v["recommendation"] for v in expected.values() if v.get("recommendation")})
+
+
 def single_call_messages(facts):
     from langchain_core.messages import HumanMessage, SystemMessage
 
@@ -166,7 +181,11 @@ def single_call_messages(facts):
                 + SKILL.read_text()
                 + "\n\nUse one reason code from: "
                 + ", ".join(allowed_reasons())
-                + ". Never infer financial facts or send anything."
+                + ". If a confirmed preference applies, recommendation must be one of: "
+                + ", ".join(allowed_recommendations())
+                + " (otherwise null). Output rules the agent also follows: only ACTION may"
+                " carry artifact_kind or tone_reason; HOLD must list at least one checklist item."
+                " Never infer financial facts or send anything."
             )
         ),
         HumanMessage(content=json.dumps(facts, ensure_ascii=False)),
@@ -197,6 +216,7 @@ def single_call(model, facts, expected, *, trace=False):
         values = result["parsed"].model_dump()
         return {
             "passed": plan_matches(values, expected),
+            "decision_match": values["decision"] == expected.get("decision"),
             "actual": values["decision"],
             "reason": values["reason"],
             "langsmith_run_id": run_id,
