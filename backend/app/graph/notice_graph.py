@@ -824,7 +824,21 @@ async def draft(st: State, config: RunnableConfig) -> State:
         facts=facts,
     )
     # 작성기(검사·재작성 포함)는 lock 밖에서. 실패하면 요청서 없이 HOLD → 승인·발송 불가 (S01-V06)
-    res = await write(d.writer, inp)
+    async def goal_writer(writer_input: RequestWriterInput):
+        result = await write(d.writer, writer_input)
+        if result.ok and result.output is not None and plan.kind == Kind.SUCCESSION:
+            goal = st.get("confirmed_goal")
+            suffix = {
+                "continue_using": "남은 이용 횟수와 기한, 예약 가능 조건을 우선 확인 부탁드립니다.",
+                "want_to_end": "이용 종료 선택 가능 여부와 환급 조건 및 절차를 우선 확인 부탁드립니다.",
+            }.get(goal)
+            if suffix:
+                for item in result.output.drafts:
+                    if item.route == Route.SUCCESSOR:
+                        item.body += "\n\n" + suffix
+        return result
+
+    res = await write(goal_writer, inp)
     if not res.ok or res.output is None:
         # 재확인과 저장을 한 lock 구간에서 (RLock이라 _finish가 다시 잡아도 됨). 그사이 정정이
         # 처리돼 옛 사건이 HOLD로 남는 경합을 막는다 (리뷰 010 재리뷰 2)
@@ -852,16 +866,6 @@ async def draft(st: State, config: RunnableConfig) -> State:
         snap = snapshot.take(store, pass_id, notice_id)
         draft_ids = []
         for w in res.output.drafts:
-            body = w.body
-            if plan.kind == Kind.SUCCESSION:
-                goal = st.get("confirmed_goal")
-                if goal == "continue_using":
-                    body += "\n\n남은 이용 횟수와 기한, 예약 가능 조건을 우선 확인 부탁드립니다."
-                elif goal == "want_to_end":
-                    body += (
-                        "\n\n이용 종료 선택 가능 여부와 환급 조건 및 절차를 "
-                        "우선 확인 부탁드립니다."
-                    )
             missing = list(w.missing_info)
             if ev is not None and not w.citation_ids and MISSING_EVIDENCE not in missing:
                 missing.append(MISSING_EVIDENCE)  # 근거 없는 요청서는 승인되지 않게 (서버 규칙)
@@ -872,7 +876,7 @@ async def draft(st: State, config: RunnableConfig) -> State:
                 case_id=case_id,
                 route=w.route,
                 title=w.title,
-                body=body,
+                body=w.body,
                 citations=[c for c in inp.citations if c.citation_id in w.citation_ids],
                 evidence=w.evidence,
                 missing_info=blocking,
