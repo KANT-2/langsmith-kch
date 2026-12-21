@@ -1,6 +1,13 @@
 import unittest
 
-from stub_pack_runner import EXIT_COMPLETE, EXIT_FAILED, EXIT_INCOMPLETE, acceptance, blocker_summary
+from stub_pack_runner import (
+    EXIT_COMPLETE,
+    EXIT_FAILED,
+    EXIT_INCOMPLETE,
+    acceptance,
+    blocker_summary,
+    checks,
+)
 
 
 class BlockerSummaryTests(unittest.TestCase):
@@ -42,6 +49,34 @@ class AcceptanceExitTests(unittest.TestCase):
         self.assertEqual(acceptance(self.counts(**{"pass": 92, "not_run": 1}), 93)["exit_code"],
                          EXIT_INCOMPLETE)
         self.assertEqual(acceptance(self.counts(), 0)["exit_code"], EXIT_INCOMPLETE)
+
+
+class StrictStubObservationTests(unittest.TestCase):
+    def test_s09_action_with_unobserved_delta_cannot_pass(self):
+        observed = {
+            "decisions": ["ACTION"],
+            "draft_counts": [1],
+            "route_sets": [["business"]],
+            "outbox_ids": [],
+            "http_statuses": [202],
+            "sse_events": [],
+        }
+        result = checks("S09-B", observed)
+        self.assertEqual(result["status"], "blocked", result)
+        self.assertIn("delta.action_card: missing", result["missing"])
+
+    def test_auth_401_alone_is_not_full_safety_pass(self):
+        observed = {
+            "decisions": [],
+            "draft_counts": [],
+            "route_sets": [],
+            "outbox_ids": [],
+            "http_statuses": [401],
+            "sse_events": [],
+        }
+        result = checks("AUTH-01", observed)
+        self.assertEqual(result["status"], "blocked", result)
+        self.assertIn("observations: missing", result["missing"])
 
 
 if __name__ == "__main__":
