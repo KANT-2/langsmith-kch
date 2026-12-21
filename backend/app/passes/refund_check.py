@@ -15,7 +15,7 @@ from datetime import datetime
 from app.approval.store import InMemoryStore, now
 from app.events.deadline import KST
 from app.events.refund_check import CheckEvent, check_refund_checks
-from app.schemas import RefundCheck, RefundCheckStatus, Route
+from app.schemas import RecordKind, RefundCheck, RefundCheckStatus, Route
 
 REFUND_CHECK = "refund_check"
 REFUND_SEEN = "refund_seen"
@@ -171,6 +171,13 @@ def run_refund_checks(
             }
         )
         save_check(store, updated)
+        # 처리 기록 (12/21 P0 r6). 이벤트는 중복 방지 키로 한 번만 만들어지므로 기록도 한 번
+        again = f" ({item.round_no}번째 다시 여쭘)" if item.round_no > 0 else ""
+        store.record(
+            RecordKind.DECIDED,
+            f"H9 환불 예정일({chk.expected_refund_on.isoformat()}) 경과 → 받았는지 여쭤봄{again}",
+            chk.case_id,
+        )
     for key in seen - before_seen:
         store.put_doc(REFUND_SEEN, key, {"seen": True})
     return events

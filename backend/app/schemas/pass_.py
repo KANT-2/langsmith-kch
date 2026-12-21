@@ -160,8 +160,17 @@ class Pass(Schema):
         return missing
 
     def resolved_routes(self) -> set[Route]:
-        """해결된 경로. 요청 경로 후보에서 빼고 excluded_routes에 이유를 남긴다."""
-        return {r.route for r in self.resolutions if r.kind in RESOLVED_KINDS}
+        """해결된 경로. 요청 경로 후보에서 빼고 excluded_routes에 이유를 남긴다.
+
+        일부 환불(REFUND_RECEIVED, settles_all=False)은 해결이 아니다. 남은 환불액이 있으면
+        그 경로를 계속 챙긴다 (12/21 P0 r1).
+        """
+        return {
+            r.route
+            for r in self.resolutions
+            if r.kind in RESOLVED_KINDS
+            and not (r.kind is ResolutionKind.REFUND_RECEIVED and not r.settles_all)
+        }
 
     def filed_routes(self) -> set[Route]:
         """신청만 한 경로 (진행 중). 같은 요청서를 다시 만들지 않는다."""

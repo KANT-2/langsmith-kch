@@ -138,8 +138,15 @@ def _previous_record(chk: RefundCheck) -> RefundResponseRecord | None:
         expected_refund_on=chk.expected_refund_on,
         received_amount=chk.received_amount,
         remaining_amount=chk.remaining_amount,
+        received_total=chk.received_amount,
         snooze_until=chk.snooze_until,
     )
+
+
+def _last_partial_amount(chk: RefundCheck) -> int | None:
+    """마지막 '일부만 받았어요' 응답에서 그때 받은 금액 (같은 응답 두 번 누름 판별용)."""
+    last = next((h for h in reversed(chk.history) if h.response is RefundCheckReply.PARTIAL), None)
+    return last.received_amount if last is not None else chk.received_amount
 
 
 @router.put("/cases/{case_id}/refund-plan", response_model=RefundCheck)
@@ -179,12 +186,10 @@ def put_refund_plan(case_id: str, body: RefundPlanIn, store: Store):
             and cur.status is RefundCheckStatus.WAITING
             and cur.expected_refund_on == body.expected_refund_on
         )
-        if cur is not None and cur.status is RefundCheckStatus.PARTIAL:
-            expected = (
-                cur.remaining_amount
-                if cur.remaining_amount is not None
-                else expected_refund_amount(p)
-            )
+        if cur is not None and cur.expected_refund_amount is not None:
+            # 최초 예상 환불액은 새 예정일을 다시 잡아도 그대로 둔다. 누적 수령액·남은 금액도 유지
+            # (12/21 P0 r2: 예전에는 남은 금액으로 덮어써서 누적이 초기화됐다)
+            expected = cur.expected_refund_amount
         else:
             expected = expected_refund_amount(p)
         checked_event_id = cur.checked_event_id if (cur and same_waiting_plan) else None
@@ -215,6 +220,14 @@ def put_refund_plan(case_id: str, body: RefundPlanIn, store: Store):
             history=history,
         )
         save_check(store, check)
+        if not same_waiting_plan:  # 같은 예정일을 다시 보내면 기록을 또 남기지 않는다
+            left = check.remaining_amount if check.remaining_amount is not None else expected
+            store.record(
+                RecordKind.DECIDED,
+                f"H9 환불 예정일 기록: {body.expected_refund_on.isoformat()}"
+                f" (남은 금액 {_fmt_won(left)})",
+                case_id,
+            )
     return check
 
 
@@ -309,7 +322,8 @@ def respond_refund_check(case_id: str, body: RefundCheckIn, store: Store):
         p = store.get_pass(chk.pass_id)
         # 같은 응답을 두 번 눌러도 같은 결과 (responded_at을 덮어쓰지 않는다)
         if chk.status.value == want.value and (
-            want is not RefundCheckReply.PARTIAL or body.received_amount == chk.received_amount
+            want is not RefundCheckReply.PARTIAL
+            or body.received_amount == _last_partial_amount(chk)
         ):
             codes = (
                 ["N30"]
@@ -327,21 +341,24 @@ def respond_refund_check(case_id: str, body: RefundCheckIn, store: Store):
         if want is RefundCheckReply.RECEIVED:
             if p is None:
                 raise HTTPException(404, f"이용권 없음: {chk.pass_id}")
-            if chk.received_amount is not None and chk.received_amount > 0:
-                rest = (
-                    body.received_amount
-                    if body.received_amount is not None
-                    else (
-                        chk.remaining_amount
-                        if chk.remaining_amount is not None
-                        else (expected or 0)
+            prior = chk.received_amount or 0
+            left = expected - prior if expected is not None else None
+            if body.received_amount is not None:
+                rest: int | None = body.received_amount
+                # 남은 금액과 1원이라도 다르면 해결로 기록하지 않는다 (12/21 P0 r5).
+                # 상태·금액·알림·처리 기록은 그대로 둔다
+                bad = left is not None and body.received_amount != left
+                if body.received_amount <= 0 or bad:
+                    return _unprocessable(
+                        "invalid_amount",
+                        "남은 금액과 다르면 '일부만 받았어요'로 기록해 주세요",
+                        expected_refund_amount=expected,
+                        received_amount=chk.received_amount,
+                        remaining_amount=left,
                     )
-                )
-                total_received: int | None = chk.received_amount + rest
             else:
-                total_received = (
-                    body.received_amount if body.received_amount is not None else expected
-                )
+                rest = left
+            total_received: int | None = prior + rest if rest is not None else (prior or None)
             if not any(
                 r.kind is ResolutionKind.REFUND_RECEIVED and r.settles_all for r in p.resolutions
             ):
@@ -361,8 +378,9 @@ def respond_refund_check(case_id: str, body: RefundCheckIn, store: Store):
                     response=want,
                     at=at,
                     expected_refund_on=chk.expected_refund_on,
-                    received_amount=total_received,
+                    received_amount=rest,
                     remaining_amount=0,
+                    received_total=total_received,
                 )
             )
             chk = chk.model_copy(
@@ -392,14 +410,22 @@ def respond_refund_check(case_id: str, body: RefundCheckIn, store: Store):
             return _result(chk, status="resolved", codes=codes)
 
         if want is RefundCheckReply.PARTIAL:
-            amount = int(body.received_amount or 0)
-            if expected is not None and amount > expected:
+            amount = int(body.received_amount or 0)  # 이번에 받은 금액
+            prior = chk.received_amount or 0  # 지금까지 받은 누적
+            left = expected - prior if expected is not None else None
+            if left is not None and amount >= left:
+                # 남은 금액 이상이면 일부가 아니다. 상태·금액·알림·기록은 바꾸지 않는다
                 return _unprocessable(
                     "invalid_amount",
-                    "받은 금액이 계약 기준 금액보다 클 수 없어요",
+                    "남은 금액을 다 받았으면 '다 받았어요'로 기록해 주세요"
+                    if amount == left
+                    else "받은 금액이 남은 금액보다 클 수 없어요",
                     expected_refund_amount=expected,
+                    received_amount=chk.received_amount,
+                    remaining_amount=left,
                 )
-            remaining = max(expected - amount, 0) if expected is not None else None
+            total = prior + amount
+            remaining = expected - total if expected is not None else None
             if p is None:
                 raise HTTPException(404, f"이용권 없음: {chk.pass_id}")
             p.resolutions.append(
@@ -422,6 +448,7 @@ def respond_refund_check(case_id: str, body: RefundCheckIn, store: Store):
                     expected_refund_on=chk.expected_refund_on,
                     received_amount=amount,
                     remaining_amount=remaining,
+                    received_total=total,
                 )
             )
             chk = chk.model_copy(
@@ -433,7 +460,7 @@ def respond_refund_check(case_id: str, body: RefundCheckIn, store: Store):
                     "next_steps_detail": detail,
                     "installment_dispute": dispute,
                     "expected_refund_amount": expected,
-                    "received_amount": amount,
+                    "received_amount": total,
                     "remaining_amount": remaining,
                     "snooze_until": None,
                     "history": history,
@@ -443,7 +470,8 @@ def respond_refund_check(case_id: str, body: RefundCheckIn, store: Store):
             store.record(
                 RecordKind.DECIDED,
                 "H9 환불 확인: 일부만 받았어요 → "
-                f"{_fmt_won(amount)} 받음, 남은 금액 {_fmt_won(remaining)} 계속 챙김",
+                f"{_fmt_won(amount)} 받음 (누적 {_fmt_won(total)}), "
+                f"남은 금액 {_fmt_won(remaining)} 계속 챙김",
                 case_id,
             )
             codes = []
@@ -463,8 +491,9 @@ def respond_refund_check(case_id: str, body: RefundCheckIn, store: Store):
                     response=want,
                     at=at,
                     expected_refund_on=chk.expected_refund_on,
-                    received_amount=chk.received_amount,
+                    received_amount=None,
                     remaining_amount=remaining,
+                    received_total=chk.received_amount,
                 )
             )
             chk = chk.model_copy(
@@ -497,8 +526,9 @@ def respond_refund_check(case_id: str, body: RefundCheckIn, store: Store):
                 response=want,
                 at=at,
                 expected_refund_on=chk.expected_refund_on,
-                received_amount=chk.received_amount,
+                received_amount=None,
                 remaining_amount=chk.remaining_amount,
+                received_total=chk.received_amount,
                 snooze_until=until,
             )
         )
