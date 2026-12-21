@@ -134,6 +134,8 @@
 .td .btn .ripple{position:absolute;border-radius:50%;background:rgba(255,255,255,.35);transform:scale(0);animation:td-rip .55s ease-out;pointer-events:none}
 @keyframes td-rip{to{transform:scale(3.2);opacity:0}}
 .td .btn-row{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.td .btn-row>*{min-width:0}
+.td .inp[type=date]{min-width:0}
 .td .chip{display:inline-flex;align-items:center;gap:4px;height:26px;padding:0 10px;border-radius:999px;font-size:12px;font-weight:700;white-space:nowrap;background:var(--bg-2);color:var(--ink-2)}
 .td .chip.sm{height:22px;font-size:11px;padding:0 8px}
 .td .chip.forest{background:var(--mint-100);color:var(--forest-800)}
