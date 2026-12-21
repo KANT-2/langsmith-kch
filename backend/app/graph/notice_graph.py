@@ -275,8 +275,13 @@ async def precheck(st: State, config: RunnableConfig) -> State:
             pre = (ReasonCode.NO_REMAINING_SESSIONS, "남은 수업이 없어요")
         elif n.source_trust is SourceTrust.COMMUNITY:
             # 공식 근거 없이 커뮤니티 글만 있으면 판단하지 않고 보류한다 (알림 정책 N24).
-            # 같은 내용의 공식 공지가 나중에 와도 처리되도록 seen에 남기지 않는다
-            pre = None
+            # 커뮤니티 전용 키로 중복을 막되 공식 공지는 별도로 처리한다.
+            community_key = f"community:{h}"
+            if store.seen_case(pass_id, community_key) is not None:
+                pre = (ReasonCode.DUPLICATE_NOTICE, "같은 커뮤니티 글을 다시 받았어요")
+            else:
+                pre = None
+                store.mark_seen(pass_id, community_key, case_id)
         else:
             pre = None
             store.mark_seen(pass_id, h, case_id)
@@ -507,15 +512,18 @@ async def bizstatus(st: State, config: RunnableConfig) -> State:
             "센터에 실제 운영 상태를 확인해 주세요",
         ],
     }.get(reason, [])
-    return _finish(
-        d,
-        st,
-        combined.decision,
-        [reason],
-        combined.message,
-        checklist=checklist,
-        classification=cls,
-    )
+    with d.store.lock:
+        if d.store.relevant_notice_of(st["pass_id"]) != st["notice_id"]:
+            return _finish(d, st, Decision.SILENT, [NEWER[0]], NEWER[1], **_common(st))
+        return _finish(
+            d,
+            st,
+            combined.decision,
+            [reason, *st["correction"]],
+            combined.message,
+            checklist=checklist,
+            **_common(st),
+        )
 
 
 async def contract(st: State, config: RunnableConfig) -> State:
