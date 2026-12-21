@@ -838,7 +838,7 @@ async def draft(st: State, config: RunnableConfig) -> State:
             if suffix:
                 for item in result.output.drafts:
                     if item.route == Route.SUCCESSOR:
-                        item.body += "\n\n" + suffix
+                        item.body = suffix + "\n\n" + item.body
         return result
 
     res = await write(goal_writer, inp)
