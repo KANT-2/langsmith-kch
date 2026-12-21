@@ -1,0 +1,83 @@
+[
+ {
+  "step": "goal_created",
+  "status": "waiting_approval",
+  "progress": {
+   "done": 5,
+   "total": 8,
+   "current": "await_approval"
+  },
+  "steps": [
+   "confirm_contract:done",
+   "search_evidence:done",
+   "check_preferences:done",
+   "agent_review:skipped",
+   "prepare_request:done",
+   "await_approval:waiting_approval",
+   "track_refund:pending",
+   "verify_completion:pending"
+  ],
+  "ui": [
+   "승인 필요",
+   "할 일 5/8"
+  ]
+ },
+ {
+  "step": "after_approval",
+  "status": "waiting_external",
+  "await": "done",
+  "outbox": 2,
+  "ui": [
+   "응답 기다리는 중",
+   "모의 발송함에 저장"
+  ]
+ },
+ {
+  "step": "partial",
+  "status": "partial",
+  "plan_version": 2,
+  "reason": "일부 입금 확인 — 누적 300,000원, 남은 1,620,000원으로 다시 계산했어요",
+  "ui": [
+   "일부 환불",
+   "남은 1,620,000원",
+   "계획이 바뀐 이유",
+   "남은 1,620,000원",
+   "남은 1,620,000원"
+  ]
+ },
+ {
+  "step": "home",
+  "listed": 1
+ },
+ {
+  "step": "completed",
+  "status": "completed",
+  "buttons": 0,
+  "ui": [
+   "완료",
+   "전액 환불을 확인",
+   "완료",
+   "완료",
+   "완료",
+   "완료",
+   "완료",
+   "완료",
+   "완료",
+   "전액 환불을 확인",
+   "완료",
+   "완료",
+   "완료",
+   "완료",
+   "완료",
+   "완료"
+  ]
+ },
+ {
+  "step": "home_after_complete",
+  "listed": 0
+ },
+ {
+  "step": "page_errors",
+  "errs": []
+ }
+]

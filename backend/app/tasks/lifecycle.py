@@ -279,13 +279,13 @@ def _detect_change(goal: dict, obs: dict) -> tuple[str, tuple[str, ...], bool] |
                 _after_send(goal),
                 True,
             )
-        if r["received"] != pr["received"] and r["status"] == "partial":
-            return (
-                f"일부 입금 확인 — 누적 {r['received']:,}원, "
-                f"남은 {r['remaining'] or 0:,}원으로 다시 계산했어요",
-                _after_send(goal),
-                True,
-            )
+    if r and r["status"] == "partial" and (not pr or r["received"] != pr["received"]):
+        return (
+            f"일부 입금 확인 — 누적 {r['received']:,}원, "
+            f"남은 {r['remaining'] or 0:,}원으로 다시 계산했어요",
+            _after_send(goal),
+            True,
+        )
     if r and r["status"] == "not_received" and (not pr or pr["status"] != "not_received"):
         return ("예정일이 지나도 입금이 없어 후속 요청서를 준비해요", FOLLOW_UP_PLAN, True)
     return None

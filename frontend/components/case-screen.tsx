@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { Banner, Button, TextArea, Callout, Checklist, Chip, ConsultTable, DecisionChip, ProgressSteps, SectionHeader, Sheet, Stat, Stats, Tabs, TabPanel } from "@/components/ui";
 import { ProductShell } from "./product-shell";
 import { NoticeForm } from "./notice-form";
+import { GoalEntry } from "./goal-entry";
 import { api, API_BASE, ApiError, errorMessage, getCase, v15 } from "@/lib/api";
 import { monitorCase, STEPS } from "@/lib/case-monitor";
 import { canApprove, invalidatePending, DRAFT_LABEL, holdTitle, isPending, missingLabel, moneyLabel, ROUTE_LABEL } from "@/lib/presentation";
@@ -99,6 +100,7 @@ export function CaseScreen({ id }: { id: string }) {
       <ProgressSteps steps={events.filter((e) => STEPS.includes(e.step as typeof STEPS[number])).map((e) => ({ event: e.step, label: STEP_LABELS[STEPS.indexOf(e.step as typeof STEPS[number])], state: "done" }))} />
     </section> : <>
       <div className="product-section"><DecisionChip decision={data.decision} /> {pass?.member.display_name} · {pass?.contract.product_name}</div>
+      {(data.decision === "ACTION" || data.decision === "HOLD") && !latestCase && <GoalEntry caseId={id} />}
       {data.decision === "ACTION" && !latestCase && data.reasons.includes("expiry_shortened") && <div className="product-section"><Callout lead="기한 확인">가게가 기한을 되돌리거나 남은 횟수를 환급하겠다고 답하면 그 답을 새 공지로 넣어 주세요. 다시 판단할게요.</Callout></div>}
       {data.decision === "ACTION" && !latestCase && !data.reasons.includes("expiry_shortened") && <div className="product-section"><Callout lead="환불 확인">가게가 환불 날짜를 약속했다면 적어 두세요. 그날이 지나면 받았는지 여쭤볼게요.
         {" "}<Link className="sj-btn sj-btn--text" href={`/cases/${encodeURIComponent(id)}/refund`}>환불 예정일·받았는지 기록하기</Link></Callout></div>}

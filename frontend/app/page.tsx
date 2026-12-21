@@ -4,6 +4,7 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { ProductShell } from "@/components/product-shell";
+import { ActiveGoals } from "@/components/active-goals";
 import { TdIcon } from "@/components/td/icon";
 import { LoanCard, PassCard, dLabel, daysUntil } from "@/components/td/promise-card";
 import { Chip, Face, Peek, SecT } from "@/components/td/ui";
@@ -103,6 +104,7 @@ export default function Home() {
         {data.week.counts.refunds_in_progress > 0 && <p className="sub mt-8">환불 기다리는 중 {data.week.counts.refunds_in_progress}건</p>}
       </div>}
 
+      <ActiveGoals />
       <SecT title="지금 확인할 일" />
       <div className="stack">
         {data.active.map(c => <Link key={c.case_id} className={`card press ${c.decision === "HOLD" ? "amber" : ""}`} href={`/cases/${encodeURIComponent(c.case_id)}`}>

@@ -168,6 +168,12 @@ export type AgentReply = { reply: string; intent: string; pending_confirmation: 
   budget: { requests_used: number; requests_limit: number } };
 export type VoiceTranscription = { transcript: string; duration_s: number; provider: string; format: string; warning: string | null };
 export type VoiceBriefing = { script: string; provider: string; audio_content_type: string | null; audio_base64: string | null; item_count: number; warning: string | null };
+export type GoalStep = { step_id: string; kind: string; title: string; status: "pending" | "running" | "done" | "waiting_approval" | "waiting_external" | "blocked" | "failed" | "skipped" | "cancelled";
+  tools: string[]; evidence: { tool: string; ok: boolean; error?: string }[]; result: Record<string, unknown>; attempts: number; error: string | null; started_at: string | null; finished_at: string | null };
+export type Goal = { goal_id: string; kind: string; title: string; pass_id: string; case_ids: string[]; status: string; plan_version: number; steps: GoalStep[];
+  replan_reasons: { at: string; version: number; reason: string }[]; approval: { draft_ids: string[]; plan_version: number | null; approved_draft_ids: string[] };
+  next_check_on: string | null; planner: { kind: string; model_calls: number }; created_at: string; updated_at: string; completed_at: string | null;
+  history: { at: string; message: string; step?: string }[]; progress: { done: number; total: number; current: string | null }; needs_approval: boolean; version?: number };
 export type Me = { authenticated: boolean; user: { email: string | null; name: string | null; provider: string } | null };
 export type ConnectorStatus = { connectors: { provider: string; connected: boolean; scopes: string[]; connected_at: string | null; needs_reauth: boolean; capabilities: string[] }[]; oauth_mode: string; mcp_servers: number };
 export type WeeklyBriefing = { week_start: string; week_end: string; summary: string;
@@ -205,6 +211,11 @@ export const wave = {
   speak: (script: string) => request<VoiceBriefing>("/api/voice/briefing", send("POST", { script: script.slice(0, 4000), include_audio: true, response_format: "json" })),
   transcribe: (audio: Blob, filename: string) => { const form = new FormData(); form.append("file", audio, filename);
     return request<VoiceTranscription>("/api/voice/transcribe", { method: "POST", body: form }); },
+  // 맡긴 일 (작업 위임·지속 추적·재계획). 진행 상태는 서버 단계 상태 그대로예요.
+  goals: (signal?: AbortSignal) => request<Goal[]>("/api/goals", { signal }),
+  goal: (id: string, signal?: AbortSignal) => request<Goal>(`/api/goals/${enc(id)}`, { signal }),
+  startGoal: (case_id: string) => request<Goal>("/api/goals", send("POST", { case_id })),
+  goalAction: (id: string, action: "advance" | "pause" | "resume" | "cancel") => request<Goal>(`/api/goals/${enc(id)}/${action}`, send("POST")),
   me: (signal?: AbortSignal) => request<Me>("/api/me", { signal }),
   logout: () => request<{ logged_out: boolean }>("/api/auth/logout", send("POST")),
   connectors: (signal?: AbortSignal) => request<ConnectorStatus>("/api/connectors/status", { signal }),
