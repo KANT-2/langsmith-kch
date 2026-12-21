@@ -173,6 +173,13 @@ CREATE TABLE IF NOT EXISTS oauth_accounts (
 CREATE INDEX IF NOT EXISTS oauth_accounts_by_user ON oauth_accounts (user_id);
 ALTER TABLE sessions ADD COLUMN IF NOT EXISTS user_id text;
 CREATE INDEX IF NOT EXISTS sessions_by_user ON sessions (user_id);
+CREATE TABLE IF NOT EXISTS session_logins (
+    token_hash text PRIMARY KEY,
+    {_S},
+    created_at double precision NOT NULL,
+    last_seen double precision NOT NULL
+);
+CREATE INDEX IF NOT EXISTS session_logins_by_session ON session_logins (session_id);
 """
 
 
