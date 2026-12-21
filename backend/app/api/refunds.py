@@ -207,12 +207,15 @@ def respond_refund_check(case_id: str, body: RefundCheckIn, store: Store):
             if chk.status is not RefundCheckStatus.WAITING:
                 return _conflict("already_answered", "이미 응답한 확인 요청이에요")
             at = body.at or now()
-            chk = chk.model_copy(update={
-                "snoozed_until": at + timedelta(days=3),
-                "checked_event_id": None,
-                "checked_at": None,
-                "updated_at": at,
-            })
+            chk = chk.model_copy(
+                update={
+                    "snoozed_until": at + timedelta(days=3),
+                    "checked_event_id": None,
+                    "checked_on": None,
+                    "checked_at": None,
+                    "updated_at": at,
+                }
+            )
             save_check(store, chk)
             return {**_result(chk, resolved=False), "response": "snooze"}
         want = RefundCheckStatus(body.response.value)
