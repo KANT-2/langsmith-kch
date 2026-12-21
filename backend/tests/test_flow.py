@@ -56,7 +56,8 @@ def client():
 
 
 def notice(c: TestClient, body: str = CLOSURE, pass_id: str = "pass-a", **kw) -> dict:
-    r = c.post("/api/notices", json={"pass_id": pass_id, "body": body, "source_trust": "official", **kw})
+    payload = {"pass_id": pass_id, "body": body, "source_trust": "official", **kw}
+    r = c.post("/api/notices", json=payload)
     assert r.status_code == 202, r.text
     acc = r.json()
     case = c.get(acc["case_url"])
