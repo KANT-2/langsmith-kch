@@ -1,0 +1,52 @@
+{
+  "tag": "claude-1222-bm25",
+  "git_sha": "c0b32af553ffbceb14046a323821729e5856d0eb",
+  "run_at": "2026-12-21T15:41:32+00:00",
+  "split": "all",
+  "n_questions": 40,
+  "configs": {
+    "bm25": {
+      "status": "measured",
+      "index": "bm25 index",
+      "hit@1": 0.4333,
+      "hit@3": 0.6667,
+      "hit@5": 0.7,
+      "mrr@5": 0.5528,
+      "citation_match@3": 0.9667,
+      "no_evidence_wrong_return_rate": 0.8333,
+      "latency_ms_p50": 0.65,
+      "latency_ms_p95": 1.0,
+      "n_scored": 30,
+      "embedding_tokens_index": 0,
+      "embedding_tokens_total": 0,
+      "estimated_cost_usd": 0.0,
+      "misses": [
+        "RQ-P08",
+        "RQ-P16",
+        "RQ-L01",
+        "RQ-L07",
+        "RQ-L08",
+        "RQ-L09",
+        "RQ-L10",
+        "RQ-L13",
+        "RQ-L14"
+      ]
+    },
+    "dense_small": {
+      "status": "not_measured",
+      "reason": "OPENAI_API_KEY 없음"
+    },
+    "dense_large": {
+      "status": "not_measured",
+      "reason": "OPENAI_API_KEY 없음"
+    },
+    "hybrid_small": {
+      "status": "not_measured",
+      "reason": "OPENAI_API_KEY 없음"
+    },
+    "hybrid_large": {
+      "status": "not_measured",
+      "reason": "OPENAI_API_KEY 없음"
+    }
+  }
+}
