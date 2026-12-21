@@ -66,7 +66,10 @@ def _scan_one(
         previous = store.get_doc("bizstatus_generation", p.pass_id)
         generation = (previous[1]["generation"] if previous else 0) + 1
         store.put_doc("bizstatus_generation", p.pass_id, {"generation": generation})
-    lookup = provider.lookup(p.business.biz_reg_no or "")
+        # 조회 전 사업자 정보를 복사해 둔다. 메모리 저장소는 같은 객체를 돌려주므로
+        # 조회 중 제자리 변경이 생기면 p.business도 함께 바뀌어 비교가 항상 같다고 나온다
+        business_before = p.business.model_copy(deep=True)
+    lookup = provider.lookup(business_before.biz_reg_no or "")
     verdict = judge_status(lookup, None, as_of)
     status_key = lookup.status.value if lookup.status is not None else "error"
     reason = verdict.reason
@@ -79,7 +82,7 @@ def _scan_one(
         if (
             current is None
             or current.is_settled()
-            or current.business != p.business
+            or current.business != business_before
             or latest is None
             or latest[1]["generation"] != generation
         ):
