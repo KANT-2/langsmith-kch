@@ -36,7 +36,7 @@ test("validates a partial amount against the contract amount", () => {
 });
 
 test("refund amounts only label server values and never add them up", () => {
-  const first = refundAmounts({ ...base, status: "partial", expected_refund_amount: 1920000, received_amount: 300000, remaining_amount: 1620000,
+  const first = refundAmounts({ ...base, status: "partial", expected_refund_on: "2026-12-18", expected_refund_amount: 1920000, received_amount: 300000, remaining_amount: 1620000,
     history: [{ response: "partial", at: "x", expected_refund_on: "2026-12-18", received_amount: 300000, remaining_amount: 1620000, snooze_until: null }] } as RefundCheck);
   // 같은 예정일에서 일부만 받은 직후엔 서버 값이 아직 처음 예상액이에요
   assert.deepEqual(first.map((r) => r.key), ["initial", "received", "remaining"]);
