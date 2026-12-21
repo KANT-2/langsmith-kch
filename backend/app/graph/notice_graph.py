@@ -830,7 +830,10 @@ async def draft(st: State, config: RunnableConfig) -> State:
             goal = st.get("confirmed_goal")
             suffix = {
                 "continue_using": "남은 이용 횟수와 기한, 예약 가능 조건을 우선 확인 부탁드립니다.",
-                "want_to_end": "이용 종료 선택 가능 여부와 환급 조건 및 절차를 우선 확인 부탁드립니다.",
+                "want_to_end": (
+                    "이용 종료 선택 가능 여부와 환급 조건 및 절차를 "
+                    "우선 확인 부탁드립니다."
+                ),
             }.get(goal)
             if suffix:
                 for item in result.output.drafts:
