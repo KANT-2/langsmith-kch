@@ -268,7 +268,6 @@ def test_required_read_error_holds_even_with_final_answer():
     assert out["answer"] is None
 
 
-
 def test_main_agent_budget_exceeded_and_model_failure_return_hold():
     store = _store()
     tight = main_agent.build_main_agent(
