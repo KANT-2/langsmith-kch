@@ -1,6 +1,8 @@
 """사업자 상태 조회 ↔ 공지 그래프 · /api/bizstatus/scan 연결."""
 
+from concurrent.futures import ThreadPoolExecutor
 from datetime import date
+from threading import Event
 
 import pytest
 
@@ -274,4 +276,33 @@ def test_scan_discards_lookup_after_business_changes(client, status):
     out = _scan(client, pass_id="pass-a")
     assert out["created"] == 0
     assert out["results"][0]["decision"] == "SILENT"
+    assert client.get("/api/notifications").json()["items"] == []
+
+
+def test_scan_older_result_cannot_override_newer_result(client, status):
+    from app.bizstatus.scan import scan_business_status
+
+    store = app.state.store
+    _set_biz_no(store, "pass-a", CLOSED)
+    started, release = Event(), Event()
+
+    class SlowProvider:
+        def lookup(self, no):
+            started.set()
+            assert release.wait(5)
+            return _lookup(BizStatus.CLOSED)
+
+    class NewProvider:
+        def lookup(self, no):
+            return _lookup(BizStatus.ACTIVE)
+
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        old = pool.submit(scan_business_status, store, SlowProvider(), pass_id="pass-a")
+        try:
+            assert started.wait(5)
+            latest = scan_business_status(store, NewProvider(), pass_id="pass-a")
+            assert latest["created"] == 0
+        finally:
+            release.set()
+        assert old.result(timeout=5)["created"] == 0
     assert client.get("/api/notifications").json()["items"] == []
