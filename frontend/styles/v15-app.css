@@ -155,6 +155,8 @@
 .td .seg{display:flex;gap:4px;padding:4px;background:var(--bg-2);border-radius:14px}
 .td .seg :is(button,a){flex:1;height:38px;border-radius:11px;font-size:14px;font-weight:700;color:var(--ink-3)}
 .td .seg :is(button,a)[aria-pressed=true]{background:#fff;color:var(--forest-800);box-shadow:var(--sh-1)}
+.td .seg.seg-2{display:grid;grid-template-columns:1fr 1fr}
+.td .seg.seg-2 :is(button,a){min-width:0;height:40px;white-space:normal;line-height:1.2;padding:0 6px;font-size:14px}
 .td .filters{display:flex;gap:8px;overflow-x:auto;padding:2px var(--g) 6px;margin:0 calc(var(--g)*-1);scrollbar-width:none}
 .td .filters::-webkit-scrollbar{display:none}
 .td .filters :is(button,a){height:36px;padding:0 15px;border-radius:999px;background:#fff;border:1px solid var(--line);font-size:14px;font-weight:700;color:var(--ink-3);white-space:nowrap;flex:none}

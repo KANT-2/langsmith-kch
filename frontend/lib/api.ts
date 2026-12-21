@@ -1,4 +1,5 @@
 import type { Case, Draft, OutboxItem, Pass, Record as ProcessingRecord } from "./types.ts";
+import { noticePayload, type SourceTrust } from "./notice-source.ts";
 
 export const API_BASE = (process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000").replace(/\/$/, "");
 export type Failure = { error?: string; detail?: unknown; current_version?: number; latest?: unknown; draft?: Draft; new_case_id?: string | null;
@@ -59,9 +60,9 @@ export const api = {
   outbox: (signal?: AbortSignal) => request<OutboxItem[]>("/api/outbox", { signal }),
   drafts: (id: string, signal?: AbortSignal) => request<Draft[]>(`/api/cases/${encodeURIComponent(id)}/drafts`, { signal }),
   draft: (id: string) => request<Draft>(`/api/drafts/${encodeURIComponent(id)}`),
-  notice: (pass_id: string, body: string, corrects_notice_id?: string) =>
+  notice: (pass_id: string, body: string, corrects_notice_id?: string, source_trust?: SourceTrust) =>
     request<{ case_id: string; notice_id: string }>("/api/notices", { method: "POST",
-      body: JSON.stringify({ pass_id, body, channel: "manual", ...(corrects_notice_id ? { corrects_notice_id } : {}) }) }),
+      body: JSON.stringify(noticePayload(pass_id, body, corrects_notice_id, source_trust)) }),
   edit: (id: string, body: string) => request<Draft>(`/api/drafts/${encodeURIComponent(id)}`, { method: "PUT", body: JSON.stringify({ body }) }),
   act: (id: string, action: "approve" | "reject") => request<Draft>(`/api/drafts/${encodeURIComponent(id)}/${action}`, { method: "POST" }),
 };
