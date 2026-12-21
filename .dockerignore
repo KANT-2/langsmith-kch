@@ -2,6 +2,7 @@
 *
 !backend
 !data/sources
+!data/fixtures
 backend/.venv
 **/__pycache__
 **/.pytest_cache
