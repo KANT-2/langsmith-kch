@@ -1,6 +1,6 @@
 # 통합 작업 인계 (2026-12-21 21시대, 브랜치 `claude/v15-final-integration`)
 
-기준: #79 `7a1fc0f`. 이 브랜치는 #79 위에 커밋을 얹었고 팀원 브랜치·main은 건드리지 않았어요. **원격 푸시·PR 생성은 아직 안 됨** (세션 권한 승인 대기).
+기준: #79 `7a1fc0f`. 이 브랜치는 #79 위에 커밋을 얹었고 팀원 브랜치·main은 건드리지 않았어요. 원격 푸시 완료, **PR #81**(base `review/v15-main-rc78`, 병합 보류). CI(backend·frontend·PM manifest) 통과.
 
 ## 커밋 (기능 단위)
 
@@ -16,6 +16,7 @@
 | `d7c4e81` | 홈 이번 주 기한 중복처럼 보이던 줄에 이용권 주인 표시 | 브라우저 |
 | `afa3ff6` | 정정으로 대체된 옛 사건 화면에 안내·최신 사건 이동 | 브라우저 |
 | `8e91877` | 실제 브라우저 검증 기록 `docs/pm/qa/browser-rc79-claude/` | — |
+| (이후) | 환불 예정일 도움말을 서버 정책(당일은 안 지남)에 맞춤, 브라우저 추가 흐름(A·B·C·D 개인화·키보드·새로고침·환불 일부→전액·격리) | 브라우저 |
 
 ## 최신 검증 (이 브랜치 HEAD, 키 없음)
 
@@ -41,13 +42,12 @@
 3. 운영 데모의 ACTION 장면 경로: 운영에서는 화면 입력이 전부 HOLD예요. ACTION은 로컬 비운영 녹화 또는 서버 내부 경로로 보여 줘야 해요.
 
 ## 외부 설정·승인 필요
-- 이 세션의 GitHub 푸시/PR: 자동 승인 분류기가 차단 → 사용자 승인 필요
 - `OPENAI_API_KEY`, `LANGSMITH_API_KEY`(+ `LANGSMITH_TRACING=true`, `LANGSMITH_PROJECT`): LIVE 5건·LangSmith Run·Dense/Hybrid 검색·Deep Agents 실호출 전부 이것에 막혀 있어요. 실행 절차 `docs/submission/LIVE_RUNBOOK.md`
 - Render: 이미지 재빌드 후 `/api/passes` 4건 확인, `CORS_ORIGINS`를 실제 Vercel 주소로, Google OAuth 리디렉트 URI
 - 모델: 기본값 `gpt-4o-mini` / `text-embedding-3-small` 유지. 역할별 비교는 키 확보 후 실측, 고비용 모델 전환은 PM 승인 전 안 함
 
 ## 남은 작업 (우선순위)
-- P0: LIVE 5건 + LangSmith Run ID 기록 (키 필요) · 계약 제안 결정 후 재실행 · 엄격한 TCP 실행기 관측 확대(84건 실행 검사 없음) · 브라우저 미검증 항목(키보드 초점, 세션 만료, 새로고침, B·C·D별 흐름, 환불 달력 전액 환불) · 설명서·영상의 수치를 이 표로 갱신
+- P0: LIVE 5건 + LangSmith Run ID 기록 (키 필요) · 계약 제안 결정 후 재실행 · 엄격한 TCP 실행기 관측 확대(84건 실행 검사 없음) · 브라우저 미검증 항목(세션 만료 안내 문구, 차용 등록 화면, 음성·OAuth) · 설명서·영상의 수치를 이 표로 갱신
 - P1: 음성·OAuth·Gmail·Calendar·Drive 실연동 (키·계정 필요), 24px 미만 터치 영역 3곳
 
 ## 재실행 명령
