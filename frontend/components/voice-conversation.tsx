@@ -10,8 +10,11 @@ import { useEffect, useRef, useState } from "react";
 import { Face } from "@/components/td/ui";
 import { ApiError, errorMessage, wave, type AgentReply } from "@/lib/api";
 import { audioSrc } from "@/lib/agent";
+import { listenOnce, recognitionCtor, savedBrowserVoice } from "@/lib/browser-voice";
+import { playSpeech, stopSpeech } from "@/lib/voice-play";
+
 import { formatFromMime, micErrorMessage, pickRecordingFormat, recordingBlocker, speechOutcome, transcriptOutcome, TRANSCRIPT_NOTE, type RecordingFormat } from "@/lib/voice";
-import { DEFAULT_VAD, LIMIT_NOTE, MAX_CONSECUTIVE_ERRORS, VOICE_FACE, VOICE_STATE_LABEL, conversationError, conversationLimit, rmsOf, vadInit, vadStep,
+import { contextual, DEFAULT_VAD, LIMIT_NOTE, MAX_CONSECUTIVE_ERRORS, VOICE_FACE, VOICE_STATE_LABEL, conversationError, conversationLimit, rmsOf, vadInit, vadStep,
   type AgentVoiceState, type VadState } from "@/lib/voice-agent";
 
 type Props = { onTurn: (me: string, reply: AgentReply) => void; onClose: () => void };
@@ -35,12 +38,16 @@ class ConversationEngine {
   private errors = 0;
   private discard = false;
   private phase: AgentVoiceState = "idle";
+  private mode: "server" | "browser" = "server";
+  private abort: AbortController | null = null;
+  private history: { me: string; reply: string }[] = []; // 이번 대화 문맥 (기억과 분리, 서버에 저장 안 함)
   constructor(private ui: Ui) {}
 
   private set(s: AgentVoiceState) { this.phase = s; this.ui.state(s); }
   private stopPlayback() { this.audio?.pause(); this.audio = null; }
 
   cleanup() {
+    this.abort?.abort(); this.abort = null; stopSpeech();
     if (this.tick) clearInterval(this.tick);
     this.tick = null;
     if (this.recorder?.state === "recording") { this.discard = true; this.recorder.stop(); }
@@ -50,7 +57,68 @@ class ConversationEngine {
     this.stopPlayback();
   }
 
-  end(message?: string) { this.cleanup(); this.set("idle"); this.ui.ended(); if (message) this.ui.note(message); }
+  private cleanupServerAudio() {
+    if (this.tick) clearInterval(this.tick);
+    this.tick = null;
+    this.stream?.getTracks().forEach((t) => t.stop()); this.stream = null;
+    void this.ctx?.close().catch(() => {}); this.ctx = null; this.analyser = null;
+  }
+
+  end(message?: string) {
+    this.mode = "server"; this.cleanup(); this.set("idle"); this.ui.ended(); if (message) this.ui.note(message); }
+
+  /** 브라우저 음성 인식 루프: 듣기 → 답 → 말하기 → 다시 듣기. 말하는 동안은 듣지 않아요(에코 방지). */
+  async startBrowser(): Promise<boolean> {
+    if (!recognitionCtor()) { this.ui.note("이 브라우저는 음성 인식을 지원하지 않아요. 글로 물어봐 주세요."); return false; }
+    this.mode = "browser"; this.startedAt = this.lastActivity = Date.now(); this.turns = 0; this.errors = 0;
+    this.stream = this.stream ?? null;
+    void this.browserLoop();
+    return true;
+  }
+
+  private async browserLoop() {
+    while (this.mode === "browser") {
+      const limit = conversationLimit(this.startedAt, this.turns, this.lastActivity, Date.now());
+      if (limit) return this.end(LIMIT_NOTE[limit]);
+      this.set("listening");
+      this.abort = new AbortController();
+      let text = "";
+      try {
+        text = await listenOnce({ signal: this.abort.signal, onInterim: (t) => { this.set("hearing"); this.ui.heard(t); } });
+      } catch (e) {
+        const code = e instanceof Error ? e.message : "";
+        return this.end(code === "not-allowed" || code === "service-not-allowed" ? "마이크 권한이 없어요. 브라우저 설정에서 허용해 주세요."
+          : "음성 인식이 멈췄어요. 다시 시작하거나 글로 물어봐 주세요.");
+      }
+      if (this.mode !== "browser" || this.abort?.signal.aborted) return;
+      if (!text) continue; // 말이 없으면 다시 듣기 (1분 무응답이면 한도로 종료)
+      this.lastActivity = Date.now();
+      await this.answer(text);
+      if (this.phase === "idle") return;
+    }
+  }
+
+  private async answer(text: string) {
+    this.ui.heard(text); this.set("thinking");
+    try {
+      const reply = await wave.chat(contextual(this.history, text), "voice");
+      this.ui.turn(text, reply); this.turns += 1; this.errors = 0; this.lastActivity = Date.now();
+      this.history = [...this.history, { me: text, reply: reply.reply ?? "" }].slice(-3);
+      if (!reply.reply || this.phase === "idle") return;
+      this.set("speaking");
+      const out = await playSpeech(reply.reply, reply.pending_confirmation || reply.blocked ? "careful" : "calm");
+      if (out.note) this.ui.note(out.note);
+      this.set(reply.pending_confirmation ? "check" : "listening");
+    } catch (e) {
+      const { note, retry } = conversationError(e instanceof ApiError ? e.status : null);
+      this.errors += 1;
+      if (!retry || this.errors > MAX_CONSECUTIVE_ERRORS) return this.end(note);
+      this.ui.note(note); this.set("relief");
+    }
+  }
+
+  /** 말하는 중 끼어들기(브라우저 모드): 읽기를 멈추고 바로 듣기로. */
+  interrupt() { stopSpeech(); this.stopPlayback(); }
 
   async start(): Promise<boolean> {
     const blocker = recordingBlocker({ secure: window.isSecureContext, hasMedia: !!navigator.mediaDevices?.getUserMedia, hasRecorder: typeof MediaRecorder !== "undefined" });
@@ -112,16 +180,27 @@ class ConversationEngine {
     try {
       const out = transcriptOutcome(await wave.transcribe(blob, `voice.${fmt.ext}`));
       if (out.kind !== "real") { // 키 없는 시험 모드의 가짜 전사는 대화로 쓰지 않아요
-        if (out.kind === "no_key") return this.end(TRANSCRIPT_NOTE.no_key);
+        if (out.kind === "no_key" || out.kind === "fallback") {
+          if (recognitionCtor()) { // 서버 STT가 없으면 브라우저 음성 인식으로 이어 가요
+            this.cleanupServerAudio(); this.ui.note("서버 음성 인식이 없어 브라우저 음성 인식으로 바꿨어요(음성이 브라우저 서버로 전송될 수 있어요).");
+            void this.startBrowser(); return;
+          }
+          return this.end(TRANSCRIPT_NOTE[out.kind]);
+        }
         this.set("listening"); this.ui.note(TRANSCRIPT_NOTE[out.kind]); return;
       }
       this.ui.heard(out.text);
-      const reply = await wave.chat(out.text.slice(0, 2000), "voice");
+      const reply = await wave.chat(contextual(this.history, out.text), "voice");
       this.ui.turn(out.text, reply); this.turns += 1; this.errors = 0; this.lastActivity = Date.now();
+      this.history = [...this.history, { me: out.text, reply: reply.reply ?? "" }].slice(-3);
       if (!this.stream) return;
       if (!reply.reply) { this.set("listening"); return; }
-      const speech = await wave.speakAs(reply.reply, reply.pending_confirmation || reply.blocked ? "careful" : "calm");
-      const src = speechOutcome(speech).kind === "real" ? audioSrc(speech.audio_content_type, speech.audio_base64) : null;
+      const speech = await wave.speakAs(reply.reply, reply.pending_confirmation || reply.blocked ? "careful" : "calm").catch(() => null);
+      const src = speech && speechOutcome(speech).kind === "real" ? audioSrc(speech.audio_content_type, speech.audio_base64) : null;
+      if (!src && this.stream) { // 서버 TTS가 없으면 브라우저 목소리로 (그동안 감지 문턱은 재생 중 기준)
+        this.set("speaking"); const res = await playSpeech(reply.reply, "calm"); if (res.note) this.ui.note(res.note);
+        if (this.stream) this.set(reply.pending_confirmation ? "check" : "listening"); return;
+      }
       if (!src || !this.stream) { this.set(reply.pending_confirmation ? "check" : "listening"); return; }
       const a = new Audio(src); this.audio = a;
       a.onended = () => { if (this.audio === a) { this.audio = null; this.lastActivity = Date.now(); if (this.stream) this.set("listening"); } };
@@ -153,7 +232,9 @@ export function VoiceConversation({ onTurn, onClose }: Props) {
     engine.current?.cleanup();
     const e = new ConversationEngine({ state: setState, note: setNote, heard: setHeard, ended: () => setActive(false), turn: (me, reply) => turnRef.current(me, reply) });
     engine.current = e;
-    if (await e.start()) setActive(true);
+    const pref = savedBrowserVoice().pref;
+    const ok = pref === "browser" ? await e.startBrowser() : await e.start();
+    if (ok) setActive(true);
   }
   const end = (message?: string) => { engine.current?.end(message); engine.current = null; };
 
@@ -168,6 +249,7 @@ export function VoiceConversation({ onTurn, onClose }: Props) {
     </div>
     {note && <p className="cap mt-8" role="alert">{note}</p>}
     <div className="btn-row mt-12">
+      {active && state === "speaking" && <button type="button" className="btn sec sm" onClick={() => engine.current?.interrupt()}>말 끊기</button>}
       {active ? <button type="button" className="btn pri sm" onClick={() => end("대화를 끝냈어요. 마이크를 껐어요.")}>끝내기</button>
         : <><button type="button" className="btn sec sm" onClick={() => { end(); onClose(); }}>닫기</button>
           <button type="button" className="btn pri sm" onClick={start}>대화 시작</button></>}

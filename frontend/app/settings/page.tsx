@@ -13,6 +13,7 @@ import { ApiError, errorMessage, wave, type ConnectorStatus, type Me, type Notif
 import { BRAND } from "@/lib/brand";
 import { Dropdown } from "@/components/ui";
 import { VoiceSettings } from "@/components/voice-settings";
+import { BrowserVoiceSettings } from "@/components/browser-voice-settings";
 import { TONES, formProblem, limitLabel, quietLabel, sameForm, toForm, type NotifyForm } from "@/lib/settings";
 
 type Data = { p: PersonalProfile; eff: NotificationSettings | null; me: Me | null; conn: ConnectorStatus | null };
@@ -126,6 +127,7 @@ export default function Settings() {
 
     {head("목소리")}
     <VoiceSettings />
+    <BrowserVoiceSettings />
 
     {head("계정과 연결")}
     <div className="set">

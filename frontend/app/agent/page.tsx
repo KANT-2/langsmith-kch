@@ -16,6 +16,7 @@ import { MAX_RECORD_S, SPEECH_NOTE, TRANSCRIPT_NOTE, clock, formatFromMime, micE
 import { BLOCK_LABEL, audioSrc, confirmationScreen } from "@/lib/agent";
 import { BRAND_TO } from "@/lib/brand";
 import { VoiceConversation } from "@/components/voice-conversation";
+import { playSpeech, stopSpeech } from "@/lib/voice-play";
 
 type Turn = { id: number; me: string; voice?: boolean; reply?: AgentReply; error?: string; dismissed?: boolean;
   speech?: "loading" | "playing"; speechNote?: string };
@@ -70,7 +71,7 @@ export default function Agent() {
   const patchTurn = (id: number, p: Partial<Turn>) => setTurns((all) => all.map((x) => x.id === id ? { ...x, ...p } : x));
   // 재생 중인 소리는 하나만: 브리핑이든 답변이든 새로 틀기 전에 앞의 것을 멈춰요.
   function stopAll() {
-    audio.current?.pause(); audio.current = null;
+    audio.current?.pause(); audio.current = null; stopSpeech();
     setVoice((v) => v === "playing" ? "idle" : v);
     setTurns((all) => all.some((x) => x.speech === "playing") ? all.map((x) => x.speech === "playing" ? { ...x, speech: undefined } : x) : all);
   }
@@ -78,22 +79,8 @@ export default function Agent() {
   async function speakReply(id: number, script: string) {
     stopAll();
     patchTurn(id, { speech: "loading", speechNote: undefined });
-    try {
-      const b = await wave.speak(script);
-      const out = speechOutcome(b);
-      const src = out.kind === "real" ? audioSrc(b.audio_content_type, b.audio_base64) : null;
-      if (!src) { patchTurn(id, { speech: undefined, speechNote: out.kind === "no_key" ? SPEECH_NOTE.no_key : SPEECH_NOTE.fallback }); return; }
-      const a = new Audio(src);
-      audio.current = a;
-      const done = (note?: string) => { if (audio.current === a) { audio.current = null; patchTurn(id, { speech: undefined, speechNote: note }); } };
-      a.onended = () => done();
-      a.onerror = () => done("음성을 재생하지 못했어요. 글로 읽어 주세요.");
-      await a.play();
-      patchTurn(id, { speech: "playing" });
-    } catch (e) {
-      audio.current = null;
-      patchTurn(id, { speech: undefined, speechNote: e instanceof DOMException ? "브라우저가 자동 재생을 막았어요. 듣기를 다시 눌러 주세요." : errorMessage(e) });
-    }
+    const out = await playSpeech(script, undefined, () => patchTurn(id, { speech: "playing" }));
+    patchTurn(id, { speech: undefined, speechNote: out.note ?? (out.engine === "browser" ? "이 기기의 한국어 목소리로 읽었어요(브라우저 음성)." : undefined) });
   }
   async function listen() {
     if (voice === "loading") return;

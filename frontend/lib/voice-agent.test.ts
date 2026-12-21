@@ -53,3 +53,11 @@ test("character faces follow agent state, not decoration", () => {
   assert.equal(expressionFace(undefined), VOICE_FACE.speaking);
   assert.notEqual(VOICE_FACE.thinking, VOICE_FACE.speaking);
 });
+
+test("conversation context carries the last turns without storing them", async () => {
+  const { contextual } = await import("./voice-agent.ts");
+  assert.equal(contextual([], "안녕"), "안녕");
+  const out = contextual([{ me: "친구 B 언제 갚기로 했지?", reply: "1월 25일이에요." }], "그럼 지금 얼마 남았어?");
+  assert.ok(out.includes("이전 질문: 친구 B") && out.endsWith("지금 질문: 그럼 지금 얼마 남았어?"));
+  assert.ok(contextual(Array(3).fill({ me: "가".repeat(500), reply: "나".repeat(500) }), "질문").length <= 2000);
+});

@@ -103,3 +103,10 @@ export function conversationError(status: number | null): { note: string; retry:
   return { note: "연결이 잠시 끊겼어요. 다시 들을게요.", retry: true };
 }
 export const MAX_CONSECUTIVE_ERRORS = 2;
+
+/** 이번 대화의 최근 3턴을 짧게 붙여 이전 질문을 이어받게 해요 (서버 기억에는 저장하지 않음). */
+export function contextual(history: { me: string; reply: string }[], text: string): string {
+  if (!history.length) return text.slice(0, 2000);
+  const ctx = history.map((h) => `이전 질문: ${h.me.slice(0, 120)} / 답: ${h.reply.slice(0, 160)}`).join("\n");
+  return `${ctx}\n지금 질문: ${text}`.slice(-2000);
+}

@@ -31,7 +31,7 @@ export function VoiceSettings({ compact = false, onSaved }: { compact?: boolean;
       const b = await wave.voicePreview(voice);
       const out = speechOutcome(b);
       const src = out.kind === "real" ? audioSrc(b.audio_content_type, b.audio_base64) : null;
-      if (!src) { setNote(out.kind === "no_key" ? SPEECH_NOTE.no_key : SPEECH_NOTE.fallback); return; }
+      if (!src) { setNote(out.kind === "no_key" ? SPEECH_NOTE.no_key + " 아래 '이 기기 목소리'로 들어 볼 수 있어요." : SPEECH_NOTE.fallback); return; }
       const a = new Audio(src);
       audio.current = a;
       a.onended = () => { if (audio.current === a) { audio.current = null; setPlaying(null); } };

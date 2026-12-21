@@ -3,44 +3,32 @@
 // 동의한 사용자에게만, 아직 말하지 않은 중요한 알림 하나. 자동 재생하지 않고 '들어 보기'를 눌러야 소리가 나요
 // (브라우저 자동 재생 제한, 앱이 닫혀 있을 때는 아무것도 재생하지 않음). 들었거나 넘기면 다시 말하지 않아요.
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { Face } from "@/components/td/ui";
-import { errorMessage, wave, type ProactiveVoice } from "@/lib/api";
-import { audioSrc } from "@/lib/agent";
-import { SPEECH_NOTE, speechOutcome } from "@/lib/voice";
+import { wave, type ProactiveVoice } from "@/lib/api";
+import { playSpeech, stopSpeech } from "@/lib/voice-play";
 import { VOICE_FACE, expressionFace } from "@/lib/voice-agent";
 
 export function ProactiveVoiceCard() {
   const [item, setItem] = useState<ProactiveVoice["item"]>(null);
   const [state, setState] = useState<"idle" | "loading" | "playing">("idle");
   const [note, setNote] = useState("");
-  const audio = useRef<HTMLAudioElement | null>(null);
   useEffect(() => {
     const abort = new AbortController();
     wave.proactiveVoice(abort.signal).then((r) => setItem(r.item)).catch(() => {});
-    return () => { abort.abort(); audio.current?.pause(); audio.current = null; };
+    return () => { abort.abort(); stopSpeech(); };
   }, []);
   if (!item) return null;
   const it = item;
 
-  async function done() { audio.current?.pause(); audio.current = null; setItem(null); await wave.ackProactive(it.notification_id).catch(() => {}); }
+  async function done() { stopSpeech(); setItem(null); await wave.ackProactive(it.notification_id).catch(() => {}); }
   async function play() {
-    if (state === "playing") { audio.current?.pause(); audio.current = null; setState("idle"); return; }
+    if (state === "playing") { stopSpeech(); setState("idle"); return; }
     setState("loading"); setNote("");
-    try {
-      const b = await wave.speakAs(it.script, it.style);
-      const out = speechOutcome(b);
-      const src = out.kind === "real" ? audioSrc(b.audio_content_type, b.audio_base64) : null;
-      void wave.ackProactive(it.notification_id).catch(() => {});  // 한 번 안내했으면 다시 말하지 않아요
-      if (!src) { setState("idle"); setNote(out.kind === "no_key" ? SPEECH_NOTE.no_key : SPEECH_NOTE.fallback); return; }
-      const a = new Audio(src); audio.current = a;
-      a.onended = () => { if (audio.current === a) { audio.current = null; setState("idle"); } };
-      a.onerror = () => { if (audio.current === a) { audio.current = null; setState("idle"); setNote("재생하지 못했어요. 글로 읽어 주세요."); } };
-      await a.play(); setState("playing");
-    } catch (e) {
-      audio.current = null; setState("idle");
-      setNote(e instanceof DOMException ? "브라우저가 재생을 막았어요. 다시 눌러 주세요." : errorMessage(e));
-    }
+    void wave.ackProactive(it.notification_id).catch(() => {});  // 한 번 안내했으면 다시 말하지 않아요
+    const out = await playSpeech(it.script, it.style, () => setState("playing"));
+    setState("idle");
+    if (out.note) setNote(out.note); else if (out.engine === "browser") setNote("이 기기의 한국어 목소리로 읽었어요.");
   }
   return <div className="card tight mt-16" role="region" aria-label="떼돈이 먼저 알려 드려요">
     <div className="row" style={{ gap: 10, alignItems: "center" }}>
