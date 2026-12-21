@@ -6,7 +6,7 @@
 
 from app.graph.notice_graph import DEEP_REVIEW_DOC
 from app.main import app
-from tests.test_deep_agents_main import FakeSearcher, RecordingModel, _ai, _call, _task
+from tests.test_deep_agents_main import RecordingModel, _ai, _call, _task
 from tests.test_flow import drafts, notice
 
 
@@ -33,12 +33,9 @@ def test_review_delegates_to_three_roles_and_keeps_action(client, monkeypatch):
         responses=[
             _task("contract_checker", "t1"),
             _call("get_contract", {}, "c1"),
-            _call("get_payments", {}, "c2"),
-            _call("get_usage", {}, "c3"),
             _ai("계약 확인: 40회 중 32회 남음"),
             _task("rules_researcher", "t2"),
-            _call("search_rules", {"query": "환불"}, "c4"),
-            _call("read_source", {"article_id": "a1"}, "c5"),
+            _call("read_source", {"article_id": "installment_act:art16-p2"}, "c5"),
             _ai("근거: 할부거래법 제16조 원문 확인"),
             _task("request_writer", "t3"),
             _ai("요청서 미리보기와 증빙 목록 준비"),
@@ -46,7 +43,6 @@ def test_review_delegates_to_three_roles_and_keeps_action(client, monkeypatch):
         ]
     )
     monkeypatch.setattr(app.state, "main_model", model, raising=False)
-    monkeypatch.setattr(app.state.evidence, "searcher", lambda: FakeSearcher())
     case = notice(client)["case"]
     assert case["decision"] == "ACTION"
     assert set(drafts(client, case["case_id"])) >= {"business"}
