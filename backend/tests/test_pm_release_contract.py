@@ -1,0 +1,98 @@
+"""Release regressions with synthetic local sessions and no provider calls."""
+
+import pytest
+
+from app.config import Settings, get_settings
+from tests.test_flow import notice
+
+
+def test_production_configuration_requires_separate_credentials():
+    cfg = Settings(
+        _env_file=None,
+        production_mode=True,
+        session_cookie_secure=True,
+        auth_provider="google",
+        app_base_url="https://api.example.org",
+        google_oauth_client_id="test",
+        google_oauth_client_secret="a" * 32,
+        connector_token_key="b" * 32,
+    )
+    cfg.validate_deployment()
+    for bad in (
+        {"auth_provider": "stub"},
+        {"google_oauth_client_id": ""},
+        {"google_oauth_client_secret": ""},
+        {"connector_token_key": ""},
+        {"connector_token_key": "a" * 32},
+        {"session_cookie_secure": False},
+        {"app_base_url": "http://api.example.org"},
+    ):
+        with pytest.raises(RuntimeError):
+            cfg.model_copy(update=bad).validate_deployment()
+
+
+def test_production_manual_notice_cannot_self_certify(client, monkeypatch):
+    monkeypatch.setattr(get_settings(), "production_mode", True)
+    case = notice(client, channel="manual", source_trust="official")["case"]
+    assert case["decision"] == "HOLD"
+    assert not case["draft_ids"]
+
+
+def test_profile_and_notification_roundtrip(client):
+    profile = "/api/personal/profile"
+    legacy = "/api/profile"
+    assert client.patch(profile, json={"default_tone": "plain"}).status_code == 200
+    update = {"display_name": "민지", "expected_version": 0}
+    assert client.patch(legacy, json=update).status_code == 200
+    assert client.patch(legacy, json=update).status_code == 409
+    assert client.get(profile).json()["display_name"] == "민지"
+    assert client.get(profile).json()["default_tone"] == "plain"
+    settings = "/api/notifications/settings"
+    saved = client.put(settings, json={"daily_notification_limit": 0}).json()
+    assert saved["daily_notification_limit"] == saved["effective"]["daily_notification_limit"] == 0
+    assert client.get(profile).json()["daily_notification_limit"] == 0
+    assert client.patch(profile, json={"daily_notification_limit": 3}).status_code == 200
+    assert client.get(settings).json()["daily_notification_limit"] == 3
+    deleted = {"display_name": None, "expected_version": 1}
+    assert client.patch(legacy, json=deleted).status_code == 200
+    assert client.get(profile).json()["display_name"] is None
+
+
+@pytest.mark.parametrize(
+    ("goal", "hint"),
+    [("continue_using", "승계 조건"), ("want_to_end", "환불 조건")],
+)
+def test_succession_with_contract_and_confirmed_goal(client, goal, hint):
+    resp = client.put("/api/passes/pass-a/preference", json={"goal": goal})
+    assert resp.status_code == 200
+    case = notice(
+        client,
+        body="정정: B스튜디오가 회원권을 승계합니다. 남은 횟수는 그대로 이용 가능합니다.",
+        channel="group_chat",
+    )["case"]
+    assert case["decision"] == "ACTION"
+    assert hint in case["summary"]
+
+
+def test_refund_cannot_settle_for_one_won(client):
+    case = notice(client)["case"]
+    path = "/api/cases/" + case["case_id"]
+    plan = path + "/refund-plan"
+    reply = path + "/refund-check"
+    tick = "/api/passes/refund-checks"
+    assert client.put(plan, json={"expected_refund_on": "2026-12-18"}).status_code == 200
+    assert client.post(tick, json={"as_of": "2026-12-21T09:00:00+09:00"}).status_code == 200
+    invalid = {"response": "received", "received_amount": 1}
+    assert client.post(reply, json=invalid).status_code == 422
+    partial = {"response": "partial", "received_amount": 800000}
+    assert client.post(reply, json=partial).status_code == 200
+    assert client.get(plan).json()["remaining_amount"] == 1120000
+    assert client.post(reply, json=invalid).status_code == 422
+    assert client.put(plan, json={"expected_refund_on": "2027-01-08"}).status_code == 200
+    current = client.get(plan).json()
+    row = next(x for x in client.get(tick).json()["checks"] if x["case_id"] == case["case_id"])
+    assert row == current
+    assert row["remaining_amount"] == 1120000
+    assert row["received_amount"] == 800000
+    assert row["expected_refund_on"] == "2027-01-08"
+    assert any(x["expected_refund_on"] == "2026-12-18" for x in row["history"])

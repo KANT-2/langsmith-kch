@@ -42,6 +42,7 @@ from app.session import SessionCreateLimiter, make_registry
 from app.voice.provider import make_voice_provider
 
 settings = get_settings()
+settings.validate_deployment()
 # LangSmith: .env 값은 설정 객체에만 들어온다.
 # 추적이 켜져 있으면 LangChain이 읽는 환경 변수로 넘긴다
 if settings.langsmith_tracing and settings.langsmith_api_key:

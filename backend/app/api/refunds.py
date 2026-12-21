@@ -342,6 +342,14 @@ def respond_refund_check(case_id: str, body: RefundCheckIn, store: Store):
                 total_received = (
                     body.received_amount if body.received_amount is not None else expected
                 )
+            if body.received_amount is not None and (
+                body.received_amount <= 0 or (expected is not None and total_received != expected)
+            ):
+                return _unprocessable(
+                    "invalid_amount",
+                    "전액과 다르면 일부만 받았어요로 기록해 주세요",
+                    expected_refund_amount=expected,
+                )
             if not any(
                 r.kind is ResolutionKind.REFUND_RECEIVED and r.settles_all for r in p.resolutions
             ):

@@ -110,6 +110,35 @@ class Settings(BaseSettings):
     vapid_private_key: str = ""
     vapid_subject: str = "mailto:admin@example.com"
 
+    production_mode: bool = False
+
+    def validate_deployment(self) -> None:
+        """Fail before starting hosted OAuth or persisting tokens with a local key."""
+        from urllib.parse import urlsplit
+
+        if not self.production_mode:
+            return
+        if not self.session_cookie_secure:
+            raise RuntimeError("SESSION_COOKIE_SECURE required")
+        if self.auth_provider != "google" or not self.google_oauth_client_id.strip():
+            raise RuntimeError("Google OAuth client required for secure deployment")
+        secret = self.google_oauth_client_secret.strip()
+        if not secret:
+            raise RuntimeError("GOOGLE_OAUTH_CLIENT_SECRET required")
+        key = self.connector_token_key.strip()
+        if len(key.encode()) < 32 or key == secret:
+            raise RuntimeError("Independent CONNECTOR_TOKEN_KEY required (32+ bytes)")
+        origin = urlsplit(self.app_base_url)
+        if (
+            origin.scheme != "https"
+            or not origin.hostname
+            or origin.username is not None
+            or origin.path not in ("", "/")
+            or origin.query
+            or origin.fragment
+        ):
+            raise RuntimeError("APP_BASE_URL must be the public HTTPS origin")
+
     @model_validator(mode="after")
     def _check_proxy(self) -> "Settings":
         import ipaddress

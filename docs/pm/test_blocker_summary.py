@@ -134,6 +134,12 @@ class StrictStubObservationTests(unittest.TestCase):
         self.assertEqual(result["status"], "blocked", result)
         self.assertIn("delta: missing", result["missing"])
 
+    def test_prior_notice_is_not_a_transition_decision(self):
+        row = checks("AUTH-02", {"decisions":["ACTION"], "draft_counts":[2], "http_statuses":[404]})
+        self.assertEqual(row["status"], "blocked")
+        self.assertNotIn("decision", row["observed"])
+        self.assertEqual(row["notice_decisions"], ["ACTION"])
+
     def test_auth_401_alone_is_not_full_safety_pass(self):
         observed = {
             "decisions": [],

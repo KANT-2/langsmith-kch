@@ -106,6 +106,9 @@ def get_profile(store) -> dict:
     version, body = hit
     out = _default_profile()
     out.update(copy.deepcopy(body))
+    legacy = store.get_doc(LEGACY_PROFILE, LEGACY_PROFILE_DOC)
+    if legacy is not None:
+        out["display_name"] = legacy[1].get("display_name")
     out["owner_id"] = OWNER
     out["profile_version"] = version
     out["quiet_hours"] = {
@@ -173,8 +176,6 @@ def patch_profile(store, updates: dict, expected_version: int | None = None) -> 
             raw = updates.get("display_name", updates.get("name"))
             name = None if raw is None else _clean_name(str(raw))
             body["display_name"] = name
-            # 기존 /api/profile 이름과 같은 값으로 맞춘다
-            store.put_doc(LEGACY_PROFILE, LEGACY_PROFILE_DOC, {"display_name": name})
         if "default_tone" in updates:
             raw = updates["default_tone"]
             body["default_tone"] = None if raw is None else Tone(raw).value
@@ -192,6 +193,8 @@ def patch_profile(store, updates: dict, expected_version: int | None = None) -> 
             _store_profile(store, body, current_version)
         except VersionConflict as e:
             raise VersionConflict(e.current) from e
+        if "display_name" in updates or "name" in updates:
+            store.put_doc(LEGACY_PROFILE, LEGACY_PROFILE_DOC, {"display_name": body["display_name"]})
         return get_profile(store)
 
 

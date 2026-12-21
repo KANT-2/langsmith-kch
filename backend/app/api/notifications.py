@@ -424,23 +424,10 @@ class DispatchIn(BaseModel):
     push: bool = True  # 보낸 알림 중 푸시 채널이면 Web Push를 시도한다 (실패 시 인앱 폴백)
 
 
-def _legacy_settings(store) -> tuple[QuietHours, int]:
-    hit = store.get_doc(nstore.SETTINGS, "me")
-    body = hit[1] if hit else {}
-    try:
-        quiet = QuietHours.model_validate(body.get("quiet_hours", {}))
-    except Exception:
-        quiet = QuietHours()
-    limit = body.get("daily_notification_limit", policy.DEFAULT_DAILY_LIMIT)
-    if isinstance(limit, bool) or not isinstance(limit, int) or not 0 <= limit <= 10:
-        limit = policy.DEFAULT_DAILY_LIMIT
-    return quiet, limit
-
-
 @router.get("/notifications/settings")
 def get_notification_settings(store: Store):
     """기존 알림 설정 문서. PersonalProfile/pass_pref가 있으면 그쪽이 우선한다."""
-    quiet, limit = _legacy_settings(store)
+    quiet, limit, _ = policy.settings_for_item(store, {})
     profile = personal.get_profile(store)
     return {
         "quiet_hours": quiet.model_dump(mode="json"),
@@ -453,6 +440,13 @@ def get_notification_settings(store: Store):
 @router.put("/notifications/settings")
 def put_notification_settings(body: SettingsIn, store: Store):
     with store.lock:
+        personal.patch_profile(
+            store,
+            {
+                "quiet_hours": body.quiet_hours.model_dump(mode="json"),
+                "daily_notification_limit": body.daily_notification_limit,
+            },
+        )
         store.put_doc(
             nstore.SETTINGS,
             "me",

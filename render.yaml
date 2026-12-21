@@ -18,6 +18,8 @@ services:
       - key: FIXTURES_DIR
         value: /app/tests/fixtures
       # https 배포. 프론트가 Vercel rewrites로 같은 사이트에서 /api를 부르면 lax 유지
+      - key: PRODUCTION_MODE
+        value: "true"
       - key: SESSION_COOKIE_SECURE
         value: "true"
       - key: SESSION_COOKIE_SAMESITE
@@ -73,7 +75,7 @@ services:
         value: "120"
       - key: AGENT_CHAT_MAX_TOKENS_PER_HOUR
         value: "60000"
-      # 연결 토큰 암호화 키(운영 필수). 비우면 GOOGLE_OAUTH_CLIENT_SECRET에서 파생
+      # 연결 토큰 암호화 키(운영 필수). OAuth 비밀과 다른 무작위 32바이트 이상을 별도 설정
       - key: CONNECTOR_TOKEN_KEY
         sync: false
       - key: CONNECTOR_SUCCESS_REDIRECT

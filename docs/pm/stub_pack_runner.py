@@ -661,7 +661,7 @@ def checks(case_id, actual):
     mismatches = []
     checked = []
     observed = {}
-    if actual["decisions"]:
+    if actual["decisions"] and case.get("check_type") != "transition":
         observed["decision"] = actual["decisions"][-1]
         checked.append("decision")
         reasons = actual.get("last_reasons")
@@ -710,7 +710,10 @@ def checks(case_id, actual):
             mismatches.append("sse_replay")
     # Strict comparator checks the entire frozen contract; missing observation
     # cannot be reconstructed from expected values or a successful HTTP status.
-    issues = compare(case, observed)
+    expected = dict(case)
+    if expected.get("check_type") == "transition" and expected.get("expected_decision") is None:
+        expected.pop("expected_decision", None)
+    issues = compare(expected, observed)
     absent = [e for e in issues if e.endswith((": missing", ": missing observation")) or
               e == "verified_citations: missing or invalid"]
     contradictions = [e for e in issues if e not in absent]
@@ -721,6 +724,7 @@ def checks(case_id, actual):
         "mismatches": sorted(set(mismatches)),
         "missing": sorted(set(absent)),
         "observed": observed,
+        "notice_decisions": list(actual["decisions"]),
         "observation_scope": "partial_stub_api",
     }
 

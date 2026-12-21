@@ -15,6 +15,30 @@ jobs:
           persist-credentials: false
       - uses: astral-sh/setup-uv@v6
       - run: cd backend && uv sync --frozen
+      - name: Compare main with identical inputs and runner
+        uses: actions/checkout@v4
+        with:
+          ref: d85cb51697e43b21fd22f0eb4921b9a7a8a288b3
+          path: baseline
+          persist-credentials: false
+      - name: Independent main observations
+        run: |
+          mv baseline "$RUNNER_TEMP/baseline"
+          cd "$RUNNER_TEMP/baseline/backend"
+          for task in stub_pack_runner api_acceptance_v14; do
+            code=0
+            "$GITHUB_WORKSPACE/backend/.venv/bin/python" "$GITHUB_WORKSPACE/docs/pm/$task.py" --backend . > /tmp/main-$task.json || code=$?
+            echo "baseline $task exit=$code"
+            python - "$task" <<'PY'
+          import sys,json
+          try:
+              d=json.load(open('/tmp/main-'+sys.argv[1]+'.json'))
+              print('BASE_TOTAL',d['counts'],d['candidate_head'])
+              print('BASE_ROWS',json.dumps({r.get('case_id',r.get('id')):r['status'] for r in d['rows']}))
+          except ValueError:
+              print('No baseline JSON')
+          PY
+          done
       - name: Evaluate offline ASGI and TCP
         working-directory: backend
         run: |
@@ -30,7 +54,7 @@ jobs:
           assert len(d['rows'])==93
           for row in d['rows']:
               k=row.get('case_id',row.get('id'))
-              if row['status'] in ('fail','execution_error') or k.startswith(('S03','S05','S09','S12','S14','S13','AUTH-')):
+              if True:
                   print('PM_ROW',k,json.dumps(row,ensure_ascii=False,separators=(',',':')))
           PY
           done

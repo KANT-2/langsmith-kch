@@ -213,6 +213,7 @@ class State(TypedDict, total=False):
     correction: list[ReasonCode]
     superseded: str | None
     evidence: RouteEvidence  # 경로마다 검증을 통과한 인용 (근거 검색을 했을 때만)
+    confirmed_goal: str | None
     done: bool  # 판정이 나서 끝
 
 
@@ -622,7 +623,7 @@ async def personal(st: State, config: RunnableConfig) -> State:
     with d.store.lock:
         d.store.record(RecordKind.DECIDED, v.note, case_id)
     if not v.follow or v.decision is None:
-        return {}
+        return {"confirmed_goal": inp.goal if inp.goal_confirmed else None}
     return _finish(
         d,
         st,
@@ -784,6 +785,11 @@ async def draft(st: State, config: RunnableConfig) -> State:
     reasons = [plan.reason, *st["correction"]]
     facts = st.get("changes", []) if plan.kind == Kind.SUSPENSION else []
     summary = _SUMMARY[plan.kind].format(biz=biz, n=len(routes), changes=", ".join(facts))
+    if plan.kind == Kind.SUCCESSION:
+        if st.get("confirmed_goal") == "continue_using":
+            summary += " · 계속 이용하려면 승계 조건을 먼저 확인해 주세요"
+        elif st.get("confirmed_goal") == "want_to_end":
+            summary += " · 이용을 끝내려면 환불 조건을 먼저 확인해 주세요"
     planned = Case(
         case_id=case_id,
         pass_id=pass_id,
