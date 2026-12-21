@@ -58,6 +58,8 @@ const FRIENDLY: [RegExp, (m: RegExpMatchArray) => string][] = [
   [/^사업자 상태 조회/, () => "사업자 상태를 조회했어요"],
   [/^\[차용 설명\]/, () => "빌려준 돈 판단 이유를 정리했어요"],
   [/^공지 분류:/, () => "받은 소식의 종류를 확인했어요"],
+  // "H9 환불 확인: 일부만 받았어요 → 300,000원 받음, …" → 코드(H9)만 떼고 서버 문장·금액은 그대로
+  [/^H9 환불 확인:\s*(.*)$/, m => `환불 확인 · ${m[1].replace(/\s*→\s*/g, " · ")}`],
 ];
 const CODE = /^\s*(\[차용(\s+(ACTION|HOLD|SILENT))?\]|(ACTION|HOLD|SILENT):)\s*/;
 export function recordLabel(r: Log) {

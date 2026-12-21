@@ -41,3 +41,24 @@ export function partialProblem(raw: string, expected: number | null): string | n
 }
 
 export const REPLY_LABEL = { received: "네, 다 받았어요", partial: "일부만 받았어요", not_received: "아직 못 받았어요", later: "잘 모르겠어요 · 3일 뒤에" } as const;
+
+/** H9 금액 칸. 화면에서 더하거나 빼지 않고 서버 값만 골라 이름을 붙여요 (금액 계산은 백엔드 계약 기준). */
+export type RefundAmountRow = { key: "initial" | "this_round" | "received" | "remaining" | "next_due"; label: string; value: number | string; small?: string };
+export function refundAmounts(c: RefundCheck | null): RefundAmountRow[] {
+  if (!c) return [];
+  const rows: RefundAmountRow[] = [];
+  const answeredPartly = c.history.some((h) => h.response === "partial");
+  const replanned = c.history.length > 0 && c.status === "waiting";
+  // 처음 예상액: 서버가 따로 주면 그 값, 아직 일부 환불 전이면 expected_refund_amount가 곧 처음 예상액이에요.
+  const initial = c.initial_expected_amount ?? (answeredPartly ? null : c.expected_refund_amount);
+  if (initial != null) rows.push({ key: "initial", label: "처음 예상한 환불액", value: initial, small: "남은 수업 단순 환산 · 실제 환급액과 다를 수 있어요" });
+  else if (c.expected_refund_amount != null) rows.push({ key: "this_round", label: "이번 예정일 기준 금액", value: c.expected_refund_amount, small: "일부를 받은 뒤라 남은 금액을 기준으로 다시 잡은 값이에요" });
+  if (c.received_total != null) rows.push({ key: "received", label: "지금까지 받은 금액 (합계)", value: c.received_total });
+  else if (c.received_amount != null) rows.push({ key: "received", label: c.history.filter((h) => h.response === "partial").length > 1 ? "마지막에 받은 금액" : "받은 금액", value: c.received_amount });
+  if (c.remaining_amount != null && c.status !== "received") rows.push({ key: "remaining", label: "아직 못 받은 금액", value: c.remaining_amount });
+  if (replanned) rows.push({ key: "next_due", label: "다음 예정일", value: day(c.expected_refund_on) });
+  return rows;
+}
+
+/** 가게 환불과 카드 할부 항변은 같은 돈을 두 번 받는 길이 아니에요 (단순 합산 금지). */
+export const NOT_ADDITIVE_NOTE = "가게 환불과 카드사 할부 항변은 같은 돈을 두 번 받는 길이 아니에요. 카드사가 남은 할부 청구를 멈추면 그만큼은 가게에 받을 돈에서 빠질 수 있어요. 두 금액을 더하지 말고, 정확한 금액은 가게·카드사와 확인해 주세요.";

@@ -152,7 +152,9 @@ export type RefundHistory = { response: "received" | "partial" | "not_received" 
 export type RefundCheck = { case_id: string; pass_id: string; expected_refund_on: string; route: string; status: RefundStatus;
   checked_event_id: string | null; checked_at: string | null; responded_at: string | null; next_steps: string[]; next_steps_detail: RefundStep[];
   installment_dispute: { months: number; paid_count: number; remaining_count: number; remaining_amount: number | null; next_billing_on: string | null } | null;
-  expected_refund_amount: number | null; received_amount: number | null; remaining_amount: number | null; snooze_until: string | null; history: RefundHistory[] };
+  expected_refund_amount: number | null; received_amount: number | null; remaining_amount: number | null; snooze_until: string | null; history: RefundHistory[];
+  // ↓ 영우님 환불 백엔드 P0에서 추가하자고 제안한 필드 (아직 서버에 없음). 오면 화면이 그대로 쓰고, 없으면 기존 필드로 보여요.
+  initial_expected_amount?: number | null; received_total?: number | null };
 export type RefundReply = "received" | "partial" | "not_received" | "later";
 export type PassDraft = { business?: { name?: string; branch?: string | null }; contract?: { product_name?: string; total_sessions?: number | null; price?: number | null; signed_on?: string; expires_on?: string | null };
   payment?: { method?: Pass["payment"]["method"]; amount?: number; paid_on?: string; installment?: { months: number; paid_count: number; next_billing_on?: string | null } | null }; usage?: { used_sessions?: number | null } };

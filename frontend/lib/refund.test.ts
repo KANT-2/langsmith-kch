@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { partialProblem, refundView } from "./refund.ts";
+import { partialProblem, refundAmounts, refundView } from "./refund.ts";
 import type { RefundCheck } from "./api.ts";
 
 const base = { case_id: "c", pass_id: "p", expected_refund_on: "2026-12-10", status: "waiting", checked_event_id: null, received_amount: null, remaining_amount: null, snooze_until: null } as unknown as RefundCheck;
@@ -33,4 +33,19 @@ test("validates a partial amount against the contract amount", () => {
   assert.match(partialProblem("2,000,000", 1920000) ?? "", /클 수 없어요/);
   assert.match(partialProblem("1920000", 1920000) ?? "", /다 받았어요/);
   assert.equal(partialProblem("5000", null), null);
+});
+
+test("refund amounts only label server values and never add them up", () => {
+  const first = refundAmounts({ ...base, status: "partial", expected_refund_amount: 1920000, received_amount: 300000, remaining_amount: 1620000,
+    history: [{ response: "partial", at: "x", expected_refund_on: "2026-12-18", received_amount: 300000, remaining_amount: 1620000, snooze_until: null }] } as RefundCheck);
+  // 일부를 받은 뒤엔 expected_refund_amount를 '처음 예상액'이라 부르지 않아요 (서버가 남은 금액으로 다시 잡을 수 있어서)
+  assert.deepEqual(first.map((r) => r.key), ["this_round", "received", "remaining"]);
+  assert.deepEqual(first.map((r) => r.value), [1920000, 300000, 1620000]);
+  const fresh = refundAmounts({ ...base, expected_refund_amount: 1920000, history: [] } as unknown as RefundCheck);
+  assert.equal(fresh[0].label, "처음 예상한 환불액");
+  const replanned = refundAmounts({ ...base, status: "waiting", expected_refund_amount: 1620000, received_amount: 300000, remaining_amount: 1620000,
+    initial_expected_amount: 1920000, received_total: 300000, expected_refund_on: "2027-01-15",
+    history: [{ response: "partial", at: "x", expected_refund_on: "2026-12-18", received_amount: 300000, remaining_amount: 1620000, snooze_until: null }] } as RefundCheck);
+  assert.deepEqual(replanned.map((r) => [r.key, r.value]), [["initial", 1920000], ["received", 300000], ["remaining", 1620000], ["next_due", "2027.01.15"]]);
+  assert.equal(refundAmounts({ ...base, status: "received", received_amount: 1920000, remaining_amount: 0, history: [] } as unknown as RefundCheck).some((r) => r.key === "remaining"), false);
 });
