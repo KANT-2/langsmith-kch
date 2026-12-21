@@ -259,3 +259,19 @@ def test_scan_skips_passes_without_biz_reg_no(client, status):
     status()
     out = _scan(client)
     assert out["checked"] == 0 and out["results"] == []
+
+
+def test_scan_discards_lookup_after_business_changes(client, status):
+    store = app.state.store
+    _set_biz_no(store, "pass-a", CLOSED)
+
+    class ChangingProvider:
+        def lookup(self, no):
+            _set_biz_no(store, "pass-a", ACTIVE)
+            return FakeStatusProvider().lookup(no)
+
+    status(provider=ChangingProvider())
+    out = _scan(client, pass_id="pass-a")
+    assert out["created"] == 0
+    assert out["results"][0]["decision"] == "SILENT"
+    assert client.get("/api/notifications").json()["items"] == []
