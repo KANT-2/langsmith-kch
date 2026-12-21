@@ -235,27 +235,60 @@ def test_dispatch_daily_limit_from_personal_profile_and_moves_to_next_briefing(c
 
 
 def test_personal_profile_takes_precedence_over_legacy_settings(client):
-    # 기존 설정 문서는 조용한 시간을 끄고 한도를 5로 두지만,
-    # Wave 1 PersonalProfile(version 1, 21-09·1회)이 우선한다
-    client.put(
-        "/api/notifications/settings",
+    # 기존 저장 데이터 충돌을 재현한다. PUT은 명시적 사용자 변경이므로 사용하지 않는다.
+    r = client.patch(
+        "/api/personal/profile",
         json={
-            "quiet_hours": {"enabled": False, "start": "21:00", "end": "09:00"},
-            "daily_notification_limit": 5,
+            "quiet_hours": {"enabled": True, "start": "21:00", "end": "09:00"},
+            "daily_notification_limit": 1,
         },
     )
+    assert r.status_code == 200
+    store = _store()
+    with store.lock:
+        store.put_doc(
+            nstore.SETTINGS,
+            "me",
+            {
+                "quiet_hours": {"enabled": False, "start": "21:00", "end": "09:00"},
+                "daily_notification_limit": 5,
+            },
+        )
     got = client.get("/api/notifications/settings").json()
-    assert got["quiet_hours"]["enabled"] is False and got["daily_notification_limit"] == 5
-    client.patch(
-        "/api/personal/profile",
-        json={"quiet_hours": {"enabled": True, "start": "21:00", "end": "09:00"}},
-    )
+    assert got["quiet_hours"]["enabled"] is True and got["daily_notification_limit"] == 1
     _put("N01", nid="ntf-p1")
     out = client.post(
         "/api/notifications/dispatch", json={"at": NIGHT.isoformat(), "push": False}
     ).json()
     assert out["delivered"] == [] and out["held"][0]["reason"] == "quiet_hours"
     assert out["daily_notification_limit"] == 1
+
+
+def test_explicit_notification_settings_update_personal_profile(client):
+    r = client.patch(
+        "/api/personal/profile",
+        json={"daily_notification_limit": 1},
+    )
+    assert r.status_code == 200
+    r = client.put(
+        "/api/notifications/settings",
+        json={
+            "quiet_hours": {"enabled": False, "start": "21:00", "end": "09:00"},
+            "daily_notification_limit": 5,
+        },
+    )
+    assert r.status_code == 200
+    profile = client.get("/api/personal/profile").json()
+    assert profile["daily_notification_limit"] == 5
+    assert profile["quiet_hours"]["enabled"] is False
+    got = client.get("/api/notifications/settings").json()
+    assert got["daily_notification_limit"] == 5
+    _put("N01", nid="ntf-explicit")
+    out = client.post(
+        "/api/notifications/dispatch", json={"at": NIGHT.isoformat(), "push": False}
+    ).json()
+    assert out["daily_notification_limit"] == 5
+    assert [d["notification_id"] for d in out["delivered"]] == ["ntf-explicit"]
 
 
 def test_pass_pref_quiet_hours_overrides_personal_profile_but_limit_comes_from_profile(client):
