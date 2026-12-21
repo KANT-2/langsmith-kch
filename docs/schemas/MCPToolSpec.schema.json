@@ -1,5 +1,39 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$defs": {
+    "MCPToolAnnotations": {
+      "additionalProperties": false,
+      "description": "MCP tools/list의 annotations 중 안전 판단에 쓰는 것만 (가산 필드).",
+      "properties": {
+        "readOnlyHint": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Readonlyhint"
+        },
+        "destructiveHint": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Destructivehint"
+        }
+      },
+      "title": "MCPToolAnnotations",
+      "type": "object"
+    }
+  },
   "additionalProperties": false,
   "properties": {
     "name": {
@@ -30,6 +64,17 @@
       ],
       "default": null,
       "title": "Risk"
+    },
+    "annotations": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/MCPToolAnnotations"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
     }
   },
   "required": [

@@ -113,13 +113,14 @@ def is_dangerous_name(name: str) -> bool:
 
 
 def is_read_only(name: str, risk: str | None = None) -> bool:
-    """읽기 전용 판단: 위험한 이름은 무조건 제외. risk가 있으면 read만 허용."""
+    """읽기 전용 판단: 위험한 이름은 무조건 제외, 그리고 명시 선언(risk='read' 또는 MCP
+    annotations.readOnlyHint=true → 등록 시 risk='read'로 저장)이 있어야 한다.
+
+    도구 이름(get_·list_ 등)만으로는 읽기 전용이라고 보지 않는다 (1222 MCP 개선 3).
+    """
     if is_dangerous_name(name):
         return False
-    if risk is not None:
-        return risk == "read"
-    tokens_lower = [t.lower() for t in name_tokens(name)]
-    return any(t in READ_PREFIXES for t in tokens_lower)
+    return risk == "read"
 
 
 def blocked_reason(name: str, risk: str | None = None) -> str | None:
@@ -219,7 +220,7 @@ def _public_tool(tool: dict[str, Any], allowlist: list[str]) -> dict[str, Any]:
     name = str(tool.get("name") or "")
     risk = tool.get("risk")
     reason = blocked_reason(name, risk)
-    in_allow = (not allowlist) or (name in allowlist)
+    in_allow = name in allowlist  # 빈 허용목록 = 아무것도 허용하지 않음 (기본 차단)
     allowed = reason is None and in_allow
     if reason is None and not in_allow:
         reason = "not_in_allowlist"
@@ -289,12 +290,14 @@ def create_server(
         if not tool_name or tool_name in seen_names:
             continue
         seen_names.add(tool_name)
+        risk = tool.get("risk")
+        annotations = tool.get("annotations") or {}
+        if risk is None and annotations.get("readOnlyHint") is True:
+            risk = "read"
+        if annotations.get("destructiveHint") is True:
+            risk = "write"
         clean_tools.append(
-            {
-                "name": tool_name,
-                "description": str(tool.get("description") or ""),
-                "risk": tool.get("risk"),
-            }
+            {"name": tool_name, "description": str(tool.get("description") or ""), "risk": risk}
         )
     if allowlist is not None:
         unknown = [item for item in allowlist if item not in seen_names]
@@ -330,6 +333,24 @@ def delete_server(store, server_id: str) -> bool:
     raise MCPError(404, "not_found", f"MCP 서버 없음: {server_id}")
 
 
+def validate_rpc_response(data: Any, rpc_id: str) -> dict[str, Any]:
+    """JSON-RPC 2.0 응답 엄격 검사: 버전·같은 id·result/error 중 정확히 하나·result는 객체."""
+    if not isinstance(data, dict) or data.get("jsonrpc") != "2.0":
+        raise MCPError(
+            502, "mcp_bad_response", "MCP 응답 형식이 올바르지 않아요 (jsonrpc 2.0 아님)"
+        )
+    if data.get("id") != rpc_id:
+        raise MCPError(502, "mcp_bad_response", "MCP 응답 id가 요청과 달라요")
+    has_result, has_error = "result" in data, "error" in data
+    if has_result == has_error:
+        raise MCPError(502, "mcp_bad_response", "MCP 응답에 result와 error 중 하나만 있어야 해요")
+    if has_error:
+        raise MCPError(502, "mcp_call_failed", "MCP 서버가 오류를 돌려줬어요")
+    if not isinstance(data["result"], dict):
+        raise MCPError(502, "mcp_bad_response", "MCP result가 객체가 아니에요")
+    return data["result"]
+
+
 def _check_tool(server: dict[str, Any], tool_name: str) -> dict[str, Any]:
     tools = {str(t.get("name")): t for t in server.get("tools") or []}
     if tool_name not in tools:
@@ -344,7 +365,7 @@ def _check_tool(server: dict[str, Any], tool_name: str) -> dict[str, Any]:
             tool=tool_name,
         )
     allowlist = [str(x) for x in server.get("allowlist") or []]
-    if allowlist and tool_name not in allowlist:
+    if tool_name not in allowlist:  # 빈 허용목록이면 모두 차단
         raise MCPError(
             403,
             "not_in_allowlist",
@@ -403,10 +424,11 @@ def call_tool(
             auth_token = tokens.decrypt(server["auth_encrypted"], key_material)
         except ValueError as e:
             raise MCPError(409, "reauth_required", "서버 인증 정보를 읽지 못했어요") from e
+    rpc_id = new_id("rpc")
     payload = json.dumps(
         {
             "jsonrpc": "2.0",
-            "id": new_id("rpc"),
+            "id": rpc_id,
             "method": "tools/call",
             "params": {"name": tool_name, "arguments": arguments},
         }
@@ -427,9 +449,7 @@ def call_tool(
         data = json.loads(raw.decode("utf-8"))
     except (UnicodeDecodeError, json.JSONDecodeError) as e:
         raise MCPError(502, "mcp_call_failed", "MCP 서버 응답을 읽지 못했어요") from e
-    if "error" in data:
-        raise MCPError(502, "mcp_call_failed", "MCP 서버가 오류를 돌려줬어요")
-    result = data.get("result") or {}
+    result = validate_rpc_response(data, rpc_id)
     content = result.get("content")
     if not isinstance(content, list):
         content = [{"type": "text", "text": json.dumps(result, ensure_ascii=False)[:4000]}]
@@ -442,4 +462,100 @@ def call_tool(
         "content": content,
         "provider": server.get("transport", "http"),
         "elapsed_ms": int((time.monotonic() - started) * 1000),
+    }
+
+
+def _rpc(
+    url: str,
+    method: str,
+    params: dict,
+    *,
+    auth_token: str | None,
+    opener,
+    timeout_s: float,
+    max_response_bytes: int,
+    session_id: str | None = None,
+) -> tuple[dict, str | None]:
+    rpc_id = new_id("rpc")
+    body = json.dumps({"jsonrpc": "2.0", "id": rpc_id, "method": method, "params": params}).encode()
+    headers = {"Content-Type": "application/json", "Accept": "application/json, text/event-stream"}
+    if auth_token:
+        headers["Authorization"] = f"Bearer {auth_token}"
+    if session_id:
+        headers["Mcp-Session-Id"] = session_id
+    req = urllib.request.Request(url, data=body, headers=headers, method="POST")
+    try:
+        with (opener or _guarded_open)(req, timeout=timeout_s) as resp:
+            raw = resp.read(max_response_bytes + 1)
+            sid = resp.headers.get("Mcp-Session-Id") if getattr(resp, "headers", None) else None
+    except (urllib.error.URLError, TimeoutError) as e:
+        raise MCPError(502, "mcp_call_failed", "MCP 서버에 연결하지 못했어요") from e
+    if len(raw) > max_response_bytes:
+        raise MCPError(502, "mcp_response_too_large", "MCP 서버 응답이 너무 커요")
+    text = raw.decode("utf-8", "replace")
+    if text.lstrip().startswith(("event:", "data:")):  # Streamable HTTP의 SSE 한 덩어리
+        datas = [ln[5:].strip() for ln in text.splitlines() if ln.startswith("data:")]
+        text = datas[-1] if datas else ""
+    try:
+        data = json.loads(text)
+    except json.JSONDecodeError as e:
+        raise MCPError(502, "mcp_bad_response", "MCP 응답을 읽지 못했어요") from e
+    return validate_rpc_response(data, rpc_id), sid
+
+
+def discover_tools(
+    url: str,
+    *,
+    auth_token: str | None = None,
+    opener: Any = None,
+    timeout_s: float = 10.0,
+    max_response_bytes: int = 256_000,
+) -> dict[str, Any]:
+    """initialize → tools/list (HTTP JSON 또는 Streamable HTTP 단일 응답). 등록하지 않고 미리보기만.
+
+    도구별 risk는 annotations에서만 정한다(readOnlyHint=true → read, destructiveHint=true → write).
+    설명·이름은 신뢰할 수 없는 서버 입력이라 표시용으로만 쓰고 실행 판단에 쓰지 않는다.
+    """
+    transport, clean = validate_server_url(url)
+    if transport == "stub":
+        raise MCPError(422, "invalid_server_url", "stub 주소는 탐색할 수 없어요")
+    common = dict(
+        auth_token=auth_token,
+        opener=opener,
+        timeout_s=timeout_s,
+        max_response_bytes=max_response_bytes,
+    )
+    init, sid = _rpc(
+        clean,
+        "initialize",
+        {
+            "protocolVersion": "2025-06-18",
+            "capabilities": {},
+            "clientInfo": {"name": "teddon", "version": "1.5"},
+        },
+        **common,
+    )
+    listed, _ = _rpc(clean, "tools/list", {}, session_id=sid, **common)
+    tools = []
+    for t in (listed.get("tools") or [])[:100]:
+        if not isinstance(t, dict) or not isinstance(t.get("name"), str):
+            continue
+        ann = t.get("annotations") if isinstance(t.get("annotations"), dict) else {}
+        risk = (
+            "write"
+            if ann.get("destructiveHint") is True
+            else ("read" if ann.get("readOnlyHint") is True else None)
+        )
+        tools.append(
+            {
+                "name": t["name"][:128],
+                "description": str(t.get("description") or "")[:500],
+                "risk": risk,
+                "read_only": is_read_only(t["name"], risk),
+            }
+        )
+    return {
+        "protocol_version": init.get("protocolVersion"),
+        "server_info": init.get("serverInfo") if isinstance(init.get("serverInfo"), dict) else None,
+        "tools": tools,
     }

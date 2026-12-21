@@ -111,10 +111,18 @@ class DriveImportRequest(Schema):
     pass_id: str | None = Field(default=None, max_length=120)
 
 
+class MCPToolAnnotations(Schema):
+    """MCP tools/list의 annotations 중 안전 판단에 쓰는 것만 (가산 필드)."""
+
+    readOnlyHint: bool | None = None  # noqa: N815 — MCP 명세 필드 이름
+    destructiveHint: bool | None = None  # noqa: N815
+
+
 class MCPToolSpec(Schema):
     name: str = Field(min_length=1, max_length=128)
     description: str = Field(default="", max_length=500)
     risk: MCPRisk | None = None
+    annotations: MCPToolAnnotations | None = None
 
 
 class MCPServerCreate(Schema):

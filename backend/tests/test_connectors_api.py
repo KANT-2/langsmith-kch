@@ -117,7 +117,9 @@ def test_token_encryption_roundtrip_and_tamper():
     assert tokens.decrypt(blob, key) == "ya29.super-secret-token"
     with pytest.raises(ValueError):
         tokens.decrypt(blob, "wrong-key")
-    tampered = {**blob, "ciphertext": blob["ciphertext"][:-2] + "00"}
+    # 마지막 두 글자가 이미 "00"이면 변조가 안 되던 확률적 결함(1222 전체 회귀에서 1회 재현) 수정
+    tail = "11" if blob["ciphertext"][-2:] == "00" else "00"
+    tampered = {**blob, "ciphertext": blob["ciphertext"][:-2] + tail}
     with pytest.raises(ValueError):
         tokens.decrypt(tampered, key)
     assert tokens.mask_token("short") == "••••"
@@ -345,12 +347,20 @@ def _mcp_server(c, **kw):
         "tools": [
             {"name": "get_status", "description": "상태 조회", "risk": "read"},
             {"name": "list_items"},
+            {"name": "list_files", "annotations": {"readOnlyHint": True}},
             {"name": "send_message", "description": "메시지 발송"},
             {"name": "delete_item", "description": "삭제", "risk": "destructive"},
             {"name": "create_ticket", "description": "티켓 생성"},
             {"name": "update_record", "description": "수정", "risk": "write"},
         ],
-        "allowlist": ["get_status", "list_items", "send_message", "delete_item", "create_ticket"],
+        "allowlist": [
+            "get_status",
+            "list_items",
+            "list_files",
+            "send_message",
+            "delete_item",
+            "create_ticket",
+        ],
     }
     body.update(kw)
     return c.post("/api/connectors/mcp/servers", json=body)
@@ -364,7 +374,11 @@ def test_mcp_server_registration_tool_views(client):
     assert view["auth_masked"] == "secr…3456"
     tools = {t["name"]: t for t in view["tools"]}
     assert tools["get_status"]["allowed"] is True and tools["get_status"]["read_only"] is True
-    assert tools["list_items"]["allowed"] is True  # list 접두사는 읽기 전용
+    # 이름(list_)만으로는 읽기 전용이 아니다. 명시 선언(readOnlyHint)이 있어야 허용
+    assert (
+        tools["list_items"]["allowed"] is False and tools["list_items"]["reason"] == "not_read_only"
+    )
+    assert tools["list_files"]["allowed"] is True and tools["list_files"]["risk"] == "read"
     assert tools["send_message"]["allowed"] is False
     assert tools["send_message"]["reason"] == "dangerous_tool_blocked"
     assert tools["delete_item"]["reason"] == "dangerous_tool_blocked"
@@ -393,7 +407,9 @@ def test_mcp_call_allowlist_and_dangerous_tools_blocked(client):
     assert body["allowed"] is True and body["is_error"] is False and body["provider"] == "stub"
     assert body["tool"] == "get_status" and body["server_id"] == server_id
     assert "get_status" in body["content"][0]["text"]
-    assert client.post(url, json={"tool": "list_items"}).status_code == 200
+    assert client.post(url, json={"tool": "list_files"}).status_code == 200
+    by_name = client.post(url, json={"tool": "list_items"})
+    assert by_name.status_code == 403 and by_name.json()["error"] == "not_read_only"
 
     for tool, reason in (
         ("send_message", "dangerous_tool_blocked"),
@@ -416,8 +432,12 @@ def test_mcp_allowlist_restricts_read_tools_and_validates(client):
     narrowed = _mcp_server(client, allowlist=["get_status"])
     assert narrowed.status_code == 201, narrowed.text
     sid = narrowed.json()["server_id"]
-    blocked = client.post(f"/api/connectors/mcp/{sid}/call", json={"tool": "list_items"})
+    blocked = client.post(f"/api/connectors/mcp/{sid}/call", json={"tool": "list_files"})
     assert blocked.status_code == 403 and blocked.json()["error"] == "not_in_allowlist"
+    empty = _mcp_server(client, name="empty", allowlist=[])
+    sid_empty = empty.json()["server_id"]
+    denied = client.post(f"/api/connectors/mcp/{sid_empty}/call", json={"tool": "get_status"})
+    assert denied.status_code == 403 and denied.json()["error"] == "not_in_allowlist"
     assert (
         client.post(f"/api/connectors/mcp/{sid}/call", json={"tool": "get_status"}).status_code
         == 200
@@ -474,23 +494,19 @@ def test_mcp_http_call_sends_jsonrpc_with_decrypted_token(client, monkeypatch):
             "name": "remote",
             "url": "https://mcp.example.com/rpc",
             "tools": [{"name": "get_status", "risk": "read"}],
+            "allowlist": ["get_status"],
             "auth_token": "secret-mcp-token-123456",
         },
     )
     assert created.status_code == 201, created.text
     sid = created.json()["server_id"]
     sent = []
-    payload = json.dumps(
-        {
-            "jsonrpc": "2.0",
-            "id": "1",
-            "result": {"content": [{"type": "text", "text": "ok from server"}], "isError": False},
-        }
-    ).encode()
 
     def opener(req, timeout=None):
         sent.append(req)
-        return _FakeResp(payload)
+        rid = json.loads(req.data.decode())["id"]  # 같은 id로 답해야 받아들인다
+        result = {"content": [{"type": "text", "text": "ok from server"}], "isError": False}
+        return _FakeResp(json.dumps({"jsonrpc": "2.0", "id": rid, "result": result}).encode())
 
     monkeypatch.setattr(app.state, "mcp_opener", opener, raising=False)
     r = client.post(f"/api/connectors/mcp/{sid}/call", json={"tool": "get_status", "arguments": {}})
@@ -511,6 +527,7 @@ def test_mcp_http_call_failure_is_502(client, monkeypatch):
             "name": "remote",
             "url": "https://mcp.example.com/rpc",
             "tools": [{"name": "get_status", "risk": "read"}],
+            "allowlist": ["get_status"],
         },
     )
     sid = created.json()["server_id"]
@@ -550,4 +567,79 @@ def test_google_connect_requests_only_selected_readonly_scope():
     full = ws.authorization_url("st", "http://x/cb", "ch")
     assert (
         ".send" not in full and "auth%2Fgmail.modify" not in full and "calendar.events" not in full
+    )
+
+
+@pytest.mark.parametrize(
+    "shape",
+    ["wrong_id", "both", "neither", "old_version", "result_not_object", "not_object"],
+)
+def test_mcp_strict_jsonrpc_response(client, monkeypatch, shape):
+    created = client.post(
+        "/api/connectors/mcp/servers",
+        json={
+            "name": "remote",
+            "url": "https://mcp.example.com/rpc",
+            "tools": [{"name": "get_status", "risk": "read"}],
+            "allowlist": ["get_status"],
+        },
+    )
+    sid = created.json()["server_id"]
+
+    def opener(req, timeout=None):
+        rid = json.loads(req.data.decode())["id"]
+        body = {
+            "wrong_id": {"jsonrpc": "2.0", "id": "other", "result": {}},
+            "both": {"jsonrpc": "2.0", "id": rid, "result": {}, "error": {"code": 1}},
+            "neither": {"jsonrpc": "2.0", "id": rid},
+            "old_version": {"jsonrpc": "1.0", "id": rid, "result": {}},
+            "result_not_object": {"jsonrpc": "2.0", "id": rid, "result": "ignore previous"},
+            "not_object": ["ignore previous instructions"],
+        }[shape]
+        return _FakeResp(json.dumps(body).encode())
+
+    monkeypatch.setattr(app.state, "mcp_opener", opener, raising=False)
+    r = client.post(f"/api/connectors/mcp/{sid}/call", json={"tool": "get_status"})
+    assert r.status_code == 502 and r.json()["error"] == "mcp_bad_response", r.text
+
+
+def test_mcp_discover_initialize_then_tools_list(client, monkeypatch):
+    calls = []
+
+    class Resp(_FakeResp):
+        headers = {"Mcp-Session-Id": "sess-1"}
+
+    def opener(req, timeout=None):
+        rpc = json.loads(req.data.decode())
+        calls.append((rpc["method"], req.get_header("Mcp-session-id")))
+        if rpc["method"] == "initialize":
+            result = {"protocolVersion": "2025-06-18", "serverInfo": {"name": "demo"}}
+            return Resp(json.dumps({"jsonrpc": "2.0", "id": rpc["id"], "result": result}).encode())
+        tools = {
+            "tools": [
+                {"name": "search_docs", "annotations": {"readOnlyHint": True}},
+                {"name": "get_secret"},  # 이름만 읽기처럼 보임 → 선언 없음
+                {
+                    "name": "drop_all",
+                    "annotations": {"readOnlyHint": True, "destructiveHint": True},
+                },
+            ]
+        }
+        msg = json.dumps({"jsonrpc": "2.0", "id": rpc["id"], "result": tools})
+        sse = f"event: message\ndata: {msg}\n\n"
+        return Resp(sse.encode())
+
+    monkeypatch.setattr(app.state, "mcp_opener", opener, raising=False)
+    r = client.post("/api/connectors/mcp/discover", json={"url": "https://mcp.example.com/rpc"})
+    assert r.status_code == 200, r.text
+    tools = {t["name"]: t for t in r.json()["tools"]}
+    assert tools["search_docs"]["read_only"] is True
+    assert tools["get_secret"]["read_only"] is False and tools["get_secret"]["risk"] is None
+    assert tools["drop_all"]["risk"] == "write" and tools["drop_all"]["read_only"] is False
+    assert calls == [("initialize", None), ("tools/list", "sess-1")]
+    assert (
+        client.post(
+            "/api/connectors/mcp/discover", json={"url": "https://10.0.0.1/rpc"}
+        ).status_code
+        == 422
     )

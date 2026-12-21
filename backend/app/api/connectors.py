@@ -312,6 +312,21 @@ def drive_import(request: Request, store: Store, body: DriveImportRequest | None
 # ---------------- MCP 클라이언트 ----------------
 
 
+@router.post("/connectors/mcp/discover")
+def mcp_discover(request: Request, body: dict):
+    """등록 전 미리보기: initialize·tools/list. 위험 판단은 annotations로만, 저장하지 않는다."""
+    url = str(body.get("url") or "")
+    token = body.get("auth_token")
+    try:
+        return mcp.discover_tools(
+            url,
+            auth_token=str(token) if token else None,
+            opener=getattr(request.app.state, "mcp_opener", None),
+        )
+    except mcp.MCPError as e:
+        return _err(e.status, e.code, e.detail, **e.extra)
+
+
 @router.post("/connectors/mcp/servers", response_model=MCPServerView, status_code=201)
 def mcp_create(body: MCPServerCreate, store: Store):
     settings = get_settings()

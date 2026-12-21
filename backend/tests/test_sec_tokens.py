@@ -127,6 +127,7 @@ def test_tokens_never_in_responses_or_logs(auth_env, caplog):
             "name": "m",
             "url": "stub://m",
             "tools": [{"name": "get_status", "risk": "read"}],
+            "allowlist": ["get_status"],
             "auth_token": "mcp-secret-0123456789",
         },
     )
@@ -205,6 +206,7 @@ def test_mcp_call_rechecks_dns_before_connecting(auth_env, monkeypatch, addr):
             "name": "rebind",
             "url": "https://mcp.example.com/rpc",
             "tools": [{"name": "get_status", "risk": "read"}],
+            "allowlist": ["get_status"],
             "auth_token": "mcp-secret-0123456789",
         },
     ).json()["server_id"]
@@ -225,6 +227,7 @@ def test_mcp_call_with_public_dns_uses_no_redirect_opener(auth_env, monkeypatch)
             "name": "ok",
             "url": "https://mcp.example.com/rpc",
             "tools": [{"name": "get_status", "risk": "read"}],
+            "allowlist": ["get_status"],
         },
     ).json()["server_id"]
     opened = []
@@ -236,12 +239,16 @@ def test_mcp_call_with_public_dns_uses_no_redirect_opener(auth_env, monkeypatch)
         def __exit__(self, *a):
             return False
 
+        def __init__(self, rid):
+            self.rid = rid
+
         def read(self, n=-1):
-            return json.dumps({"result": {"content": [{"type": "text", "text": "hi"}]}}).encode()
+            result = {"content": [{"type": "text", "text": "hi"}]}
+            return json.dumps({"jsonrpc": "2.0", "id": self.rid, "result": result}).encode()
 
     def fake_open(req, timeout=None):
         opened.append(req.full_url)
-        return _R()
+        return _R(json.loads(req.data.decode())["id"])
 
     monkeypatch.setattr(mcp.socket, "getaddrinfo", _fake_dns("93.184.216.34"))
     monkeypatch.setattr(mcp._NO_REDIRECT_OPENER, "open", fake_open)
