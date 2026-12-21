@@ -18,7 +18,13 @@ from app.agents.personal_graph import evaluate_deadline_graph
 from app.agents.personal_history import VerifiedEvent, derive_history_flags
 from app.agents.personal_policy import TONES, Plan, cycle_key, evaluate
 from app.approval.store import KeepWrites, new_id, now
-from app.events.deadline import KST, check_deadlines, deadline_key
+from app.events.deadline import (
+    KST,
+    check_deadlines,
+    deadline_key,
+    replay_key_prefix,
+    trigger_offsets,
+)
 from app.schemas import Decision, RecordKind
 from app.schemas.case import DraftStatus
 from app.schemas.loan import (
@@ -109,7 +115,14 @@ def get_pref(store, loan_id: str) -> Preference | None:
 
 def _state(store, loan_id: str) -> dict:
     hit = store.get_doc(STATE, loan_id)
-    base = {"declined": [], "responded": [], "sent": [], "history": [], "confirmations": []}
+    base = {
+        "declined": [],
+        "responded": [],
+        "sent": [],
+        "history": [],
+        "confirmations": [],
+        "paid_claims": {},  # 응답 event_id → 그때의 약속·상환 버전 (S14-E2)
+    }
     return {**base, **(hit[1] if hit else {})}
 
 
@@ -464,6 +477,9 @@ def run_deadline_tick(
                 default_tone_confirmed=tone_confirmed,
                 memories=memories,
             )
+            if _paid_claim_pending(loan, st):
+                # 상환일 당일(offset 0)에만 입금 확인으로 쓰인다 (deadline_facts가 날짜를 다시 확인)
+                ctx.update(payment_check_required=True, paid_claim_pending=True)
             # LangGraph Personal 기한 판단 (#20). 반환은 Plan의 dict
             plan, judgment = _deadline_plan(
                 ev,
@@ -522,7 +538,60 @@ def run_deadline_tick(
             )
             out.append(row)
             created.append(ev)
+        # 이번 점검에서 기한 이벤트가 없던 약속도 '왜 조용한지'를 SILENT로 남긴다 (카드·알림 0).
+        # 같은 약속·이유·날짜는 한 번만 (주기 점검이 기록을 쌓지 않게)
+        judged = {ev.ref.ref_id for ev in events}
+        for loan in loans:
+            if loan.loan_id in judged:
+                continue
+            reason = _scan_reason(store, loan, as_of)
+            if reason is None:
+                continue
+            key = (
+                f"{replay_key_prefix(replay_id)}scan|{loan.loan_id}|t{loan.terms_version}"
+                f"|{as_of.astimezone(KST).date().isoformat()}|{reason}"
+            )
+            if key in seen:
+                continue
+            row = _decide(
+                store,
+                loan,
+                Plan("SILENT", reason),
+                "deadline",
+                meta={
+                    "as_of": as_of.isoformat(),
+                    "replay_id": replay_id,
+                    "personal": {"engine": "deadline_scan", "decision": "SILENT", "reason": reason},
+                },
+            )
+            store.put_doc(SEEN, key, {"case_id": row["case"]["case_id"]})
+            seen.add(key)
+            out.append(row)
     return created, out
+
+
+def _scan_reason(store, loan: LoanAgreement, as_of: datetime) -> str | None:
+    """기한 이벤트가 없는 약속이 조용한 이유 (S14-B·C·D 재생, S13-A 재생). 기록할 게 없으면 None."""
+    if loan.status is LoanStatus.COMPLETED:
+        return "already_completed"
+    if loan.status is not LoanStatus.ACTIVE or loan.due_on is None:
+        return None  # 조건 확인 전(이미 HOLD로 남김)·취소
+    pref = get_pref(store, loan.loan_id)
+    if pref is None or pref.reminder_enabled is not True:
+        return "reminder_off"
+    st, cyc = _state(store, loan.loan_id), _cycle(loan)
+    if cyc in st["declined"]:
+        return "declined_this_cycle"
+    if cyc in st["responded"]:
+        return "already_responded"
+    if cyc in st["sent"]:
+        return "duplicate_event"
+    remaining = (loan.due_on - as_of.astimezone(KST).date()).days
+    if remaining < 0:
+        return "deadline_passed"
+    if remaining in trigger_offsets(pref):
+        return "duplicate_event"  # 이 시점은 이미 판단했다 (같은 중복 방지 키)
+    return "not_deadline_yet"
 
 
 def deadline_tick(store, as_of: datetime | None = None, replay_id: str | None = None) -> list[dict]:
@@ -670,12 +739,39 @@ def respond(store, loan_id: str, req: dict) -> dict:
         plan = evaluate(facts)
         if not flags.get("exact_duplicate"):
             st["history"].append(ev.__dict__)
+            if choice is ResponseChoice.PAID_CLAIM:
+                st["paid_claims"][ev.event_id] = {
+                    "terms_version": loan.terms_version,
+                    "repayment_version": loan.repayment_version,
+                }
             if plan.reason == "already_responded" and loan.due_on:
                 if _cycle(loan) not in st["responded"]:
                     st["responded"].append(_cycle(loan))
             store.put_doc(STATE, loan_id, st)
         row = _decide(store, loan, plan, "response", meta={"event_id": ev.event_id, "facts": facts})
     return row
+
+
+def _paid_claim_pending(loan: LoanAgreement, st: dict) -> bool:
+    """가장 최근 응답이 증빙 없는 '갚았다'이고, 그 뒤로 상환 기록·약속 변경이 없는가 (S14-E2).
+
+    증빙을 등록하거나(상환 버전 증가) 조건을 바꾸면(약속 버전 증가)
+    옛 주장으로 계속 HOLD하지 않는다.
+    """
+    if loan.status is not LoanStatus.ACTIVE:
+        return False
+    latest = next(
+        (h for h in reversed(st["history"]) if h.get("terms_version") == loan.terms_version),
+        None,
+    )
+    if latest is None:
+        return False
+    claim = st["paid_claims"].get(latest.get("event_id"))
+    return (
+        claim is not None
+        and claim["terms_version"] == loan.terms_version
+        and claim["repayment_version"] == loan.repayment_version
+    )
 
 
 # ---------------- 상환·양측 확인 (S12 · S13) ----------------

@@ -24,6 +24,7 @@ def deadline_facts(
     sent_cycles=(),
     default_tone_confirmed=False,
     payment_check_required=False,
+    paid_claim_pending=False,
     memories=(),
 ) -> dict:
     """Verify scope, version/hash, source and time against the current agreement."""
@@ -114,6 +115,8 @@ def deadline_facts(
             and offset == 0
             and event.as_of.astimezone(KST).date() >= loan.due_on
         ),
+        # 증빙 없는 '갚았다' 응답이 이 약속 버전·상환 버전에서 아직 풀리지 않았는가 (S14-E2)
+        "paid_claim_pending": paid_claim_pending is True,
         "trigger_offset": offset,
         # Wave 2 / 02b: 확인된 기억만 구조화된 사실로 넘긴다 (미확인 기억은 버림)
         "confirmed_memories": _confirmed_memories(memories),

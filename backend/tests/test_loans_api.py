@@ -93,7 +93,8 @@ def test_s14_deadline_decisions(client, reminder, tone, as_of, expected):
     _pref(client, loan_id, reminder, tone)
     rows = _tick(client, as_of)
     if reminder == "off" and as_of == D3:
-        assert rows == []  # 끄면 D-3 시점 자체가 없다. D0에서 reminder_off
+        # 끄면 D-3 기한 이벤트는 없고, 조용한 이유만 SILENT로 남는다. D0 이벤트도 reminder_off
+        assert [_reason(r) for r in rows] == [expected]
         rows = _tick(client, D0)
     assert [_reason(r) for r in rows] == [expected]
     arts = rows[0]["case"]["artifact_ids"]
@@ -107,21 +108,28 @@ def test_s14_deadline_decisions(client, reminder, tone, as_of, expected):
 
 def test_s14_b4_unset_preference_silent(client):
     _loan(client)
-    assert _tick(client, D3) == []  # 미설정이면 D-3 시점 없음
+    # 미설정이면 D-3 알림 시점 없음. 왜 조용한지는 SILENT로 남는다 (카드·초안 0)
+    rows = _tick(client, D3)
+    assert [_reason(r) for r in rows] == [("SILENT", "reminder_off")]
+    assert rows[0]["case"]["artifact_ids"] == []
+    assert _tick(client, D3) == []  # 같은 날 같은 이유는 한 번만 기록
     assert [_reason(r) for r in _tick(client, D0)] == [("SILENT", "reminder_off")]
 
 
 def test_s14_b2_d7_no_event(client):
     loan_id = _loan(client)["loan"]["loan_id"]
     _pref(client, loan_id, "d3")
-    assert _tick(client, D7) == []
+    assert [_reason(r) for r in _tick(client, D7)] == [("SILENT", "not_deadline_yet")]
+    assert _tick(client, D7) == []  # 같은 날 같은 이유는 한 번만 기록
 
 
 def test_same_tick_once_and_replay_separate(client):
     loan_id = _loan(client)["loan"]["loan_id"]
     _pref(client, loan_id, "d3")
     assert len(_tick(client, D3)) == 1
-    assert _tick(client, D3) == []  # 같은 키는 한 번만
+    # 같은 키의 기한 이벤트는 한 번만. 다시 점검하면 중복이라 조용한 이유만 남고, 그것도 한 번만
+    assert [_reason(r) for r in _tick(client, D3)] == [("SILENT", "duplicate_event")]
+    assert _tick(client, D3) == []
     assert len(_tick(client, D3, replay_id="S14-A")) == 1  # 재생은 실제 점검과 키가 다름
 
 
@@ -233,7 +241,10 @@ def test_s13_partial_then_complete_with_both_confirmations(client):
     assert got["loan"]["status"] == "completed"
     assert _reason(_confirm(client, loan_id, "owner")["case"]) == ("SILENT", "already_completed")
     _pref(client, loan_id, "d3")
-    assert _tick(client, D3) == []  # S13-A-replay: 완료 뒤 기한 알림 없음
+    # S13-A-replay: 완료 뒤 기한 알림 없음 (SILENT already_completed, 카드·초안 0)
+    rows = _tick(client, D3)
+    assert [_reason(r) for r in rows] == [("SILENT", "already_completed")]
+    assert rows[0]["case"]["artifact_ids"] == []
 
 
 def test_s13_stale_hash_does_not_complete(client):
