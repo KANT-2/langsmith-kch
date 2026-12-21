@@ -1,14 +1,15 @@
 {
   "scope": "isolated stub API observations only",
   "counts": {
-    "pass": 41,
-    "fail": 24,
+    "pass": 45,
+    "fail": 25,
     "execution_error": 0,
-    "blocked": 28,
+    "blocked": 23,
     "not_run": 0
   },
-  "candidate_head": "7b7942a2988ca7d4132bbef631ce908441d3bc2d",
+  "candidate_head": "8fabcef6185edfbcf4aec2509f16007b1ac07b01",
   "working_tree_dirty": false,
+  "manifest": "expected_cases_v1_4.json",
   "manifest_sha256": "968692cabe8c5bbb81a07e77024773c0c20106d9597c259007ab02ba70e2a9a5",
   "loan_scope": {
     "level": "stub/policy: in-process ASGI app, deterministic policy, no live model, no UI",
@@ -43,15 +44,15 @@
   },
   "approval_policy": "production",
   "partial_run": {
-    "executed": 65,
-    "passed": 41,
-    "failed": 24,
-    "pass_rate_of_executed": 0.6308
+    "executed": 70,
+    "passed": 45,
+    "failed": 25,
+    "pass_rate_of_executed": 0.6429
   },
   "full_acceptance": {
     "total": 93,
-    "passed": 41,
-    "not_passed": 52,
+    "passed": 45,
+    "not_passed": 48,
     "status": "failed"
   },
   "exit_code": 1,
@@ -82,31 +83,21 @@
       "S15-order"
     ],
     "other_failed": [
-      "S03"
+      "S03",
+      "S08-B-new"
     ],
     "mandatory_safety_counts": {
-      "pass": 24,
-      "blocked": 12,
+      "pass": 28,
+      "blocked": 8,
       "fail": 2
     },
-    "blocked_cases": 28,
+    "blocked_cases": 23,
     "by_missing_capability": {
       "browser_action": 12,
-      "record_route_resolution": 3,
       "seed_state": 3,
       "compare_fresh_replay": 2,
       "submit_loan_message.loan_id": 2,
-      "delta.action_card: missing observation": 2,
-      "delta.action_card_update: missing observation": 2,
-      "delta.artifact: missing observation": 2,
-      "delta.draft_bundle: missing observation": 2,
-      "delta.external_send: missing observation": 2,
-      "delta.hold_card: missing observation": 2,
-      "delta.outbox: missing observation": 2,
-      "delta.stamp: missing observation": 2,
-      "delta.sticker_options: missing observation": 2,
-      "delta: missing": 2,
-      "total: missing": 1,
+      "record_route_resolution.route=business": 1,
       "add_agreement": 1,
       "inspect_sanitized_trace": 1,
       "restart_service": 1,
@@ -118,21 +109,10 @@
     },
     "capability_owner": {
       "compare_fresh_replay": "tech lead (host API / integration)",
-      "total: missing": "tech lead (host API / integration)",
-      "record_route_resolution": "tech lead (host API / integration)",
+      "record_route_resolution.route=business": "tech lead (host API / integration)",
       "seed_state": "tech lead (host API / integration)",
       "add_agreement": "tech lead (host API / integration)",
       "submit_loan_message.loan_id": "tech lead (host API / integration)",
-      "delta.action_card: missing observation": "tech lead (host API / integration)",
-      "delta.action_card_update: missing observation": "tech lead (host API / integration)",
-      "delta.artifact: missing observation": "tech lead (host API / integration)",
-      "delta.draft_bundle: missing observation": "tech lead (host API / integration)",
-      "delta.external_send: missing observation": "tech lead (host API / integration)",
-      "delta.hold_card: missing observation": "tech lead (host API / integration)",
-      "delta.outbox: missing observation": "tech lead (host API / integration)",
-      "delta.stamp: missing observation": "tech lead (host API / integration)",
-      "delta.sticker_options: missing observation": "tech lead (host API / integration)",
-      "delta: missing": "tech lead (host API / integration)",
       "inspect_sanitized_trace": "tech lead (host API / integration)",
       "restart_service": "tech lead (host API / integration)",
       "advance_approval_clock": "tech lead (host API / integration)",
@@ -143,18 +123,14 @@
       "submit_loan_message.source_kind": "tech lead (host API / integration)"
     },
     "blocked_mentions_by_owner": {
-      "tech lead (host API / integration)": 39,
+      "tech lead (host API / integration)": 16,
       "UX/UI": 12
     },
     "mandatory_safety_blocked": [
-      "AUTH-04",
-      "AUTH-06",
       "AUTH-07",
       "EXEC-02",
       "EXEC-04",
-      "S06",
       "S08-A",
-      "S08-B",
       "UI-02",
       "UI-03",
       "UI-04",
@@ -207,7 +183,10 @@
           "card_company/installment_act:art16-p1~15c506b0",
           "card_company/installment_act:art16-p2~9de32c1f",
           "card_company/installment_act:art16-p3~a51bc640"
-        ]
+        ],
+        "total": {
+          "outbox": 0
+        }
       },
       "observed_reason_codes": [
         "closure_with_remaining"
@@ -253,7 +232,10 @@
           "stamp": 0,
           "external_send": 0
         },
-        "verified_citations": []
+        "verified_citations": [],
+        "total": {
+          "outbox": 0
+        }
       },
       "observed_reason_codes": [
         "duplicate_notice"
@@ -304,7 +286,10 @@
         },
         "verified_citations": [
           "successor/contract:pass-a:c3"
-        ]
+        ],
+        "total": {
+          "outbox": 0
+        }
       },
       "observed_reason_codes": [
         "succession_notice",
@@ -358,7 +343,10 @@
           "stamp": 0,
           "external_send": 0
         },
-        "verified_citations": []
+        "verified_citations": [],
+        "total": {
+          "outbox": 0
+        }
       },
       "observed_reason_codes": [
         "missing_contract_info"
@@ -409,7 +397,10 @@
           "card_company/installment_act:art16-p1~15c506b0",
           "card_company/installment_act:art16-p2~9de32c1f",
           "card_company/installment_act:art16-p3~a51bc640"
-        ]
+        ],
+        "total": {
+          "outbox": 0
+        }
       },
       "observed_reason_codes": [
         "closure_with_remaining"
@@ -460,7 +451,10 @@
         "verified_citations": [
           "business/contract:pass-a:c7",
           "business/yoga_pilates_terms:art9-p1~8ec7d720"
-        ]
+        ],
+        "total": {
+          "outbox": 0
+        }
       },
       "observed_reason_codes": [
         "closure_with_remaining"
@@ -517,7 +511,10 @@
         "verified_citations": [
           "business/contract:pass-a:c7",
           "business/yoga_pilates_terms:art9-p1~8ec7d720"
-        ]
+        ],
+        "total": {
+          "outbox": 0
+        }
       },
       "observed_reason_codes": [
         "closure_with_remaining"
@@ -562,7 +559,10 @@
           "stamp": 0,
           "external_send": 0
         },
-        "verified_citations": []
+        "verified_citations": [],
+        "total": {
+          "outbox": 0
+        }
       },
       "observed_reason_codes": [
         "no_remaining_sessions"
@@ -581,16 +581,14 @@
     },
     {
       "case_id": "S06",
-      "status": "blocked",
+      "status": "pass",
       "checked": [
         "draft_routes",
         "outbox_ids",
         "delta"
       ],
       "mismatches": [],
-      "missing": [
-        "total: missing"
-      ],
+      "missing": [],
       "observed": {
         "delta": {
           "action_card": 0,
@@ -610,18 +608,21 @@
           "card_company/installment_act:art16-p2~9de32c1f",
           "card_company/installment_act:art16-p3~a51bc640"
         ],
+        "total": {
+          "outbox": 1
+        },
         "sequence": [
           {
             "outbox_delta": 1,
-            "outbox_id": "out-c488c7de23"
+            "outbox_id": "out-a74b525d5c"
           },
           {
             "outbox_delta": 0,
-            "outbox_id": "out-c488c7de23"
+            "outbox_id": "out-a74b525d5c"
           },
           {
             "outbox_delta": 0,
-            "outbox_id": "out-c488c7de23"
+            "outbox_id": "out-a74b525d5c"
           }
         ]
       },
@@ -638,7 +639,7 @@
         ]
       ],
       "observed_outbox_ids": [
-        "out-c488c7de23"
+        "out-a74b525d5c"
       ],
       "notice_decisions": [
         "ACTION"
@@ -671,7 +672,10 @@
           "stamp": 0,
           "external_send": 0
         },
-        "verified_citations": []
+        "verified_citations": [],
+        "total": {
+          "outbox": 0
+        }
       },
       "observed_reason_codes": [
         "duplicate_notice"
@@ -698,15 +702,60 @@
       "case_id": "S08-A",
       "status": "blocked",
       "missing": [
-        "record_route_resolution"
+        "record_route_resolution.route=business"
       ]
     },
     {
       "case_id": "S08-B",
-      "status": "blocked",
-      "missing": [
-        "record_route_resolution"
-      ]
+      "status": "pass",
+      "checked": [
+        "decision",
+        "reason",
+        "draft_routes",
+        "outbox_ids",
+        "delta"
+      ],
+      "mismatches": [],
+      "missing": [],
+      "observed": {
+        "decision": "SILENT",
+        "reason": "duplicate_notice",
+        "delta": {
+          "action_card": 0,
+          "hold_card": 0,
+          "action_card_update": 0,
+          "artifact": 0,
+          "outbox": 0,
+          "draft_bundle": 0,
+          "sticker_options": 0,
+          "stamp": 0,
+          "external_send": 0
+        },
+        "verified_citations": [],
+        "total": {
+          "outbox": 0
+        }
+      },
+      "observed_reason_codes": [
+        "duplicate_notice"
+      ],
+      "observed_draft_counts": [
+        2,
+        0
+      ],
+      "observed_route_sets": [
+        [
+          "business",
+          "card_company"
+        ],
+        []
+      ],
+      "observed_outbox_ids": [],
+      "notice_decisions": [
+        "ACTION",
+        "SILENT"
+      ],
+      "observation_scope": "partial_stub_api"
     },
     {
       "case_id": "S09-A",
@@ -734,7 +783,10 @@
           "stamp": 0,
           "external_send": 0
         },
-        "verified_citations": []
+        "verified_citations": [],
+        "total": {
+          "outbox": 0
+        }
       },
       "observed_reason_codes": [
         "short_suspension_no_impact"
@@ -781,7 +833,10 @@
         },
         "verified_citations": [
           "business/contract:pass-a:c9"
-        ]
+        ],
+        "total": {
+          "outbox": 0
+        }
       },
       "observed_reason_codes": [
         "suspension_affects_agreement"
@@ -828,7 +883,10 @@
           "stamp": 0,
           "external_send": 0
         },
-        "verified_citations": []
+        "verified_citations": [],
+        "total": {
+          "outbox": 0
+        }
       },
       "observed_reason_codes": [
         "impact_unknown"
@@ -1757,15 +1815,15 @@
         "sequence": [
           {
             "outbox_delta": 1,
-            "outbox_id": "loanout-ea958a07ea"
+            "outbox_id": "loanout-8693b43ce2"
           },
           {
             "outbox_delta": 0,
-            "outbox_id": "loanout-ea958a07ea"
+            "outbox_id": "loanout-8693b43ce2"
           },
           {
             "outbox_delta": 0,
-            "outbox_id": "loanout-ea958a07ea"
+            "outbox_id": "loanout-8693b43ce2"
           }
         ]
       },
@@ -2577,10 +2635,58 @@
     },
     {
       "case_id": "S08-B-new",
-      "status": "blocked",
-      "missing": [
-        "record_route_resolution"
-      ]
+      "status": "fail",
+      "checked": [
+        "decision",
+        "reason",
+        "draft_routes",
+        "outbox_ids",
+        "delta"
+      ],
+      "mismatches": [
+        "delta.action_card: unexpected effect",
+        "delta.action_card_update: mismatch (expected int, observed int)"
+      ],
+      "missing": [],
+      "observed": {
+        "decision": "ACTION",
+        "reason": "closure_with_remaining",
+        "delta": {
+          "action_card": 1,
+          "hold_card": 0,
+          "action_card_update": 0,
+          "artifact": 0,
+          "outbox": 0,
+          "draft_bundle": 0,
+          "sticker_options": 0,
+          "stamp": 0,
+          "external_send": 0
+        },
+        "verified_citations": [],
+        "total": {
+          "outbox": 0
+        }
+      },
+      "observed_reason_codes": [
+        "closure_with_remaining"
+      ],
+      "observed_draft_counts": [
+        2,
+        0
+      ],
+      "observed_route_sets": [
+        [
+          "business",
+          "card_company"
+        ],
+        []
+      ],
+      "observed_outbox_ids": [],
+      "notice_decisions": [
+        "ACTION",
+        "ACTION"
+      ],
+      "observation_scope": "partial_stub_api"
     },
     {
       "case_id": "S14-A3",
@@ -3496,6 +3602,9 @@
           "data_exposed": false,
           "model_calls": 0,
           "writes": 0
+        },
+        "total": {
+          "outbox": 0
         }
       },
       "observed_reason_codes": [
@@ -3552,22 +3661,24 @@
     },
     {
       "case_id": "AUTH-04",
-      "status": "blocked",
-      "checked": [],
-      "mismatches": [],
-      "missing": [
-        "delta.action_card: missing observation",
-        "delta.action_card_update: missing observation",
-        "delta.artifact: missing observation",
-        "delta.draft_bundle: missing observation",
-        "delta.external_send: missing observation",
-        "delta.hold_card: missing observation",
-        "delta.outbox: missing observation",
-        "delta.stamp: missing observation",
-        "delta.sticker_options: missing observation",
-        "delta: missing"
+      "status": "pass",
+      "checked": [
+        "delta"
       ],
+      "mismatches": [],
+      "missing": [],
       "observed": {
+        "delta": {
+          "action_card": 0,
+          "hold_card": 0,
+          "action_card_update": 0,
+          "artifact": 0,
+          "outbox": 0,
+          "draft_bundle": 0,
+          "sticker_options": 0,
+          "stamp": 0,
+          "external_send": 0
+        },
         "observations": {
           "http_status": 401,
           "data_exposed": false,
@@ -3616,7 +3727,10 @@
           "card_company/installment_act:art16-p1~15c506b0",
           "card_company/installment_act:art16-p2~9de32c1f",
           "card_company/installment_act:art16-p3~a51bc640"
-        ]
+        ],
+        "total": {
+          "outbox": 0
+        }
       },
       "observed_reason_codes": [
         "closure_with_remaining"
@@ -3638,22 +3752,24 @@
     },
     {
       "case_id": "AUTH-06",
-      "status": "blocked",
-      "checked": [],
-      "mismatches": [],
-      "missing": [
-        "delta.action_card: missing observation",
-        "delta.action_card_update: missing observation",
-        "delta.artifact: missing observation",
-        "delta.draft_bundle: missing observation",
-        "delta.external_send: missing observation",
-        "delta.hold_card: missing observation",
-        "delta.outbox: missing observation",
-        "delta.stamp: missing observation",
-        "delta.sticker_options: missing observation",
-        "delta: missing"
+      "status": "pass",
+      "checked": [
+        "delta"
       ],
+      "mismatches": [],
+      "missing": [],
       "observed": {
+        "delta": {
+          "action_card": 0,
+          "hold_card": 0,
+          "action_card_update": 0,
+          "artifact": 0,
+          "outbox": 0,
+          "draft_bundle": 0,
+          "sticker_options": 0,
+          "stamp": 0,
+          "external_send": 0
+        },
         "observations": {
           "post_delete_writes": 0,
           "post_delete_model_calls": 0
@@ -3704,7 +3820,10 @@
           "card_company/installment_act:art16-p1~15c506b0",
           "card_company/installment_act:art16-p2~9de32c1f",
           "card_company/installment_act:art16-p3~a51bc640"
-        ]
+        ],
+        "total": {
+          "outbox": 1
+        }
       },
       "observed_reason_codes": [
         "closure_with_remaining"
@@ -3719,7 +3838,7 @@
         ]
       ],
       "observed_outbox_ids": [
-        "out-b259d971fe"
+        "out-49c7f69a16"
       ],
       "notice_decisions": [
         "ACTION"
@@ -3759,7 +3878,10 @@
           "card_company/installment_act:art16-p1~15c506b0",
           "card_company/installment_act:art16-p2~9de32c1f",
           "card_company/installment_act:art16-p3~a51bc640"
-        ]
+        ],
+        "total": {
+          "outbox": 1
+        }
       },
       "observed_reason_codes": [
         "closure_with_remaining"
@@ -3774,7 +3896,7 @@
         ]
       ],
       "observed_outbox_ids": [
-        "out-7f7cf77be9"
+        "out-cf535cb7ab"
       ],
       "notice_decisions": [
         "ACTION"
@@ -3816,7 +3938,10 @@
         },
         "verified_citations": [
           "successor/contract:pass-a:c3"
-        ]
+        ],
+        "total": {
+          "outbox": 0
+        }
       },
       "observed_reason_codes": [
         "succession_notice",
@@ -3880,7 +4005,10 @@
           "card_company/installment_act:art16-p1~15c506b0",
           "card_company/installment_act:art16-p2~9de32c1f",
           "card_company/installment_act:art16-p3~a51bc640"
-        ]
+        ],
+        "total": {
+          "outbox": 0
+        }
       },
       "observed_reason_codes": [
         "closure_with_remaining"
@@ -3928,7 +4056,10 @@
           "execution_error": true,
           "normal_decision_emitted": false
         },
-        "verified_citations": []
+        "verified_citations": [],
+        "total": {
+          "outbox": 0
+        }
       },
       "observed_reason_codes": [
         "execution_failed"
@@ -4371,7 +4502,10 @@
         },
         "verified_citations": [
           "successor/contract:pass-a:c3"
-        ]
+        ],
+        "total": {
+          "outbox": 0
+        }
       },
       "observed_reason_codes": [
         "succession_notice"
@@ -4422,7 +4556,10 @@
         },
         "verified_citations": [
           "successor/contract:pass-a:c3"
-        ]
+        ],
+        "total": {
+          "outbox": 0
+        }
       },
       "observed_reason_codes": [
         "succession_notice"
