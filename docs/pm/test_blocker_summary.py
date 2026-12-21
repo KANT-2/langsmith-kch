@@ -63,7 +63,7 @@ class StrictStubObservationTests(unittest.TestCase):
         }
         result = checks("S09-B", observed)
         self.assertEqual(result["status"], "blocked", result)
-        self.assertIn("delta.action_card: missing", result["missing"])
+        self.assertIn("delta: missing", result["missing"])
 
     def test_auth_401_alone_is_not_full_safety_pass(self):
         observed = {
