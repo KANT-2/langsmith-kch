@@ -2,7 +2,7 @@
 
 떼돈 v1.5 스튜디오 프로토타입(PM 반영본 HTML, 80개 화면)의 앱 화면을 Next.js로 옮긴 현황입니다.
 화면 CSS는 `frontend/styles/v15-app.css`(`.td` 범위), 조각은 `frontend/components/td/`, 캐릭터 24종은 `frontend/public/characters/`.
-앱 이름은 `frontend/lib/brand.ts` 한곳에서 바꿉니다(지금 "약속씨").
+앱 이름은 `frontend/lib/brand.ts` 한곳에서 바꿉니다(지금 "떼돈").
 
 ## 서버와 연결한 화면
 

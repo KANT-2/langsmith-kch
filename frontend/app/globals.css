@@ -5,7 +5,7 @@
 @import "../styles/v15-app.css";
 
 /*
- * 약속씨 디자인 시스템 v1.5 · 소프트 포레스트 — Tailwind 연결
+ * 떼돈 디자인 시스템 v1.5 · 소프트 포레스트 — Tailwind 연결
  * 토큰 원본은 styles/tokens.css, 컴포넌트 스타일은 styles/sj.css (sj- 클래스).
  * 화면에서는 components/ui 의 React 컴포넌트를 먼저 쓰고, 레이아웃만 Tailwind 유틸리티로 잡습니다.
  * 예: bg-surface-2, text-ink-sub, border-line, text-brand. 모서리·그림자는 sj- 클래스나 var(--radius-lg) 등 토큰을 직접 씁니다.

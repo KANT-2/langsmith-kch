@@ -527,7 +527,7 @@ export function AppHeader({
         <div className="sj-runhead">
           <div>
             <span>
-              <b>약속씨</b> · {userName}
+              <b>떼돈</b> · {userName}
             </span>
             <span>{today}</span>
           </div>
@@ -535,7 +535,7 @@ export function AppHeader({
         <div className="sj-navbar">
           <Link className="sj-brand" href="/">
             <Logo />
-            약속씨
+            떼돈
           </Link>
           <nav className="sj-nav" aria-label="주 메뉴">
             {nav.map((n) => (

@@ -163,7 +163,7 @@ export default function DesignPage() {
         <SectionHeader
           level="display"
           eyebrow="디자인 시스템 / v1.5 · 소프트 포레스트"
-          title="약속씨 디자인 시스템"
+          title="떼돈 디자인 시스템"
           lead="따뜻한 세이지 면 위에 포레스트 그린을 주색으로 써요. 코랄은 기한·위험에만, 앰버는 보류에만, 빨강은 오류에만 써요. 본문·보조·주의·보류 글자색은 흰 바탕과 앱 바탕에서 모두 대비 4.5:1 이상이에요. 토큰은 styles/tokens.css, 컴포넌트는 components/ui, 규칙은 docs/design/design-system.md에 있어요."
         />
 
