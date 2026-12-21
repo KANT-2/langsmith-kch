@@ -56,7 +56,7 @@ export function LoanDetail({ id }: { id: string }) {
     </div>
     {!done && <div className="seg mt-12" role="group" aria-label="상환 알림">
       {(["d3", "d0", "off"] as const).map((r) => <button key={r} type="button" disabled={busy} aria-pressed={v.preference.reminder === r}
-        onClick={() => run(() => v15.preference(L.loan_id, r), `알림을 ${REMIND[r]}(으)로 바꿨어요.`)}>{REMIND[r]}</button>)}
+        onClick={() => run(() => v15.preference(L.loan_id, r, v.preference.tone, v.preference.version), `알림을 ${REMIND[r]}(으)로 바꿨어요.`)}>{REMIND[r]}</button>)}
     </div>}
     <SecT title="도장판" />
     <div className="stamps">{[...L.repayments.map((r) => r.amount), ...Array(Math.max(0, 4 - L.repayments.length)).fill(0)].slice(0, Math.max(4, L.repayments.length))

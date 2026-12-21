@@ -89,12 +89,14 @@ export const v15 = {
     request<LoanView>("/api/loans", { method: "POST", body: JSON.stringify(body) }),
   repay: (id: string, body: { amount: number; on: string; evidence_ref: string }) =>
     request<LoanView>(`/api/loans/${encodeURIComponent(id)}/repayments`, { method: "POST", body: JSON.stringify(body) }),
-  preference: (id: string, reminder: "d3" | "d0" | "off", tone?: "warm" | "plain" | "coordinating") =>
-    request<LoanView["preference"]>(`/api/loans/${encodeURIComponent(id)}/preference`, { method: "PUT", body: JSON.stringify({ reminder, ...(tone ? { tone } : {}) }) }),
+  // expected_version: 화면이 읽은 선호 버전. 그새 다른 화면이 바꿨으면 409 version_conflict (UI-02)
+  preference: (id: string, reminder: "d3" | "d0" | "off", tone?: string | null, expected_version?: number) =>
+    request<LoanView["preference"]>(`/api/loans/${encodeURIComponent(id)}/preference`, { method: "PUT", body: JSON.stringify({ reminder, ...(tone ? { tone } : {}), ...(expected_version !== undefined ? { expected_version } : {}) }) }),
   loanMessage: (id: string, text: string, corrects_event_id?: string) =>
     request<LoanCase>(`/api/loans/${encodeURIComponent(id)}/messages`, { method: "POST", body: JSON.stringify({ text, occurred_at: new Date().toISOString(), ...(corrects_event_id ? { corrects_event_id } : {}) }) }),
-  loanGoal: (id: string, reminder: "d3" | "d0" | "off" | null, goal: "deadline_matters" | "flexible" | null) =>
-    request<LoanView["preference"]>(`/api/loans/${encodeURIComponent(id)}/preference`, { method: "PUT", body: JSON.stringify({ reminder, goal }) }),
+  // tone을 빼고 보내면 서버가 말투를 지운다 — 화면은 지금 말투를 같이 보낸다
+  loanGoal: (id: string, reminder: "d3" | "d0" | "off" | null, goal: "deadline_matters" | "flexible" | null, expected_version?: number, tone?: string | null) =>
+    request<LoanView["preference"]>(`/api/loans/${encodeURIComponent(id)}/preference`, { method: "PUT", body: JSON.stringify({ reminder, goal, ...(tone ? { tone } : {}), ...(expected_version !== undefined ? { expected_version } : {}) }) }),
   loanArtifact: (id: string, signal?: AbortSignal) => request<LoanArtifact>(`/api/loan-artifacts/${encodeURIComponent(id)}`, { signal }),
   loanArtifactAct: (id: string, act: "approve" | "decline") => request<unknown>(`/api/loan-artifacts/${encodeURIComponent(id)}/${act}`, { method: "POST" }),
   profile: (signal?: AbortSignal) => request<Profile>("/api/profile", { signal }),
@@ -135,6 +137,7 @@ export function errorMessage(error: unknown): string {
     stt_failed: "음성을 글자로 바꾸지 못했어요. 다시 말하거나 글로 입력해 주세요.",
     voice_not_configured: "음성 기능이 아직 설정되지 않았어요. 글로 입력해 주세요.",
     voice_budget_exceeded: "음성은 한 시간에 정해진 횟수까지만 쓸 수 있어요. 잠시 뒤 다시 해 주세요.",
+    version_conflict: "다른 화면에서 설정이 먼저 바뀌었어요. 새로 고친 뒤 다시 골라 주세요.",
     not_connected: "연결 안 된 서비스예요.", unknown_provider: "모르는 연결 서비스예요.",
   };
   if (error.data.error && messages[error.data.error]) return messages[error.data.error];

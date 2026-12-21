@@ -41,7 +41,7 @@ LOAN_OP_ARGS = {
     "confirm_repayment": {"actor_role", "target_hash", "target_version"},
     "reverse_repayment": {"repayment_id"},
     "counterparty_response": {"choice", "proposed_due_on"},
-    "change_preference": {"tone", "goal"},  # no optimistic version on PUT .../preference
+    "change_preference": {"tone", "goal", "version"},  # version → expected_version (UI-02)
     "approve": {"artifact_selector", "repeat"},
     "reject": {"artifact_selector"},
 }
@@ -222,9 +222,28 @@ def execute(fixture, app, fixture_dir):
                         payloads.append(str(run))
                 observations["trace_runs_inspected"]=len(payloads)
                 observations["raw_cookie_in_trace"]=bool(cookie) and any(cookie in x for x in payloads)
+            elif kind=="record_route_resolution" and args.get("route")=="business":
+                # 센터 경로 '해결' = 환불 전액 입금. 제품의 금액 증빙 경로 그대로:
+                # 환불 약속 등록(refund-plan, route=business) → 입금 확인(refund-check received).
+                # 금액은 보내지 않는다 — 제품이 이용권에서 계산한 예상 환불액으로만 완료되고,
+                # 계산할 수 없으면 422(amount_required)로 실패한다(추정 금액 주입 없음).
+                if not latest:
+                    raise ValueError("no observed case for the business route")
+                case_url=latest["case_url"]
+                r=client.put(f"{case_url}/refund-plan",
+                             json={"expected_refund_on":ADAPTER_REFUND_ON,"route":"business"})
+                observations["http_statuses"].append(r.status_code)
+                r.raise_for_status()
+                # 예정일이 지난 뒤 제품의 확인 틱이 '받으셨나요?'를 여쭌 다음에만 응답을 받는다.
+                r=client.post("/api/passes/refund-checks",json={"as_of":ADAPTER_REFUND_CHECK_AT})
+                observations["http_statuses"].append(r.status_code)
+                r.raise_for_status()
+                r=client.post(f"{case_url}/refund-check",json={"response":"received"})
+                observations["http_statuses"].append(r.status_code)
+                r.raise_for_status()
+                observations["business_refund_check"]=r.json().get("status")
             elif kind=="record_route_resolution":
-                # 카드 경로 해결 = 할부 청구 중지(사용자 확인). 센터 경로 '해결'은 환불 입금이라
-                # 금액 증빙 경로(refund-check)가 필요해 이 동작으로는 기록하지 않는다(차단 유지).
+                # 카드 경로 해결 = 할부 청구 중지(사용자 확인).
                 r=client.post(f"/api/passes/{pid}/resolutions",
                               json={"route":"card_company","kind":"installment_stopped"})
                 observations["http_statuses"].append(r.status_code)
@@ -597,7 +616,7 @@ LOAN_SCOPE = {
         "stamp": "loan whose status became completed (host has no separate stamp record)",
         "external_send": "outbound socket connections opened by the service",
     },
-    "not_applied": ["preference.goal (no field on the loan preference route)"],
+    "not_applied": [],  # preference.goal is seeded via PUT ./preference (confirmed only)
     "transition_rows": "expected_decision null = state transition (manifest note); "
                        "judged on delta/total/sequence/observations, not on a decision",
     "silent_tick": "a tick that emits no case has no decision/reason to compare: "
@@ -607,6 +626,10 @@ DOCUMENT_ARTIFACTS = {"loan_doc", "amendment"}
 DRAFT_ARTIFACTS = {"reminder", "reply"}
 # Fixture omits a repayment date; the route requires one. Adapter default, labelled.
 ADAPTER_REPAYMENT_ON = "2027-01-21"
+# Fixture gives no promised refund date for the business route; the route requires one.
+# Adapter default, labelled (it only schedules the check; the received reply settles it).
+ADAPTER_REFUND_ON = "2027-01-15"
+ADAPTER_REFUND_CHECK_AT = "2027-01-16T10:00:00+09:00"
 
 
 class SeedError(Exception):
@@ -618,7 +641,7 @@ def pass_missing(fixture):
     ops=fixture["input"]["operations"]
     missing={a["operation"] for a in ops}-CAPABILITIES
     for a in ops:
-        if a["operation"]=="record_route_resolution" and a["args"].get("route")!="card_company":
+        if a["operation"]=="record_route_resolution" and a["args"].get("route") not in {"card_company","business"}:
             missing.add("record_route_resolution.route="+str(a["args"].get("route")))
     return sorted(missing)
 
@@ -821,6 +844,8 @@ def execute_loan(fixture,app,fixture_dir):
                 body={"reminder":current["reminder"],"tone":args.get("tone",current["tone"])}
                 if "goal" in args:
                     body["goal"]=args["goal"]
+                if "version" in args:
+                    body["expected_version"]=args["version"]
                 r=client.put(f"/api/loans/{loan_id}/preference",json=body)
                 step["http_statuses"].append(r.status_code)
             elif kind in {"approve","reject"}:
@@ -1261,6 +1286,9 @@ def main():
     print(json.dumps({"scope":"isolated stub API observations only","counts":counts,
                       **provenance,
                       "loan_scope":LOAN_SCOPE,"notice_delta_map":NOTICE_DELTA_MAP,"approval_policy":"production" if PRODUCTION_APPROVAL else "stub_allow_incomplete",
+                      "adapter_defaults":{"loan_repayment_on":ADAPTER_REPAYMENT_ON,
+                                          "business_refund_on":ADAPTER_REFUND_ON,
+                                          "business_refund_check_at":ADAPTER_REFUND_CHECK_AT},
                       **verdict,"blockers":blocker_summary(rows,manifest),"rows":rows},
                      ensure_ascii=False,indent=2))
     return verdict["exit_code"]

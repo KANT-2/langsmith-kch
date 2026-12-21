@@ -51,3 +51,40 @@ def test_trace_collector_sees_run_inputs_so_absence_is_meaningful():
     RunnableLambda(lambda x: x).invoke({"cookie": "SECRET-COOKIE-123"})
     dumped = "".join(r.model_dump_json() for r in col.runs[start:])
     assert "SECRET-COOKIE-123" in dumped  # 들어 있으면 찾는다 → AUTH-07의 False는 실제 부재
+
+
+def test_business_route_resolution_uses_refund_evidence_route_without_amount(tmp_path, monkeypatch):
+    """S08-A: the business route is settled only through refund-plan → due tick → 'received',
+    with no amount sent by the adapter (the product computes the expected refund)."""
+    import json
+    import os
+
+    monkeypatch.setattr(runner, "PRODUCTION_APPROVAL", True)
+    for key, value in {"STUB_STEP_DELAY_S": "0", "LANGSMITH_TRACING": "false",
+                       "ALLOW_INCOMPLETE_APPROVAL": "false", "OPENAI_API_KEY": ""}.items():
+        monkeypatch.setitem(os.environ, key, value)
+    assert runner.pass_missing({"input": {"operations": [
+        {"operation": "record_route_resolution", "args": {"route": "business"}}]}}) == []
+    assert runner.pass_missing({"input": {"operations": [
+        {"operation": "record_route_resolution", "args": {"route": "other"}}]}}) == [
+        "record_route_resolution.route=other"]
+    from app.main import app
+
+    pack = json.loads((runner.ROOT / "acceptance_inputs.json").read_text())
+    ids = json.loads((runner.ROOT / "required_inventory.json").read_text())["cases"]
+    fixture = runner.materialize(pack, ids)["S08-A"]
+    sent = []
+    from fastapi.testclient import TestClient
+
+    original = TestClient.post
+
+    def spy(self, url, *args, **kwargs):
+        if str(url).endswith("/refund-check"):
+            sent.append(kwargs.get("json"))
+        return original(self, url, *args, **kwargs)
+
+    monkeypatch.setattr(TestClient, "post", spy)
+    actual = runner.execute(fixture, app, tmp_path)
+    assert actual["business_refund_check"] == "resolved"
+    assert sent == [{"response": "received"}]  # no adapter-supplied amount
+    assert actual["effects"]["external_send"] == 0 and actual["effects"]["outbox"] == 0

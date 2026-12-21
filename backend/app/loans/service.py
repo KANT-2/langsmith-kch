@@ -369,7 +369,12 @@ def _jsonable(upd: dict) -> dict:
 
 # ---------------- 알림 설정 (D-3 · D0 · 끔 · 미설정) ----------------
 def set_preference(
-    store, loan_id: str, reminder: str | None, tone: str | None, goal: Any = _KEEP
+    store,
+    loan_id: str,
+    reminder: str | None,
+    tone: str | None,
+    goal: Any = _KEEP,
+    expected_version: int | None = None,
 ) -> dict:
     """reminder: 'd3' | 'd0' | 'off' | None(미설정). 기존 정책 그대로 (나경 12/18).
 
@@ -384,6 +389,14 @@ def set_preference(
     with store.lock:
         get_loan(store, loan_id)
         old = get_pref(store, loan_id)
+        current = old.version if old else 0
+        if expected_version is not None and expected_version != current:
+            # 다른 화면이 먼저 바꿨다. 덮어쓰지 않고 기존 선호를 그대로 둔다 (UI-02)
+            raise LoanError(
+                409,
+                "version_conflict",
+                "다른 화면에서 설정이 먼저 바뀌었어요. 새로 불러온 뒤 다시 저장해 주세요",
+            )
         at = now()
         new_goal = (old.goal if old else None) if goal is _KEEP else (Goal(goal) if goal else None)
         pref = Preference(

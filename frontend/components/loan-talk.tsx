@@ -32,7 +32,7 @@ export function LoanTalk({ v, onChange }: { v: LoanView; onChange: () => void })
     <SecT title="내 목표" />
     <div className="seg" role="group" aria-label="차용 목표">
       {(Object.keys(GOAL) as (keyof typeof GOAL)[]).map((k) => <button key={k} type="button" disabled={busy} aria-pressed={goal === k}
-        onClick={() => go(() => v15.loanGoal(v.loan.loan_id, v.preference.reminder, goal === k ? null : k), () => goal === k ? "목표를 지웠어요." : `목표를 '${GOAL[k]}'로 저장했어요.`)}>{GOAL[k]}</button>)}
+        onClick={() => go(() => v15.loanGoal(v.loan.loan_id, v.preference.reminder, goal === k ? null : k, v.preference.version, v.preference.tone), () => goal === k ? "목표를 지웠어요." : `목표를 '${GOAL[k]}'로 저장했어요.`)}>{GOAL[k]}</button>)}
     </div>
     <p className="help">고른 목표만 판단에 써요. 고르지 않으면 추천을 만들지 않아요.</p>
     <SecT title="상대가 보낸 말" />

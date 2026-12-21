@@ -34,9 +34,12 @@ class LoanMissingTests(unittest.TestCase):
         self.assertEqual(loan_missing(FIXTURES["S10"]), [])
 
     def test_unsupported_args_block(self):
-        # goal is now honoured by PUT .../preference; an optimistic version still is not
+        # goal and the optimistic version (expected_version, 1222) are honoured by
+        # PUT .../preference; UI-02 stays blocked only on the browser step
         self.assertNotIn("change_preference.goal", loan_missing(FIXTURES["QUALITY-03"]))
-        self.assertIn("change_preference.version", loan_missing(FIXTURES["UI-02"]))
+        self.assertEqual(loan_missing(FIXTURES["UI-02"]), ["browser_action"])
+        self.assertIn("change_preference.bogus", loan_missing({"input": {"operations": [
+            {"operation": "change_preference", "args": {"bogus": 1}}]}}))
 
     def test_mapped_fixture_has_nothing_missing(self):
         for case_id in ("S14-A1", "S14-C1", "S13-B3", "S14-C2-replay", "S14-D3"):
