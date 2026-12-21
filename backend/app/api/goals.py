@@ -155,6 +155,24 @@ def change_limits(goal_id: str, body: Limits, store: Store):
     return _out(store, goal_id)
 
 
+class Policy(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    version: StrictInt
+    reply_days: int = Field(ge=1, le=30)  # 환불 예정일이 없을 때 답변 확인까지 기다릴 날
+    max_follow_ups: int = Field(ge=0, le=3)  # 후속 요청 최대 횟수 (1~3차)
+    follow_up_gap_days: int = Field(ge=3, le=30)  # 후속 요청 사이 간격
+
+
+@router.put("/goals/{goal_id}/policy")
+def change_policy(goal_id: str, body: Policy, store: Store):
+    """답변 확인 기간·후속 요청 횟수·간격 (기본 7일·3회·7일)."""
+    try:
+        lc.set_policy(store, goal_id, body.version, body.model_dump(exclude={"version"}), now())
+    except lc.GoalError as e:
+        return _err(e)
+    return _out(store, goal_id)
+
+
 @router.get("/decision-lab")
 def lab():
     return compare()

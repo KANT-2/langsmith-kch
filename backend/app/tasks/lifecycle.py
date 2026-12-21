@@ -268,7 +268,43 @@ def _replan(
         _log(goal, now, "할 일을 나눠 계획을 세웠어요", plan_version=1)
 
 
-def _detect_change(goal: dict, obs: dict) -> tuple[str, tuple[str, ...], bool] | None:
+def _follow_up_due(goal: dict, obs: dict, now: datetime | None) -> bool:
+    """다음 후속 회차(또는 상한 안내)를 볼 때가 됐는지 — 부작용 없음."""
+    r = obs.get("refund")
+    step = next((s for s in goal["steps"] if s["kind"] == "prepare_follow_up"), None)
+    if not (r and r["status"] == "not_received" and step and step["status"] == "done" and now):
+        return False
+    if not step.get("finished_at") or goal.get("follow_up_limit_noted"):
+        return False
+    gap = timedelta(days=policy(goal)["follow_up_gap_days"])
+    return now >= datetime.fromisoformat(step["finished_at"]) + gap
+
+
+def _next_follow_up(goal: dict, obs: dict, now: datetime | None):
+    """보낸 후속 요청 뒤에도 미입금이 이어지고 간격이 지났으면 다음 회차(2·3차) 계획."""
+    r = obs.get("refund")
+    step = next((s for s in goal["steps"] if s["kind"] == "prepare_follow_up"), None)
+    if not (r and r["status"] == "not_received" and step and step["status"] == "done" and now):
+        return None
+    pol = policy(goal)
+    sent = goal.get("follow_ups", 1)
+    finished = step.get("finished_at")
+    if not finished:
+        return None
+    due = datetime.fromisoformat(finished) + timedelta(days=pol["follow_up_gap_days"])
+    if now < due:
+        return None
+    if sent >= pol["max_follow_ups"]:
+        if goal.get("follow_up_limit_noted"):
+            return None
+        goal["follow_up_limit_noted"] = True
+        return ("limit", sent)
+    return ("next", sent + 1)
+
+
+def _detect_change(
+    goal: dict, obs: dict, now: datetime | None = None
+) -> tuple[str, tuple[str, ...], bool] | None:
     """(이유, 단계, 끝난 단계 유지) 또는 None. 관측이 계획의 전제를 바꿨는지 본다."""
     prev = goal.get("last_observed") or {}
     if obs["superseded_from"]:
@@ -300,7 +336,25 @@ def _detect_change(goal: dict, obs: dict) -> tuple[str, tuple[str, ...], bool] |
             True,
         )
     if r and r["status"] == "not_received" and (not pr or pr["status"] != "not_received"):
+        goal.setdefault("follow_ups", 1)
         return ("예정일이 지나도 입금이 없어 후속 요청서를 준비해요", FOLLOW_UP_PLAN, True)
+    nxt = _next_follow_up(goal, obs, now)
+    if nxt and nxt[0] == "next":
+        goal["follow_ups"] = nxt[1]
+        goal["follow_up_round"] = True
+        return (
+            f"후속 요청 뒤에도 입금이 없어 {nxt[1]}차 후속 요청서를 준비해요",
+            FOLLOW_UP_PLAN,
+            True,
+        )
+    if nxt and nxt[0] == "limit":
+        goal["follow_up_exhausted"] = True
+        return (
+            f"후속 요청 {nxt[1]}회에도 입금이 없어요. "
+            "더 보내지 않고 소비자원·카드사 분쟁 경로를 안내해요",
+            FOLLOW_UP_PLAN,
+            True,
+        )
     return None
 
 
@@ -496,8 +550,14 @@ def _exec_step(store, goal: dict, step: dict, obs: dict, now: datetime, ctx: dic
         if r is None:
             # 응답 여부는 사용자가 확인한다. 확인일 경과만으로 미입금을 확정하지 않는다.
             today = now.astimezone(ZoneInfo("Asia/Seoul")).date()
+            days = policy(goal)["reply_days"]
             check = goal.setdefault(
-                "reply_check", {"on": (today + timedelta(days=7)).isoformat(), "asked": False}
+                "reply_check",
+                {
+                    "on": (today + timedelta(days=days)).isoformat(),
+                    "from": today.isoformat(),
+                    "asked": False,
+                },
             )
             goal["next_check_on"] = check["on"]
             if today.isoformat() >= check["on"]:
@@ -520,6 +580,14 @@ def _exec_step(store, goal: dict, step: dict, obs: dict, now: datetime, ctx: dic
             return "blocked"
         return "waiting_external"
     if kind == "prepare_follow_up":
+        if not step["result"].get("draft_id"):
+            if (obs.get("refund") or {}).get("status") == "received":
+                step["result"] = {"not_needed": "입금이 확인돼 후속 요청을 보내지 않아요"}
+                return "skipped"
+            if goal.get("follow_up_exhausted"):
+                step["error"] = LIMIT_NOTE
+                step["result"] = {"dispute_routes": ["한국소비자원 1372", "카드사 할부 항변"]}
+                return "blocked"
         if step["result"].get("draft_id"):
             if step["result"]["draft_id"] in obs["outbox_draft_ids"]:
                 return "done"  # 사용자가 승인해 모의 발송함에 저장됨
@@ -665,6 +733,7 @@ def advance(
             and not obs["refund"]
             and now.astimezone(ZoneInfo("Asia/Seoul")).date().isoformat() >= reply["on"]
         )
+        due = due or _follow_up_due(goal, obs, now)
         if not due and sig == goal.get("last_signature") and waiting and goal["steps"]:
             if trigger:
                 _save(store, goal, version)
@@ -674,7 +743,7 @@ def advance(
                 return goal
         goal.pop("resume_requested", None)
 
-        change = _detect_change(goal, obs) if goal["steps"] else None
+        change = _detect_change(goal, obs, now) if goal["steps"] else None
         if not goal["steps"] or goal["status"] == "replan_needed":
             _replan(goal, now, "첫 계획", BASE_PLAN, keep_done=False)
         elif change is not None:
@@ -694,6 +763,12 @@ def advance(
                         s["status"] = "done"
                     if s["kind"] in ("track_refund", "verify_completion"):
                         s.update(_step(s["kind"]))
+                    if s["kind"] == "prepare_follow_up" and goal.pop("follow_up_round", False):
+                        s.update(_step(s["kind"]))  # 새 회차: 새 초안·새 승인
+                    if s["kind"] == "prepare_follow_up" and goal.get("follow_up_exhausted"):
+                        s.update(_step(s["kind"]))
+                        s["status"] = "blocked"
+                        s["error"] = LIMIT_NOTE
 
         ctx = {"model": model, "searcher": searcher}
         goal["status"] = "running"
@@ -850,6 +925,8 @@ def view(goal: dict, version: int | None = None) -> dict:
     from .insights import report
 
     out["report"] = report(goal)
+    out["policy"] = policy(goal)
+    out["follow_ups_sent"] = goal.get("follow_ups", 0)
     out["progress"] = {
         "done": sum(s["status"] in ("done", "skipped") for s in steps),
         "total": len(steps),
@@ -883,6 +960,40 @@ def set_limits(store, goal_id, version, limits, now):
             g["status"] = "paused"
             _log(g, now, "위임 범위에 따라 멈췄어요")
         _save(store, g, current)
+
+
+# 답변 확인·후속 요청 정책 (사용자가 바꿀 수 있음, 1222 QA: 임시 7일 정책 명시·설정 가능)
+LIMIT_NOTE = "후속 요청 상한에 도달했어요. 소비자원(1372)·카드사 분쟁 경로를 확인해 주세요"
+DEFAULT_POLICY = {"reply_days": 7, "max_follow_ups": 3, "follow_up_gap_days": 7}
+
+
+def policy(goal: dict) -> dict:
+    return {**DEFAULT_POLICY, **(goal.get("policy") or {})}
+
+
+def set_policy(store, goal_id: str, version: int, new: dict, now: datetime) -> dict:
+    with store.lock:
+        hit = get_goal(store, goal_id)
+        if not hit:
+            raise GoalError("goal_not_found", "맡긴 일을 찾지 못했어요", 404)
+        current, g = hit
+        if current != version or g["status"] in FINAL:
+            raise GoalError("stale", "최신 상태를 다시 확인해 주세요")
+        g["policy"] = {**policy(g), **new}
+        check = g.get("reply_check")
+        if check and not check.get("asked") and check.get("from"):
+            base = date.fromisoformat(check["from"])
+            check["on"] = (base + timedelta(days=g["policy"]["reply_days"])).isoformat()
+            g["next_check_on"] = check["on"]
+        g["updated_at"] = _iso(now)
+        _log(
+            g,
+            now,
+            f"확인 정책을 바꿨어요: 답변 확인 {g['policy']['reply_days']}일, "
+            f"후속 요청 최대 {g['policy']['max_follow_ups']}회",
+        )
+        _save(store, g, current)
+        return g
 
 
 # 단계 → 필요한 위임 권한. 권한 하나를 끄면 그 권한이 필요한 단계만 멈추고 나머지는 계속한다
