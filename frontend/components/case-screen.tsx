@@ -85,8 +85,7 @@ export function CaseScreen({ id }: { id: string }) {
   }
   const clauses = pass?.contract.clauses?.filter(c => !c.text.includes("데이터·도메인이 채움"));
   const cites = drafts.flatMap((d) => d.citations || []).filter((c, i, all) => all.findIndex((other) => other.citation_id === c.citation_id) === i);
-  return <ProductShell current="/">
-    <Link href="/" className="sj-btn sj-btn--text">← 홈으로</Link>
+  return <ProductShell current="/" back="/" title="내 이용권 확인"><div className="sj td-sj">
     <SectionHeader level="display" eyebrow="내 이용권 확인" title={data?.summary || "내 이용권과 대조하고 있어요"} />
     {error && <div className="product-section" ref={el => { el?.scrollIntoView({ block: "nearest" }); }}><Banner title={error}>
       {missing.length > 0 && <Checklist items={missing.map((label) => ({ label: missingLabel(label), checked: false }))} />}
@@ -143,5 +142,5 @@ export function CaseScreen({ id }: { id: string }) {
       <p>{selected?.title}</p>
       {!!selected?.missing_info?.length && <Callout lead="채워야 할 것">{selected.missing_info.map(missingLabel).join(" · ")}</Callout>}<div className="product-draft-body">{selected?.body}</div><Callout>{MOCK_SEND_NOTICE}</Callout>
     </Sheet>
-  </ProductShell>;
+  </div></ProductShell>;
 }
