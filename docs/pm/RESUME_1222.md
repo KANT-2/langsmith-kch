@@ -10,7 +10,7 @@
 - LangSmith 조회 강화, gpt-6-luna 기본값
 
 ## 다음 순서
-1. PR 정리: #92·#36·#65 외 포함 확인된 PR 종료(댓글에 #92·SHA, 브랜치 유지) — `docs/pm/PR_CLOSURE_PLAN_1222.md`
+1. ~~PR 정리~~ 완료(02:05): 37건 종료(댓글에 #92·SHA a9a237b, 브랜치 유지), 남은 열린 PR #92·#36·#65
 2. 독립 QA: 필수 환불 회귀(192만→80만→예정일 변경→30만→1원 전액 거부→82만→재전송), 부분 승인, 31일 무응답 next_check_on, 금액 미확인 완료 차단
 3. PowerShell 명령서 `docs/pm/RUN_WINDOWS_1222.md`
 4. 백로그 88 상태표 `docs/pm/BACKLOG_88_STATUS_1222.md` (첨부 CSV 미수신 → FOLLOWUP_80_CONTRACT·PRIORITIES 기준)
