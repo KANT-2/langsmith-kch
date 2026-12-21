@@ -4,6 +4,7 @@
 import { useRef, useState } from "react";
 import { ProductShell } from "@/components/product-shell";
 import { PassFields, RegisterDone } from "@/components/td/pass-form";
+import { TdIcon } from "@/components/td/icon";
 import { Chip, Guard, Hdr } from "@/components/td/ui";
 import { ApiError, errorMessage, wave, type Intake } from "@/lib/api";
 import { fieldLabel, formErrors, fromDraft, missingKeys, toPayload, type PassForm } from "@/lib/pass-form";
@@ -51,9 +52,14 @@ export default function UploadPass() {
     cta={<button type="button" className="btn pri" disabled={!file || !!busy} onClick={upload}>{busy === "upload" ? "읽고 있어요…" : "이 파일 읽기"}</button>}>
     <Hdr face="E06" eyebrow="이용권 · 사진·문서" title={<>계약서나 영수증을<br />골라 주세요</>} sub="읽은 값은 초안이에요. 저장 전에 꼭 확인해 주세요." sm />
     {error && <div className="td-err mt-12" role="alert">{error}</div>}
-    <div className="field mt-16"><label htmlFor="doc">파일 (10MB 이하)</label>
-      <input id="doc" type="file" className="inp" accept={ACCEPT} disabled={!!busy} style={{ paddingTop: 14 }} onChange={(e) => { setFile(e.target.files?.[0] ?? null); setError(""); }} />
-      <p className="help">{file ? `${file.name} · ${(file.size / 1024).toFixed(0)}KB` : "JPG·PNG·WEBP·PDF를 읽을 수 있어요."}</p></div>
+    <div className="field mt-16"><span className="lbl" id="doc-label">파일 (10MB 이하)</span>
+      {/* 브라우저 기본 파일칸 대신 버튼 모양. input은 화면에서 숨기고 label로 눌러요 */}
+      <label className={`file-pick ${file ? "has" : ""}`} aria-disabled={!!busy}>
+        <input id="doc" type="file" accept={ACCEPT} disabled={!!busy} aria-labelledby="doc-label" onChange={(e) => { setFile(e.target.files?.[0] ?? null); setError(""); }} />
+        <span className="fp-btn"><TdIcon name="clip" />{file ? "다른 파일" : "파일 고르기"}</span>
+        <span className="fp-name">{file ? `${file.name} · ${(file.size / 1024).toFixed(0)}KB` : "아직 고른 파일이 없어요"}</span>
+      </label>
+      <p className="help">JPG·PNG·WEBP·PDF를 읽을 수 있어요.</p></div>
     <Guard icon="lock">원본 파일은 서버에 남기지 않아요. 카드 번호·주민번호가 보이면 가리고 올려 주세요.</Guard>
   </ProductShell>;
 }

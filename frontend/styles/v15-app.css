@@ -133,7 +133,8 @@
 .td .btn[disabled]{background:var(--bg-2);color:var(--ink-5);box-shadow:none;cursor:not-allowed;border-color:transparent}
 .td .btn .ripple{position:absolute;border-radius:50%;background:rgba(255,255,255,.35);transform:scale(0);animation:td-rip .55s ease-out;pointer-events:none}
 @keyframes td-rip{to{transform:scale(3.2);opacity:0}}
-.td .btn-row{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.td .btn-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
+.td .inp[type=date],.td .inp[type=time]{min-width:0}
 .td .chip{display:inline-flex;align-items:center;gap:4px;height:26px;padding:0 10px;border-radius:999px;font-size:12px;font-weight:700;white-space:nowrap;background:var(--bg-2);color:var(--ink-2)}
 .td .chip.sm{height:22px;font-size:11px;padding:0 8px}
 .td .chip.forest{background:var(--mint-100);color:var(--forest-800)}
@@ -157,6 +158,8 @@
 .td .seg :is(button,a)[aria-pressed=true]{background:#fff;color:var(--forest-800);box-shadow:var(--sh-1)}
 .td .filters{display:flex;gap:8px;overflow-x:auto;padding:2px var(--g) 6px;margin:0 calc(var(--g)*-1);scrollbar-width:none}
 .td .filters::-webkit-scrollbar{display:none}
+/* 칩이 화면 끝에서 잘리지 않게 두 줄로 (처리 기록처럼 칩이 많은 곳) */
+.td .filters.wrap{flex-wrap:wrap;overflow:visible;row-gap:8px;margin:0;padding:2px 0 6px}
 .td .filters :is(button,a){height:36px;padding:0 15px;border-radius:999px;background:#fff;border:1px solid var(--line);font-size:14px;font-weight:700;color:var(--ink-3);white-space:nowrap;flex:none}
 .td .filters :is(button,a)[aria-pressed=true],.td .filters :is(button,a)[aria-selected=true]{background:var(--forest-700);border-color:var(--forest-700);color:#fff}
 .td .list{background:#fff;border-radius:var(--r-lg);box-shadow:var(--sh-1);border:1px solid rgba(227,231,221,.7);overflow:hidden}
@@ -208,12 +211,12 @@
 .td .dd-btn{position:relative;z-index:1}
 .td .dd-peek{position:absolute;right:46px;top:-40px;width:58px;z-index:0;transform:translateY(30px);opacity:0;transition:transform .4s var(--spring),opacity .2s;pointer-events:none}
 .td .dd.open .dd-peek{transform:none;opacity:1}
-.td .field{display:grid;gap:8px}
-.td .field label{font-size:13.5px;font-weight:700;color:var(--ink-2)}
+.td .field{display:grid;gap:8px;align-content:start}
+.td .field label,.td .field .lbl{font-size:13.5px;font-weight:700;color:var(--ink-2)}
 .td .inp{height:56px;border-radius:14px;border:1.5px solid var(--line);background:#fff;padding:0 16px;font-size:17px;width:100%;outline:none;transition:border .2s,box-shadow .2s}
 .td .inp:focus{border-color:var(--forest-600);box-shadow:0 0 0 4px rgba(42,140,81,.12)}
 .td .inp.err{border-color:var(--red);box-shadow:0 0 0 4px rgba(200,53,42,.1)}
-.td .help{font-size:12.5px;color:var(--ink-4)}
+.td .help{font-size:12.5px;line-height:1.55;letter-spacing:0;color:var(--ink-4);margin:0}
 .td .help.err{color:var(--red);font-weight:700}
 .td .opts{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
 .td .opts.c4{grid-template-columns:repeat(4,1fr)}
@@ -380,7 +383,9 @@
 .td .letter [contenteditable]:focus{background:var(--mint-50);box-shadow:0 0 0 3px var(--mint-100)}
 .td .letter .var{background:var(--mint-100);border-radius:5px;padding:0 3px;font-weight:700;color:var(--forest-800)}
 .td .srow{display:flex;gap:6px;flex-wrap:wrap}
-.td .guard{display:flex;gap:10px;align-items:flex-start;padding:12px 14px;border-radius:14px;background:var(--mint-50);border:1px solid var(--mint-200);font-size:13px;line-height:1.55;color:var(--ink-2)}
+.td .guard{display:flex;gap:10px;align-items:flex-start;padding:14px 16px;border-radius:14px;background:var(--mint-50);border:1px solid var(--mint-200);font-size:13px;line-height:1.65;letter-spacing:0;color:var(--ink-2)}
+/* 안내 상자는 위 요소(입력칸·도움말)와 붙지 않게 16px 띄워요 */
+.td * + .guard{margin-top:16px}
 .td .guard svg.i{color:var(--forest-600);margin-top:1px}
 .td .guard.amber{background:var(--amber-100);border-color:#F5DE9F}
 .td .guard.amber svg.i{color:var(--amber-ink)}
@@ -530,3 +535,12 @@
   .td .ctabar.on-tab { bottom: 100px; }
   .td .composer { bottom: 100px; }
 }
+
+/* 파일 고르기: 브라우저 기본 "파일 선택 / 선택된 파일 없음" 대신 버튼 + 파일 이름 */
+.td .file-pick{display:flex;align-items:center;gap:12px;min-height:64px;padding:10px 12px 10px 10px;border-radius:14px;border:1.5px dashed var(--line);background:#fff;cursor:pointer}
+.td .file-pick:focus-within{border-color:var(--forest-600);box-shadow:0 0 0 4px rgba(42,140,81,.12)}
+.td .file-pick .fp-btn{flex:none;height:44px;padding:0 16px;border-radius:12px;background:var(--mint-100);color:var(--forest-800);font-size:15px;font-weight:700;display:inline-flex;align-items:center;gap:6px}
+.td .file-pick .fp-name{min-width:0;font-weight:500;font-size:14px;line-height:1.5;letter-spacing:0;color:var(--ink-3);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.td .file-pick.has .fp-name{color:var(--ink);font-weight:600}
+.td .file-pick input[type=file]{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none}
+.td .file-pick[aria-disabled=true]{opacity:.6;cursor:default}

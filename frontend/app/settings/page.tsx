@@ -116,8 +116,10 @@ export default function Settings() {
         <button type="button" className="btn pri sm" disabled={!!busy || !!problem || sameForm(f, saved)}
           onClick={() => save("notify", { default_tone: f.tone, quiet_hours: f.quiet, daily_notification_limit: f.limit }, "알림 설정을 저장했어요.")}>{busy === "notify" ? "저장 중…" : "알림 설정 저장"}</button>
       </div>
+      {/* 위에서 바꾼 값과 아래 '지금 적용 중'이 다르게 보일 때, 저장 전이라서 그렇다는 걸 알려요 */}
+      {!sameForm(f, saved) && <p className="help mt-8" role="status">아직 저장하지 않았어요. 저장하면 아래 ‘지금 적용 중’이 바뀌어요.</p>}
     </div>
-    {data.eff && <p className="cap mt-8" style={{ padding: "0 4px" }}>지금 적용 중 · {quietLabel(data.eff.effective.quiet_hours)} · {limitLabel(data.eff.effective.daily_notification_limit)}{overrides ? ` · 이용권별 설정 ${overrides}건은 따로 적용` : ""}</p>}
+    {data.eff && <p className="cap mt-12" style={{ padding: "0 4px", lineHeight: 1.6 }}>지금 적용 중 · {quietLabel(data.eff.effective.quiet_hours)} · {limitLabel(data.eff.effective.daily_notification_limit)}{overrides ? ` · 이용권별 설정 ${overrides}건은 따로 적용` : ""}</p>}
     <div className="set mt-12">{soon("알림 미리보기", "잠금화면 · 앱 안에서 어떻게 보이는지")}</div>
 
     {head("계정과 연결")}
