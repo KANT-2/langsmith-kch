@@ -25,9 +25,9 @@
 - 문서: RUN_WINDOWS_1222.md, BACKLOG_88_STATUS_1222.md, EVAL_FAILURE_CAUSES_1222.md
 
 ## 다음에 이어서 할 것 (우선순위)
-1. N07 출처 충돌 지도·N06 정정 영향 요약 화면·N05 우선순위 가중
+1. N07 출처 충돌 지도·N05 우선순위 가중 (N06은 03:20 완료)
 2. 05-07 차용 장기 목표 라이프사이클(목표 엔진에 차용 연결)
-3. CONTRIBUTIONS.md에 #59 이후 실제 포함 기여 갱신
+3. ~~CONTRIBUTIONS 갱신~~ 완료(f8f41ef)
 4. RAG 임계값(dev 조정·holdout 검증), 무근거 오반환 정의·분리 측정
 5. 남은 평가 차단: browser_action 12건 어댑터, restart_service·advance_approval_clock·inspect_sanitized_trace
 6. 최종 회귀 후 최종 보고 갱신
