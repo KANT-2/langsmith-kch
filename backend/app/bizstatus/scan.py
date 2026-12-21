@@ -28,6 +28,7 @@ from .judge import judge_status
 from .lookup import StatusProvider
 
 SCAN_DOC = "bizstatus_scan"
+ACTIVE_DOC = "bizstatus_active"
 
 # 판단 이유별 확인 항목 (HOLD일 때 사용자에게 물을 것)
 _CHECKLIST: dict[ReasonCode, list[str]] = {
@@ -69,6 +70,14 @@ def _scan_one(
     doc_key = f"{p.pass_id}:{status_key}:{reason_key}"
 
     if verdict.decision is Decision.SILENT:
+        with store.lock:
+            active = store.get_doc(ACTIVE_DOC, p.pass_id)
+            if active is not None:
+                previous = store.get_case(active[1].get("case_id", ""))
+                if previous is not None:
+                    store.save_case(previous.model_copy(update={"decision": Decision.SILENT}))
+                    store.record(RecordKind.DECIDED, "사업자 상태 정상 복귀", previous.case_id)
+                store.put_doc(ACTIVE_DOC, p.pass_id, {"case_id": None, "key": None})
         return {
             "pass_id": p.pass_id,
             "biz_reg_no": lookup.biz_reg_no,
@@ -82,11 +91,13 @@ def _scan_one(
         }
 
     with store.lock:
+        active = store.get_doc(ACTIVE_DOC, p.pass_id)
+        previous_id = active[1].get("case_id") if active else None
         hit = store.get_doc(SCAN_DOC, doc_key)
         if hit is not None:
             body = hit[1]
             existing = store.get_case(body.get("case_id", ""))
-            if existing is not None:
+            if existing is not None and existing.case_id == previous_id:
                 return {
                     "pass_id": p.pass_id,
                     "biz_reg_no": lookup.biz_reg_no,
@@ -118,8 +129,10 @@ def _scan_one(
             summary=verdict.message,
             created_at=now(),
             checklist=_checklist_for(reason),
+            supersedes_case_id=previous_id,
         )
         store.save_case(case)
+        store.put_doc(ACTIVE_DOC, p.pass_id, {"case_id": case_id, "key": doc_key})
         store.record(
             RecordKind.NOTICE_RECEIVED,
             f"사업자 상태 조회({lookup.source}): {lookup.status or '실패'}",
