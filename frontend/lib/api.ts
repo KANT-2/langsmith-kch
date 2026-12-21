@@ -160,6 +160,7 @@ export type Intake = { intake_id: string; status: string; filename: string; pars
 export type PendingConfirmation = { confirmation_id: string; action: string; summary: string; requires_confirmation: boolean; status: string; expires_at: string };
 export type AgentReply = { reply: string; intent: string; pending_confirmation: PendingConfirmation | null; blocked: { reason: string; detail: string } | null;
   budget: { requests_used: number; requests_limit: number } };
+export type VoiceTranscription = { transcript: string; duration_s: number; provider: string; format: string; warning: string | null };
 export type VoiceBriefing = { script: string; provider: string; audio_content_type: string | null; audio_base64: string | null; item_count: number; warning: string | null };
 export type Me = { authenticated: boolean; user: { email: string | null; name: string | null; provider: string } | null };
 export type ConnectorStatus = { connectors: { provider: string; connected: boolean; scopes: string[]; connected_at: string | null; needs_reauth: boolean; capabilities: string[] }[]; oauth_mode: string; mcp_servers: number };
@@ -190,8 +191,12 @@ export const wave = {
   patchPass: (id: string, body: PassDraft, expected_version: number) => request<Pass>(`/api/passes/${enc(id)}`, send("PATCH", { ...body, expected_version })),
   upload: (file: File) => { const form = new FormData(); form.append("file", file); return request<Intake>("/api/passes/intake/uploads", { method: "POST", body: form }); },
   confirmIntake: (id: string, body: PassDraft) => request<Pass>(`/api/passes/intake/${enc(id)}/confirm`, send("POST", body)),
-  chat: (message: string) => request<AgentReply>("/api/agent/chat", send("POST", { message, channel: "text" })),
+  chat: (message: string, channel: "text" | "voice" = "text") => request<AgentReply>("/api/agent/chat", send("POST", { message, channel })),
   voiceBriefing: () => request<VoiceBriefing>("/api/voice/briefing", send("POST", { scope: "today", focus: "full", include_audio: true, response_format: "json" })),
+  // 답변 읽어 주기: 같은 TTS 경로에 대본(script)만 넘겨요.
+  speak: (script: string) => request<VoiceBriefing>("/api/voice/briefing", send("POST", { script: script.slice(0, 4000), include_audio: true, response_format: "json" })),
+  transcribe: (audio: Blob, filename: string) => { const form = new FormData(); form.append("file", audio, filename);
+    return request<VoiceTranscription>("/api/voice/transcribe", { method: "POST", body: form }); },
   me: (signal?: AbortSignal) => request<Me>("/api/me", { signal }),
   logout: () => request<{ logged_out: boolean }>("/api/auth/logout", send("POST")),
   connectors: (signal?: AbortSignal) => request<ConnectorStatus>("/api/connectors/status", { signal }),
