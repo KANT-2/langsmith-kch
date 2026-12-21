@@ -314,6 +314,7 @@ def run_main_agent(
     # The host already checks money and verified legal citations; the agent must
     # additionally read the contract and a primary source within the review budget.
     observed_tool_results = audit if isinstance(audit, list) else tools
+    read_audit = [dict(t) for t in observed_tool_results]
     failures = [t["name"] for t in observed_tool_results if t["status"] != "success"]
     required_reads = {"get_contract", "read_source"}
     observed_successes = {t["name"] for t in observed_tool_results if t["status"] == "success"}
@@ -322,6 +323,7 @@ def run_main_agent(
         return {
             "answer": None,
             "tools": tools,
+            "read_audit": read_audit,
             "delegations": delegations,
             "attempts": attempts,
             "failure": "required_read_failed" if failures else "required_read_missing",
@@ -339,6 +341,7 @@ def run_main_agent(
     return {
         "answer": text,
         "tools": tools,
+        "read_audit": read_audit,
         "delegations": delegations,
         "attempts": attempts,
         "failure": None,
