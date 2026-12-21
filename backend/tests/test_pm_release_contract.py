@@ -189,3 +189,21 @@ def test_production_public_notice_cannot_self_certify_by_channel(
     assert case["decision"] == "HOLD"
     assert not case["draft_ids"]
     assert client.get("/api/outbox").json() == []
+
+
+def test_unconfigured_proxy_warns_once_without_client_ip(client, caplog):
+    """프록시 신뢰 설정이 없으면 운영자에게 한 번 알리고, 클라이언트 IP는 로그에 남기지 않는다."""
+    import logging
+
+    import app.api.session as session_api
+
+    session_api._PROXY_WARNED = False
+    client.cookies.clear()
+    with caplog.at_level(logging.WARNING, logger="app.api.session"):
+        client.post("/api/session", headers={"x-forwarded-for": "203.0.113.77, 10.1.2.3"})
+        client.cookies.clear()
+        client.post("/api/session", headers={"x-forwarded-for": "198.51.100.9"})
+    warned = [r.getMessage() for r in caplog.records if "proxy not trusted" in r.getMessage()]
+    assert len(warned) == 1
+    assert "203.0.113.77" not in warned[0] and "198.51.100.9" not in warned[0]
+    assert "hops_in_header=2" in warned[0]
