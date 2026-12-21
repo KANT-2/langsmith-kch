@@ -280,16 +280,7 @@ def settings_for_item(store, item: dict) -> tuple[QuietHours, int, str]:
 
 def settings_for_items(store, items: list[dict]) -> dict:
     """dispatch 응답에 실을 요약: 전역 프로필 설정 + 항목별 예외."""
-    profile = None
-    try:
-        from app.personal import service as personal
-
-        profile = personal.get_profile(store)
-    except Exception:
-        profile = None
-    quiet = _quiet(profile.get("quiet_hours")) if profile else None
-    quiet = quiet or QuietHours()
-    limit = int(profile.get("daily_notification_limit", DEFAULT_DAILY_LIMIT)) if profile else 1
+    quiet, limit, _ = settings_for_item(store, {})
     per_item: dict[str, dict] = {}
     for item in items:
         q, lim, source = settings_for_item(store, item)
