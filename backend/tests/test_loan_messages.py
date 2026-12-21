@@ -9,6 +9,7 @@ from tests.test_loans_api import _loan as _created
 def _loan(client, **kw):
     return _created(client, **kw)["loan"]
 
+
 AT = "2027-01-21T09:00:00+09:00"
 
 
