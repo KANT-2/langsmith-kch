@@ -17,7 +17,7 @@ export function refundView(c: RefundCheck | null): RefundView {
     case "received":
       return { stage: "received", tone: "forest", title: "환불을 다 받았어요", sub: `받은 금액 ${won(c.received_amount)} · 이 약속은 해결로 기록했고, 이후 같은 소식은 조용히 넘겨요.`, resolved: true, canAnswer: false, canReplan: false };
     case "partial":
-      return { stage: "partial", tone: "amber", title: `일부만 받았어요 · 남은 ${won(c.remaining_amount)}`, sub: `지금까지 ${won(c.received_amount)} 받았어요. 아직 해결이 아니라 남은 금액을 계속 챙길게요.`, resolved: false, canAnswer: true, canReplan: true };
+      return { stage: "partial", tone: "amber", title: `일부만 받았어요 · 남은 ${won(c.remaining_amount)}`, sub: `${c.received_total != null ? `지금까지 ${won(c.received_total)} 받았어요` : `받은 금액 ${won(c.received_amount)}을 기록했어요`}. 아직 해결이 아니라 남은 금액을 계속 챙길게요.`, resolved: false, canAnswer: true, canReplan: true };
     case "not_received":
       return { stage: "not_received", tone: "coral", title: "아직 못 받았어요", sub: "받지 못한 걸로 기록했어요. 아래 순서로 다음 행동을 고를 수 있어요. 새 예정일을 받으면 다시 적어 주세요.", resolved: false, canAnswer: true, canReplan: true };
     case "later":
