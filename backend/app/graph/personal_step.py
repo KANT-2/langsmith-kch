@@ -114,6 +114,7 @@ def build_input(
     correction: bool,
     previous_artifact: bool,
     context: dict[str, Any] | None = None,
+    verified_source: bool = False,
 ) -> PersonalNoticeInput:
     """서버가 확인한 값만 넣는다. 원문(text)은 신뢰하지 않는 입력."""
     owner = f"owner:{p.pass_id}"
@@ -130,7 +131,7 @@ def build_input(
         verified_related=True,  # 지점·관련 공지 확인을 통과한 뒤에만 부른다
         verified_impact=impact_confirmed,
         remaining_sessions=remaining_sessions,
-        verified_source=True,  # 공지 원문을 서버에 저장했고 그 원문으로 판단한다
+        verified_source=verified_source,
         correction_verified=correction,  # 정정 대상 원 공지가 이 이용권에 있음 (#39 404 검사)
         previous_artifact=previous_artifact,
         evidence_gate="inform",  # 근거는 우리 검증이 맡는다. Personal은 판단만
