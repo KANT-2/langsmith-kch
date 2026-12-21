@@ -8,6 +8,9 @@ jobs:
   evaluate:
     runs-on: ubuntu-latest
     timeout-minutes: 12
+    env:
+      LANGSMITH_TRACING: "false"
+      LANGCHAIN_TRACING_V2: "false"
     steps:
       - uses: actions/checkout@v4
         with:
