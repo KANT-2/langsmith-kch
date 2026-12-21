@@ -289,8 +289,10 @@ def test_drive_files_and_import_into_intake(client):
     ids = {f["file_id"] for f in files.json()["files"]}
     assert ids == {"drv-contract-a", "drv-receipt-c"}
 
-    # file_id를 비우면 첫 PDF/이미지를 고른다
-    r = client.post("/api/connectors/drive/import", json={})
+    # 사용자가 고르지 않으면 가져오지 않는다 (Drive 임의 수집 금지)
+    none = client.post("/api/connectors/drive/import", json={})
+    assert none.status_code == 422 and none.json()["error"] == "file_selection_required"
+    r = client.post("/api/connectors/drive/import", json={"file_id": "drv-contract-a"})
     assert r.status_code == 201, r.text
     intake = r.json()
     assert intake["status"] == "draft" and intake["source"] == "drive"
@@ -512,3 +514,33 @@ def test_mcp_http_call_failure_is_502(client, monkeypatch):
     monkeypatch.setattr(app.state, "mcp_opener", boom, raising=False)
     r = client.post(f"/api/connectors/mcp/{sid}/call", json={"tool": "get_status"})
     assert r.status_code == 502 and r.json()["error"] == "mcp_call_failed"
+
+
+def test_gmail_from_header_alone_is_not_official():
+    """From 위조: DKIM 정렬이 없으면 업체 도메인이어도 공식이 아니다."""
+    from app.connectors.gmail import source_trust_for
+
+    s = "A필라테스 <notice@a-pilates.example>"
+    assert source_trust_for(s, "운영 종료", "").value == "community"
+    spoof = "mx.google.com; dkim=pass header.i=@attacker.example"
+    assert source_trust_for(s, "운영 종료", spoof).value == "community"
+    ok = "mx.google.com; dkim=pass header.d=a-pilates.example"
+    assert source_trust_for(s, "운영 종료", ok).value == "official"
+    fail = "mx.google.com; dkim=fail header.d=a-pilates.example"
+    assert source_trust_for(s, "운영 종료", fail).value == "community"
+    assert source_trust_for("x <a@gmail.com>", "휴업", ok).value == "sms"
+
+
+def test_google_connect_requests_only_selected_readonly_scope():
+    from app.connectors.google import GoogleWorkspaceProvider
+
+    ws = GoogleWorkspaceProvider("cid", "secret")
+    url = ws.authorization_url(
+        "st", "http://x/cb", "ch", scopes=("https://www.googleapis.com/auth/calendar.readonly",)
+    )
+    assert "calendar.readonly" in url and "gmail" not in url and "drive" not in url
+    assert "code_challenge_method=S256" in url and "state=st" in url
+    full = ws.authorization_url("st", "http://x/cb", "ch")
+    assert (
+        ".send" not in full and "auth%2Fgmail.modify" not in full and "calendar.events" not in full
+    )

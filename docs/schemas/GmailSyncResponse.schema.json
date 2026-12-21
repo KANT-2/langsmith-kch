@@ -32,7 +32,8 @@
         "source_trust": {
           "enum": [
             "official",
-            "sms"
+            "sms",
+            "community"
           ],
           "title": "Source Trust",
           "type": "string"

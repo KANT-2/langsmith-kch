@@ -15,15 +15,6 @@ from app.passes import ocr
 from app.passes import registration as reg
 
 
-def _pick_file(files: list[dict[str, Any]]) -> dict[str, Any] | None:
-    for f in files:
-        name = str(f.get("name") or "").lower()
-        ext = ("." + name.rsplit(".", 1)[-1]) if "." in name else ""
-        if ext in ocr.ALLOWED_EXTENSIONS:
-            return f
-    return None
-
-
 def import_file(
     store,
     provider,
@@ -35,12 +26,9 @@ def import_file(
     pass_id: str | None = None,
 ) -> dict[str, Any]:
     """Drive 파일 1개를 이용권 인식 초안으로 등록한다. 초안 dict(저장 완료)를 돌려준다."""
-    if file_id is None:
-        files = provider.list_drive_files(access_token, max_results=20)
-        picked = _pick_file(files)
-        if picked is None:
-            raise WorkspaceError("가져올 수 있는 PDF·이미지 파일이 없어요", 404, "file_not_found")
-        file_id = str(picked["file_id"])
+    if not file_id:
+        # 사용자가 고른 파일만 가져온다. 목록에서 임의로 골라 내려받지 않는다
+        raise WorkspaceError("가져올 파일을 먼저 골라 주세요", 422, "file_selection_required")
     filename, content_type, data = provider.download_drive_file(
         access_token, file_id, max_bytes=max_bytes
     )

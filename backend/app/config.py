@@ -90,6 +90,8 @@ class Settings(BaseSettings):
     voice_tts_model: str = "gpt-4o-mini-tts"
     voice_tts_voice: str = "alloy"
     # auto: 키 있으면 OpenAI·없으면 stub / local: faster-whisper + MeloTTS (선택 설치) / stub
+    # 국가법령정보 Open API (DRF) OC 값. 비우면 호출하지 않고 검증 코퍼스만 쓴다
+    law_api_oc: str = ""
     voice_provider: Literal["auto", "openai", "local", "stub"] = "auto"
     voice_local_stt_model: str = "small"  # tiny·base·small·medium (CPU int8)
     voice_local_device: str = "cpu"

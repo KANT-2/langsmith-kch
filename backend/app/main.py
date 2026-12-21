@@ -15,6 +15,7 @@ from app.api import (
     cooldowns,
     goals,
     internal,
+    law,
     loans,
     memory,
     notices,
@@ -150,6 +151,7 @@ for r in (
     internal.router,
     voice.router,
     goals.router,
+    law.router,
     connectors.router,
 ):
     app.include_router(r)

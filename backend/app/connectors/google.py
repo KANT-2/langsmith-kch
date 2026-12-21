@@ -29,6 +29,12 @@ GMAIL_API = "https://gmail.googleapis.com/gmail/v1/users/me"
 CALENDAR_API = "https://www.googleapis.com/calendar/v3/calendars/primary/events"
 DRIVE_API = "https://www.googleapis.com/drive/v3/files"
 
+# 기능별로 따로 동의받는다 (incremental authorization). 쓰기 범위는 요청하지 않는다
+CAPABILITY_SCOPES = {
+    "gmail": "https://www.googleapis.com/auth/gmail.readonly",
+    "calendar": "https://www.googleapis.com/auth/calendar.readonly",
+    "drive": "https://www.googleapis.com/auth/drive.readonly",
+}
 WORKSPACE_SCOPES = (
     "https://www.googleapis.com/auth/gmail.readonly",
     "https://www.googleapis.com/auth/calendar.readonly",
@@ -53,7 +59,11 @@ class WorkspaceProvider(ABC):
 
     @abstractmethod
     def authorization_url(
-        self, state: str, redirect_uri: str, code_challenge: str | None = None
+        self,
+        state: str,
+        redirect_uri: str,
+        code_challenge: str | None = None,
+        scopes: tuple[str, ...] | None = None,
     ) -> str: ...
 
     @abstractmethod
@@ -112,13 +122,17 @@ class GoogleWorkspaceProvider(WorkspaceProvider):
         return bool(self.client_id.strip() and self.client_secret.strip())
 
     def authorization_url(
-        self, state: str, redirect_uri: str, code_challenge: str | None = None
+        self,
+        state: str,
+        redirect_uri: str,
+        code_challenge: str | None = None,
+        scopes: tuple[str, ...] | None = None,
     ) -> str:
         params = {
             "client_id": self.client_id,
             "redirect_uri": redirect_uri,
             "response_type": "code",
-            "scope": " ".join(self.scopes),
+            "scope": " ".join(scopes or self.scopes),
             "state": state,
             "access_type": "offline",
             "include_granted_scopes": "true",
@@ -328,6 +342,9 @@ def _parse_gmail_message(msg: dict[str, Any]) -> dict[str, Any]:
         "sender": headers.get("from") or "",
         "received_at": received,
         "body": body.strip(),
+        # Google 수신 서버가 붙인 인증 결과. From 머리글은 누구나 쓸 수 있으므로
+        # 공식 여부는 이 값(DKIM 정렬)으로만 판단한다
+        "authentication_results": headers.get("authentication-results") or "",
     }
 
 
@@ -414,7 +431,11 @@ class StubWorkspaceProvider(WorkspaceProvider):
         self.subject = subject
 
     def authorization_url(
-        self, state: str, redirect_uri: str, code_challenge: str | None = None
+        self,
+        state: str,
+        redirect_uri: str,
+        code_challenge: str | None = None,
+        scopes: tuple[str, ...] | None = None,
     ) -> str:
         query = urllib.parse.urlencode({"code": f"stub:{self.subject}", "state": state})
         sep = "&" if "?" in redirect_uri else "?"
@@ -465,6 +486,9 @@ class StubWorkspaceProvider(WorkspaceProvider):
                 "message_id": "gmail-stub-001",
                 "subject": "[A필라테스 연남점] 운영 종료 안내",
                 "sender": "A필라테스 연남점 <notice@a-pilates.example>",
+                "authentication_results": (
+                    "mx.google.com; dkim=pass header.i=@a-pilates.example; spf=pass"
+                ),
                 "received_at": (now - timedelta(days=1)).isoformat(),
                 "body": (
                     "안녕하세요 A필라테스 연남점입니다. 사정으로 12월 15일부로 운영을 종료합니다."

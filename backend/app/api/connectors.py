@@ -27,7 +27,12 @@ from app.connectors import calendar as calendar_conn
 from app.connectors import drive as drive_conn
 from app.connectors import gmail as gmail_conn
 from app.connectors import mcp, tokens
-from app.connectors.google import CAPABILITIES, WorkspaceError, make_workspace_provider
+from app.connectors.google import (
+    CAPABILITIES,
+    CAPABILITY_SCOPES,
+    WorkspaceError,
+    make_workspace_provider,
+)
 from app.passes import ocr
 from app.schemas import (
     CalendarEventsResponse,
@@ -152,14 +157,22 @@ def connectors_status(request: Request, store: Store):
 
 
 @router.get("/connectors/google/connect")
-def google_connect(request: Request, store: Store):
-    """Google 동의 화면(키가 없으면 stub 콜백)으로 보낸다. state·PKCE는 HttpOnly 쿠키에 둔다."""
+def google_connect(
+    request: Request,
+    store: Store,
+    capability: str | None = Query(default=None, pattern="^(gmail|calendar|drive)$"),
+):
+    """Google 동의 화면(키가 없으면 stub 콜백)으로 보낸다. state·PKCE는 HttpOnly 쿠키에 둔다.
+
+    capability를 주면 그 기능의 읽기 전용 범위만 요청한다(기능별 동의).
+    """
     ws = _workspace(request)
     if not getattr(ws, "configured", True):
         return _err(503, "oauth_not_configured", "Google 연결 설정이 아직 없어요")
     state = secrets.token_urlsafe(24)
     verifier, challenge = new_pkce_pair()
-    url = ws.authorization_url(state, _callback_url(request), challenge)
+    scopes = (CAPABILITY_SCOPES[capability],) if capability else None
+    url = ws.authorization_url(state, _callback_url(request), challenge, scopes=scopes)
     response = RedirectResponse(url, status_code=302)
     _set_state_cookie(response, f"{state}.{verifier}")
     return response

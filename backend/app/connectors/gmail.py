@@ -46,8 +46,26 @@ def looks_like_notice(text: str) -> bool:
     return bool(_NOTICE_RE.search(text or ""))
 
 
-def source_trust_for(sender: str, subject: str) -> NoticeSourceTrust:
-    """보낸이 주소로 공식(official)인지 문자 전달(sms)인지 나눈다."""
+_DKIM_PASS = re.compile(r"dkim=pass[^;]*?header\.(?:i=@?|d=)([a-z0-9.\-]+)", re.I)
+
+
+def dkim_aligned(sender_domain: str, authentication_results: str) -> bool:
+    """수신 서버의 DKIM 서명 도메인이 보낸이 도메인과 같거나 상위 도메인인지."""
+    for d in _DKIM_PASS.findall(authentication_results or ""):
+        d = d.lower().strip(".")
+        if sender_domain == d or sender_domain.endswith("." + d):
+            return True
+    return False
+
+
+def source_trust_for(
+    sender: str, subject: str, authentication_results: str | None = None
+) -> NoticeSourceTrust:
+    """메일은 신뢰할 수 없는 외부 입력이다. 공식(official)은 업체 도메인 + DKIM 정렬일 때만.
+
+    From 머리글만으로는 공식으로 보지 않는다(위조 가능) → 인증 결과가 없거나 맞지 않으면
+    community(공식 근거 없음 → HOLD 쪽). 문자 전달·개인 메일은 sms.
+    """
     raw = f"{sender or ''} {subject or ''}".lower()
     if "sms" in raw or "mms" in raw or "[문자]" in raw or "문자전달" in raw or "문자 전달" in raw:
         return NoticeSourceTrust.SMS
@@ -57,6 +75,8 @@ def source_trust_for(sender: str, subject: str) -> NoticeSourceTrust:
     domain = match.group(1).strip(">.")
     if domain in _FREEMAIL_DOMAINS or domain.endswith(".local"):
         return NoticeSourceTrust.SMS
+    if not dkim_aligned(domain, authentication_results or ""):
+        return NoticeSourceTrust.COMMUNITY
     return NoticeSourceTrust.OFFICIAL
 
 
@@ -113,7 +133,7 @@ async def sync_gmail(
         sender = str(msg.get("sender") or "")
         body = str(msg.get("body") or "")
         text = f"{subject}\n{body}"
-        trust = source_trust_for(sender, subject)
+        trust = source_trust_for(sender, subject, str(msg.get("authentication_results") or ""))
         received_at = _parse_dt(msg.get("received_at"))
         base = {
             "message_id": message_id,

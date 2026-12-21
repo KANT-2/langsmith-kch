@@ -13,7 +13,8 @@ from pydantic import AwareDatetime, Field
 
 from .common import Schema
 
-SourceTrust = Literal["official", "sms"]
+# community: 업체 도메인이지만 DKIM 정렬이 확인되지 않은 메일 (공식 아님 → HOLD 쪽)
+SourceTrust = Literal["official", "sms", "community"]
 MCPTransport = Literal["http", "stub"]
 MCPRisk = Literal["read", "write", "destructive"]
 
