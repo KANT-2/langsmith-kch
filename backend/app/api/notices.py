@@ -22,8 +22,8 @@ class NoticeIn(BaseModel):
     branch_text: str | None = None
     corrects_notice_id: str | None = None
     received_at: datetime | None = None
-    # 소식 출처 신뢰도: official(공식) 기본, sms(공유 문자), community(커뮤니티 글)
-    source_trust: SourceTrust = SourceTrust.OFFICIAL
+    # 기존 수동 입력은 호환 유지, 문자 채널은 출처 미지정 시 SMS로 분류한다.
+    source_trust: SourceTrust | None = None
 
 
 class NoticeAccepted(BaseModel):
@@ -58,7 +58,8 @@ def post_notice(
             received_at=data.received_at or now(),
             body=data.body,
             corrects_notice_id=data.corrects_notice_id,
-            source_trust=data.source_trust,
+            source_trust=data.source_trust
+            or (SourceTrust.SMS if data.channel is NoticeChannel.SMS else SourceTrust.OFFICIAL),
         )
         case_id = store.accept_notice(notice, data.pass_id)
     background.add_task(
