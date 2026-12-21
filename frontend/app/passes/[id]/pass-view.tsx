@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { ProductShell } from "@/components/product-shell";
+import { SourceClaims } from "@/components/source-claims";
 import { Chip, Dec, Kv, Peek, SecT, man } from "@/components/td/ui";
 import { api, errorMessage, v15 } from "@/lib/api";
 import type { Case, Pass } from "@/lib/types";
@@ -49,6 +50,7 @@ export function PassDetail({ id }: { id: string }) {
       <Kv k="계약서 조항" v={`${p.contract.clauses?.length ?? 0}개`} icon="file" />
     </div>
     <Link className="btn ghost sm mt-12" href={`/passes/${encodeURIComponent(p.pass_id)}/edit`}>이용권 정보 고치기</Link>
+    <SourceClaims passId={p.pass_id} />
     <SecT title="이 약속의 기록" more="전체" href="/records" />
     {data.cases.length ? <ul className="tl">{data.cases.map(c => <li key={c.case_id}><span className={`dot ${c.decision === "HOLD" ? "hold" : "done"}`} /><div>
       <Link href={`/cases/${encodeURIComponent(c.case_id)}`}><b>{c.summary}</b></Link>
