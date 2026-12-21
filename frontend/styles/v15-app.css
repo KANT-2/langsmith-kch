@@ -158,8 +158,9 @@
 .td .seg :is(button,a)[aria-pressed=true]{background:#fff;color:var(--forest-800);box-shadow:var(--sh-1)}
 .td .filters{display:flex;gap:8px;overflow-x:auto;padding:2px var(--g) 6px;margin:0 calc(var(--g)*-1);scrollbar-width:none}
 .td .filters::-webkit-scrollbar{display:none}
-/* 칩이 화면 끝에서 잘리지 않게 두 줄로 (처리 기록처럼 칩이 많은 곳) */
-.td .filters.wrap{flex-wrap:wrap;overflow:visible;row-gap:8px;margin:24px 0 0;padding:2px 0 6px}
+/* 처리 기록 칩: 한 줄 유지. 칩을 조금 작게 하고, 오른쪽 끝은 흐리게 해서 옆으로 밀 수 있다는 게 보이게 */
+.td .filters.wrap{margin-top:24px;gap:6px;-webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 28px),transparent);mask-image:linear-gradient(90deg,#000 calc(100% - 28px),transparent);padding-right:calc(var(--g) + 20px)}
+.td .filters.wrap :is(button,a){padding:0 13px;font-size:13.5px}
 .td .filters :is(button,a){height:36px;padding:0 15px;border-radius:999px;background:#fff;border:1px solid var(--line);font-size:14px;font-weight:700;color:var(--ink-3);white-space:nowrap;flex:none}
 .td .filters :is(button,a)[aria-pressed=true],.td .filters :is(button,a)[aria-selected=true]{background:var(--forest-700);border-color:var(--forest-700);color:#fff}
 .td .list{background:#fff;border-radius:var(--r-lg);box-shadow:var(--sh-1);border:1px solid rgba(227,231,221,.7);overflow:hidden}
