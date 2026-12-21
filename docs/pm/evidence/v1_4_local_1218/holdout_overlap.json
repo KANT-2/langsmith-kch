@@ -1,0 +1,7 @@
+{
+  "holdout_rows": 6,
+  "development_rows": 44,
+  "holdout_groups": 3,
+  "findings": [],
+  "manual_semantic_review_required": true
+}

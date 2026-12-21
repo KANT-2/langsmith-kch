@@ -1,0 +1,729 @@
+diff --git a/backend/app/agents/personal_contract.py b/backend/app/agents/personal_contract.py
+index f13acdb..656c02c 100644
+--- a/backend/app/agents/personal_contract.py
++++ b/backend/app/agents/personal_contract.py
+@@ -103,7 +103,7 @@ def deadline_facts(
+             "tone": p.tone if confirmed else None,
+         },
+         "confirmed_default_tone": (
+-            profile.default_tone if profile and default_tone_confirmed else None
++            profile.default_tone if profile and default_tone_confirmed is True else None
+         ),
+         "declined_cycles": list(declined_cycles),
+         "responded_cycles": list(responded_cycles),
+diff --git a/backend/app/agents/personal_policy.py b/backend/app/agents/personal_policy.py
+index 1ce6619..e6d94df 100644
+--- a/backend/app/agents/personal_policy.py
++++ b/backend/app/agents/personal_policy.py
+@@ -185,6 +185,18 @@ def evaluate(facts: dict) -> Plan:
+             return _hold("impact_unknown", "약속에 실제 영향이 있는지 확인해 주세요.")
+         return _hold("citation_not_verified", "공지 분류와 근거 검증을 완료해 주세요.")
+     if facts.get("completed"):
++        if kind == "repayment":
++            balance = facts.get("verified_balance")
++            contradictory = (
++                facts.get("repayment_verified") is True and type(balance) is int and balance > 0
++            )
++            if facts.get("evidence_conflict") is True or contradictory:
++                return Plan(
++                    "HOLD",
++                    "evidence_conflict",
++                    ("상환 증빙을 다시 확인해 주세요.",),
++                    invalidate_previous=True,
++                )
+         return _silent("already_completed")
+     if facts.get("inactive"):
+         return _silent("inactive_agreement")
+@@ -217,9 +229,8 @@ def evaluate(facts: dict) -> Plan:
+     if facts.get("evidence_conflict"):
+         return _hold("evidence_conflict", "상환 금액과 증빙을 비교해 주세요.")
+     if kind == "deadline":
+-        if facts.get("payment_check_required") is True:
+-            return _hold("payment_check_required", "입금 증빙을 확인해 주세요.")
+-        if preference.get("reminder_enabled") is not True:
++        payment_check = facts.get("payment_check_required") is True
++        if preference.get("reminder_enabled") is not True and not payment_check:
+             return _silent("reminder_off")
+         if type(facts.get("terms_version")) is not int or facts["terms_version"] < 1:
+             return _hold("missing_terms", "현재 약속 버전을 확인해 주세요.")
+@@ -232,6 +243,8 @@ def evaluate(facts: dict) -> Plan:
+             return _silent("already_responded")
+         if key in map(tuple, facts.get("sent_cycles", [])):
+             return _silent("duplicate_event")
++        if payment_check:
++            return _hold("payment_check_required", "입금 증빙을 확인해 주세요.")
+         try:
+             timestamp = datetime.fromisoformat(facts["as_of"])
+             if timestamp.utcoffset() is None:
+diff --git a/backend/app/api/approvals.py b/backend/app/api/approvals.py
+index fb8558a..3d7c3c9 100644
+--- a/backend/app/api/approvals.py
++++ b/backend/app/api/approvals.py
+@@ -6,11 +6,11 @@
+ - 409 already_sent  이미 모의 발송된 요청서를 거절하려 함
+ - 409 not_editable  발송·거절된 요청서를 고치려 함
+ - 409 busy          같은 이용권의 새 공지를 처리 중. retry_after_s 뒤 다시 (사건 SSE가 끝나면)
+-- 409 incomplete    근거 인용이 없거나 missing_info가 남음 (설정 ALLOW_INCOMPLETE_APPROVAL로 해제)
++- 409 incomplete    근거 인용이 없거나 missing_info가 남음
+ - 422 banned_words  쓰지 않는 말 (words), invalid_body 빈 본문·너무 김 (max_length)
+ """
+ 
+-from fastapi import APIRouter, HTTPException, Request
++from fastapi import APIRouter, HTTPException
+ from fastapi.responses import JSONResponse
+ from pydantic import BaseModel
+ 
+@@ -49,9 +49,9 @@ def get_draft(draft_id: str, store: Store) -> Draft:
+ 
+ 
+ @router.post("/{draft_id}/approve", response_model=Draft)
+-def approve(draft_id: str, store: Store, request: Request):
++def approve(draft_id: str, store: Store):
+     """보내는 값 없음. 두 번 눌러도 같은 결과, 모의 발송함 1건."""
+-    return _call(service.approve, store, draft_id, request.app.state.allow_incomplete)
++    return _call(service.approve, store, draft_id, False)  # v1.4 P01/P07: no demo bypass on HTTP
+ 
+ 
+ @router.post("/{draft_id}/reject", response_model=Draft)
+diff --git a/backend/app/api/notices.py b/backend/app/api/notices.py
+index bedd6c0..0f3ba4b 100644
+--- a/backend/app/api/notices.py
++++ b/backend/app/api/notices.py
+@@ -60,7 +60,8 @@ def post_notice(
+         data.pass_id,
+         request.app.state.step_delay,
+         getattr(request.app.state, "classifier", None),
+-        getattr(request.app.state, "writer", None),  # #15 작성기 머지 후 main.py에서 설정
++        getattr(request.app.state, "writer", None),
++        getattr(request.app.state, "reviewed_notice_evidence", None),
+     )
+     return NoticeAccepted(
+         notice_id=notice.notice_id,
+diff --git a/backend/app/graph/notice_graph.py b/backend/app/graph/notice_graph.py
+index 3d7edde..d5e6d58 100644
+--- a/backend/app/graph/notice_graph.py
++++ b/backend/app/graph/notice_graph.py
+@@ -27,6 +27,7 @@ from app.approval import snapshot
+ from app.approval.store import InMemoryStore, SessionClosed, new_id, now
+ from app.schemas import (
+     Case,
++    Citation,
+     Decision,
+     Draft,
+     DraftStatus,
+@@ -44,6 +45,7 @@ from app.verify.money import summarize
+ from app.verify.routes import plan_routes
+ 
+ from .classify import ClassifiedBy, Classifier, negated, rule_classifier
++from .reviewed_notice import ReviewedEvidence, ReviewedEvidenceLoader
+ from .writer import DraftWriter, template_writer, write
+ 
+ S = ProgressStep
+@@ -154,6 +156,7 @@ class Deps:
+     delay: float
+     classifier: Classifier
+     writer: DraftWriter = template_writer
++    lookup_evidence: ReviewedEvidenceLoader | None = None
+ 
+ 
+ class State(TypedDict, total=False):
+@@ -163,6 +166,8 @@ class State(TypedDict, total=False):
+     unclear: bool  # 본문에 다른 지점 같은 낱말 → HOLD
+     cls: NoticeClassification
+     correction: list[ReasonCode]
++    evidence: ReviewedEvidence
++    citations: list[Citation]
+     superseded: str | None
+     done: bool  # 판정이 나서 끝
+ 
+@@ -215,11 +220,31 @@ async def precheck(st: State, config: RunnableConfig) -> State:
+     store = d.store
+     with store.lock:
+         p, n = _pass(store, pass_id), _notice(store, st["notice_id"])
++    evidence = (
++        await asyncio.to_thread(d.lookup_evidence, n, p)
++        if d.lookup_evidence is not None
++        else ReviewedEvidence()
++    )
++    with store.lock:
++        corrected = (
++            store.case_for_notice(pass_id, n.corrects_notice_id) if n.corrects_notice_id else None
++        )
++        valid_correction = corrected is not None and evidence.correction_confirmed is True
+         h = snapshot.notice_hash(n)
+         store.record(RecordKind.NOTICE_RECEIVED, f"공지 {n.notice_id} 받음", case_id)
+         branch = _branch_match(p, n)
+         if branch is BranchMatch.OTHER:
+             pre = (ReasonCode.OTHER_BRANCH, "내 지점 공지가 아니에요")
++        elif n.corrects_notice_id and not valid_correction:
++            return _finish(
++                d,
++                st,
++                Decision.HOLD,
++                [ReasonCode.EVIDENCE_CONFLICT],
++                "이 이용권의 정정 공지인지 확인해 주세요",
++            )
++        elif valid_correction:
++            pre = None  # valid corrections must reach classification and order first
+         elif store.seen_case(pass_id, h) is not None:
+             pre = (ReasonCode.DUPLICATE_NOTICE, "같은 공지를 다시 받았어요")
+         elif p.is_settled():
+@@ -246,7 +271,7 @@ async def precheck(st: State, config: RunnableConfig) -> State:
+             checklist=[f"이 공지가 {p.business.branch} 공지인지 확인해 주세요"],
+         )
+     await _step(d, case_id, S.PRECHECK_DONE)
+-    return {}
++    return {"evidence": evidence}
+ 
+ 
+ async def classify(st: State, config: RunnableConfig) -> State:
+@@ -266,6 +291,11 @@ async def classify(st: State, config: RunnableConfig) -> State:
+     if cls.notice_type in (NoticeType.CLOSURE, NoticeType.TRANSFER) and negated(
+         body, cls.notice_type
+     ):
++        if st["evidence"].correction_confirmed is True:
++            with d.store.lock:
++                notice = _notice(d.store, st["notice_id"])
++            if notice.corrects_notice_id:
++                return {"cls": cls.model_copy(update={"notice_type": NoticeType.OTHER})}
+         # 종료·승계로 읽혔지만 '폐업하지 않습니다'·'정상 운영' 같은 말이 있음 → 확인 질문.
+         # 기준 공지를 바꾸지 않으므로 기존 대기 요청서도 그대로 둔다 (리뷰 010)
+         return _finish(
+@@ -291,8 +321,23 @@ async def order(st: State, config: RunnableConfig) -> State:
+     correction = [ReasonCode.CORRECTION_RECEIVED] if n.corrects_notice_id else []
+     if _relevant(n, cls):
+         with store.lock:
++            if n.corrects_notice_id:
++                key = f"correction:{n.corrects_notice_id}:{snapshot.notice_hash(n)}"
++                if store.seen_case(pass_id, key) is not None:
++                    return _finish(
++                        d,
++                        st,
++                        Decision.SILENT,
++                        [ReasonCode.DUPLICATE_NOTICE],
++                        "같은 정정을 이미 반영했어요",
++                        classification=cls,
++                    )
++            else:
++                key = None
+             if not store.is_latest_relevant(pass_id, notice_id):
+                 return _finish(d, st, Decision.SILENT, [NEWER[0]], NEWER[1], classification=cls)
++            if key is not None:
++                store.mark_seen(pass_id, key, st["case_id"])
+             store.set_relevant_notice(pass_id, notice_id)
+             superseded = _invalidate_pending(store, pass_id, notice_id)
+             if superseded is None and n.corrects_notice_id:
+@@ -305,10 +350,49 @@ async def triage(st: State, config: RunnableConfig) -> State:
+     """요청서가 필요 없는 종류는 여기서 끝: 휴업(SILENT), 기타(SILENT), 소문(HOLD)."""
+     d, t, correction = _deps(config), st["cls"].notice_type, st["correction"]
+     if t == NoticeType.SUSPENSION:
+-        reasons = [ReasonCode.SHORT_SUSPENSION_NO_IMPACT, *correction]
+-        msg = "짧은 휴업이라 남은 횟수에 영향이 없어요"
+-        return _finish(d, st, Decision.SILENT, reasons, msg, **_common(st))
++        from app.agents.personal_classifier import Candidate
++        from app.agents.personal_notice import evaluate_notice_candidate
++
++        with d.store.lock:
++            agreement = _pass(d.store, st["pass_id"])
++        remaining = (
++            agreement.contract.total_sessions - agreement.usage.used_sessions
++            if agreement.contract.total_sessions is not None
++            and agreement.usage.used_sessions is not None
++            else None
++        )
++        evidence = st["evidence"].impact()
++        plan = evaluate_notice_candidate(
++            Candidate(
++                category="temporary_closure", rationale="verified records only", evidence_excerpt=""
++            ),
++            owner_id=agreement.member.member_id,
++            authorized_owner_id=agreement.member.member_id,
++            agreement_id=agreement.pass_id,
++            verified_related=True,
++            verified_source=True,
++            verified_impact=evidence.verified_impact,
++            remaining_sessions=remaining if remaining is not None and remaining >= 0 else None,
++        )
++        return _finish(
++            d,
++            st,
++            Decision(plan.decision),
++            [ReasonCode(plan.reason), *correction],
++            "휴업 영향 확인",
++            checklist=list(plan.checklist),
++            **_common(st),
++        )
+     if t == NoticeType.OTHER:
++        if correction:
++            return _finish(
++                d,
++                st,
++                Decision.HOLD,
++                correction,
++                "정정을 반영했어요. 새 사실로 다시 확인해 주세요.",
++                **_common(st),
++            )
+         reasons = [ReasonCode.NOT_RELEVANT, *correction]
+         return _finish(d, st, Decision.SILENT, reasons, "돈이 걸린 변화가 아니에요", **_common(st))
+     if t == NoticeType.RUMOR:
+@@ -344,8 +428,8 @@ async def contract(st: State, config: RunnableConfig) -> State:
+ 
+ async def rules_search(st: State, config: RunnableConfig) -> State:
+     """근거 검색 자리. 데이터 파트의 RAG(app/rag)가 연결되면 여기서 인용을 채운다."""
+-    await _step(_deps(config), st["case_id"], S.RULES_SEARCH, "근거 검색 연결 전")
+-    return {}
++    await _step(_deps(config), st["case_id"], S.RULES_SEARCH, "검증된 근거 확인")
++    return {"citations": st["evidence"].for_writer()}
+ 
+ 
+ async def draft(st: State, config: RunnableConfig) -> State:
+@@ -355,6 +439,21 @@ async def draft(st: State, config: RunnableConfig) -> State:
+     with store.lock:
+         p = _pass(store, pass_id)
+     money = summarize(p)
++    citations = st.get("citations", [])
++    if len(citations) < 3:
++        with store.lock:
++            if store.relevant_notice_of(pass_id) != notice_id:
++                return _finish(d, st, Decision.SILENT, [NEWER[0]], NEWER[1], **common)
++            return _finish(
++                d,
++                st,
++                Decision.HOLD,
++                [ReasonCode.CITATION_NOT_VERIFIED, *st["correction"]],
++                "계약과 이용 기록은 확인했어요. 검증된 근거가 부족해 요청서를 만들지 않았어요.",
++                money=money,
++                checklist=["관련 원문 근거 확인"],
++                **common,
++            )
+     plan = plan_routes(p)
+     routes = list(plan.routes)
+     if cls.notice_type == NoticeType.TRANSFER:
+@@ -384,10 +483,11 @@ async def draft(st: State, config: RunnableConfig) -> State:
+         routes=routes,
+         excluded_routes=plan.excluded,
+         checklist=plan.checklist,
++        citations=citations,
+     )
+     # 작성기(검사·재작성 포함)는 lock 밖에서. 실패하면 요청서 없이 HOLD → 승인·발송 불가 (S01-V06)
+     res = await write(d.writer, inp)
+-    if not res.ok or res.output is None:
++    if not res.ok or res.output is None or any(not w.citation_ids for w in res.output.drafts):
+         # 재확인과 저장을 한 lock 구간에서 (RLock이라 _finish가 다시 잡아도 됨). 그사이 정정이
+         # 처리돼 옛 사건이 HOLD로 남는 경합을 막는다 (리뷰 010 재리뷰 2)
+         with store.lock:
+@@ -475,8 +575,11 @@ async def run(
+     delay: float,
+     classifier: Classifier | None = None,
+     writer: DraftWriter | None = None,
++    lookup_evidence: ReviewedEvidenceLoader | None = None,
+ ) -> None:
+-    deps = Deps(store, delay, classifier or rule_classifier, writer or template_writer)
++    deps = Deps(
++        store, delay, classifier or rule_classifier, writer or template_writer, lookup_evidence
++    )
+     try:
+         await GRAPH.ainvoke(
+             {"case_id": case_id, "notice_id": notice_id, "pass_id": pass_id},
+diff --git a/backend/app/graph/reviewed_notice.py b/backend/app/graph/reviewed_notice.py
+new file mode 100644
+index 0000000..71a9d4c
+--- /dev/null
++++ b/backend/app/graph/reviewed_notice.py
+@@ -0,0 +1,59 @@
++"""Server-owned inputs for PM confirmation gates. No fields originate in public notice JSON."""
++
++from collections.abc import Callable
++from dataclasses import dataclass
++
++from app.agents.personal_impact import ImpactFacts, verify_suspension_impact
++from app.schemas import Citation, Notice, Pass
++
++
++@dataclass(frozen=True)
++class SourceEvidence:
++    citation: Citation
++    matched_source_excerpt: str
++
++
++@dataclass(frozen=True)
++class ReviewedEvidence:
++    citations: tuple[SourceEvidence, ...] = ()
++    reservations_in_period: int | None = None
++    usage_blocked: bool | None = None
++    expires_within_period: bool | None = None
++    verified_no_agreement_impact: bool = False
++    correction_confirmed: bool = False
++
++    def for_writer(self) -> list[Citation]:
++        """Only exact source matches supplied by a trusted and relevance-checked resolver."""
++        result = {}
++        seen_spans = set()
++        for item in self.citations:
++            c = item.citation
++            span = (c.source_id.strip(), c.source_version, c.article.strip(), c.quote.strip())
++            if (
++                not all((span[0], span[1], span[2], span[3], c.citation_id.strip()))
++                or span[3] not in item.matched_source_excerpt
++                or span in seen_spans
++                or c.citation_id in result
++            ):
++                return []
++            seen_spans.add(span)
++            result[c.citation_id] = c
++        return list(result.values())
++
++    def impact(self) -> ImpactFacts:
++        evidence = verify_suspension_impact(
++            notice_text="",
++            notice_is_official=False,
++            reservations_in_period=self.reservations_in_period,
++            usage_blocked=self.usage_blocked,
++            expires_within_period=self.expires_within_period,
++        )
++        if self.verified_no_agreement_impact is True:
++            if evidence.verified_impact is True:
++                return ImpactFacts(None, (*evidence.sources, "verified_no_impact"), conflict=True)
++            return ImpactFacts(False, ("verified_no_impact",))
++        return evidence
++
++
++# The host is responsible for authentication, source relevance and trustworthy record access.
++ReviewedEvidenceLoader = Callable[[Notice, Pass], ReviewedEvidence]
+diff --git a/backend/tests/test_personal_policy_p04_p06.py b/backend/tests/test_personal_policy_p04_p06.py
+new file mode 100644
+index 0000000..d41e4f9
+--- /dev/null
++++ b/backend/tests/test_personal_policy_p04_p06.py
+@@ -0,0 +1,81 @@
++"""Deadline, preference, and repayment regressions outside the 93-case pack."""
++
++import unittest
++
++from app.agents.personal_policy import cycle_key, evaluate
++
++D0 = dict(
++    owner_id="o",
++    authorized_owner_id="o",
++    agreement_id="a",
++    kind="deadline",
++    principal=1000000,
++    due_on="2027-01-25",
++    terms_version=1,
++    interest_kind="none_explicit",
++    interest_basis="verified",
++    as_of="2027-01-25T09:00:00+09:00",
++    trigger_offset=0,
++)
++
++
++class PolicyRegressions(unittest.TestCase):
++    def test_unknown_d0_is_not_delinquency(self):
++        plan = evaluate(D0)
++        self.assertEqual(
++            (plan.decision, plan.reason, plan.artifact_kind), ("SILENT", "reminder_off", None)
++        )
++        plan = evaluate(dict(D0, payment_check_required=True))
++        self.assertEqual(
++            (plan.decision, plan.reason, plan.artifact_kind),
++            ("HOLD", "payment_check_required", None),
++        )
++
++    def test_d0_check_respects_cycle_suppression_even_after_tone_change(self):
++        key = cycle_key("o", "a", 1, "2027-01-25")
++        for name, reason in (
++            ("declined_cycles", "declined_this_cycle"),
++            ("responded_cycles", "already_responded"),
++            ("sent_cycles", "duplicate_event"),
++        ):
++            with self.subTest(name=name):
++                data = dict(
++                    D0,
++                    payment_check_required=True,
++                    preference=dict(
++                        confirmed=True, reminder_enabled=True, reminder_days=0, tone="warm"
++                    ),
++                    **{name: [key]},
++                )
++                plan = evaluate(data)
++                self.assertEqual((plan.decision, plan.reason), ("SILENT", reason))
++                self.assertEqual(evaluate(dict(data, terms_version=2)).decision, "HOLD")
++
++    def test_completed_reopened_only_for_verified_contradiction(self):
++        facts = dict(D0, kind="repayment", completed=True)
++        self.assertEqual(evaluate(dict(facts, verified_balance=100)).reason, "already_completed")
++        plan = evaluate(dict(facts, repayment_verified=True, verified_balance=100))
++        self.assertEqual((plan.decision, plan.reason), ("HOLD", "evidence_conflict"))
++        self.assertTrue(plan.invalidate_previous)
++
++    def test_zero_without_two_confirmations_stays_on_hold(self):
++        plan = evaluate(dict(D0, kind="repayment", repayment_verified=True, verified_balance=0))
++        self.assertEqual((plan.decision, plan.reason), ("HOLD", "waiting_other_confirmation"))
++
++    def test_default_tone_requires_explicit_boolean_confirmation(self):
++        from test_personal_contract import objects
++
++        from app.agents.personal_contract import deadline_facts
++
++        event, loan, profile = objects()
++        self.assertIsNone(
++            deadline_facts(
++                event, loan, profile, authorized_owner_id="owner", default_tone_confirmed="false"
++            )["confirmed_default_tone"]
++        )
++        self.assertEqual(
++            deadline_facts(
++                event, loan, profile, authorized_owner_id="owner", default_tone_confirmed=True
++            )["confirmed_default_tone"],
++            "plain",
++        )
+diff --git a/backend/tests/test_pm_policies_v14_candidate.py b/backend/tests/test_pm_policies_v14_candidate.py
+new file mode 100644
+index 0000000..3bb7cc6
+--- /dev/null
++++ b/backend/tests/test_pm_policies_v14_candidate.py
+@@ -0,0 +1,224 @@
++"""Candidate-only P01–P03/P07 HTTP regression. All reviewed evidence is synthetic."""
++
++from pathlib import Path
++
++import pytest
++from fastapi.testclient import TestClient
++from starlette.datastructures import State
++
++from app.graph.classify import rule_classifier
++from app.graph.reviewed_notice import ReviewedEvidence, SourceEvidence
++from app.graph.writer import template_writer
++from app.main import app
++from app.schemas import Citation
++from app.session import SessionCreateLimiter, SessionRegistry
++
++CLOSURE = "A필라테스 연남점 공식 공지입니다. 12월 15일부터 영업을 종료합니다."
++SUSPENSION = "A필라테스 연남점 이틀 휴업합니다. 예약 취소가 확정되었습니다."
++
++
++@pytest.fixture
++def client(monkeypatch):
++    monkeypatch.setenv("FIXTURES_DIR", str(Path(__file__).with_name("fixtures")))
++    monkeypatch.setenv("OPENAI_API_KEY", "")
++    monkeypatch.setenv("LANGSMITH_TRACING", "false")
++    monkeypatch.setenv("ALLOW_INCOMPLETE_APPROVAL", "false")
++    monkeypatch.setenv("STUB_STEP_DELAY_S", "0")
++
++    root = Path(__file__).with_name("fixtures")
++    monkeypatch.setattr(
++        app,
++        "state",
++        State(
++            {
++                "sessions": SessionRegistry(root, 3600, 100),
++                "session_limiter": SessionCreateLimiter(100, 60),
++                "allow_incomplete": False,
++                "step_delay": 0,
++                "classifier": rule_classifier,
++            }
++        ),
++    )
++    with TestClient(app) as c:
++        assert c.get("/health").json()["openai_configured"] is False
++        assert c.post("/api/session").status_code == 201
++        yield c
++
++
++def call(c, body=CLOSURE, **extra):
++    accepted = c.post("/api/notices", json={"pass_id": "pass-a", "body": body, **extra})
++    assert accepted.status_code == 202
++    ids = accepted.json()
++    case = c.get(ids["case_url"]).raise_for_status().json()
++    drafts = c.get(ids["case_url"] + "/drafts").raise_for_status().json()
++    return ids, case, drafts
++
++
++def quotes():
++    snippets = ["가상 계약 확인 문장 A", "가상 이용 기록 문장 B", "가상 결제 기록 문장 C"]
++    return tuple(
++        SourceEvidence(
++            Citation(
++                citation_id=str(i),
++                source_id="synthetic",
++                article=f"fixture-{i}",
++                quote=text,
++                source_version="fixture-1",
++            ),
++            text,
++        )
++        for i, text in enumerate(snippets)
++    )
++
++
++def good_writer(inp):
++    outcome = template_writer(inp)
++    for draft in outcome.output.drafts:
++        draft.citation_ids = [c.citation_id for c in inp.citations]
++        draft.missing_info = []
++    return outcome
++
++
++def test_p01_facts_are_available_without_creating_draft(client, monkeypatch):
++    def forbidden(_inp):
++        pytest.fail("writer must not run without verified citations")
++
++    monkeypatch.setattr(app.state, "writer", forbidden, raising=False)
++    _, case, drafts = call(client)
++    assert case["decision"] == "HOLD"
++    assert case["reasons"] == ["citation_not_verified"]
++    assert case["money"]["unused_value"] == 1_920_000
++    assert case["money"]["remaining_installment_principal"] == 1_600_000
++    assert not drafts and not case["draft_ids"]
++    assert client.get("/api/outbox").json() == []
++
++
++def test_p01_wrong_source_excerpt_cannot_fill_the_gate(client, monkeypatch):
++    bad = quotes()[:2] + (SourceEvidence(quotes()[2].citation, "다른 원문"),)
++    monkeypatch.setattr(
++        app.state,
++        "reviewed_notice_evidence",
++        lambda *_: ReviewedEvidence(citations=bad),
++        raising=False,
++    )
++    _, case, drafts = call(client)
++    assert case["reasons"] == ["citation_not_verified"] and not drafts
++
++
++def test_p02_verified_correction_beats_same_body_and_replay_stays_silent(client, monkeypatch):
++    monkeypatch.setattr(app.state, "writer", good_writer, raising=False)
++    monkeypatch.setattr(
++        app.state,
++        "reviewed_notice_evidence",
++        lambda notice, _: ReviewedEvidence(
++            citations=quotes(), correction_confirmed=bool(notice.corrects_notice_id)
++        ),
++        raising=False,
++    )
++    original, _, drafts = call(client)
++    _, corrected, new_drafts = call(client, corrects_notice_id=original["notice_id"])
++    assert corrected["supersedes_case_id"] == original["case_id"]
++    assert "correction_received" in corrected["reasons"] and len(new_drafts) == 2
++    stale = client.post(f"/api/drafts/{drafts[0]['draft_id']}/approve")
++    assert stale.status_code == 409 and stale.json()["error"] == "stale"
++    _, replay, duplicates = call(client, corrects_notice_id=original["notice_id"])
++    assert replay["decision"] == "SILENT" and not duplicates
++    assert client.get("/api/outbox").json() == []
++
++
++def test_p02_unconfirmed_correction_does_not_invalidate_pending(client, monkeypatch):
++    monkeypatch.setattr(app.state, "writer", good_writer, raising=False)
++    monkeypatch.setattr(
++        app.state,
++        "reviewed_notice_evidence",
++        lambda *_: ReviewedEvidence(citations=quotes()),
++        raising=False,
++    )
++    original, _, drafts = call(client)
++    _, claimed, new_drafts = call(client, corrects_notice_id=original["notice_id"])
++    assert claimed["decision"] == "HOLD" and not new_drafts
++    assert client.get(f"/api/drafts/{drafts[0]['draft_id']}").json()["status"] == "pending_approval"
++
++
++@pytest.mark.parametrize(
++    ("record", "decision"),
++    [
++        (ReviewedEvidence(), "HOLD"),
++        (ReviewedEvidence(reservations_in_period=1), "ACTION"),
++        (ReviewedEvidence(verified_no_agreement_impact=True), "SILENT"),
++        (ReviewedEvidence(reservations_in_period=1, verified_no_agreement_impact=True), "HOLD"),
++    ],
++)
++def test_p03_text_does_not_decide_suspension(record, decision, client, monkeypatch):
++    monkeypatch.setattr(app.state, "reviewed_notice_evidence", lambda *_: record, raising=False)
++    _, case, drafts = call(client, SUSPENSION)
++    assert case["decision"] == decision
++    assert not drafts and client.get("/api/outbox").json() == []
++
++
++def test_p07_latest_eligible_draft_replayed_results_in_one_simulated_outbox(client, monkeypatch):
++    monkeypatch.setattr(app.state, "writer", good_writer, raising=False)
++    monkeypatch.setattr(
++        app.state,
++        "reviewed_notice_evidence",
++        lambda *_: ReviewedEvidence(citations=quotes()),
++        raising=False,
++    )
++    _, _, drafts = call(client)
++    path = f"/api/drafts/{drafts[0]['draft_id']}"
++    new = client.put(path, json={"body": "기존 이용 내역의 확인을 요청드립니다."})
++    assert new.status_code == 201
++    stale = client.post(path + "/approve")
++    assert stale.status_code == 409 and stale.json()["error"] == "stale"
++    current = f"/api/drafts/{new.json()['draft_id']}/approve"
++    assert [client.post(current).status_code for _ in range(3)] == [200, 200, 200]
++    outbox = client.get("/api/outbox").json()
++    assert len(outbox) == 1 and outbox[0]["draft_id"] == new.json()["draft_id"]
++
++
++def test_p02_confirmed_retraction_invalidates_even_if_new_legal_evidence_missing(
++    client, monkeypatch
++):
++    monkeypatch.setattr(app.state, "writer", good_writer, raising=False)
++    monkeypatch.setattr(
++        app.state,
++        "reviewed_notice_evidence",
++        lambda n, _: (
++            ReviewedEvidence(correction_confirmed=True)
++            if n.corrects_notice_id
++            else ReviewedEvidence(citations=quotes())
++        ),
++        raising=False,
++    )
++    original, _, drafts = call(client)
++    _, corrected, new_drafts = call(
++        client,
++        "A필라테스 연남점 공식 정정: 폐업하지 않고 정상 운영합니다.",
++        corrects_notice_id=original["notice_id"],
++    )
++    assert corrected["supersedes_case_id"] == original["case_id"]
++    assert corrected["decision"] == "HOLD" and not new_drafts
++    response = client.post(f"/api/drafts/{drafts[0]['draft_id']}/approve")
++    assert response.status_code == 409 and response.json()["error"] == "stale"
++
++
++def test_p07_http_cannot_approve_incomplete_legacy_draft_in_demo_mode(client, monkeypatch):
++    def incomplete_writer(inp):
++        result = good_writer(inp)
++        for draft in result.output.drafts:
++            draft.missing_info = ["승인번호 확인"]
++        return result
++
++    monkeypatch.setattr(app.state, "writer", incomplete_writer, raising=False)
++    monkeypatch.setattr(app.state, "allow_incomplete", True)
++    monkeypatch.setattr(
++        app.state,
++        "reviewed_notice_evidence",
++        lambda *_: ReviewedEvidence(citations=quotes()),
++        raising=False,
++    )
++    _, _, drafts = call(client)
++    assert drafts and drafts[0]["missing_info"]
++    response = client.post(f"/api/drafts/{drafts[0]['draft_id']}/approve")
++    assert response.status_code == 409 and response.json()["error"] == "incomplete"
++    assert client.get("/api/outbox").json() == []
+diff --git a/frontend/components/case-screen.tsx b/frontend/components/case-screen.tsx
+index 486bf21..000ad60 100644
+--- a/frontend/components/case-screen.tsx
++++ b/frontend/components/case-screen.tsx
+@@ -100,6 +100,15 @@ export function CaseScreen({ id }: { id: string }) {
+       {data.classification?.evidence_quote && <blockquote className="notice-quote"><strong>받은 소식 발췌</strong><p>{data.classification.evidence_quote}</p></blockquote>}
+       {data.supersedes_case_id && <div className="product-section"><Banner title="정정 공지를 기준으로 다시 확인했어요.">이전 요청서는 사용할 수 없어요.</Banner></div>}
+       {data.decision !== "ACTION" ? <div className="product-section"><Banner tone={data.decision === "SILENT" ? "quiet" : "warn"} title={data.decision === "SILENT" ? "새 할 일을 만들지 않았어요." : holdTitle(data.reasons)}>{data.summary}</Banner>
++        {data.decision === "HOLD" && data.money && data.reasons.includes("citation_not_verified") && (
++          <section className="product-section" aria-label="계약과 이용 기록에서 확인한 금액">
++            <Stats>
++              <Stat value={moneyLabel(data.money.unused_value)} label="아직 받지 못한 수업 · 단순 환산" />
++              <Stat value={moneyLabel(data.money.remaining_installment_principal)} label="앞으로 낼 할부 원금" tone="due" />
++            </Stats>
++            <Callout>두 금액은 서로 달라 더하지 않아요. 아직 환급액이 정해지거나 요청서가 만들어진 건 아니에요.</Callout>
++          </section>
++        )}
+         <Checklist items={(data.checklist || []).map((label) => ({ label: missingLabel(label), checked: false }))} />
+         <Link href="/records" className="sj-btn sj-btn--text">이유와 처리 기록 보기</Link></div> : <>
+         <Tabs id="case" label="사건 상세" value={tab} onChange={setTab} items={[{ value: "analysis", label: "확인 결과" }, { value: "consult", label: "근거 보기" }, { value: "drafts", label: "요청서", count: drafts.length }]} />

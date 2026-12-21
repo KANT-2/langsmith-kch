@@ -1,0 +1,38 @@
+{
+  "S03-verified-replay": {
+    "decision": "ACTION",
+    "supersedes": true,
+    "old_draft_approval": 409,
+    "new_drafts": 3,
+    "same_correction_replay": "SILENT",
+    "replay_drafts": 0,
+    "outbox": 0
+  },
+  "S01": {
+    "decision": "ACTION",
+    "reasons": [
+      "closure_with_remaining"
+    ],
+    "drafts": 2,
+    "unused_value": 1920000,
+    "remaining_installment_principal": 1600000,
+    "outbox_before_approval": 0,
+    "citation_ids": [
+      "fixture-a:c7",
+      "installment_act:art16-p2",
+      "installment_act:art16-p3"
+    ],
+    "outbox_after_replay": 1
+  },
+  "S01-V06-scripted-invalid-writer-output": {
+    "decision": "HOLD",
+    "reasons": [
+      "execution_failed"
+    ],
+    "drafts": 0,
+    "unused_value": 1920000,
+    "remaining_installment_principal": 1600000,
+    "outbox_before_approval": 0,
+    "outbox_after_replay": 0
+  }
+}

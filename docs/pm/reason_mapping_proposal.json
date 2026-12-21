@@ -1,0 +1,186 @@
+{
+  "schema_revision": "PR13 existing ReasonCode; PR16 LoanReasonCode as inherited by PR19 6f655cb",
+  "status": "proposal_not_shared_contract",
+  "entries": {
+    "S01": {
+      "candidate": "closure_with_remaining",
+      "basis": "existing pass enum",
+      "state": "existing"
+    },
+    "S02": {
+      "candidate": "duplicate_notice",
+      "basis": "existing pass enum",
+      "state": "existing"
+    },
+    "S03": {
+      "candidate": "correction_received",
+      "basis": "existing pass enum",
+      "state": "existing"
+    },
+    "S04": {
+      "candidate": null,
+      "alternatives": [
+        "missing_notice_source",
+        "missing_contract_info",
+        "citation_not_verified"
+      ],
+      "basis": "missing evidence type must be distinguished",
+      "state": "needs_fixture"
+    },
+    "S05-A": {
+      "candidate": "closure_with_remaining",
+      "basis": "if actual closure and remaining usage verified",
+      "state": "conditional"
+    },
+    "S05-B": {
+      "candidate": "closure_with_remaining",
+      "basis": "same closure; fully paid installment only affects card route",
+      "state": "conditional"
+    },
+    "S05-B-pair": {
+      "candidate": null,
+      "basis": "succession is not necessarily closure; separate goal pair",
+      "state": "needs_contract"
+    },
+    "S05-C": {
+      "candidate": "closure_with_remaining",
+      "basis": "if closure and remaining usage verified",
+      "state": "conditional"
+    },
+    "S05-D": {
+      "candidate": "no_remaining_sessions",
+      "basis": "existing pass enum",
+      "state": "existing"
+    },
+    "S07": {
+      "candidate": null,
+      "proposed": "declined_same_case",
+      "basis": "existing pass enum has no scoped refusal",
+      "state": "needs_contract"
+    },
+    "S08-A": {
+      "candidate": "already_resolved",
+      "basis": "all related routes resolved",
+      "state": "existing"
+    },
+    "S08-B": {
+      "candidate": null,
+      "proposed": "no_new_facts",
+      "basis": "one path unresolved; do not misrepresent as already_resolved",
+      "state": "needs_contract"
+    },
+    "S09-A": {
+      "candidate": "short_suspension_no_impact",
+      "basis": "existing pass enum",
+      "state": "existing"
+    },
+    "S09-B": {
+      "candidate": null,
+      "proposed": "suspension_affects_agreement",
+      "basis": "temporary suspension with confirmed impact is not closure",
+      "state": "needs_contract"
+    },
+    "S09-C": {
+      "candidate": null,
+      "proposed": "impact_unknown",
+      "basis": "impact unverified, not necessarily missing contract",
+      "state": "needs_contract"
+    },
+    "S15-B3a": {
+      "candidate": null,
+      "basis": "different agreement alone cannot establish action reason; determine relevant event class",
+      "state": "needs_fixture"
+    },
+    "S15-B3b": {
+      "candidate": null,
+      "proposed": "agreement_unconfirmed",
+      "basis": "uncertain matching not missing loan terms",
+      "state": "needs_contract"
+    },
+    "S08-B-new": {
+      "candidate": null,
+      "proposed": "related_fact_updated",
+      "basis": "new facts only for unresolved path; not always closure",
+      "state": "needs_contract"
+    },
+    "S15-order": {
+      "candidate": null,
+      "proposed": "event_order_uncertain",
+      "basis": "uncertain order not newer_event_exists",
+      "state": "needs_contract"
+    },
+    "S15-kind": {
+      "candidate": null,
+      "basis": "new event kind is not a reason by itself; use concrete event class",
+      "state": "needs_fixture"
+    },
+    "S05-goal-continue": {
+      "candidate": null,
+      "proposed": "succession_notice",
+      "basis": "same event reason for both goals, only recommendation differs",
+      "state": "needs_contract"
+    },
+    "S05-goal-end": {
+      "candidate": null,
+      "proposed": "succession_notice",
+      "basis": "same event reason for both goals, only recommendation differs",
+      "state": "needs_contract"
+    }
+  },
+  "additional_contract_questions": {
+    "payment_check_required": "Resolved in plan v1.4 (12/16): #19 always emits one D0 event; the host sets payment_check_required = balance > 0 and no verified repayment, then Personal returns HOLD. Still needs a shared reason value.",
+    "inactive_agreement": "Guard against delayed event after cancellation; producer normally filters cancelled or pending agreements.",
+    "default_tone": "Profile default tone requires trusted user-confirmation evidence.",
+    "execution_failed": "Personal host entry (run_notice_graph) returns HOLD execution_failed for model timeout, budget exhaustion or provider errors; never ACTION. Needs a shared value or an alias to an existing UI 'retry' state.",
+    "deadline_passed": "Deadline already past at evaluation time: SILENT, never a late D-3/D0 reminder; unpaid balance surfaces via D0 payment_check_required HOLD."
+  },
+  "decision_request_1217": {
+    "owner": "tech lead (shared enum), PM (meaning)",
+    "ask": "For each code choose add_to_shared_enum or alias_to_existing; Personal keeps emitting nothing outside the agreed set (resolve_shared_reason blocks it).",
+    "new_codes": {
+      "declined_same_case": [
+        "S07"
+      ],
+      "no_new_facts": [
+        "S08-B"
+      ],
+      "related_fact_updated": [
+        "S08-B-new"
+      ],
+      "suspension_affects_agreement": [
+        "S09-B"
+      ],
+      "impact_unknown": [
+        "S09-C"
+      ],
+      "agreement_unconfirmed": [
+        "S15-B3b"
+      ],
+      "event_order_uncertain": [
+        "S15-order"
+      ],
+      "succession_notice": [
+        "S05-goal-continue",
+        "S05-goal-end"
+      ],
+      "payment_check_required": [
+        "S14 D0"
+      ],
+      "inactive_agreement": [
+        "delayed event after cancellation"
+      ],
+      "execution_failed": [
+        "model/budget failure"
+      ],
+      "deadline_passed": [
+        "S14 after due date (no late reminder)"
+      ]
+    },
+    "pm_fixture_work": {
+      "S04": "split by missing evidence type (source / contract info / citation)",
+      "S15-B3a": "pick concrete event class",
+      "S15-kind": "pick concrete event class",
+      "S05-B-pair": "pair member, reason inherited from S05-B"
+    }
+  }
+}
