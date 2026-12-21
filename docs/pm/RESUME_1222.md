@@ -31,3 +31,16 @@
 4. RAG 임계값(dev 조정·holdout 검증), 무근거 오반환 정의·분리 측정
 5. 남은 평가 차단: browser_action 12건 어댑터, restart_service·advance_approval_clock·inspect_sanitized_trace
 6. 최종 회귀 후 최종 보고 갱신
+
+## 03:30~05:10 진행 (PM 03:30 지시)
+- 평가: S06 총계, AUTH-04/06 세션 종료 후 관측, AUTH-07 추적 원문 검사, S08-B 경로 해결 API, 기대값 개정판 rev1(EXEC-01·06만) 분리 실행
+  → v1.4 45/25/23·안전성 28/2/8 (AUTH-07 반영 후 29/2/7), rev1 안전성 30/0/8→(AUTH-07 반영 후 재측정 필요)
+- 제품: 차용 장기 목표(05-07), 여러 사건 우선순위(N05)+홈, 출처별 주장 화면(N07), 4폭 화면 회귀(N04/N06/N07 확인)
+- #92 main 병합 **보류**: 필수 안전성 38건 중 차단 7(AUTH-07 해결 후 기준: EXEC-02·EXEC-04·S08-A·UI-02·UI-03·UI-04·UI-08)·v1.4 실패 2
+
+## #92 병합 관문까지 남은 것 (정확한 재개 지점)
+1. EXEC-04 승인 만료: 제품에 승인 유효기간 정책 없음 → PM 결정(기간·복구 경로) 후 approve에 만료 검사 + 실행기 advance_approval_clock(초안 시각 되감기)
+2. EXEC-02 재시작: 실행기를 PgSessionRegistry로 돌리는 restart_service 어댑터(TEST_DATABASE_URL 필요)
+3. S08-A: 센터 경로 '해결'= 환불 입금 → 실행기가 refund-plan→refund-check(received, 금액)로 기록하는 어댑터
+4. UI-02(차용 선호 버전 충돌 — 제품 PUT에 version 없음, 제품 기능 필요)·UI-03·UI-04·UI-08: 브라우저 조작 어댑터(playwright로 실제 서버 대상)
+5. v1.4에서 EXEC-01·06은 효과 미선언으로 실패 유지(rev1에서 통과) — PM이 rev1 채택 여부 결정
