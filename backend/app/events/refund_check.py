@@ -39,7 +39,10 @@ def refund_check_key(p: Pass, check: RefundCheck, replay_id: str | None = None) 
         check.expected_refund_on.isoformat(),
         f"c{p.contract.version}",
     )
-    return replay_key_prefix(replay_id) + "|".join(map(str, parts)) + "|overdue"
+    key = replay_key_prefix(replay_id) + "|".join(map(str, parts)) + "|overdue"
+    if check.snoozed_until is not None:
+        key += f"|snooze:{check.snoozed_until.isoformat()}"
+    return key
 
 
 def is_overdue(expected_on: date, as_of: datetime) -> bool:
@@ -79,6 +82,8 @@ def check_refund_checks(
         p = pass_by_id.get(c.pass_id)
         if p is None or p.is_settled() or has_refund_received(p):
             continue  # 입금 확인 기록이 있으면 여쭤보지 않는다
+        if c.snoozed_until is not None and as_of < c.snoozed_until:
+            continue
         if not is_overdue(c.expected_refund_on, as_of):
             continue
         key = refund_check_key(p, c, replay_id)
