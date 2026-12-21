@@ -38,6 +38,11 @@ from .common import (
     Route,
     Won,
 )
+from .cooldown import (
+    CooldownCondition,
+    DeclineSource,
+    RecommendationDecline,
+)
 from .event import EventEnvelope, EventKind, SourceKind
 from .loan import (
     ActorRole,
@@ -91,6 +96,7 @@ from .personal import (
     QuietHours,
     Tone,
 )
+from .refund import RefundCheck, RefundCheckReply, RefundCheckStatus
 from .writer import RequestWriterInput, RequestWriterOutput, WriterDraft
 
 EXPORTED_MODELS = [
@@ -113,6 +119,8 @@ EXPORTED_MODELS = [
     LoanConfirmation,
     LoanOutboxItem,
     CounterpartyResponse,
+    RefundCheck,
+    RecommendationDecline,
 ]
 
 __all__ = [
@@ -123,7 +131,9 @@ __all__ = [
     "ConfirmChoice",
     "ConfirmTargetKind",
     "ConfirmationState",
+    "CooldownCondition",
     "CounterpartyResponse",
+    "DeclineSource",
     "EventEnvelope",
     "EventKind",
     "FundedStatus",
@@ -176,7 +186,11 @@ __all__ = [
     "ProgressStep",
     "ProvidedInfo",
     "ReasonCode",
+    "RecommendationDecline",
     "Record",
+    "RefundCheck",
+    "RefundCheckReply",
+    "RefundCheckStatus",
     "RequestWriterInput",
     "RequestWriterOutput",
     "RecordKind",

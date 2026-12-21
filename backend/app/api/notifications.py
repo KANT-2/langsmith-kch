@@ -1,6 +1,7 @@
 """알림함 G3 (최소). 사건·차용 판단 기록에서 만들어 보여 준다. 알림을 따로 저장하지 않는다.
 
-나경 12/18 범위: N20(운영 종료 공지) · N36(상환 D-3) · N37(상환 당일) + 확인 요청(HOLD).
+나경 12/18 범위: N20(운영 종료 공지) · N36(상환 D-3) · N37(상환 당일) + 확인 요청(HOLD)
+- H9 환불 예정일 경과 확인(N28)은 환불 예정일 문서(app/passes/refund_check.py)에서 만든다.
 - Personal과 알림 정책을 통과한 결과만: SILENT는 알림·배지·배너 0, HOLD는 확인 요청만
 - 거절한 결과물, 알림 끔, 상환 완료, 정정·조건 변경으로 바뀐 이전 결과는 빼거나 최신 것으로 갱신
 - 읽음 상태와 발송 기록만 저장한다(docs). 웹 푸시는 이번 범위에서 제외 (인앱 + 모의 배너)
@@ -14,7 +15,15 @@ from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
 from app.approval.store import now
 from app.loans import service as loans
 from app.notifications import policy
-from app.schemas import Decision, DraftStatus, NoticeType, QuietHours, ReasonCode
+from app.passes.refund_check import list_checks
+from app.schemas import (
+    Decision,
+    DraftStatus,
+    NoticeType,
+    QuietHours,
+    ReasonCode,
+    RefundCheckStatus,
+)
 
 from .deps import Store
 
@@ -32,6 +41,9 @@ def _notice_items(store) -> list[dict]:
     for c in store.list_cases():
         if c.decision is Decision.SILENT or store.successor_case(c.case_id) is not None:
             continue  # 조용히 / 정정으로 새 사건이 생기면 이전 것은 빼고 최신만
+        p = store.get_pass(c.pass_id)
+        if p is None or p.is_settled():
+            continue
         drafts = store.drafts_of(c)
         if drafts and all(d.status is DraftStatus.REJECTED for d in drafts):
             continue  # 사용자가 모두 거절
@@ -109,8 +121,39 @@ def _reminder_on(store, loan_id: str) -> bool:
     return loans.get_pref(store, loan_id).reminder_enabled is True
 
 
+def _refund_items(store) -> list[dict]:
+    """H9 환불 예정일 경과 확인 요청 (N28). 예정일이 지나 확인을 여쭤본 뒤, 응답 전인 건만."""
+    out = []
+    for chk in list_checks(store):
+        if chk.status is not RefundCheckStatus.WAITING or chk.checked_event_id is None:
+            continue  # 응답했거나 아직 예정일이 지나지 않음
+        if store.successor_case(chk.case_id) is not None:
+            continue
+        p = store.get_pass(chk.pass_id)
+        if p is None or p.is_settled():
+            continue  # 해결된 이용권은 조용히
+        name = f"{p.business.name} {p.business.branch or ''}".strip()
+        out.append(
+            {
+                "notification_id": f"ntf-refund-{chk.checked_event_id}",
+                "code": "N28",
+                "kind": "confirm",
+                "title": "환불 예정일이 지났어요",
+                "body": f"{name} 환불을 받으셨는지 확인해 주세요.",
+                "target": {
+                    "type": "refund",
+                    "case_id": chk.case_id,
+                    "pass_id": chk.pass_id,
+                    "expected_refund_on": chk.expected_refund_on.isoformat(),
+                },
+                "created_at": (chk.checked_at or chk.updated_at).isoformat(),
+            }
+        )
+    return out
+
+
 def _all(store) -> list[dict]:
-    items = _notice_items(store) + _loan_items(store)
+    items = _notice_items(store) + _loan_items(store) + _refund_items(store)
     read = {doc_id for doc_id, _, _ in store.list_docs(READ)}
     for it in items:
         it["read"] = it["notification_id"] in read

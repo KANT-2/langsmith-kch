@@ -41,7 +41,8 @@
         "deadline",
         "repayment",
         "prepay_deadline",
-        "prepay_followup"
+        "prepay_followup",
+        "prepay_refund_check"
       ],
       "title": "EventKind",
       "type": "string"

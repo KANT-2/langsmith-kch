@@ -17,7 +17,7 @@
 
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import JSONResponse
-from pydantic import AwareDatetime, BaseModel, Field
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
 
 from app.approval import service
 from app.approval.store import now
@@ -45,6 +45,11 @@ class InfoIn(BaseModel):
 
 class SentIn(BaseModel):
     sent_at: AwareDatetime | None = None  # 사용자가 직접 보낸 시각. 비우면 지금
+
+
+class RejectIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    at: AwareDatetime | None = None  # 거절 시각. 비우면 지금. 거절한 추천 7일 쿨다운 기준
 
 
 SENT_DOC = "draft_sent"
@@ -109,8 +114,10 @@ def approve(draft_id: str, store: Store, request: Request):
 
 
 @router.post("/{draft_id}/reject", response_model=Draft)
-def reject(draft_id: str, store: Store):
-    return _call(service.reject, store, draft_id)
+def reject(draft_id: str, store: Store, body: RejectIn | None = None):
+    """거절. 거절한 추천 7일 쿨다운(declined_until)을 같이 기록한다 (app/passes/cooldown.py)."""
+    at = body.at if body is not None else None
+    return _call(service.reject, store, draft_id, at)
 
 
 @router.put("/{draft_id}", response_model=Draft, status_code=201)

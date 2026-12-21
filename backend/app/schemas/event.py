@@ -23,11 +23,18 @@ class EventKind(StrEnum):
     # 선결제 이용권 기한 (app/events/prepay_deadline.py)
     PREPAY_DEADLINE = "prepay_deadline"  # 카드 할부 다음 청구일 D-3 · D-0
     PREPAY_FOLLOWUP = "prepay_followup"  # 요청서 발송 후 7일 미답변 재확인
+    # H9 환불 예정일 경과 확인 (app/events/refund_check.py)
+    PREPAY_REFUND_CHECK = "prepay_refund_check"  # 예정일 경과 + 입금 미확인 → 받으셨나요?
 
 
 # 이용권(Pass)에만 붙는 이벤트. 차용 이벤트(상환 기한 DEADLINE 포함)는 이용권에 붙지 않는다
 PASS_EVENT_KINDS = frozenset(
-    {EventKind.NOTICE, EventKind.PREPAY_DEADLINE, EventKind.PREPAY_FOLLOWUP}
+    {
+        EventKind.NOTICE,
+        EventKind.PREPAY_DEADLINE,
+        EventKind.PREPAY_FOLLOWUP,
+        EventKind.PREPAY_REFUND_CHECK,
+    }
 )
 
 

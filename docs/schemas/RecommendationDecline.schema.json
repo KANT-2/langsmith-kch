@@ -1,0 +1,80 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$defs": {
+    "CooldownCondition": {
+      "description": "같은 조건 = 같은 종류의 사건(공지 분류). '*'는 모든 조건.",
+      "enum": [
+        "closure",
+        "transfer",
+        "suspension",
+        "*"
+      ],
+      "title": "CooldownCondition",
+      "type": "string"
+    },
+    "DeclineSource": {
+      "enum": [
+        "draft_reject",
+        "user"
+      ],
+      "title": "DeclineSource",
+      "type": "string"
+    },
+    "Route": {
+      "description": "요청 경로 = 요청서 종류.",
+      "enum": [
+        "card_company",
+        "business",
+        "consumer_agency",
+        "successor",
+        "guarantor"
+      ],
+      "title": "Route",
+      "type": "string"
+    }
+  },
+  "additionalProperties": false,
+  "description": "거절한 추천 1건. 같은 이용권·조건이면 한 문서(최신 거절로 갱신).",
+  "properties": {
+    "pass_id": {
+      "title": "Pass Id",
+      "type": "string"
+    },
+    "condition": {
+      "$ref": "#/$defs/CooldownCondition"
+    },
+    "route": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Route"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "source": {
+      "$ref": "#/$defs/DeclineSource",
+      "default": "user"
+    },
+    "declined_at": {
+      "format": "date-time",
+      "title": "Declined At",
+      "type": "string"
+    },
+    "declined_until": {
+      "format": "date-time",
+      "title": "Declined Until",
+      "type": "string"
+    }
+  },
+  "required": [
+    "pass_id",
+    "condition",
+    "declined_at",
+    "declined_until"
+  ],
+  "title": "RecommendationDecline",
+  "type": "object"
+}

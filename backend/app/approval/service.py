@@ -17,6 +17,7 @@ from datetime import date, datetime
 from typing import Protocol
 from zoneinfo import ZoneInfo
 
+from app.passes.cooldown import record_case_reject_decline
 from app.schemas import (
     Case,
     Citation,
@@ -260,7 +261,7 @@ def approve(
         return d
 
 
-def reject(store: InMemoryStore, draft_id: str) -> Draft:
+def reject(store: InMemoryStore, draft_id: str, at: datetime | None = None) -> Draft:
     with store.lock:
         d = _get(store, draft_id)
         if d.status == DraftStatus.REJECTED:
@@ -272,6 +273,8 @@ def reject(store: InMemoryStore, draft_id: str) -> Draft:
         d.status = DraftStatus.REJECTED
         store.save_draft(d)
         store.record(RecordKind.REJECTED, f"{d.draft_id} 거절", d.case_id)
+        # 거절한 추천 7일 쿨다운: 같은 이용권·같은 조건(공지 종류)은 7일 동안 다시 권하지 않는다
+        record_case_reject_decline(store, _case(store, d), d.route, at=at or now())
         return d
 
 
