@@ -99,7 +99,7 @@ export default function Home() {
       {data.week && (data.week.deadlines.length > 0 || data.week.counts.refunds_in_progress > 0) && <div className="card tight mt-16">
         <div className="row" style={{ gap: 6 }}><Chip tone="line">이번 주 {data.week.week_start.slice(5).replace("-", ".")}~{data.week.week_end.slice(5).replace("-", ".")}</Chip>
           {data.week.counts.refunds_partial > 0 && <Chip tone="amber">일부만 받은 환불 {data.week.counts.refunds_partial}건</Chip>}</div>
-        {data.week.deadlines.slice(0, 3).map((d, i) => <p key={i} className="sub mt-8"><b>{d.date.slice(5).replace("-", ".")}</b> · {d.title}</p>)}
+        {data.week.deadlines.slice(0, 3).map((d, i) => <p key={i} className="sub mt-8"><b>{d.date.slice(5).replace("-", ".")}</b> · {d.title}{deadlineOwner(data, d)}</p>)}
         {data.week.counts.refunds_in_progress > 0 && <p className="sub mt-8">환불 기다리는 중 {data.week.counts.refunds_in_progress}건</p>}
       </div>}
 
@@ -133,4 +133,12 @@ export default function Home() {
       <Link className="agent-strip mt-16" href="/memory"><TdIcon name="spark" /><span><b>기억하는 것 보기</b>거절한 추천은 7일 동안 다시 권하지 않아요</span><TdIcon name="right" /></Link>
     </div>
   </ProductShell>;
+}
+
+// 같은 가게의 기한이 여러 이용권에 있으면(예: 데모의 사용자 A·D) 누구 이용권인지 붙여 중복처럼 보이지 않게 해요.
+function deadlineOwner(data: Data, d: WeeklyBriefing["deadlines"][number]): string {
+  const same = data.week?.deadlines.filter(x => x.title === d.title && x.date === d.date).length ?? 0;
+  if (same < 2 || !d.pass_id) return "";
+  const owner = data.passes.find(p => p.pass_id === d.pass_id)?.member?.display_name;
+  return owner ? ` (${owner})` : "";
 }

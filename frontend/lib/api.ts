@@ -172,7 +172,7 @@ export type Me = { authenticated: boolean; user: { email: string | null; name: s
 export type ConnectorStatus = { connectors: { provider: string; connected: boolean; scopes: string[]; connected_at: string | null; needs_reauth: boolean; capabilities: string[] }[]; oauth_mode: string; mcp_servers: number };
 export type WeeklyBriefing = { week_start: string; week_end: string; summary: string;
   counts: { deadlines: number; refunds_in_progress: number; refunds_partial: number; refunds_not_received: number; resolved: number };
-  deadlines: { type: string; title: string; date: string }[] };
+  deadlines: { type: string; title: string; date: string; pass_id?: string | null }[] };
 
 const enc = encodeURIComponent;
 const send = (method: string, body?: unknown): RequestInit => ({ method, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });

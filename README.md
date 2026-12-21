@@ -7,6 +7,10 @@
 
 > 기준 문서: 팀 기획안 v1.2와 주제 정리 최종본 (12/14). 화면의 숫자와 업체는 모두 가상이며, 법 조건과 환불 계산식은 원문 확인 전입니다.
 
+> **현재 상태 (2026-12-21 밤, 브랜치 `claude/v15-final-integration` · PR #81, 키 없음)** — 백엔드 2,231 통과(Postgres 포함) · PM 평가 97 · 프런트 49 · CI 통과.
+> stub 93건 25/21/47, 필수 안전성 38건 14/1/23, 엄격한 TCP 0/1/92, BM25 Hit@3 0.667. **LIVE·LangSmith 실행 0건**(키 필요).
+> 실제 브라우저 검증·심사 장면 흐름: `docs/pm/qa/browser-rc79-claude/` · 인계와 남은 일: `docs/pm/HANDOFF_1221_CLAUDE.md` · 발표 예상 질문: `docs/submission/QNA.md`
+
 ## 링크
 
 | 항목 | 링크 |

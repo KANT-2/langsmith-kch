@@ -1,0 +1,24 @@
+// Loan registration in a real browser (390px): save -> detail -> API state.
+import { createRequire } from "node:module";
+import fs from "node:fs";
+const require = createRequire("/home/claude/langsmith-kch/frontend/package.json");
+const { chromium } = require("playwright-core");
+const UI = "http://127.0.0.1:13106", API = "http://127.0.0.1:18106";
+const OUT = process.argv[2]; fs.mkdirSync(OUT, { recursive: true });
+const b = await chromium.launch({ executablePath: "/usr/bin/google-chrome", args: ["--no-sandbox", "--no-proxy-server"] });
+const p = await (await b.newContext({ viewport: { width: 390, height: 844 } })).newPage();
+const errs = []; p.on("pageerror", e => errs.push(e.message));
+await p.goto(UI, { waitUntil: "networkidle" });
+await p.goto(UI + "/loans/new", { waitUntil: "networkidle" });
+await p.locator("#who").fill("친구 B"); await p.locator("#amt").fill("1000000");
+await p.locator("#due").fill("2027-01-25"); await p.getByRole("button", { name: "무이자로 정함" }).click();
+await p.locator("#basis").fill("차용증 v1 · 카톡 12/14");
+await p.screenshot({ path: OUT + "/l1_form.png", fullPage: true });
+await p.getByRole("button", { name: "약속 저장하기" }).click();
+await p.waitForTimeout(2500);
+await p.screenshot({ path: OUT + "/l2_after.png", fullPage: true });
+const loans = await (await p.request.get(API + "/api/loans")).json();
+const out = { url: p.url(), loans: loans.map(l => ({ who: l.loan.counterparty_ref, principal: l.loan.principal, due: l.loan.due_on, status: l.loan.status, interest: l.loan.interest?.kind, balance: l.balance })), errs };
+console.log(JSON.stringify(out));
+fs.writeFileSync(OUT + "/flow3.json", JSON.stringify(out, null, 1));
+await b.close();

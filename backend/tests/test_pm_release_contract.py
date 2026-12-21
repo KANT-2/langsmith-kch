@@ -167,3 +167,25 @@ def test_refund_cannot_settle_for_one_won(client):
     assert row["received_amount"] == 800000
     assert row["expected_refund_on"] == "2027-01-08"
     assert any(x["expected_refund_on"] == "2026-12-18" for x in row["history"])
+
+
+@pytest.mark.parametrize(
+    "channel,trust",
+    [
+        ("group_chat", None),
+        ("group_chat", "official"),
+        ("sms", "official"),
+        ("email", "official"),
+        ("replay", "official"),
+        ("status_lookup", None),
+    ],
+)
+def test_production_public_notice_cannot_self_certify_by_channel(
+    client, monkeypatch, channel, trust
+):
+    """운영에서 공개 경로로 들어온 공지는 채널 이름으로 공식 출처를 주장할 수 없다."""
+    monkeypatch.setattr(get_settings(), "production_mode", True)
+    case = notice(client, channel=channel, source_trust=trust)["case"]
+    assert case["decision"] == "HOLD"
+    assert not case["draft_ids"]
+    assert client.get("/api/outbox").json() == []

@@ -148,7 +148,7 @@ export function RefundScreen({ id }: { id: string }) {
       <div className="card tight">
         <div className="field"><label htmlFor="due">가게가 약속한 환불 날짜</label>
           <input id="due" type="date" className="inp" value={date} disabled={!!busy} onChange={(e) => setDate(e.target.value)} />
-          <p className="help">{date && date <= today ? "오늘이나 지난 날짜면 다음 점검 때 바로 여쭤봐요." : "그날이 지나면 받았는지 앱 안에서 여쭤봐요."}</p></div>
+          <p className="help">{date && date < today ? "지난 날짜면 다음 점검 때 바로 여쭤봐요." : "그날이 지나면 받았는지 앱 안에서 여쭤봐요."}</p></div>
         <button type="button" className="btn pri sm mt-12" disabled={!!busy || !date} onClick={replan}>{busy === "plan" ? "적는 중…" : plan ? "새 예정일로 다시 챙기기" : "예정일 적기"}</button>
       </div>
     </>}
