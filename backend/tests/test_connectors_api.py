@@ -2,7 +2,7 @@
 
 import json
 import urllib.error
-from datetime import date, timedelta
+from datetime import timedelta
 
 import pytest
 from fastapi.testclient import TestClient
@@ -236,14 +236,21 @@ def test_gmail_sync_query_filters_messages(client):
 # ---------------- Calendar ----------------
 
 
+def _kst_today():
+    """서버는 KST 날짜로 기한을 센다. UTC 러너에서 15~24시에 날짜가 하루 어긋나지 않게."""
+    from app.approval.store import now as kst_now
+
+    return kst_now().date()
+
+
 def test_calendar_events_and_deadlines(client):
     connect_google(client)
-    expiry = (date.today() + timedelta(days=3)).isoformat()
+    expiry = (_kst_today() + timedelta(days=3)).isoformat()
     patch = client.patch(
         "/api/passes/pass-a", json={"expected_version": 1, "contract": {"expires_on": expiry}}
     )
     assert patch.status_code == 200, patch.text
-    loan_due = (date.today() + timedelta(days=5)).isoformat()
+    loan_due = (_kst_today() + timedelta(days=5)).isoformat()
     loan = client.post(
         "/api/loans",
         json={
