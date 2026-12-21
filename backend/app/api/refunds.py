@@ -11,7 +11,7 @@
     not_received → 아직 못 받았어요: status not_received + A12 후속 조치(next_steps)
 """
 
-from datetime import date
+from datetime import date, timedelta
 
 from fastapi import APIRouter, HTTPException
 from fastapi.responses import JSONResponse
@@ -140,7 +140,7 @@ def tick_refund_checks(store: Store, body: RefundTickIn | None = None):
         before_seen = set(seen)
         events = check_refund_checks(
             store.list_passes(),
-            list_checks(store),
+            [c for c in list_checks(store) if store.successor_case(c.case_id) is None],
             as_of,
             seen,
             lambda: _next_seq(store),
@@ -203,6 +203,18 @@ def respond_refund_check(case_id: str, body: RefundCheckIn, store: Store):
             return _conflict("no_refund_plan", "환불 예정일이 기록되지 않은 사건이에요")
         if chk.checked_event_id is None:
             return _conflict("not_due", "아직 예정일이 지나지 않아 확인을 여쭤보지 않았어요")
+        if body.response is RefundCheckReply.SNOOZE:
+            if chk.status is not RefundCheckStatus.WAITING:
+                return _conflict("already_answered", "이미 응답한 확인 요청이에요")
+            at = body.at or now()
+            chk = chk.model_copy(update={
+                "snoozed_until": at + timedelta(days=3),
+                "checked_event_id": None,
+                "checked_at": None,
+                "updated_at": at,
+            })
+            save_check(store, chk)
+            return {**_result(chk, resolved=False), "response": "snooze"}
         want = RefundCheckStatus(body.response.value)
         if chk.status is RefundCheckStatus.RECEIVED:
             if want is RefundCheckStatus.RECEIVED:
@@ -244,7 +256,7 @@ def respond_refund_check(case_id: str, body: RefundCheckIn, store: Store):
         steps = follow_up_steps(p) if p is not None else []
         chk = chk.model_copy(
             update={
-                "status": RefundCheckStatus.NOT_RECEIVED,
+                "status": want,
                 "responded_at": at,
                 "updated_at": at,
                 "next_steps": steps,
