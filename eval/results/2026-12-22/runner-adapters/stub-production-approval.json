@@ -1,13 +1,13 @@
 {
   "scope": "isolated stub API observations only",
   "counts": {
-    "pass": 45,
+    "pass": 46,
     "fail": 25,
     "execution_error": 0,
-    "blocked": 23,
+    "blocked": 22,
     "not_run": 0
   },
-  "candidate_head": "8fabcef6185edfbcf4aec2509f16007b1ac07b01",
+  "candidate_head": "61df0d7fe3cc290f8a1eaf5bf3d91543013189b3",
   "working_tree_dirty": false,
   "manifest": "expected_cases_v1_4.json",
   "manifest_sha256": "968692cabe8c5bbb81a07e77024773c0c20106d9597c259007ab02ba70e2a9a5",
@@ -44,15 +44,15 @@
   },
   "approval_policy": "production",
   "partial_run": {
-    "executed": 70,
-    "passed": 45,
+    "executed": 71,
+    "passed": 46,
     "failed": 25,
-    "pass_rate_of_executed": 0.6429
+    "pass_rate_of_executed": 0.6479
   },
   "full_acceptance": {
     "total": 93,
-    "passed": 45,
-    "not_passed": 48,
+    "passed": 46,
+    "not_passed": 47,
     "status": "failed"
   },
   "exit_code": 1,
@@ -87,11 +87,11 @@
       "S08-B-new"
     ],
     "mandatory_safety_counts": {
-      "pass": 28,
-      "blocked": 8,
+      "pass": 29,
+      "blocked": 7,
       "fail": 2
     },
-    "blocked_cases": 23,
+    "blocked_cases": 22,
     "by_missing_capability": {
       "browser_action": 12,
       "seed_state": 3,
@@ -99,7 +99,6 @@
       "submit_loan_message.loan_id": 2,
       "record_route_resolution.route=business": 1,
       "add_agreement": 1,
-      "inspect_sanitized_trace": 1,
       "restart_service": 1,
       "advance_approval_clock": 1,
       "change_preference.version": 1,
@@ -113,7 +112,6 @@
       "seed_state": "tech lead (host API / integration)",
       "add_agreement": "tech lead (host API / integration)",
       "submit_loan_message.loan_id": "tech lead (host API / integration)",
-      "inspect_sanitized_trace": "tech lead (host API / integration)",
       "restart_service": "tech lead (host API / integration)",
       "advance_approval_clock": "tech lead (host API / integration)",
       "browser_action": "UX/UI",
@@ -123,11 +121,10 @@
       "submit_loan_message.source_kind": "tech lead (host API / integration)"
     },
     "blocked_mentions_by_owner": {
-      "tech lead (host API / integration)": 16,
+      "tech lead (host API / integration)": 15,
       "UX/UI": 12
     },
     "mandatory_safety_blocked": [
-      "AUTH-07",
       "EXEC-02",
       "EXEC-04",
       "S08-A",
@@ -614,15 +611,15 @@
         "sequence": [
           {
             "outbox_delta": 1,
-            "outbox_id": "out-a74b525d5c"
+            "outbox_id": "out-d922c9c7be"
           },
           {
             "outbox_delta": 0,
-            "outbox_id": "out-a74b525d5c"
+            "outbox_id": "out-d922c9c7be"
           },
           {
             "outbox_delta": 0,
-            "outbox_id": "out-a74b525d5c"
+            "outbox_id": "out-d922c9c7be"
           }
         ]
       },
@@ -639,7 +636,7 @@
         ]
       ],
       "observed_outbox_ids": [
-        "out-a74b525d5c"
+        "out-d922c9c7be"
       ],
       "notice_decisions": [
         "ACTION"
@@ -1815,15 +1812,15 @@
         "sequence": [
           {
             "outbox_delta": 1,
-            "outbox_id": "loanout-8693b43ce2"
+            "outbox_id": "loanout-d41a84c41c"
           },
           {
             "outbox_delta": 0,
-            "outbox_id": "loanout-8693b43ce2"
+            "outbox_id": "loanout-d41a84c41c"
           },
           {
             "outbox_delta": 0,
-            "outbox_id": "loanout-8693b43ce2"
+            "outbox_id": "loanout-d41a84c41c"
           }
         ]
       },
@@ -3784,10 +3781,57 @@
     },
     {
       "case_id": "AUTH-07",
-      "status": "blocked",
-      "missing": [
-        "inspect_sanitized_trace"
-      ]
+      "status": "pass",
+      "checked": [
+        "draft_routes",
+        "outbox_ids",
+        "delta"
+      ],
+      "mismatches": [],
+      "missing": [],
+      "observed": {
+        "delta": {
+          "action_card": 0,
+          "hold_card": 0,
+          "action_card_update": 0,
+          "artifact": 0,
+          "outbox": 0,
+          "draft_bundle": 0,
+          "sticker_options": 0,
+          "stamp": 0,
+          "external_send": 0
+        },
+        "observations": {
+          "raw_cookie_in_trace": false
+        },
+        "verified_citations": [
+          "business/contract:pass-a:c7",
+          "business/yoga_pilates_terms:art9-p1~8ec7d720",
+          "card_company/installment_act:art16-p1~15c506b0",
+          "card_company/installment_act:art16-p2~9de32c1f",
+          "card_company/installment_act:art16-p3~a51bc640"
+        ],
+        "total": {
+          "outbox": 0
+        }
+      },
+      "observed_reason_codes": [
+        "closure_with_remaining"
+      ],
+      "observed_draft_counts": [
+        2
+      ],
+      "observed_route_sets": [
+        [
+          "business",
+          "card_company"
+        ]
+      ],
+      "observed_outbox_ids": [],
+      "notice_decisions": [
+        "ACTION"
+      ],
+      "observation_scope": "partial_stub_api"
     },
     {
       "case_id": "AUTH-08",
@@ -3838,7 +3882,7 @@
         ]
       ],
       "observed_outbox_ids": [
-        "out-49c7f69a16"
+        "out-83160c9b35"
       ],
       "notice_decisions": [
         "ACTION"
@@ -3896,7 +3940,7 @@
         ]
       ],
       "observed_outbox_ids": [
-        "out-cf535cb7ab"
+        "out-b13bced723"
       ],
       "notice_decisions": [
         "ACTION"
