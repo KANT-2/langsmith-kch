@@ -6,7 +6,10 @@
   아니면(또는 AUTH_PROVIDER=stub) stub을 쓴다. 외부 패키지 없이 표준 라이브러리만 쓴다.
 """
 
+import base64
+import hashlib
 import json
+import secrets
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -20,6 +23,14 @@ GOOGLE_TOKEN_URL = "https://oauth2.googleapis.com/token"
 GOOGLE_USERINFO_URL = "https://openidconnect.googleapis.com/v1/userinfo"
 
 
+def new_pkce_pair() -> tuple[str, str]:
+    """PKCE (RFC 7636) S256: (code_verifier, code_challenge). 가로챈 인가 코드만으로는 못 쓴다."""
+    verifier = secrets.token_urlsafe(48)  # 64자 (43~128자 허용)
+    digest = hashlib.sha256(verifier.encode("ascii")).digest()
+    challenge = base64.urlsafe_b64encode(digest).rstrip(b"=").decode("ascii")
+    return verifier, challenge
+
+
 class OAuthError(Exception):
     """provider 응답 오류 (잘못된 코드·토큰 교환 실패 등)."""
 
@@ -31,11 +42,17 @@ class OAuthError(Exception):
 class OAuthProvider(ABC):
     name = "provider"
 
-    @abstractmethod
-    def authorization_url(self, state: str, redirect_uri: str) -> str: ...
+    configured = True  # 실제 provider는 client id·secret이 있을 때만 True
 
     @abstractmethod
-    def exchange_code(self, code: str, redirect_uri: str) -> OAuthIdentity: ...
+    def authorization_url(
+        self, state: str, redirect_uri: str, code_challenge: str | None = None
+    ) -> str: ...
+
+    @abstractmethod
+    def exchange_code(
+        self, code: str, redirect_uri: str, code_verifier: str | None = None
+    ) -> OAuthIdentity: ...
 
 
 class GoogleOAuthProvider(OAuthProvider):
@@ -56,19 +73,25 @@ class GoogleOAuthProvider(OAuthProvider):
         self.timeout_s = timeout_s
         self._open = opener or urllib.request.urlopen
 
-    def authorization_url(self, state: str, redirect_uri: str) -> str:
-        query = urllib.parse.urlencode(
-            {
-                "client_id": self.client_id,
-                "redirect_uri": redirect_uri,
-                "response_type": "code",
-                "scope": " ".join(self.scopes),
-                "state": state,
-                "access_type": "online",
-                "prompt": "select_account",
-            }
-        )
-        return f"{GOOGLE_AUTH_URL}?{query}"
+    @property
+    def configured(self) -> bool:  # type: ignore[override]
+        return bool(self.client_id.strip() and self.client_secret.strip())
+
+    def authorization_url(
+        self, state: str, redirect_uri: str, code_challenge: str | None = None
+    ) -> str:
+        params = {
+            "client_id": self.client_id,
+            "redirect_uri": redirect_uri,
+            "response_type": "code",
+            "scope": " ".join(self.scopes),
+            "state": state,
+            "access_type": "online",
+            "prompt": "select_account",
+        }
+        if code_challenge:
+            params |= {"code_challenge": code_challenge, "code_challenge_method": "S256"}
+        return f"{GOOGLE_AUTH_URL}?{urllib.parse.urlencode(params)}"
 
     def _json(self, req: urllib.request.Request) -> dict:
         try:
@@ -79,18 +102,23 @@ class GoogleOAuthProvider(OAuthProvider):
         except (urllib.error.URLError, TimeoutError, ValueError) as e:
             raise OAuthError("Google OAuth 서버에 연결하지 못했어요", 502) from e
 
-    def exchange_code(self, code: str, redirect_uri: str) -> OAuthIdentity:
+    def exchange_code(
+        self, code: str, redirect_uri: str, code_verifier: str | None = None
+    ) -> OAuthIdentity:
         if not code:
             raise OAuthError("인가 코드가 없어요", 400)
-        body = urllib.parse.urlencode(
-            {
-                "code": code,
-                "client_id": self.client_id,
-                "client_secret": self.client_secret,
-                "redirect_uri": redirect_uri,
-                "grant_type": "authorization_code",
-            }
-        ).encode("utf-8")
+        if not self.configured:
+            raise OAuthError("Google OAuth 설정이 없어요", 503)
+        form = {
+            "code": code,
+            "client_id": self.client_id,
+            "client_secret": self.client_secret,
+            "redirect_uri": redirect_uri,
+            "grant_type": "authorization_code",
+        }
+        if code_verifier:
+            form["code_verifier"] = code_verifier
+        body = urllib.parse.urlencode(form).encode("utf-8")
         token_req = urllib.request.Request(
             GOOGLE_TOKEN_URL,
             data=body,
@@ -137,14 +165,18 @@ class StubOAuthProvider(OAuthProvider):
         self.email = email
         self.name = name
 
-    def authorization_url(self, state: str, redirect_uri: str) -> str:
+    def authorization_url(
+        self, state: str, redirect_uri: str, code_challenge: str | None = None
+    ) -> str:
         query = urllib.parse.urlencode(
             {"code": f"stub:{self.subject}:{self.email}", "state": state}
         )
         sep = "&" if "?" in redirect_uri else "?"
         return f"{redirect_uri}{sep}{query}"
 
-    def exchange_code(self, code: str, redirect_uri: str) -> OAuthIdentity:
+    def exchange_code(
+        self, code: str, redirect_uri: str, code_verifier: str | None = None
+    ) -> OAuthIdentity:
         if not code:
             raise OAuthError("인가 코드가 없어요", 400)
         parts = code.split(":", 2)

@@ -49,12 +49,17 @@ class WorkspaceError(Exception):
 class WorkspaceProvider(ABC):
     name = "workspace"
     mode = "stub"
+    configured = True  # 실제 Google은 client id·secret이 있을 때만 True
 
     @abstractmethod
-    def authorization_url(self, state: str, redirect_uri: str) -> str: ...
+    def authorization_url(
+        self, state: str, redirect_uri: str, code_challenge: str | None = None
+    ) -> str: ...
 
     @abstractmethod
-    def exchange_code(self, code: str, redirect_uri: str) -> TokenBundle: ...
+    def exchange_code(
+        self, code: str, redirect_uri: str, code_verifier: str | None = None
+    ) -> TokenBundle: ...
 
     def refresh(self, refresh_token: str) -> TokenBundle:
         raise NotImplementedError
@@ -102,20 +107,26 @@ class GoogleWorkspaceProvider(WorkspaceProvider):
         self.timeout_s = timeout_s
         self._open = opener or urllib.request.urlopen
 
-    def authorization_url(self, state: str, redirect_uri: str) -> str:
-        query = urllib.parse.urlencode(
-            {
-                "client_id": self.client_id,
-                "redirect_uri": redirect_uri,
-                "response_type": "code",
-                "scope": " ".join(self.scopes),
-                "state": state,
-                "access_type": "offline",
-                "include_granted_scopes": "true",
-                "prompt": "consent",
-            }
-        )
-        return f"{GOOGLE_AUTH_URL}?{query}"
+    @property
+    def configured(self) -> bool:  # type: ignore[override]
+        return bool(self.client_id.strip() and self.client_secret.strip())
+
+    def authorization_url(
+        self, state: str, redirect_uri: str, code_challenge: str | None = None
+    ) -> str:
+        params = {
+            "client_id": self.client_id,
+            "redirect_uri": redirect_uri,
+            "response_type": "code",
+            "scope": " ".join(self.scopes),
+            "state": state,
+            "access_type": "offline",
+            "include_granted_scopes": "true",
+            "prompt": "consent",
+        }
+        if code_challenge:
+            params |= {"code_challenge": code_challenge, "code_challenge_method": "S256"}
+        return f"{GOOGLE_AUTH_URL}?{urllib.parse.urlencode(params)}"
 
     def _json(self, req: urllib.request.Request) -> dict[str, Any]:
         try:
@@ -157,18 +168,23 @@ class GoogleWorkspaceProvider(WorkspaceProvider):
             connected_at=datetime.now(UTC),
         )
 
-    def exchange_code(self, code: str, redirect_uri: str) -> TokenBundle:
+    def exchange_code(
+        self, code: str, redirect_uri: str, code_verifier: str | None = None
+    ) -> TokenBundle:
         if not code:
             raise WorkspaceError("인가 코드가 없어요", 400, "missing_code")
-        return self._token_request(
-            {
-                "code": code,
-                "client_id": self.client_id,
-                "client_secret": self.client_secret,
-                "redirect_uri": redirect_uri,
-                "grant_type": "authorization_code",
-            }
-        )
+        if not self.configured:
+            raise WorkspaceError("Google 연결 설정이 없어요", 503, "oauth_not_configured")
+        form = {
+            "code": code,
+            "client_id": self.client_id,
+            "client_secret": self.client_secret,
+            "redirect_uri": redirect_uri,
+            "grant_type": "authorization_code",
+        }
+        if code_verifier:
+            form["code_verifier"] = code_verifier
+        return self._token_request(form)
 
     def refresh(self, refresh_token: str) -> TokenBundle:
         bundle = self._token_request(
@@ -397,12 +413,16 @@ class StubWorkspaceProvider(WorkspaceProvider):
     def __init__(self, *, subject: str = "stub-google") -> None:
         self.subject = subject
 
-    def authorization_url(self, state: str, redirect_uri: str) -> str:
+    def authorization_url(
+        self, state: str, redirect_uri: str, code_challenge: str | None = None
+    ) -> str:
         query = urllib.parse.urlencode({"code": f"stub:{self.subject}", "state": state})
         sep = "&" if "?" in redirect_uri else "?"
         return f"{redirect_uri}{sep}{query}"
 
-    def exchange_code(self, code: str, redirect_uri: str) -> TokenBundle:
+    def exchange_code(
+        self, code: str, redirect_uri: str, code_verifier: str | None = None
+    ) -> TokenBundle:
         if not code:
             raise WorkspaceError("인가 코드가 없어요", 400, "invalid_code")
         if "invalid" in code.lower():
