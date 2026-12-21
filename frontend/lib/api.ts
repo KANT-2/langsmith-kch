@@ -180,6 +180,8 @@ export const wave = {
   snooze: (id: string, days = 7) => request<Snooze>(`/api/notifications/${enc(id)}/snooze`, send("POST", { reason: "user_snooze", days })),
   snoozed: (signal?: AbortSignal) => request<{ active: { notification_id: string; reason: string; defer_until: string; title?: string; body?: string; code?: string }[] }>("/api/notifications/queue", { signal }),
   unsnooze: (id: string) => request<{ cleared: boolean }>(`/api/notifications/${enc(id)}/snooze`, send("DELETE")),
+  // 환불 달력: 이 세션의 환불 확인 문서 전체 (읽기만 — 점검 실행 POST는 부르지 않아요).
+  refundChecks: (signal?: AbortSignal) => request<{ seen: string[]; checks: RefundCheck[] }>("/api/passes/refund-checks", { signal }),
   refundPlan: (caseId: string, signal?: AbortSignal) => request<RefundCheck>(`/api/cases/${enc(caseId)}/refund-plan`, { signal }),
   saveRefundPlan: (caseId: string, expected_refund_on: string) => request<RefundCheck>(`/api/cases/${enc(caseId)}/refund-plan`, send("PUT", { expected_refund_on })),
   answerRefund: (caseId: string, response: RefundReply, received_amount?: number) =>
