@@ -66,6 +66,11 @@ class PersonalNoticeInput(BaseModel):
     # corrects and owns order, versions and invalidation. Personal re-judges the
     # corrected content and never sets ``invalidate_previous`` itself.
     host_ordered_correction: bool | None = None
+    # Wave 2 / 02b: Wave 1 PersonalProfile · pass_pref 선호 · 확인된 기억만 구조화된 사실로 받는다.
+    # 서버가 확인해 채운 값이며 원문(text)처럼 신뢰하지 않는 입력이 아니다.
+    profile: dict | None = None
+    preference: dict | None = None
+    memories: list[dict] = []
 
     @field_validator("as_of")
     @classmethod
@@ -83,6 +88,8 @@ class PersonalResult(BaseModel):
     grounding: dict | None = None
     classifier_usage: dict = {}
     retrieval_usage: dict = {}
+    # 판단 노드가 실제로 쓴 구조화 사실 (프로필·확인된 선호·확인된 기억만)
+    facts: dict = {}
 
 
 def allows_draft(result: PersonalResult | dict) -> bool:
@@ -243,8 +250,12 @@ def decide_notice(
             "agreement_type": inp.agreement_type,
             "previous_artifact": inp.previous_artifact,
             "host_ordered_correction": inp.host_ordered_correction is True,
+            "profile": dict(inp.profile) if inp.profile else {},
+            "preference": dict(inp.preference) if inp.preference else {},
+            "memories": [dict(m) for m in inp.memories],
         },
         budget=budget,
+        config=_notice_trace_config(inp),
     )
     return PersonalResult(
         plan=out["plan"],
@@ -253,6 +264,28 @@ def decide_notice(
         grounding=out.get("grounding"),
         classifier_usage=out.get("classifier_usage") or {},
         retrieval_usage=out.get("retrieval_usage") or {},
+        facts=out.get("structured_facts") or {},
+    )
+
+
+def _notice_trace_config(inp: PersonalNoticeInput) -> dict:
+    """LangSmith 트레이스 메타데이터 (키가 있을 때만 model 정보를 더한다)."""
+    from .tracing import trace_config
+
+    memories = [m for m in inp.memories if isinstance(m, dict) and m.get("confirmed_at")]
+    pref = inp.preference if isinstance(inp.preference, dict) else {}
+    profile = inp.profile if isinstance(inp.profile, dict) else {}
+    return trace_config(
+        run_name="personal_notice_graph",
+        tags=("personal", "notice"),
+        metadata={
+            "agreement_id": inp.agreement_id,
+            "agreement_type": inp.agreement_type,
+            "profile_version": profile.get("profile_version"),
+            "preference_version": pref.get("version"),
+            "preference_confirmed": pref.get("confirmed"),
+            "memory_count": len(memories),
+        },
     )
 
 

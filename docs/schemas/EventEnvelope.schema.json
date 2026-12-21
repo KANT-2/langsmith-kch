@@ -42,7 +42,8 @@
         "repayment",
         "prepay_deadline",
         "prepay_followup",
-        "prepay_refund_check"
+        "prepay_refund_check",
+        "pass_expiry"
       ],
       "title": "EventKind",
       "type": "string"

@@ -599,6 +599,12 @@ async def personal(st: State, config: RunnableConfig) -> State:
         NoticeType.TRANSFER: True,
         NoticeType.SUSPENSION: st.get("impact") == SuspensionImpact.AFFECTED,
     }.get(cls.notice_type)
+    # Wave 2: Wave 1 프로필·pass_pref·확인된 기억을 구조화된 사실로 판단 노드에 넘긴다
+    try:
+        ctx = personal_step.load_context(d.store, pass_id)
+    except Exception:  # 개인 설정을 읽지 못해도 판단 자체는 계속한다
+        log.exception("Personal 컨텍스트 읽기 실패: %s", pass_id)
+        ctx = {}
     inp = personal_step.build_input(
         p=p,
         notice_body=n.body,
@@ -607,8 +613,9 @@ async def personal(st: State, config: RunnableConfig) -> State:
         impact_confirmed=impact_confirmed,
         correction=bool(n.corrects_notice_id),
         previous_artifact=bool(prev and prev.draft_ids),
+        context=ctx,
     )
-    v = await personal_step.consult(d.personal_model, inp)
+    v = await personal_step.consult(d.personal_model, inp, notice_type=cls.notice_type, context=ctx)
     with d.store.lock:
         d.store.record(RecordKind.DECIDED, v.note, case_id)
     if not v.follow or v.decision is None:
@@ -923,14 +930,25 @@ async def run(
         today,
     )
     try:
+        from app.agents.tracing import trace_config
+
+        trace = trace_config(
+            run_name="notice_graph",
+            tags=("notice", "S01"),
+            metadata={
+                "case_id": case_id,
+                "pass_id": pass_id,
+                "notice_id": notice_id,
+                "personal_model": deps.personal_model is not None,
+            },
+        )
+        cfg = {
+            **trace,
+            "configurable": {"deps": deps},
+        }
         await GRAPH.ainvoke(
             {"case_id": case_id, "notice_id": notice_id, "pass_id": pass_id},
-            config={
-                "configurable": {"deps": deps},
-                "run_name": "notice_graph",
-                "tags": ["notice", "S01"],
-                "metadata": {"case_id": case_id, "pass_id": pass_id},
-            },
+            config=cfg,
         )
     except SessionClosed:  # 세션이 지워짐. 볼 사람이 없으니 그냥 멈춘다
         log.info("세션 종료로 처리 중단: %s", case_id)

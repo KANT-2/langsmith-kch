@@ -5,25 +5,38 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.api import (
     approvals,
+    auth,
     bizstatus,
     cases,
+    connectors,
     cooldowns,
+    internal,
     loans,
+    memory,
     notices,
     notifications,
+    passes,
+    personal,
+    preferences,
     prepay,
     profile,
     refunds,
     session,
     stream,
+    voice,
 )
+from app.auth import make_provider
 from app.bizstatus import get_provider as make_status_provider
 from app.config import get_settings
+from app.connectors.google import make_workspace_provider
 from app.graph.classify import make_classifier
 from app.graph.drafting import make_writer
 from app.graph.evidence import EvidenceFinder
 from app.graph.personal_step import make_personal_model
+from app.passes.ocr import make_parser
+from app.scheduler.runner import install as install_scheduler
 from app.session import SessionCreateLimiter, make_registry
+from app.voice.provider import make_voice_provider
 
 settings = get_settings()
 # LangSmith: .env 값은 설정 객체에만 들어온다.
@@ -59,19 +72,38 @@ app.state.personal_model = make_personal_model(settings.openai_api_key, settings
 # 사업자 상태 조회: NTS_SERVICE_KEY가 있으면 국세청, 없으면 가짜 명부 (app/bizstatus)
 app.state.status_provider = make_status_provider()
 app.state.status_as_of = None  # 시연·시험용 고정 날짜 (YYYY-MM-DD). None이면 오늘(KST)
+# OAuth provider: Google 키가 있으면 Google, 없으면 로컬·테스트용 stub (app/auth/provider.py)
+app.state.oauth_provider = make_provider(settings)
+# 문서 인식: OPENAI_API_KEY가 있으면 Vision, 없으면 규칙 추출 stub (app/passes/ocr.py)
+app.state.pass_parser = make_parser(settings)
+# 음성 STT·TTS: OPENAI_API_KEY가 있으면 OpenAI, 없으면 stub (app/voice/provider.py)
+app.state.voice_provider = make_voice_provider(settings)
+# Google Workspace 연동: GOOGLE_OAUTH_*가 있으면 Google, 없으면 stub (app/connectors/google.py)
+app.state.workspace_provider = make_workspace_provider(settings)
+# 스케줄러 실행기 + POST /api/internal/tick 토큰 (Wave 2). SCHEDULER_ENABLED일 때만 백그라운드 루프
+install_scheduler(app, settings)
 for r in (
     session.router,
+    auth.router,
     notices.router,
     cases.router,
+    # /api/passes/refund-checks · prepay-deadlines가 /api/passes/{pass_id}에 먹히지 않도록 먼저 둔다
+    refunds.router,
+    prepay.router,
+    passes.router,
     approvals.router,
     stream.router,
     loans.router,
     notifications.router,
     bizstatus.router,
-    prepay.router,
-    refunds.router,
     cooldowns.router,
     profile.router,
+    personal.router,
+    memory.router,
+    preferences.router,
+    internal.router,
+    voice.router,
+    connectors.router,
 ):
     app.include_router(r)
 
@@ -82,4 +114,5 @@ def health() -> dict:
         "status": "ok",
         "openai_configured": bool(settings.openai_api_key),
         "langsmith_tracing": settings.langsmith_tracing,
+        "scheduler_enabled": settings.scheduler_enabled,
     }

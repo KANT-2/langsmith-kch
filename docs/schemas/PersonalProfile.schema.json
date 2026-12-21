@@ -205,6 +205,18 @@
       "title": "Profile Version",
       "type": "integer"
     },
+    "display_name": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Display Name"
+    },
     "default_tone": {
       "anyOf": [
         {

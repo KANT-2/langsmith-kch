@@ -21,11 +21,21 @@ import time
 from collections import deque
 from collections.abc import Callable
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from app.approval.pg_store import Heartbeat, PgStore, init_db, open_pool
+from psycopg.types.json import Jsonb
+
+from app.approval.pg_store import (
+    Heartbeat,
+    PgStore,
+    init_db,
+    merge_sessions,
+    open_pool,
+)
 from app.approval.store import InMemoryStore
+from app.auth.models import OAuthIdentity, User
 
 if TYPE_CHECKING:
     from psycopg_pool import ConnectionPool
@@ -45,6 +55,7 @@ class _Entry:
     store: InMemoryStore
     last_seen: float
     used: bool = False  # 만든 뒤 한 번이라도 썼는지
+    user_id: str | None = None
 
 
 class SessionRegistry:
@@ -61,8 +72,11 @@ class SessionRegistry:
         self.fresh_ttl_s = min(fresh_ttl_s, ttl_s)
         self.max_sessions = max_sessions
         self.clock = clock
-        self.lock = threading.Lock()
+        self.lock = threading.RLock()
         self._sessions: dict[str, _Entry] = {}
+        self._users: dict[str, User] = {}
+        self._oauth: dict[tuple[str, str], str] = {}
+        self._user_sessions: dict[str, str] = {}
 
     def __len__(self) -> int:
         return len(self._sessions)
@@ -93,20 +107,126 @@ class SessionRegistry:
     def drop(self, session_id: str | None) -> bool:
         with self.lock:
             entry = self._sessions.pop(session_id or "", None)
+            if entry is not None and entry.user_id:
+                if self._user_sessions.get(entry.user_id) == session_id:
+                    self._user_sessions.pop(entry.user_id, None)
         if entry is None:
             return False
         entry.store.close()
         return True
+
+    def list_stores(self) -> list[tuple[str, InMemoryStore]]:
+        """스케줄러 tick용: 지금 살아 있는 세션의 (session_id, 저장소) 목록."""
+        with self.lock:
+            self._expire()
+            return [(sid, e.store) for sid, e in self._sessions.items() if not e.store.closed]
 
     def _expire(self) -> None:
         now = self.clock()
         dead = [
             sid
             for sid, e in self._sessions.items()
-            if now - e.last_seen >= (self.ttl_s if e.used else self.fresh_ttl_s)
+            if e.user_id is None
+            and now - e.last_seen >= (self.ttl_s if e.used else self.fresh_ttl_s)
         ]
         for sid in dead:
             self._sessions.pop(sid).store.close()
+
+    # --- 계정 (OAuth 로그인) ---
+    def user_for_session(self, session_id: str | None) -> User | None:
+        if not session_id:
+            return None
+        with self.lock:
+            entry = self._sessions.get(session_id)
+            if entry is None or not entry.user_id:
+                return None
+            return self._users.get(entry.user_id)
+
+    def _user_for_identity_locked(self, identity: OAuthIdentity) -> User:
+        key = (identity.provider, identity.subject)
+        at = datetime.now(UTC)
+        uid = self._oauth.get(key)
+        cur = self._users.get(uid) if uid else None
+        if cur is None and identity.email:
+            # 같은 provider·이메일로 이미 만든 계정이 있으면 새 계정을 만들지 않고 잇는다
+            for u in self._users.values():
+                if u.provider == identity.provider and u.email == identity.email:
+                    cur = u
+                    break
+        if cur is None:
+            uid = f"usr-{secrets.token_hex(6)}"
+            user = User(
+                user_id=uid,
+                email=identity.email,
+                name=identity.name,
+                provider=identity.provider,
+                created_at=at,
+                updated_at=at,
+            )
+        else:
+            uid = cur.user_id
+            user = cur.model_copy(
+                update={
+                    "email": identity.email or cur.email,
+                    "name": identity.name or cur.name,
+                    "updated_at": at,
+                }
+            )
+        self._users[uid] = user
+        self._oauth[key] = uid
+        return user
+
+    def login_with_oauth(self, session_id: str | None, identity: OAuthIdentity) -> tuple[User, str]:
+        """OAuth 신원을 계정에 연결하고, 이 사용자의 기준 세션 ID를 돌려준다.
+
+        - 첫 로그인: 지금 게스트 세션을 그대로 사용자 세션으로 묶는다 (만든 데이터 승계)
+        - 다시 로그인: 새 게스트 세션의 데이터를 기존 사용자 세션으로 합치고 기준 세션을 돌려준다
+        - 다른 사용자 세션이면 그 데이터를 섞지 않고 새 세션을 받아 그 계정에 묶는다
+        """
+        with self.lock:
+            self._expire()
+            user = self._user_for_identity_locked(identity)
+            cur = self._sessions.get(session_id or "")
+            own_sid = session_id or ""
+            if cur is None or (cur.user_id is not None and cur.user_id != user.user_id):
+                own_sid, _ = self.create()
+                cur = self._sessions[own_sid]
+            existing_sid = self._user_sessions.get(user.user_id)
+            existing = self._sessions.get(existing_sid) if existing_sid else None
+            if (
+                existing is not None
+                and existing.user_id == user.user_id
+                and own_sid != existing_sid
+            ):
+                cur.store.merge_into(existing.store)
+                self._sessions.pop(own_sid, None)
+                cur.store.close()
+                existing.last_seen, existing.used = self.clock(), True
+                return user, existing_sid
+            cur.user_id = user.user_id
+            cur.last_seen, cur.used = self.clock(), True
+            self._user_sessions[user.user_id] = own_sid
+            return user, own_sid
+
+    def logout(self, session_id: str | None) -> bool:
+        """로그아웃. 게스트 세션은 지우고, 사용자 세션은 계정 데이터를 남긴 채 쿠키만 끊는다."""
+        if not session_id:
+            return False
+        with self.lock:
+            entry = self._sessions.get(session_id)
+            if entry is None:
+                return False
+            if entry.user_id is not None:
+                entry.last_seen = self.clock()
+                return True
+            self._sessions.pop(session_id, None)
+        entry.store.close()
+        return True
+
+    def account_counts(self) -> tuple[int, int]:
+        """(users, oauth_accounts) — 진단·테스트용."""
+        with self.lock:
+            return len(self._users), len(self._oauth)
 
 
 class PgSessionRegistry:
@@ -133,7 +253,7 @@ class PgSessionRegistry:
         self.fresh_ttl_s = min(fresh_ttl_s, ttl_s)
         self.max_sessions = max_sessions
         self.clock = clock
-        self.lock = threading.Lock()
+        self.lock = threading.RLock()
         self._stores: dict[str, PgStore] = {}
 
     def __len__(self) -> int:
@@ -192,17 +312,196 @@ class PgSessionRegistry:
         return row is not None
 
     def _expire(self) -> None:
-        """lock 안에서 호출. 만료된 세션의 행을 지우고 캐시한 저장소를 닫는다."""
+        """lock 안에서 호출. 만료된 게스트 세션의 행을 지우고 캐시한 저장소를 닫는다."""
         t = self.clock()
         with self.pool.connection() as conn:
             rows = conn.execute(
-                "DELETE FROM sessions WHERE %s - last_seen >= CASE WHEN used THEN %s ELSE %s END"
+                "DELETE FROM sessions WHERE user_id IS NULL"
+                " AND %s - last_seen >= CASE WHEN used THEN %s ELSE %s END"
                 " RETURNING session_id",
                 (t, self.ttl_s, self.fresh_ttl_s),
             ).fetchall()
         for (sid,) in rows:
             if (store := self._stores.pop(sid, None)) is not None:
                 store.close()
+
+    def list_stores(self) -> list[tuple[str, "PgStore"]]:
+        """스케줄러 tick용: Postgres에 남아 있는 세션의 (session_id, 저장소) 목록."""
+        with self.pool.connection() as conn:
+            rows = conn.execute("SELECT session_id FROM sessions ORDER BY created_at").fetchall()
+        out: list[tuple[str, PgStore]] = []
+        with self.lock:
+            for (sid,) in rows:
+                store = self._stores.get(sid)
+                if store is None:
+                    store = self._stores[sid] = PgStore(self.pool, sid)
+                if not store.closed:
+                    out.append((sid, store))
+        return out
+
+    # --- 계정 (OAuth 로그인) ---
+    @staticmethod
+    def _row_user(row: tuple) -> User:
+        return User.model_validate(
+            {
+                "user_id": row[0],
+                "email": row[1],
+                "name": row[2],
+                "provider": row[3],
+                "created_at": row[4],
+                "updated_at": row[5],
+            }
+        )
+
+    def user_for_session(self, session_id: str | None) -> User | None:
+        if not session_id:
+            return None
+        with self.pool.connection() as conn:
+            row = conn.execute(
+                "SELECT u.user_id, u.email, u.name, u.provider, u.created_at, u.updated_at"
+                " FROM sessions s JOIN users u ON u.user_id = s.user_id"
+                " WHERE s.session_id = %s",
+                (session_id,),
+            ).fetchone()
+        return self._row_user(row) if row else None
+
+    def login_with_oauth(self, session_id: str | None, identity: OAuthIdentity) -> tuple[User, str]:
+        """OAuth 신원으로 계정을 찾거나 만들고 이 사용자의 기준 세션을 돌려준다."""
+        with self.lock:
+            self._expire()
+            at = datetime.now(UTC)
+            with self.pool.connection() as conn:
+                row = conn.execute(
+                    "SELECT u.user_id, u.email, u.name, u.provider, u.created_at, u.updated_at"
+                    " FROM oauth_accounts a JOIN users u ON u.user_id = a.user_id"
+                    " WHERE a.provider = %s AND a.subject = %s",
+                    (identity.provider, identity.subject),
+                ).fetchone()
+                if row is None and identity.email:
+                    row = conn.execute(
+                        "SELECT user_id, email, name, provider, created_at, updated_at FROM users"
+                        " WHERE provider = %s AND email = %s LIMIT 1",
+                        (identity.provider, identity.email),
+                    ).fetchone()
+                if row is None:
+                    uid = f"usr-{secrets.token_hex(6)}"
+                    body = {
+                        "email": identity.email,
+                        "name": identity.name,
+                        "provider": identity.provider,
+                    }
+                    conn.execute(
+                        "INSERT INTO users (user_id, email, name, provider, created_at,"
+                        " updated_at, body) VALUES (%s, %s, %s, %s, %s, %s, %s)",
+                        (
+                            uid,
+                            identity.email,
+                            identity.name,
+                            identity.provider,
+                            at,
+                            at,
+                            Jsonb(body),
+                        ),
+                    )
+                    row = (uid, identity.email, identity.name, identity.provider, at, at)
+                else:
+                    uid = row[0]
+                    conn.execute(
+                        "UPDATE users SET email = COALESCE(%s, email), name = COALESCE(%s, name),"
+                        " updated_at = %s WHERE user_id = %s",
+                        (identity.email, identity.name, at, uid),
+                    )
+                conn.execute(
+                    "INSERT INTO oauth_accounts (provider, subject, user_id, email, created_at,"
+                    " updated_at, body) VALUES (%s, %s, %s, %s, %s, %s, %s)"
+                    " ON CONFLICT (provider, subject) DO UPDATE SET email = EXCLUDED.email,"
+                    " updated_at = EXCLUDED.updated_at, body = EXCLUDED.body",
+                    (
+                        identity.provider,
+                        identity.subject,
+                        uid,
+                        identity.email,
+                        at,
+                        at,
+                        Jsonb(
+                            {
+                                "subject": identity.subject,
+                                "email": identity.email,
+                                "name": identity.name,
+                            }
+                        ),
+                    ),
+                )
+                user_row = conn.execute(
+                    "SELECT user_id, email, name, provider, created_at, updated_at FROM users"
+                    " WHERE user_id = %s",
+                    (uid,),
+                ).fetchone()
+            user = self._row_user(user_row)
+
+            t = self.clock()
+            cur = None
+            if session_id:
+                with self.pool.connection() as conn:
+                    cur = conn.execute(
+                        "SELECT user_id FROM sessions WHERE session_id = %s", (session_id,)
+                    ).fetchone()
+            own_sid = session_id or ""
+            if cur is None or (cur[0] is not None and cur[0] != user.user_id):
+                own_sid, _ = self.create()
+            with self.pool.connection() as conn:
+                existing = conn.execute(
+                    "SELECT session_id FROM sessions WHERE user_id = %s AND session_id <> %s"
+                    " ORDER BY created_at LIMIT 1",
+                    (user.user_id, own_sid),
+                ).fetchone()
+            if existing is not None:
+                canonical = existing[0]
+                merge_sessions(self.pool, own_sid, canonical)
+                if (old := self._stores.pop(own_sid, None)) is not None:
+                    old.close()
+            else:
+                canonical = own_sid
+                with self.pool.connection() as conn:
+                    conn.execute(
+                        "UPDATE sessions SET user_id = %s, used = true, last_seen = %s"
+                        " WHERE session_id = %s",
+                        (user.user_id, t, own_sid),
+                    )
+            with self.pool.connection() as conn:
+                conn.execute(
+                    "UPDATE sessions SET used = true, last_seen = %s"
+                    " WHERE session_id = %s AND user_id = %s",
+                    (t, canonical, user.user_id),
+                )
+            return user, canonical
+
+    def logout(self, session_id: str | None) -> bool:
+        if not session_id:
+            return False
+        with self.lock:
+            with self.pool.connection() as conn:
+                row = conn.execute(
+                    "SELECT user_id FROM sessions WHERE session_id = %s", (session_id,)
+                ).fetchone()
+                if row is None:
+                    return False
+                if row[0] is not None:  # 사용자 세션은 남긴다 (다음 로그인에서 이어 쓰기)
+                    conn.execute(
+                        "UPDATE sessions SET last_seen = %s WHERE session_id = %s",
+                        (self.clock(), session_id),
+                    )
+                    return True
+                conn.execute("DELETE FROM sessions WHERE session_id = %s", (session_id,))
+            if (store := self._stores.pop(session_id, None)) is not None:
+                store.close()
+            return True
+
+    def account_counts(self) -> tuple[int, int]:
+        with self.pool.connection() as conn:
+            u = conn.execute("SELECT count(*) FROM users").fetchone()[0]
+            a = conn.execute("SELECT count(*) FROM oauth_accounts").fetchone()[0]
+        return int(u), int(a)
 
 
 def make_registry(settings: "Settings") -> SessionRegistry | PgSessionRegistry:

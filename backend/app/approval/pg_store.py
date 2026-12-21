@@ -151,7 +151,114 @@ CREATE TABLE IF NOT EXISTS workers (
     worker_id text PRIMARY KEY,
     seen_at timestamptz NOT NULL DEFAULT now()
 );
+CREATE TABLE IF NOT EXISTS users (
+    user_id text PRIMARY KEY,
+    email text,
+    name text,
+    provider text NOT NULL DEFAULT 'google',
+    created_at timestamptz NOT NULL,
+    updated_at timestamptz NOT NULL,
+    body jsonb NOT NULL
+);
+CREATE TABLE IF NOT EXISTS oauth_accounts (
+    provider text NOT NULL,
+    subject text NOT NULL,
+    user_id text NOT NULL REFERENCES users(user_id) ON DELETE CASCADE,
+    email text,
+    created_at timestamptz NOT NULL,
+    updated_at timestamptz NOT NULL,
+    body jsonb NOT NULL,
+    PRIMARY KEY (provider, subject)
+);
+CREATE INDEX IF NOT EXISTS oauth_accounts_by_user ON oauth_accounts (user_id);
+ALTER TABLE sessions ADD COLUMN IF NOT EXISTS user_id text;
+CREATE INDEX IF NOT EXISTS sessions_by_user ON sessions (user_id);
 """
+
+
+def merge_sessions(pool: ConnectionPool, src_session_id: str, dst_session_id: str) -> None:
+    """게스트 세션 데이터를 로그인한 사용자의 기준 세션으로 승계하고 게스트 행을 지운다.
+
+    같은 이용권·문서는 계정 쪽 버전이 더 높을 때만 덮어쓴다 (기준 세션 보호).
+    """
+    if not src_session_id or not dst_session_id or src_session_id == dst_session_id:
+        return
+    with pool.connection() as conn:
+        conn.execute(
+            "INSERT INTO passes (session_id, pass_id, contract_version, body)"
+            " SELECT %s, pass_id, contract_version, body FROM passes WHERE session_id = %s"
+            " ON CONFLICT (session_id, pass_id) DO UPDATE SET"
+            " contract_version = EXCLUDED.contract_version, body = EXCLUDED.body"
+            " WHERE EXCLUDED.contract_version > passes.contract_version",
+            (dst_session_id, src_session_id),
+        )
+        conn.execute(
+            "INSERT INTO docs (session_id, kind, doc_id, version, body)"
+            " SELECT %s, kind, doc_id, version, body FROM docs WHERE session_id = %s ORDER BY seq"
+            " ON CONFLICT (session_id, kind, doc_id) DO UPDATE SET"
+            " version = EXCLUDED.version, body = EXCLUDED.body"
+            " WHERE EXCLUDED.version > docs.version",
+            (dst_session_id, src_session_id),
+        )
+        for table, cols, conflict, ordered in (
+            (
+                "notices",
+                "notice_id, body",
+                "(session_id, notice_id)",
+                True,
+            ),
+            (
+                "pass_state",
+                "pass_id, relevant_notice_id",
+                "(session_id, pass_id)",
+                False,
+            ),
+            (
+                "notice_dedup",
+                "pass_id, notice_hash, case_id",
+                "(session_id, pass_id, notice_hash)",
+                False,
+            ),
+            (
+                "cases",
+                "case_id, pass_id, notice_id, supersedes_case_id, created_at, body",
+                "(session_id, case_id)",
+                True,
+            ),
+            (
+                "drafts",
+                "draft_id, case_id, status, supersedes_draft_id, row_version, body",
+                "(session_id, draft_id)",
+                True,
+            ),
+            (
+                "outbox",
+                "draft_id, outbox_id, body",
+                "(session_id, draft_id)",
+                True,
+            ),
+            (
+                "records",
+                "record_id, case_id, body",
+                "(session_id, record_id)",
+                True,
+            ),
+        ):
+            order = " ORDER BY seq" if ordered else ""
+            conn.execute(
+                f"INSERT INTO {table} (session_id, {cols})"
+                f" SELECT %s, {cols} FROM {table} WHERE session_id = %s{order}"
+                f" ON CONFLICT {conflict} DO NOTHING",
+                (dst_session_id, src_session_id),
+            )
+        conn.execute(
+            "INSERT INTO runs (session_id, case_id, pass_id, status, detail, owner)"
+            " SELECT %s, case_id, pass_id, status, detail, owner FROM runs"
+            " WHERE session_id = %s AND status <> 'running'"
+            " ON CONFLICT (session_id, case_id) DO NOTHING",
+            (dst_session_id, src_session_id),
+        )
+        conn.execute("DELETE FROM sessions WHERE session_id = %s", (src_session_id,))
 
 
 def open_pool(url: str, max_size: int = 10) -> ConnectionPool:
@@ -405,6 +512,20 @@ class PgStore:
                 Jsonb(body),
             )
             return version + 1
+
+    def delete_doc(self, kind: str, doc_id: str) -> bool:
+        """문서 하나를 지운다 (기억 삭제 등 즉시 제외). 지웠으면 True."""
+        with self.lock:
+            with self._conn() as conn:
+                cur = conn.execute(
+                    "DELETE FROM docs WHERE session_id = %s AND kind = %s AND doc_id = %s",
+                    (self.session_id, kind, doc_id),
+                )
+                return cur.rowcount > 0
+
+    def merge_into(self, other: "PgStore") -> None:
+        """이 세션(게스트) 데이터를 다른 세션(계정 기준)으로 승계한다."""
+        merge_sessions(self.pool, self.session_id, other.session_id)
 
     def list_records(self, case_id: str | None = None) -> list[Record]:
         if case_id is None:

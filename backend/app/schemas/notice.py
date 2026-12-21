@@ -12,6 +12,7 @@ class NoticeChannel(StrEnum):
     MANUAL = "manual"  # 사용자가 붙여 넣음
     REPLAY = "replay"  # 시나리오 재생
     STATUS_LOOKUP = "status_lookup"  # 공지가 아니라 사업자 상태 조회 결과에서 생긴 사건
+    EMAIL = "email"  # Gmail 연결로 수집한 메일 공지 (Wave 4 / 08)
 
 
 class SourceTrust(StrEnum):
@@ -39,6 +40,10 @@ _SOURCE_TRUST_RANK = {
     SourceTrust.SMS: 2,
     SourceTrust.COMMUNITY: 1,
 }
+
+
+# Wave 4 외부 연결(Gmail)이 쓰던 이름. 같은 출처 신뢰 순서를 쓴다
+NoticeSourceTrust = SourceTrust
 
 
 def strongest_trust(trusts: list[SourceTrust]) -> SourceTrust | None:

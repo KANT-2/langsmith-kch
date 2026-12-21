@@ -103,6 +103,7 @@ class PersonalProfile(Schema):
 
     owner_id: str
     profile_version: int = Field(ge=1)
+    display_name: str | None = None
     default_tone: Tone | None = None
     # 알림 정책: 조용한 시간(기본 21:00~09:00)과 일반 알림 일일 한도(기본 1회)
     quiet_hours: QuietHours = Field(default_factory=QuietHours)

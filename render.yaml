@@ -39,3 +39,57 @@ services:
         sync: false
       - key: LANGSMITH_API_KEY
         sync: false
+      # Wave 1: 사용자별 영속성(Postgres). Render 대시보드에서 Postgres 연결 문자열을 넣는다
+      - key: DATABASE_URL
+        sync: false
+      # Wave 1: Google OAuth 로그인. 비우면 로컬용 stub provider로 돈다(운영은 반드시 키 입력)
+      - key: GOOGLE_OAUTH_CLIENT_ID
+        sync: false
+      - key: GOOGLE_OAUTH_CLIENT_SECRET
+        sync: false
+      # 공개 API 주소(예: https://yaksokssi-api.onrender.com). OAuth redirect_uri 계산에 쓴다
+      - key: APP_BASE_URL
+        sync: false
+      # 로그인 뒤 돌아갈 화면 주소(선택). 비우면 /api/me로 보낸다
+      - key: AUTH_SUCCESS_REDIRECT
+        sync: false
+      # Wave 2: 능동 실행 스케줄러. 둘 중 하나만 켠다
+      #  (A) 웹 프로세스 안 asyncio 백그라운드 루프: SCHEDULER_ENABLED=true
+      #  (B) Render Cron Job이 POST /api/internal/tick 호출 (아래 주석 예시)
+      - key: SCHEDULER_ENABLED
+        value: "false"
+      - key: SCHEDULER_INTERVAL_S
+        value: "300"
+      # Cron Job·외부 워커가 넘기는 내부 tick 토큰. 비우면 로컬·테스트로 보고 허용한다
+      # (운영에서는 반드시 넣는다: Cron은 Authorization 대신 X-Internal-Tick-Token 헤더로 보낸다)
+      - key: INTERNAL_TICK_TOKEN
+        sync: false
+      # Wave 4: 음성 에이전트 · 외부 데이터 연결. 비우면 stub으로 돈다
+      - key: VOICE_MAX_UPLOAD_BYTES
+        value: "10485760"
+      - key: AGENT_CHAT_MAX_REQUESTS_PER_HOUR
+        value: "120"
+      - key: AGENT_CHAT_MAX_TOKENS_PER_HOUR
+        value: "60000"
+      # 연결 토큰 암호화 키(운영 필수). 비우면 GOOGLE_OAUTH_CLIENT_SECRET에서 파생
+      - key: CONNECTOR_TOKEN_KEY
+        sync: false
+      - key: CONNECTOR_SUCCESS_REDIRECT
+        sync: false
+      - key: MCP_MAX_SERVERS
+        value: "10"
+
+# Wave 2 Render Cron Job placeholder (B안을 쓸 때만 주석을 풀고 INTERNAL_TICK_TOKEN을 둘 다에 맞춘다)
+#  - type: cron
+#    name: yaksokssi-tick
+#    runtime: docker
+#    dockerfilePath: ./backend/Dockerfile
+#    dockerContext: .
+#    region: singapore
+#    branch: main
+#    schedule: "*/10 * * * *"  # 10분마다
+#    dockerCommand: >
+#      curl -sS -X POST "$APP_BASE_URL/api/internal/tick"
+#      -H "Content-Type: application/json"
+#      -H "X-Internal-Tick-Token: $INTERNAL_TICK_TOKEN"
+#      -d '{}'

@@ -353,16 +353,95 @@ def set_preference(store, loan_id: str, reminder: str | None, tone: str | None) 
 
 
 # ---------------- 기한 점검 (DEADLINE_TICK, S14) ----------------
-def deadline_tick(store, as_of: datetime | None = None, replay_id: str | None = None) -> list[dict]:
-    """#19 생성기로 지금 시점의 D-3·D0 이벤트를 만들고 Personal 기한 판단까지 한다.
+EVENTS = "events"
 
-    같은 키(사용자·약속·기한·조건 버전·D-n, 재생이면 재생 ID)는 한 번만. 상시 스케줄러가 아니라
-    화면 접속·시연 재생 시 호출한다. replay_id가 있으면 실제 점검과 키가 섞이지 않는다.
+
+def _wave1_profile(store, pref: Preference | None):
+    """Wave 1 PersonalProfile·이 약속 선호·확인된 기억을 판단 노드에 넘길 구조화 사실로 만든다."""
+    from pydantic import ValidationError
+
+    from app.personal import service as personal
+
+    raw = personal.get_profile(store)
+    pref_ref = pref.ref.ref_id if pref is not None else None
+    prefs = []
+    for item in raw.get("preferences") or []:
+        ref = (item or {}).get("ref") or {}
+        if ref.get("kind") == AgreementKind.LOAN and ref.get("ref_id") == pref_ref:
+            continue
+        prefs.append(item)
+    if pref is not None:
+        prefs.append(_j(pref))
+    version = int(raw.get("profile_version") or 0)
+    body = {
+        "owner_id": OWNER,
+        "profile_version": max(1, version),
+        "display_name": raw.get("display_name"),
+        "default_tone": raw.get("default_tone"),
+        "quiet_hours": raw.get("quiet_hours"),
+        "daily_notification_limit": raw.get("daily_notification_limit", 1),
+        "preferences": prefs,
+        "updated_at": raw.get("updated_at") or now().isoformat(),
+    }
+    try:
+        profile = PersonalProfile.model_validate(body)
+    except ValidationError:
+        profile = PersonalProfile(
+            owner_id=OWNER,
+            profile_version=1,
+            preferences=[pref] if pref is not None else [],
+            updated_at=now(),
+        )
+    memories = [m for m in personal.active_memories(store) if m.confirmed_at is not None]
+    # 저장된 프로필(version>=1)의 기본 말투는 사용자가 직접 고른 확인값으로 본다
+    tone_confirmed = version >= 1 and profile.default_tone is not None
+    return profile, memories, tone_confirmed, version
+
+
+def _deadline_plan(
+    ev, loan: LoanAgreement, profile: PersonalProfile, *, trace_metadata=None, **ctx
+):
+    """기한 판단 + 가드. 실행 실패·예산 초과는 HOLD로 승격하고 이유를 남긴다."""
+    try:
+        got = evaluate_deadline_graph(ev, loan, profile, trace_metadata=trace_metadata, **ctx)
+        plan = Plan(**got) if isinstance(got, dict) else got
+        judgment = {
+            "engine": "deterministic_policy",
+            "decision": plan.decision,
+            "reason": plan.reason,
+        }
+        return plan, judgment
+    except PermissionError:
+        raise
+    except Exception as e:  # 모델がない 정책 경로도 실패하면 요청서 없이 HOLD
+        plan = Plan(
+            "HOLD",
+            "execution_failed",
+            ("판단을 끝까지 확인하지 못했어요. 다시 시도해 주세요",),
+        )
+        judgment = {
+            "engine": "policy_guard",
+            "decision": "HOLD",
+            "reason": "execution_failed",
+            "failure": type(e).__name__,
+        }
+        return plan, judgment
+
+
+def run_deadline_tick(
+    store, as_of: datetime | None = None, replay_id: str | None = None
+) -> tuple[list[Any], list[dict]]:
+    """기한 이벤트를 만들고 Personal 기한 판단까지 한다 → (events, case rows).
+
+    - 만든 EventEnvelope는 docs kind `events`에 영속 저장한다 (멱등: event_id 문서가 있으면 안 씀)
+    - 판단 노드에는 Wave 1 PersonalProfile·확인된 기억·약속 선호를 구조화 사실로 넘긴다
+    - 실행 실패·예산 초과는 HOLD(execution_failed)로 승격하고 판단 이유를 meta·기록에 남긴다
     """
     as_of = as_of or datetime.now(KST)
     if as_of.tzinfo is None:
         raise LoanError(422, "invalid_as_of", "as_of는 시간대가 있어야 해요")
-    out = []
+    out: list[dict] = []
+    created: list[Any] = []
     with store.lock:
         loans = list_loans(store)
         prefs = [p for p in (get_pref(store, x.loan_id) for x in loans) if p is not None]
@@ -375,23 +454,42 @@ def deadline_tick(store, as_of: datetime | None = None, replay_id: str | None = 
             loan = by_id[ev.ref.ref_id]
             offset = int(ev.source_ref.rsplit("D-", 1)[1])
             pref = get_pref(store, loan.loan_id)
-            profile = PersonalProfile(
-                owner_id=OWNER,
-                profile_version=1,
-                preferences=[pref] if pref else [],
-                updated_at=now(),
-            )
+            profile, memories, tone_confirmed, profile_version = _wave1_profile(store, pref)
             st = _state(store, loan.loan_id)
             ctx = dict(
                 authorized_owner_id=OWNER,
                 declined_cycles=st["declined"],
                 responded_cycles=st["responded"],
                 sent_cycles=st["sent"],
+                default_tone_confirmed=tone_confirmed,
+                memories=memories,
             )
             # LangGraph Personal 기한 판단 (#20). 반환은 Plan의 dict
-            got = evaluate_deadline_graph(ev, loan, profile, **ctx)
-            facts = deadline_facts(ev, loan, profile, **ctx)  # 설명(Deep Agents)이 다시 볼 사실
-            plan = Plan(**got) if isinstance(got, dict) else got
+            plan, judgment = _deadline_plan(
+                ev,
+                loan,
+                profile,
+                trace_metadata={
+                    "agreement_id": loan.loan_id,
+                    "profile_version": profile_version,
+                    "preference_version": pref.version if pref is not None else 0,
+                    "memory_count": len(memories),
+                    "trigger": "deadline",
+                },
+                **ctx,
+            )
+            judgment.update(
+                {
+                    "profile_version": profile_version,
+                    "preference_version": pref.version if pref is not None else 0,
+                    "memory_ids": [m.memory_id for m in memories],
+                    "checklist": list(plan.checklist),
+                }
+            )
+            try:
+                facts = deadline_facts(ev, loan, profile, **ctx)  # 설명(Deep Agents)이 다시 볼 사실
+            except Exception as e:  # 위 사실 확인이 실패해도 가드가 만든 HOLD는 저장한다
+                facts = {"error": type(e).__name__}
             artifact = (
                 _reminder(loan, plan, offset, ev.sequence) if plan.decision == "ACTION" else None
             )
@@ -400,6 +498,7 @@ def deadline_tick(store, as_of: datetime | None = None, replay_id: str | None = 
                 "offset": offset,
                 "as_of": as_of.isoformat(),
                 "facts": facts,
+                "personal": judgment,
             }
             row = _decide(
                 store,
@@ -409,11 +508,31 @@ def deadline_tick(store, as_of: datetime | None = None, replay_id: str | None = 
                 meta={**meta, "replay_id": replay_id},
                 artifact=artifact,
             )
+            store.record(
+                RecordKind.DECIDED,
+                f"[차용 판단 이유] {judgment['engine']} {plan.decision} {plan.reason}"
+                f" (프로필 v{profile_version}, 기억 {len(memories)}개)",
+                row["case"]["case_id"],
+            )
+            # 이벤트 장부(docs kind `events`)에 영속 저장 (멱등)
+            if store.get_doc(EVENTS, ev.event_id) is None:
+                store.put_doc(EVENTS, ev.event_id, ev.model_dump(mode="json"), expected_version=0)
             store.put_doc(
                 SEEN, deadline_key(loan, offset, replay_id), {"case_id": row["case"]["case_id"]}
             )
             out.append(row)
-    return out
+            created.append(ev)
+    return created, out
+
+
+def deadline_tick(store, as_of: datetime | None = None, replay_id: str | None = None) -> list[dict]:
+    """#19 생성기로 지금 시점의 D-3·D0 이벤트를 만들고 Personal 기한 판단까지 한다.
+
+    같은 키(사용자·약속·기한·조건 버전·D-n, 재생이면 재생 ID)는 한 번만. 화면 접속·시연 재생·
+    스케줄러 tick이 호출한다. replay_id가 있으면 실제 점검과 키가 섞이지 않는다.
+    """
+    _, rows = run_deadline_tick(store, as_of, replay_id)
+    return rows
 
 
 def _reminder(loan: LoanAgreement, plan: Plan, offset: int, seq: int) -> LoanArtifact:
