@@ -157,7 +157,7 @@ def test_tools_expose_confirmed_memories_only_and_isolate_users():
 
 def test_main_agent_delegates_to_three_roles_with_allowlisted_tools():
     store = _store()
-    budget = ExecutionBudget()
+    budget = ExecutionBudget(max_calls=18)
     model = RecordingModel(
         responses=[
             _task("contract_checker", "t1"),
