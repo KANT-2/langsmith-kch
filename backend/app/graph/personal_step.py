@@ -273,4 +273,13 @@ def make_personal_model(api_key: str, model: str) -> Any:
         return None
     from langchain_openai import ChatOpenAI
 
-    return ChatOpenAI(model=model, api_key=api_key, temperature=0, timeout=20, max_retries=1)
+    from app.usage.service_budget import service_callbacks
+
+    return ChatOpenAI(
+        model=model,
+        api_key=api_key,
+        temperature=0,
+        timeout=20,
+        max_retries=1,
+        callbacks=service_callbacks(),
+    )

@@ -22,6 +22,7 @@ from abc import ABC, abstractmethod
 from dataclasses import dataclass
 from typing import Any
 
+from app.usage.service_budget import SERVICE_BUDGET
 from app.voice import audio
 
 STUB_TEXT_MARKER = re.compile(r"STUBTEXT:([^\x00\r\n]+)")
@@ -204,6 +205,7 @@ class OpenAIVoiceProvider(STTProvider, TTSProvider):
         language: str | None = None,
     ) -> TranscriptionResult:
         fmt = family or audio.sniff_family(data) or "wav"
+        SERVICE_BUDGET.charge("voice_calls")  # 서비스 전체 하루 한도 (넘으면 429)
         try:
             text = self._transcribe_openai(data, content_type, filename, language)
         except _CALL_ERRORS as e:
@@ -216,6 +218,7 @@ class OpenAIVoiceProvider(STTProvider, TTSProvider):
         )
 
     def synthesize(self, text: str, *, voice: str | None = None) -> SpeechResult:
+        SERVICE_BUDGET.charge("voice_calls")  # 서비스 전체 하루 한도 (넘으면 429)
         body = json.dumps(
             {
                 "model": self.tts_model,

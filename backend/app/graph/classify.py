@@ -442,7 +442,16 @@ def make_classifier(api_key: str, model: str) -> Classifier:
         return rule_classifier
     from langchain_openai import ChatOpenAI
 
-    llm = ChatOpenAI(model=model, api_key=api_key, temperature=0, timeout=20, max_retries=1)
+    from app.usage.service_budget import service_callbacks
+
+    llm = ChatOpenAI(
+        model=model,
+        api_key=api_key,
+        temperature=0,
+        timeout=20,
+        max_retries=1,
+        callbacks=service_callbacks(),
+    )
     return LLMClassifier(llm.with_structured_output(NoticeClassification))
 
 

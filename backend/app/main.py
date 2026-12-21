@@ -51,6 +51,8 @@ if settings.langsmith_tracing and settings.langsmith_api_key:
     os.environ.setdefault("LANGSMITH_TRACING", "true")
     os.environ.setdefault("LANGSMITH_API_KEY", settings.langsmith_api_key)
     os.environ.setdefault("LANGSMITH_PROJECT", settings.langsmith_project)
+from app.usage.service_budget import ServiceBudgetExceeded  # noqa: E402
+
 app = FastAPI(title="langsmith-kch")
 
 
@@ -60,6 +62,20 @@ def _connector_key_missing(_request: Request, _exc: ConnectorKeyMissing) -> JSON
     return JSONResponse(
         {"error": "connector_key_missing", "detail": "외부 연결 암호화 키가 설정되지 않았어요"},
         status_code=503,
+    )
+
+
+@app.exception_handler(ServiceBudgetExceeded)
+def _service_budget_exceeded(_request: Request, exc: ServiceBudgetExceeded) -> JSONResponse:
+    """서비스 전체 하루 AI 사용 한도를 넘었다. 세션을 새로 만들어도 같은 응답이다."""
+    return JSONResponse(
+        {
+            "error": "service_budget_exceeded",
+            "kind": exc.kind,
+            "detail": "오늘 서비스 전체 AI 사용 한도에 도달했어요. 내일 다시 시도해 주세요",
+        },
+        status_code=429,
+        headers={"Retry-After": "3600"},
     )
 
 

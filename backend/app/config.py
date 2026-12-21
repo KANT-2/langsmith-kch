@@ -96,6 +96,11 @@ class Settings(BaseSettings):
     agent_chat_max_requests_per_hour: int = 120
     agent_chat_max_tokens_per_hour: int = 60_000
     agent_chat_max_message_chars: int = 2000
+    # 서비스 전체 하루(KST) 한도 — 세션을 새로 만들어도 넘을 수 없는 총량. 0이면 끔
+    # 기본값은 해커톤·데모 규모. 늘리는 건 PM 승인 사항 (유료 사용 확대)
+    service_daily_llm_calls: int = Field(default=2000, ge=0)
+    service_daily_llm_tokens: int = Field(default=2_000_000, ge=0)
+    service_daily_voice_calls: int = Field(default=500, ge=0)
     pending_confirmation_ttl_s: int = 600  # 확인 카드 유효 시간(10분)
 
     # 외부 데이터 연결 (Wave 4 / 08)

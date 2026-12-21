@@ -27,6 +27,7 @@ from app.schemas import (
     VoiceBriefingResponse,
     VoiceTranscription,
 )
+from app.usage.service_budget import ServiceBudgetExceeded
 from app.voice import assistant, audio, briefing
 from app.voice.provider import make_voice_provider
 
@@ -120,6 +121,8 @@ async def transcribe(request: Request, store: Store, file: Annotated[UploadFile,
         return blocked
     try:
         result = provider.transcribe(data, content_type, filename, family=family)
+    except ServiceBudgetExceeded:
+        raise  # 서비스 전체 한도는 502가 아니라 429 (main.py 핸들러)
     except Exception:  # noqa: BLE001 — VoiceProviderError 포함 provider 오류는 502
         return JSONResponse(
             {"error": "stt_failed", "detail": "음성을 글자로 바꾸지 못했어요"}, status_code=502
@@ -165,6 +168,8 @@ def voice_briefing(request: Request, store: Store, body: VoiceBriefingRequest | 
             return blocked
         try:
             speech = provider.synthesize(script, voice=body.voice)
+        except ServiceBudgetExceeded:
+            raise
         except Exception:  # noqa: BLE001 — VoiceProviderError 포함
             return JSONResponse(
                 {"error": "tts_failed", "detail": "음성을 만들지 못했어요"}, status_code=502
