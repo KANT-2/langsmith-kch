@@ -31,6 +31,8 @@ jobs:
       - run: uv run ruff check .
       - run: uv run ruff format --check .
       - run: uv run pytest -q
+      - name: PM evaluation runner tests
+        run: PYTHONPATH=. uv run pytest -q ../docs/pm --ignore=../docs/pm/qa
 
   frontend:
     runs-on: ubuntu-latest
