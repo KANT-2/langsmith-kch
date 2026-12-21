@@ -8,6 +8,8 @@ same in-process app and are compared with result_check.compare (see LOAN_SCOPE).
 Still stub/policy level: deterministic policy, no live model, no UI.
 """
 import argparse
+import hashlib
+import subprocess
 import json
 import os
 import sys
@@ -653,7 +655,10 @@ def main():
     parser.add_argument("--backend",type=Path,required=True)
     args=parser.parse_args()
     sys.path.insert(0,str(args.backend.resolve()))
+    for key in ("OPENAI_API_KEY", "ANTHROPIC_API_KEY", "LANGSMITH_API_KEY", "LANGCHAIN_API_KEY"):
+        os.environ[key] = ""
     os.environ.update(STUB_STEP_DELAY_S="0",LANGSMITH_TRACING="false",
+                      LANGCHAIN_TRACING_V2="false",
                       ALLOW_INCOMPLETE_APPROVAL="true")
     from app.main import app
 
@@ -688,7 +693,13 @@ def main():
             ("pass","fail","execution_error","blocked","not_run")}
     manifest=json.loads((ROOT/"expected_cases_v1_4.json").read_text())["cases"]
     verdict=acceptance(counts,len(ids))
+    def git(*command):
+        return subprocess.check_output(["git", *command], cwd=args.backend.resolve(), text=True).strip()
+    provenance = {"candidate_head": git("rev-parse", "HEAD"),
+                  "working_tree_dirty": bool(git("status", "--porcelain")),
+                  "manifest_sha256": hashlib.sha256((ROOT/"expected_cases_v1_4.json").read_bytes()).hexdigest()}
     print(json.dumps({"scope":"isolated stub API observations only","counts":counts,
+                      **provenance,
                       "loan_scope":LOAN_SCOPE,
                       **verdict,"blockers":blocker_summary(rows,manifest),"rows":rows},
                      ensure_ascii=False,indent=2))
