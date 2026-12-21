@@ -39,8 +39,10 @@ def post_tick(
     settings = get_settings()
     expected = getattr(request.app.state, "internal_tick_token", settings.internal_tick_token)
     provided = x_internal_tick_token if x_internal_tick_token is not None else internal_tick_token
-    if settings.session_cookie_secure and not expected:
-        raise HTTPException(503, "internal tick is not configured")
+    if not expected and settings.session_cookie_secure:
+        # https 배포(SESSION_COOKIE_SECURE=true)에서 토큰이 비어 있으면 모든 세션을 도는 tick을
+        # 누구나 부를 수 있게 된다. 배포에서는 INTERNAL_TICK_TOKEN을 반드시 넣는다
+        raise HTTPException(503, "INTERNAL_TICK_TOKEN is not configured")
     if not token_allowed(provided, expected):
         raise HTTPException(401, "invalid internal tick token")
     runner = getattr(request.app.state, "tick_runner", None)
