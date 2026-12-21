@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { ProductShell } from "@/components/product-shell";
 import { ActiveGoals } from "@/components/active-goals";
+import { Priorities } from "@/components/priorities";
 import { ProactiveVoiceCard } from "@/components/proactive-voice";
 import { FirstMeet } from "@/components/first-meet";
 import { TdIcon } from "@/components/td/icon";
@@ -108,6 +109,7 @@ export default function Home() {
         {data.week.counts.refunds_in_progress > 0 && <p className="sub mt-8">환불 기다리는 중 {data.week.counts.refunds_in_progress}건</p>}
       </div>}
 
+      <Priorities />
       <ActiveGoals />
       <SecT title="지금 확인할 일" />
       <div className="stack">

@@ -223,3 +223,11 @@ def cancel_loan_goal(goal_id: str, store: Store):
     from app.tasks import loan_goal as lg
 
     return _lg(lg.cancel, store, goal_id, now=now())
+
+
+@router.get("/priorities")
+def priorities(store: Store):
+    """N05: 이용권·차용·열린 사건을 기한·승인·금액·확인된 선호로 한 줄 정렬 (숨김 없음)."""
+    from app.tasks.insights import cross_priorities
+
+    return cross_priorities(store, now().date())
