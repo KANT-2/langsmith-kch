@@ -788,8 +788,18 @@ async def draft(st: State, config: RunnableConfig) -> State:
     if plan.kind == Kind.SUCCESSION:
         if st.get("confirmed_goal") == "continue_using":
             summary += " · 계속 이용하려면 승계 조건을 먼저 확인해 주세요"
+            plan.checklist = [
+                "남은 횟수와 이용 기한이 그대로 승계되는지 서면으로 확인해 주세요",
+                "예약 가능 시간과 추가 비용 여부를 확인해 주세요",
+                *plan.checklist,
+            ]
         elif st.get("confirmed_goal") == "want_to_end":
             summary += " · 이용을 끝내려면 환불 조건을 먼저 확인해 주세요"
+            plan.checklist = [
+                "이용 종료를 선택할 수 있는지 서면으로 확인해 주세요",
+                "남은 이용료 환급 조건과 신청 절차를 확인해 주세요",
+                *plan.checklist,
+            ]
     planned = Case(
         case_id=case_id,
         pass_id=pass_id,
