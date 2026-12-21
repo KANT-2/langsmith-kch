@@ -1,5 +1,7 @@
 # 선결제 지킴이 (langsmith-kch)
 
+> **통합 검증 업데이트:** 이 문서는 main `d85cb51` 기준이며, 별도 [#58 통합 검증](docs/submission/runs/pr58-b7ab24a-review.md)에서는 Deep Agents 노드가 연결되어 있습니다. 실모델·LangSmith 및 93건/안전성 gate는 아직 검증 완료가 아닙니다. #58은 병합 금지 draft입니다.
+
 > 미리 낸 필라테스 이용권의 센터가 문을 닫으면, 내가 돌려받을 수 있는 돈과 요청서를 대신 준비해 주는 AI 비서
 > Advanced RAG 기반 Personal AI Agent — LangChain · LangGraph · Deep Agents · LangSmith
 
@@ -303,7 +305,7 @@ docs/              설계 자료(design/: UX/UI) · 실행 기록(traces/: 테�
 
 ### 알려진 한계
 
-- **Deep Agents:** 설계의 "메인 + 하위 3개"는 구현되지 않았습니다. PR #52 설명의 `agents/main_agent.py`·`app/scheduler/`는 PR head(#51과 같은 커밋)에 들어 있지 않습니다
+- **Deep Agents:** 이 main 기준 폐업 공지 경로에는 없습니다. 이후 #52에는 `agents/main_agent.py`와 scheduler가 추가됐고, #58에는 공지 경로 연결이 있습니다. #58 실모델·LangSmith 검증과 병합은 아직 완료되지 않았습니다.
 - **규칙 모드:** 키가 없으면 분류·요청서는 규칙으로, Personal 판단 보조는 건너뜁니다. 처리 기록에 그렇게 남고, 규칙 결과를 AI 결과로 표시하지 않습니다
 - **근거:** 인용은 필수 조항표에서 고릅니다. 검색은 확인용이라 검색이 놓쳐도(예: 카드사 경로에서 16조 ①을 상위 8에 못 올림) 인용은 표대로 붙습니다. 원문 일치·시행 시점은 코드가 검증하지만, "이 상황에 맞는 조항인가"는 표를 만든 사람의 판단입니다
 - **법률:** 변호사가 아니라 비서입니다. 요가·필라테스는 체육시설업이 아니라서 분쟁해결기준 대신 표준약관을 인용합니다. 방문판매법은 후보 근거입니다
