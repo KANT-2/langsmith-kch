@@ -170,12 +170,15 @@ def execute(backend, root):
         return ids, case, drafts, delta
 
     def record(case_id, actual, observed_case=None):
-        evidence[case_id] = {"actual": actual, "full_scope": False}
+        # Keep auxiliary named-check observations untouched: they are compared
+        # against their own immutable contract after this evidence is recorded.
+        captured = dict(actual)
+        evidence[case_id] = {"actual": captured, "full_scope": False}
         if observed_case is not None:
-            evidence[case_id]["observed_reasons"] = observed_case["reasons"]
             reasons = observed_case["reasons"]
+            evidence[case_id]["observed_reasons"] = list(reasons)
             if isinstance(reasons, list) and len(reasons) == 1:
-                actual["reason"] = reasons[0]
+                captured["reason"] = reasons[0]
 
     @contextmanager
     def session():
