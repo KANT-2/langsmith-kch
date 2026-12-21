@@ -35,7 +35,9 @@ class VoiceTranscription(Schema):
 class VoiceBriefingRequest(Schema):
     scope: Scope = "today"
     focus: Focus = "full"
-    voice: str | None = Field(default=None, max_length=40)
+    voice: str | None = Field(default=None, max_length=40)  # 목록(VOICE_CATALOG)에 있는 값만
+    style: str | None = Field(default=None, max_length=20)  # preferences.STYLES 키만
+    privacy: Literal["summary", "full"] | None = None  # 없으면 사용자 설정
     include_audio: bool = True
     response_format: ResponseFormat = "json"
     # 직접 만든 대본·알림 요약을 읽어 주고 싶을 때 (있으면 브리핑 대신 이 문장을 읽는다)

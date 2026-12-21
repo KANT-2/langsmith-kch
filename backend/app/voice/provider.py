@@ -85,7 +85,9 @@ class TTSProvider(ABC):
     name = "tts"
 
     @abstractmethod
-    def synthesize(self, text: str, *, voice: str | None = None) -> SpeechResult: ...
+    def synthesize(
+        self, text: str, *, voice: str | None = None, instructions: str | None = None
+    ) -> SpeechResult: ...
 
 
 class StubVoiceProvider(STTProvider, TTSProvider):
@@ -114,7 +116,9 @@ class StubVoiceProvider(STTProvider, TTSProvider):
             language=language or "ko",
         )
 
-    def synthesize(self, text: str, *, voice: str | None = None) -> SpeechResult:
+    def synthesize(
+        self, text: str, *, voice: str | None = None, instructions: str | None = None
+    ) -> SpeechResult:
         spoken = (text or "").strip()
         duration = round(min(max(len(spoken) * 0.06, 0.1), 3.0), 2)
         return SpeechResult(
@@ -217,16 +221,19 @@ class OpenAIVoiceProvider(STTProvider, TTSProvider):
             language=language,
         )
 
-    def synthesize(self, text: str, *, voice: str | None = None) -> SpeechResult:
+    def synthesize(
+        self, text: str, *, voice: str | None = None, instructions: str | None = None
+    ) -> SpeechResult:
         SERVICE_BUDGET.charge("voice_calls")  # 서비스 전체 하루 한도 (넘으면 429)
-        body = json.dumps(
-            {
-                "model": self.tts_model,
-                "voice": voice or self.voice,
-                "input": (text or "")[:4096],
-                "response_format": "mp3",
-            }
-        ).encode("utf-8")
+        payload = {
+            "model": self.tts_model,
+            "voice": voice or self.voice,
+            "input": (text or "")[:4096],
+            "response_format": "mp3",
+        }
+        if instructions:  # 서버 목록(preferences.STYLES)에서 온 문장만
+            payload["instructions"] = instructions[:500]
+        body = json.dumps(payload).encode("utf-8")
         req = urllib.request.Request(
             self.tts_endpoint,
             data=body,
