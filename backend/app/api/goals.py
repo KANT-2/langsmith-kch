@@ -176,3 +176,50 @@ def change_policy(goal_id: str, body: Policy, store: Store):
 @router.get("/decision-lab")
 def lab():
     return compare()
+
+
+# ---------------- 차용 장기 목표 (05-07) ----------------
+
+
+class LoanGoalIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    loan_id: str
+
+
+def _lg(fn, *a, **k):
+    from app.tasks import loan_goal as lg
+
+    try:
+        return lg.view(fn(*a, **k))
+    except lg.LoanGoalError as e:
+        status, body = lg.as_api_error(e)
+        return JSONResponse(body, status_code=status)
+
+
+@router.post("/loan-goals", status_code=201)
+def create_loan_goal(body: LoanGoalIn, store: Store):
+    """빌려준 돈 끝까지 받기 — 같은 약속에 진행 중인 목표는 하나."""
+    from app.tasks import loan_goal as lg
+
+    return _lg(lg.create, store, body.loan_id, now=now())
+
+
+@router.get("/loan-goals")
+def list_loan_goals(store: Store):
+    from app.tasks import loan_goal as lg
+
+    return [lg.view(g) for g in lg.list_all(store)]
+
+
+@router.post("/loan-goals/{goal_id}/advance")
+def advance_loan_goal(goal_id: str, store: Store):
+    from app.tasks import loan_goal as lg
+
+    return _lg(lg.advance, store, goal_id, now=now())
+
+
+@router.post("/loan-goals/{goal_id}/cancel")
+def cancel_loan_goal(goal_id: str, store: Store):
+    from app.tasks import loan_goal as lg
+
+    return _lg(lg.cancel, store, goal_id, now=now())

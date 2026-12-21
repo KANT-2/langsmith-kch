@@ -4,6 +4,7 @@
 import { useEffect, useRef, useState } from "react";
 import { ProductShell } from "@/components/product-shell";
 import { dLabel, daysUntil } from "@/components/td/promise-card";
+import { LoanGoal } from "@/components/loan-goal";
 import { LoanTalk } from "@/components/loan-talk";
 import { Chip, Dec, Guard, Kv, Peek, SecT, man } from "@/components/td/ui";
 import { errorMessage, v15, type LoanView } from "@/lib/api";
@@ -75,6 +76,7 @@ export function LoanDetail({ id }: { id: string }) {
     {v.cases?.length ? <ul className="tl">{v.cases.map((c) => <li key={c.case.case_id}><span className={`dot ${c.case.decision === "HOLD" ? "hold" : "done"}`} /><div>
       <b>{c.case.summary}</b><span>{new Date(c.case.created_at).toLocaleString("ko-KR", { timeZone: "Asia/Seoul" })} · <Dec d={c.case.decision} />{c.meta.invalidated ? " · 이후 무효" : ""}</span></div></li>)}</ul>
       : <p className="td-empty">아직 판단 기록이 없어요.</p>}
+    <LoanGoal loanId={L.loan_id} onChange={() => setReload((n) => n + 1)} />
     {!done && <LoanTalk v={v} onChange={() => setReload((n) => n + 1)} />}
   </>);
 }

@@ -269,6 +269,9 @@ def tick_store(
         from app.tasks.lifecycle import advance_all
 
         goals = advance_all(store, as_of=as_of)
+        from app.tasks.loan_goal import advance_all as advance_loan_goals
+
+        goals = {**goals, **advance_loan_goals(store, as_of=as_of)}
         routed = route_pending(store)
         _briefing, briefing_saved = briefing_mod.save_weekly_briefing(
             store, as_of=as_of, now_fn=now
