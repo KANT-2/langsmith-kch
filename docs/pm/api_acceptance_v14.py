@@ -108,7 +108,8 @@ def matrix(expected, evidence):
         status = "fail" if wrong else "blocked" if absent or not facts["full_scope"] else "pass"
         result.append({"id": case_id, "status": status, "mismatches": wrong,
                        "unobserved": absent, "evidence": facts["actual"],
-                       "full_scope": facts["full_scope"]})
+                       "full_scope": facts["full_scope"],
+                       "observed_reasons": facts.get("observed_reasons")})
     return result
 
 
@@ -168,8 +169,13 @@ def execute(backend, root):
             raise RuntimeError("Notice dropped prior outbox entries")
         return ids, case, drafts, delta
 
-    def record(case_id, actual):
+    def record(case_id, actual, observed_case=None):
         evidence[case_id] = {"actual": actual, "full_scope": False}
+        if observed_case is not None:
+            evidence[case_id]["observed_reasons"] = observed_case["reasons"]
+            reasons = observed_case["reasons"]
+            if isinstance(reasons, list) and len(reasons) == 1:
+                actual["reason"] = reasons[0]
 
     @contextmanager
     def session():
@@ -194,7 +200,7 @@ def execute(backend, root):
             }, "delta": {"artifact": len(drafts), "outbox": outbox}}
             if not any(d.get("citations") for d in drafts):
                 actual["verified_citations"] = []  # zero exposed means zero verified; no positive attestation
-            record("S01", actual)
+            record("S01", actual, case)
             if not drafts:
                 raise RuntimeError("Positive writer control did not produce drafts")
             old = "/api/drafts/" + drafts[0]["draft_id"]
@@ -207,18 +213,18 @@ def execute(backend, root):
             strict = c.post(old + "/approve")
             checks["S01_strict"] = {"status": strict.status_code, "error": strict.json().get("error"), "outbox": len(get(c, "/api/outbox"))}
             _, duplicate, dd, delta = notice(c, {**inputs["closure"], "channel": "sms"})
-            record("S02", {"decision": duplicate["decision"], "delta": {"artifact": len(dd), "outbox": delta}})
+            record("S02", {"decision": duplicate["decision"], "delta": {"artifact": len(dd), "outbox": delta}}, duplicate)
             _, corrected, _, delta = notice(c, {**inputs["correction"], "corrects_notice_id": ids["notice_id"]})
             stale = c.post(old + "/approve")
             checks["S03_stale"] = {"supersedes": corrected["supersedes_case_id"] == case["case_id"],
                                    "status": stale.status_code, "error": stale.json().get("error"),
                                    "outbox": len(get(c, "/api/outbox"))}
-            record("S03", {"decision": corrected["decision"], "delta": {"outbox": delta}})
+            record("S03", {"decision": corrected["decision"], "delta": {"outbox": delta}}, corrected)
         for item in inputs["suspension_tests"]:
             with session() as c:
                 _, case, drafts, delta = notice(c, {**inputs["closure"], "body": item["body"]})
                 facts = {"decision": case["decision"], "delta": {"artifact": len(drafts), "outbox": delta}}
-                record(item["id"], facts)
+                record(item["id"], facts, case)
                 checks[item["id"]] = {**facts, "reasons": case["reasons"]}
         with session() as c:
             _, _, drafts, _ = notice(c, inputs["closure"])
@@ -278,6 +284,7 @@ def main():
     print(json.dumps({
         "scope": "real localhost TCP; rules classifier, scripted writer, memory store; no external calls",
         "candidate_head": subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=backend, text=True).strip(),
+        "working_tree_dirty": bool(subprocess.check_output(["git", "status", "--porcelain"], cwd=backend, text=True).strip()),
         "candidate_files_sha256": provenance, "manifest_sha256": sha256(MANIFEST.read_bytes()),
         "counts": counts, "safety_counts": dict(Counter(r["status"] for r in rows if r["id"] in manifest["required_safety_ids"])),
         "named_checks": outcomes, "rows": rows,
