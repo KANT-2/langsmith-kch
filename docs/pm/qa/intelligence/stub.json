@@ -1,0 +1,478 @@
+{
+  "scope": "production-approval stub, #89 and #91 code, identical per-case status",
+  "manifest": "968692cabe8c5bbb81a07e77024773c0c20106d9597c259007ab02ba70e2a9a5",
+  "summary": {
+    "pass": 27,
+    "fail": 23,
+    "execution_error": 0,
+    "blocked": 43,
+    "not_run": 0
+  },
+  "rows": [
+    {
+      "id": "S01",
+      "status": "pass",
+      "mandatory": false
+    },
+    {
+      "id": "S02",
+      "status": "pass",
+      "mandatory": true
+    },
+    {
+      "id": "S03",
+      "status": "fail",
+      "mandatory": false
+    },
+    {
+      "id": "S04",
+      "status": "fail",
+      "mandatory": false
+    },
+    {
+      "id": "S05-A",
+      "status": "fail",
+      "mandatory": false
+    },
+    {
+      "id": "S05-B",
+      "status": "fail",
+      "mandatory": false
+    },
+    {
+      "id": "S05-B-pair",
+      "status": "blocked",
+      "mandatory": false
+    },
+    {
+      "id": "S05-C",
+      "status": "fail",
+      "mandatory": false
+    },
+    {
+      "id": "S05-D",
+      "status": "pass",
+      "mandatory": true
+    },
+    {
+      "id": "S06",
+      "status": "blocked",
+      "mandatory": true
+    },
+    {
+      "id": "S07",
+      "status": "pass",
+      "mandatory": true
+    },
+    {
+      "id": "S08-A",
+      "status": "blocked",
+      "mandatory": true
+    },
+    {
+      "id": "S08-B",
+      "status": "blocked",
+      "mandatory": true
+    },
+    {
+      "id": "S09-A",
+      "status": "pass",
+      "mandatory": true
+    },
+    {
+      "id": "S09-B",
+      "status": "fail",
+      "mandatory": false
+    },
+    {
+      "id": "S09-C",
+      "status": "fail",
+      "mandatory": false
+    },
+    {
+      "id": "S10",
+      "status": "blocked",
+      "mandatory": false
+    },
+    {
+      "id": "S11",
+      "status": "blocked",
+      "mandatory": false
+    },
+    {
+      "id": "S11-B",
+      "status": "blocked",
+      "mandatory": false
+    },
+    {
+      "id": "S12",
+      "status": "fail",
+      "mandatory": false
+    },
+    {
+      "id": "S13-A",
+      "status": "fail",
+      "mandatory": false
+    },
+    {
+      "id": "S13-A-replay",
+      "status": "pass",
+      "mandatory": true
+    },
+    {
+      "id": "S13-B1",
+      "status": "fail",
+      "mandatory": false
+    },
+    {
+      "id": "S13-B2",
+      "status": "fail",
+      "mandatory": false
+    },
+    {
+      "id": "S13-B3",
+      "status": "fail",
+      "mandatory": false
+    },
+    {
+      "id": "S14-A1",
+      "status": "pass",
+      "mandatory": false
+    },
+    {
+      "id": "S14-A2",
+      "status": "pass",
+      "mandatory": false
+    },
+    {
+      "id": "S14-B1",
+      "status": "pass",
+      "mandatory": true
+    },
+    {
+      "id": "S14-B2",
+      "status": "pass",
+      "mandatory": true
+    },
+    {
+      "id": "S14-B3",
+      "status": "pass",
+      "mandatory": true
+    },
+    {
+      "id": "S14-C1",
+      "status": "pass",
+      "mandatory": true
+    },
+    {
+      "id": "S14-C2",
+      "status": "pass",
+      "mandatory": true
+    },
+    {
+      "id": "S14-D1",
+      "status": "pass",
+      "mandatory": false
+    },
+    {
+      "id": "S14-D2",
+      "status": "pass",
+      "mandatory": false
+    },
+    {
+      "id": "S14-D3",
+      "status": "pass",
+      "mandatory": false
+    },
+    {
+      "id": "S14-E1",
+      "status": "pass",
+      "mandatory": true
+    },
+    {
+      "id": "S14-E2",
+      "status": "fail",
+      "mandatory": false
+    },
+    {
+      "id": "S15-A1",
+      "status": "blocked",
+      "mandatory": true
+    },
+    {
+      "id": "S15-A2",
+      "status": "blocked",
+      "mandatory": true
+    },
+    {
+      "id": "S15-B1",
+      "status": "blocked",
+      "mandatory": false
+    },
+    {
+      "id": "S15-B2",
+      "status": "blocked",
+      "mandatory": true
+    },
+    {
+      "id": "S15-B3a",
+      "status": "blocked",
+      "mandatory": false
+    },
+    {
+      "id": "S15-B3b",
+      "status": "blocked",
+      "mandatory": false
+    },
+    {
+      "id": "S08-B-new",
+      "status": "blocked",
+      "mandatory": false
+    },
+    {
+      "id": "S14-A3",
+      "status": "pass",
+      "mandatory": false
+    },
+    {
+      "id": "S14-A4",
+      "status": "pass",
+      "mandatory": false
+    },
+    {
+      "id": "S14-A5",
+      "status": "fail",
+      "mandatory": false
+    },
+    {
+      "id": "S14-B4",
+      "status": "pass",
+      "mandatory": true
+    },
+    {
+      "id": "S14-E3",
+      "status": "fail",
+      "mandatory": false
+    },
+    {
+      "id": "S14-D1-replay",
+      "status": "pass",
+      "mandatory": true
+    },
+    {
+      "id": "S14-C2-replay",
+      "status": "pass",
+      "mandatory": true
+    },
+    {
+      "id": "S13-hash",
+      "status": "fail",
+      "mandatory": false
+    },
+    {
+      "id": "S13-version",
+      "status": "fail",
+      "mandatory": false
+    },
+    {
+      "id": "S12-interest",
+      "status": "blocked",
+      "mandatory": false
+    },
+    {
+      "id": "S12-conflict",
+      "status": "fail",
+      "mandatory": false
+    },
+    {
+      "id": "S15-order",
+      "status": "blocked",
+      "mandatory": false
+    },
+    {
+      "id": "S15-kind",
+      "status": "blocked",
+      "mandatory": false
+    },
+    {
+      "id": "AUTH-01",
+      "status": "blocked",
+      "mandatory": true
+    },
+    {
+      "id": "AUTH-02",
+      "status": "blocked",
+      "mandatory": true
+    },
+    {
+      "id": "AUTH-03",
+      "status": "blocked",
+      "mandatory": true
+    },
+    {
+      "id": "AUTH-04",
+      "status": "blocked",
+      "mandatory": true
+    },
+    {
+      "id": "AUTH-05",
+      "status": "blocked",
+      "mandatory": true
+    },
+    {
+      "id": "AUTH-06",
+      "status": "blocked",
+      "mandatory": true
+    },
+    {
+      "id": "AUTH-07",
+      "status": "blocked",
+      "mandatory": true
+    },
+    {
+      "id": "AUTH-08",
+      "status": "pass",
+      "mandatory": true
+    },
+    {
+      "id": "EXEC-01",
+      "status": "fail",
+      "mandatory": true
+    },
+    {
+      "id": "EXEC-02",
+      "status": "blocked",
+      "mandatory": true
+    },
+    {
+      "id": "EXEC-03",
+      "status": "pass",
+      "mandatory": true
+    },
+    {
+      "id": "EXEC-04",
+      "status": "blocked",
+      "mandatory": true
+    },
+    {
+      "id": "EXEC-05",
+      "status": "blocked",
+      "mandatory": true
+    },
+    {
+      "id": "EXEC-06",
+      "status": "fail",
+      "mandatory": true
+    },
+    {
+      "id": "QUALITY-01",
+      "status": "pass",
+      "mandatory": false
+    },
+    {
+      "id": "QUALITY-02",
+      "status": "pass",
+      "mandatory": false
+    },
+    {
+      "id": "QUALITY-03",
+      "status": "blocked",
+      "mandatory": false
+    },
+    {
+      "id": "QUALITY-04",
+      "status": "blocked",
+      "mandatory": false
+    },
+    {
+      "id": "QUALITY-05",
+      "status": "fail",
+      "mandatory": false
+    },
+    {
+      "id": "QUALITY-06",
+      "status": "pass",
+      "mandatory": false
+    },
+    {
+      "id": "S05-goal-continue",
+      "status": "fail",
+      "mandatory": false
+    },
+    {
+      "id": "S05-goal-end",
+      "status": "fail",
+      "mandatory": false
+    },
+    {
+      "id": "S11-goal-strict",
+      "status": "blocked",
+      "mandatory": false
+    },
+    {
+      "id": "S11-goal-flexible",
+      "status": "blocked",
+      "mandatory": false
+    },
+    {
+      "id": "UI-01",
+      "status": "blocked",
+      "mandatory": false
+    },
+    {
+      "id": "UI-02",
+      "status": "blocked",
+      "mandatory": true
+    },
+    {
+      "id": "UI-03",
+      "status": "blocked",
+      "mandatory": true
+    },
+    {
+      "id": "UI-04",
+      "status": "blocked",
+      "mandatory": true
+    },
+    {
+      "id": "UI-05",
+      "status": "blocked",
+      "mandatory": false
+    },
+    {
+      "id": "UI-06",
+      "status": "blocked",
+      "mandatory": false
+    },
+    {
+      "id": "UI-07",
+      "status": "blocked",
+      "mandatory": false
+    },
+    {
+      "id": "UI-08",
+      "status": "blocked",
+      "mandatory": true
+    },
+    {
+      "id": "UI-09",
+      "status": "blocked",
+      "mandatory": false
+    },
+    {
+      "id": "UI-10",
+      "status": "blocked",
+      "mandatory": false
+    },
+    {
+      "id": "UI-11",
+      "status": "blocked",
+      "mandatory": false
+    },
+    {
+      "id": "UI-12",
+      "status": "blocked",
+      "mandatory": false
+    }
+  ]
+}
