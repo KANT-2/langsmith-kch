@@ -1,5 +1,6 @@
 "use client";
 import { changeConditions } from "@/lib/decision-change";
+import { CorrectionImpact } from "@/components/correction-impact";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
@@ -107,6 +108,7 @@ export function CaseScreen({ id }: { id: string }) {
         {" "}<Link className="sj-btn sj-btn--text" href={`/cases/${encodeURIComponent(id)}/refund`}>환불 예정일·받았는지 기록하기</Link></Callout></div>}
       {data.classification?.evidence_quote && <blockquote className="notice-quote"><strong>받은 소식 발췌</strong><p>{data.classification.evidence_quote}</p></blockquote>}
       {data.supersedes_case_id && <div className="product-section"><Banner title="정정 공지를 기준으로 다시 확인했어요.">이전 요청서는 사용할 수 없어요.</Banner></div>}
+      {data.supersedes_case_id && <CorrectionImpact caseId={id} />}
       {latestCase && <div className="product-section"><Banner tone="warn" title="정정 공지로 다시 판단했어요.">이 사건의 요청서는 더 이상 승인할 수 없어요.
         {" "}<Button variant="text" onClick={() => router.push(`/cases/${encodeURIComponent(latestCase)}`)}>최신 사건 확인하기</Button></Banner></div>}
       {data.decision !== "ACTION" ? <div className="product-section"><Banner tone={data.decision === "SILENT" ? "quiet" : "warn"} title={data.decision === "SILENT" ? "새 할 일을 만들지 않았어요." : holdTitle(data.reasons)}>{data.summary}</Banner>
