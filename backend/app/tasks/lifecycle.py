@@ -498,6 +498,10 @@ def _exec_step(store, goal: dict, step: dict, obs: dict, now: datetime, ctx: dic
         if step["result"].get("draft_id"):
             if step["result"]["draft_id"] in obs["outbox_draft_ids"]:
                 return "done"  # 사용자가 승인해 모의 발송함에 저장됨
+            if (obs.get("refund") or {}).get("status") == "received":
+                # 승인 전에 전액 입금이 확인되면 후속 요청은 필요 없다 (초안은 보내지 않은 채로 둠)
+                step["result"]["not_needed"] = "입금이 확인돼 후속 요청을 보내지 않아요"
+                return "skipped"
             return "waiting_approval"
         from app.api.refunds import prepare_re_request
 
