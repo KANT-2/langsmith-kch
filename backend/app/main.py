@@ -5,14 +5,17 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.api import (
     approvals,
+    bizstatus,
     cases,
     loans,
     notices,
     notifications,
+    prepay,
     profile,
     session,
     stream,
 )
+from app.bizstatus import get_provider as make_status_provider
 from app.config import get_settings
 from app.graph.classify import make_classifier
 from app.graph.drafting import make_writer
@@ -51,6 +54,9 @@ app.state.evidence = EvidenceFinder(settings.rag_sources_dir)
 app.state.allow_incomplete = settings.allow_incomplete_approval
 # #20 Personal 판단 보조: 키가 있으면 공지 경로에서 부른다 (낮추기만, app/graph/personal_step.py)
 app.state.personal_model = make_personal_model(settings.openai_api_key, settings.openai_model)
+# 사업자 상태 조회: NTS_SERVICE_KEY가 있으면 국세청, 없으면 가짜 명부 (app/bizstatus)
+app.state.status_provider = make_status_provider()
+app.state.status_as_of = None  # 시연·시험용 고정 날짜 (YYYY-MM-DD). None이면 오늘(KST)
 for r in (
     session.router,
     notices.router,
@@ -59,6 +65,8 @@ for r in (
     stream.router,
     loans.router,
     notifications.router,
+    bizstatus.router,
+    prepay.router,
     profile.router,
 ):
     app.include_router(r)

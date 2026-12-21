@@ -27,6 +27,7 @@ import asyncio
 import logging
 import re
 from dataclasses import dataclass
+from datetime import date
 from enum import StrEnum
 from typing import Any, TypedDict
 
@@ -36,6 +37,7 @@ from langgraph.graph import END, START, StateGraph
 from app.approval import snapshot
 from app.approval.info import split_missing
 from app.approval.store import InMemoryStore, SessionClosed, new_id, now
+from app.bizstatus.judge import judge_with_bizstatus
 from app.schemas import (
     Case,
     Decision,
@@ -51,6 +53,7 @@ from app.schemas import (
     RecordKind,
     RequestWriterInput,
     Route,
+    SourceTrust,
 )
 from app.verify.money import summarize
 from app.verify.routes import plan_routes
@@ -191,6 +194,8 @@ class Deps:
     writer: DraftWriter = template_writer
     evidence: EvidenceFinder | None = None  # 없으면 근거 검색 없이 (요청서는 승인 불가로 남음)
     personal_model: Any = None  # #20 Personal 판단 보조용 모델. 없으면 'Personal 미실행' 기록만
+    status_provider: Any = None  # 사업자 상태 조회기 (app/bizstatus). 없으면 상태 조회를 건너뛴다
+    today: date | None = None  # 판단 기준 날짜 (시험·재생용). 없으면 오늘 (KST)
 
 
 class State(TypedDict, total=False):
@@ -268,12 +273,29 @@ async def precheck(st: State, config: RunnableConfig) -> State:
             p.usage.used_sessions == p.contract.total_sessions
         ):
             pre = (ReasonCode.NO_REMAINING_SESSIONS, "남은 수업이 없어요")
+        elif n.source_trust is SourceTrust.COMMUNITY:
+            # 공식 근거 없이 커뮤니티 글만 있으면 판단하지 않고 보류한다 (알림 정책 N24).
+            # 같은 내용의 공식 공지가 나중에 와도 처리되도록 seen에 남기지 않는다
+            pre = None
         else:
             pre = None
             store.mark_seen(pass_id, h, case_id)
     if pre:
         await _step(d, case_id, S.PRECHECK_DONE, "사전 확인에서 멈춤")
         return _finish(d, st, Decision.SILENT, [pre[0]], pre[1])
+    if n.source_trust is SourceTrust.COMMUNITY:
+        await _step(d, case_id, S.PRECHECK_DONE, "커뮤니티 글만 있어 보류")
+        return _finish(
+            d,
+            st,
+            Decision.HOLD,
+            [ReasonCode.MISSING_NOTICE_SOURCE],
+            "공식 공지 없이 커뮤니티 글만 있어서 알리지 않고 보류했어요",
+            checklist=[
+                "센터의 공식 채널 공지나 공식 문자를 받아 주세요",
+                "공식 공지가 확인되면 다시 판단할게요",
+            ],
+        )
     if branch is BranchMatch.UNCLEAR:
         # 요청서를 만들지 않고, 기존 대기 요청서도 무효화하지 않는다 (리뷰 004 라운드 3)
         await _step(d, case_id, S.PRECHECK_DONE, "어느 지점 공지인지 확인 필요")
@@ -438,6 +460,62 @@ async def triage(st: State, config: RunnableConfig) -> State:
             **_common(st),
         )
     return {}
+
+
+async def bizstatus(st: State, config: RunnableConfig) -> State:
+    """종료 공지 + 사업자번호가 있으면 국세청 상태를 조회해 judge_with_bizstatus 규칙을 얹는다.
+
+    - 종료일이 지났는데 아직 '계속사업자' → HOLD (STATUS_CONFLICT)
+    - 종료일 전 '계속사업자'·폐업 조회 → 조회가 공지와 맞음 → 공지 판단(요청서) 그대로
+    - 조회 실패·없는 번호·휴업 → HOLD (EXECUTION_FAILED · IMPACT_UNKNOWN · STATUS_CONFLICT)
+    사업자번호가 없거나 상태 조회기가 없으면 건너뛴다 (기존 흐름 그대로).
+    """
+    d, case_id = _deps(config), st["case_id"]
+    cls = st.get("cls")
+    if cls is None or cls.notice_type is not NoticeType.CLOSURE:
+        return {}
+    provider = d.status_provider
+    if provider is None:
+        return {}
+    with d.store.lock:
+        p = _pass(d.store, st["pass_id"])
+    biz_no = p.business.biz_reg_no
+    if not biz_no:
+        return {}
+    as_of = d.today or now().date()
+    lookup = await asyncio.to_thread(provider.lookup, biz_no)
+    combined = judge_with_bizstatus(Decision.ACTION, cls.effective_on, lookup, as_of)
+    with d.store.lock:
+        d.store.record(
+            RecordKind.DECIDED,
+            f"사업자 상태 조회({lookup.source}): {lookup.status or '실패'} · {combined.message}",
+            case_id,
+        )
+    if not combined.overridden:
+        return {}
+    reason = combined.reason or ReasonCode.EXECUTION_FAILED
+    checklist = {
+        ReasonCode.STATUS_CONFLICT: [
+            "센터에 실제 운영 상태를 확인해 주세요",
+            "국세청 사업자 상태 조회 결과와 공지가 달라요. 공지 원문(캡처)을 남겨 두세요",
+        ],
+        ReasonCode.EXECUTION_FAILED: [
+            "사업자 상태를 조회하지 못했어요. 잠시 뒤 다시 시도하거나 센터에 확인해 주세요"
+        ],
+        ReasonCode.IMPACT_UNKNOWN: [
+            "국세청에 등록되지 않은 번호예요. 사업자번호를 다시 확인해 주세요",
+            "센터에 실제 운영 상태를 확인해 주세요",
+        ],
+    }.get(reason, [])
+    return _finish(
+        d,
+        st,
+        combined.decision,
+        [reason],
+        combined.message,
+        checklist=checklist,
+        classification=cls,
+    )
 
 
 async def contract(st: State, config: RunnableConfig) -> State:
@@ -735,6 +813,7 @@ ORDER = [
     "classify",
     "order",
     "triage",
+    "bizstatus",
     "contract",
     "personal",
     "rules_search",
@@ -745,6 +824,7 @@ NODES = {
     "classify": classify,
     "order": order,
     "triage": triage,
+    "bizstatus": bizstatus,
     "contract": contract,
     "personal": personal,
     "rules_search": rules_search,
@@ -777,6 +857,8 @@ async def run(
     writer: DraftWriter | None = None,
     evidence: EvidenceFinder | None = None,
     personal_model: Any = None,
+    status_provider: Any = None,
+    today: date | None = None,
 ) -> None:
     deps = Deps(
         store,
@@ -785,6 +867,8 @@ async def run(
         writer or template_writer,
         evidence,
         personal_model,
+        status_provider,
+        today,
     )
     try:
         await GRAPH.ainvoke(

@@ -7,7 +7,7 @@ from pydantic import BaseModel
 
 from app.approval.store import new_id, now
 from app.graph import notice_graph
-from app.schemas import Notice, NoticeChannel
+from app.schemas import Notice, NoticeChannel, SourceTrust
 
 from .deps import Store
 
@@ -22,6 +22,8 @@ class NoticeIn(BaseModel):
     branch_text: str | None = None
     corrects_notice_id: str | None = None
     received_at: datetime | None = None
+    # 소식 출처 신뢰도: official(공식) 기본, sms(공유 문자), community(커뮤니티 글)
+    source_trust: SourceTrust = SourceTrust.OFFICIAL
 
 
 class NoticeAccepted(BaseModel):
@@ -56,6 +58,7 @@ def post_notice(
             received_at=data.received_at or now(),
             body=data.body,
             corrects_notice_id=data.corrects_notice_id,
+            source_trust=data.source_trust,
         )
         case_id = store.accept_notice(notice, data.pass_id)
     background.add_task(
@@ -69,6 +72,8 @@ def post_notice(
         getattr(request.app.state, "writer", None),  # main.py: 키가 있으면 AI, 없으면 규칙 문장
         getattr(request.app.state, "evidence", None),  # main.py: 근거 검색·인용 검증
         getattr(request.app.state, "personal_model", None),  # main.py: #20 Personal 판단 보조
+        status_provider=getattr(request.app.state, "status_provider", None),
+        today=getattr(request.app.state, "status_as_of", None),
     )
     return NoticeAccepted(
         notice_id=notice.notice_id,

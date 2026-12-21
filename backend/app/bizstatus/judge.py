@@ -14,6 +14,17 @@ class StatusVerdict(Schema):
     message: str  # 화면·기록용 한 줄
 
 
+class CombinedVerdict(Schema):
+    """공지 판단 + 사업자 상태 조회를 합친 최종 판단 (judge_with_bizstatus)."""
+
+    decision: Decision
+    reason: ReasonCode | None = None  # 사업자 조회가 바꾼 이유. None이면 공지 쪽 이유를 쓴다
+    message: str
+    overridden: bool  # True면 조회 결과가 공지 기반 판단을 바꿨다
+    status_decision: Decision | None = None  # 조회만으로 나온 판단 (검증·기록용)
+    status_reason: ReasonCode | None = None
+
+
 def judge_status(lookup: StatusLookup, notice_end_on: date | None, as_of: date) -> StatusVerdict:
     """notice_end_on: 운영 종료 공지의 종료일. 공지가 없으면 None. as_of: 판단 기준 날짜."""
     if not lookup.ok or lookup.status is None:
@@ -65,4 +76,64 @@ def judge_status(lookup: StatusLookup, notice_end_on: date | None, as_of: date) 
         )
     return StatusVerdict(
         decision=None, reason=None, message="조회 결과가 공지와 맞아요. 공지 판단을 따라요."
+    )
+
+
+def judge_with_bizstatus(
+    notice_decision: Decision,
+    notice_end_on: date | None,
+    lookup: StatusLookup,
+    as_of: date,
+) -> CombinedVerdict:
+    """공지 판단 위에 사업자 상태 조회 규칙을 얹는다 (그래프·API 공용).
+
+    - 조회가 공지와 맞으면(decision None) 공지 판단 그대로
+    - 조회가 HOLD(공지와 어긋남·조회 실패·휴업·없는 번호)면 HOLD로 올린다
+    - 조회가 SILENT(정상 영업)여도 공지가 말한 ACTION/HOLD를 낮추지 않는다
+      (종료 공지가 있는데 '아직 영업 중'이라는 이유만으로 조용히 넘기면 안 됨)
+    - 조회가 ACTION(공지 없이 폐업)이고 공지도 이미 ACTION이면 공지 경로의 요청서를 그대로
+      만들도록 판단을 바꾸지 않는다
+    """
+    v = judge_status(lookup, notice_end_on, as_of)
+    if v.decision is None:
+        return CombinedVerdict(
+            decision=notice_decision,
+            message=v.message,
+            overridden=False,
+            status_decision=None,
+            status_reason=None,
+        )
+    if v.decision is Decision.HOLD:
+        return CombinedVerdict(
+            decision=Decision.HOLD,
+            reason=v.reason,
+            message=v.message,
+            overridden=True,
+            status_decision=v.decision,
+            status_reason=v.reason,
+        )
+    if v.decision is Decision.ACTION:
+        if notice_decision is Decision.ACTION:
+            return CombinedVerdict(
+                decision=notice_decision,
+                message=v.message,
+                overridden=False,
+                status_decision=v.decision,
+                status_reason=v.reason,
+            )
+        return CombinedVerdict(
+            decision=Decision.ACTION,
+            reason=v.reason,
+            message=v.message,
+            overridden=True,
+            status_decision=v.decision,
+            status_reason=v.reason,
+        )
+    # SILENT: 공지 판단을 조회만으로 낮추지 않는다
+    return CombinedVerdict(
+        decision=notice_decision,
+        message=v.message,
+        overridden=False,
+        status_decision=v.decision,
+        status_reason=v.reason,
     )

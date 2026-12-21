@@ -20,9 +20,15 @@ class EventKind(StrEnum):
     LOAN_RESPONSE = "loan_response"  # 가상 상대 B의 응답 (source_ref = response_id)
     DEADLINE = "deadline"  # 상환 기한 도래 (기한 재생 포함)
     REPAYMENT = "repayment"  # 상환 기록·증빙 (source_ref = repayment_id)
+    # 선결제 이용권 기한 (app/events/prepay_deadline.py)
+    PREPAY_DEADLINE = "prepay_deadline"  # 카드 할부 다음 청구일 D-3 · D-0
+    PREPAY_FOLLOWUP = "prepay_followup"  # 요청서 발송 후 7일 미답변 재확인
 
 
-PASS_EVENT_KINDS = frozenset({EventKind.NOTICE})
+# 이용권(Pass)에만 붙는 이벤트. 차용 이벤트(상환 기한 DEADLINE 포함)는 이용권에 붙지 않는다
+PASS_EVENT_KINDS = frozenset(
+    {EventKind.NOTICE, EventKind.PREPAY_DEADLINE, EventKind.PREPAY_FOLLOWUP}
+)
 
 
 class SourceKind(StrEnum):
@@ -49,7 +55,9 @@ class EventEnvelope(Schema):
     def _check(self) -> "EventEnvelope":
         if self.ref.owner_id != self.owner_id:
             raise ValueError("이벤트 owner와 약속 owner가 다름")
-        if (self.kind in PASS_EVENT_KINDS) != (self.ref.kind is AgreementKind.PASS):
+        if self.ref.kind is AgreementKind.PASS and self.kind not in PASS_EVENT_KINDS:
+            raise ValueError(f"{self.kind} 이벤트는 {self.ref.kind} 약속에 붙을 수 없음")
+        if self.ref.kind is AgreementKind.LOAN and self.kind in PASS_EVENT_KINDS:
             raise ValueError(f"{self.kind} 이벤트는 {self.ref.kind} 약속에 붙을 수 없음")
         if (self.source_kind is SourceKind.REPLAY) != (self.replay_id is not None):
             raise ValueError("replay_id는 재생 이벤트에만, 그리고 반드시 있어야 함")
