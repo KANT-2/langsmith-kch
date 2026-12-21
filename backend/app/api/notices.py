@@ -52,10 +52,13 @@ def post_notice(
             # 다른 세션·이용권 여부를 노출하지 않고, 접수와 무효화 전에 차단한다.
             raise HTTPException(404, "이 이용권에서 정정할 원래 공지를 찾지 못했어요.")
         trust = data.source_trust
-        if data.channel is NoticeChannel.MANUAL and (
-            get_settings().production_mode or data.source_trust is None
+        if get_settings().production_mode or (
+            data.channel is NoticeChannel.MANUAL and data.source_trust is None
         ):
-            # A pasted message cannot authenticate its own origin.
+            # A pasted message cannot authenticate its own origin. In production every
+            # notice on this public route is client-submitted, whatever channel it claims
+            # (group_chat/sms/email/replay/status_lookup): verified sources come only from
+            # server-side paths (Gmail connector, business status scan).
             trust = SourceTrust.COMMUNITY
         notice = Notice(
             notice_id=new_id("notice"),
