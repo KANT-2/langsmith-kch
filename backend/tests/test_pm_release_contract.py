@@ -42,6 +42,10 @@ def test_unspecified_manual_notice_holds(client):
     case = notice(client, channel="manual", source_trust=None)["case"]
     assert case["decision"] == "HOLD"
     assert not case["draft_ids"]
+    verified = notice(client, channel="group_chat", source_trust="official")["case"]
+    assert verified["decision"] == "ACTION"
+    assert verified["draft_ids"]
+    assert client.get("/api/outbox").json() == []
 
 
 def test_profile_and_notification_roundtrip(client):
