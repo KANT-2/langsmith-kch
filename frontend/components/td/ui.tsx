@@ -26,8 +26,10 @@ export type ChipTone = "" | "forest" | "coral" | "amber" | "ink" | "line" | "red
 export function Chip({ tone = "", sm, children }: { tone?: ChipTone; sm?: boolean; children: ReactNode }) {
   return <span className={`chip ${tone} ${sm ? "sm" : ""}`}>{children}</span>;
 }
+// 판단 딱지. 화면에는 개발용 코드(ACTION 등) 대신 처리 기록 거르기와 같은 말로 보여요.
+export const DEC_SHORT = { ACTION: "알림 보냄", HOLD: "보류", SILENT: "조용히 지나감" } as const;
 export function Dec({ d }: { d: "ACTION" | "HOLD" | "SILENT" }) {
-  return <span className={`dec ${d}`}>{d}</span>;
+  return <span className={`dec ${d}`} data-decision={d}>{DEC_SHORT[d] ?? d}</span>;
 }
 
 export function Hdr({ face, eyebrow, title, sub, sm }: { face: string; eyebrow?: string; title: ReactNode; sub?: ReactNode; sm?: boolean }) {

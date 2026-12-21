@@ -52,7 +52,7 @@ export default function MemoryPage() {
   });
 
   const row = (m: Memory, passes: Pass[]) => <div key={m.memory_id} className="mem">
-    <div className="tx"><b>{kindLabel(m.kind)} · {m.scope === "pass" ? "이용권별 (M2)" : "전체 (M1)"}</b><p>{m.content}</p>
+    <div className="tx"><b>{kindLabel(m.kind)} · {m.scope === "pass" ? "이용권별" : "전체 약속"}</b><p>{m.content}</p>
       <span>{scopeLabel(m, passes)} · {shortDate(m.created_at)}에 들음{m.confirmed_at ? ` · ${shortDate(m.confirmed_at)} 확인` : ""}</span>
       <span style={{ display: "flex", gap: 6, marginTop: 8, alignItems: "center", flexWrap: "wrap" }}>
         {m.active_for_judgment ? <Chip tone="forest" sm>판단에 씀</Chip> : <Chip tone="amber" sm>확인 전 · 판단에 안 씀</Chip>}
@@ -83,13 +83,13 @@ export default function MemoryPage() {
         <div className="card tight">
           <div className="field"><label htmlFor="mem-scope">어디에 쓸까요?</label>
             <select id="mem-scope" className="inp" value={scope} disabled={!!busy} onChange={(e) => setScope(e.target.value)}>
-              <option value="global">전체 약속 (M1)</option>
-              {data.passes.map((p) => <option key={p.pass_id} value={p.pass_id}>{p.business.name}{p.business.branch ? ` ${p.business.branch}` : ""} (M2)</option>)}
+              <option value="global">전체 약속</option>
+              {data.passes.map((p) => <option key={p.pass_id} value={p.pass_id}>{p.business.name}{p.business.branch ? ` ${p.business.branch}` : ""}</option>)}
             </select></div>
           <div className="field mt-12"><label>종류</label><div className="seg" role="group" aria-label="기억 종류">
             {MEMORY_KINDS.map((k) => <button key={k.value} type="button" aria-pressed={kind === k.value} disabled={!!busy} onClick={() => setKind(k.value)}>{k.label}</button>)}</div></div>
           <div className="field mt-12"><label htmlFor="mem-content">내용</label>
-            <input id="mem-content" className="inp" maxLength={200} value={content} disabled={!!busy} placeholder="예: B필라테스는 계속 다니고 싶어요" onChange={(e) => setContent(e.target.value)} /></div>
+            <input id="mem-content" className="inp" maxLength={200} value={content} disabled={!!busy} placeholder="예: A필라테스 남은 수업은 환불받고 싶어요" onChange={(e) => setContent(e.target.value)} /></div>
           <div className="row mt-12" style={{ gap: 10, alignItems: "center" }}>
             <button type="button" role="switch" className="switch" aria-checked={confirmNow} aria-labelledby="mem-now" disabled={!!busy} onClick={() => setConfirmNow((v) => !v)} />
             <span id="mem-now" className="sub">{confirmNow ? "맞는 내용이라 바로 판단에 써요" : "확인 전으로 두고 판단에는 아직 안 써요"}</span>

@@ -515,6 +515,13 @@
 .td .td-sj .product-main { padding: 0; }
 .td .td-footer { margin-top: 32px; padding-top: 20px; border-top: 1px solid var(--line); display: grid; gap: 10px; }
 .td .td-err { padding: 14px 16px; border-radius: 14px; background: var(--red-100); color: var(--red); font-size: 14px; font-weight: 600; }
+.td .td-note { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 12px 14px; border-radius: 14px; background: var(--amber-100); color: var(--ink-2); font-size: 13px; font-weight: 600; }
+.notice-actions { display: flex; flex-direction: column; align-items: stretch; gap: 10px; margin-top: 16px; }
+.notice-actions .sj-btn--outline { align-self: flex-start; padding: 0 18px; }
+.notice-actions .notice-hint { margin: 0; font-size: 13px; color: var(--ink-4); text-align: center; }
+.td .rec-detail { margin-top: 6px; font-size: 12px; color: var(--ink-4); }
+.td .rec-detail summary { cursor: pointer; width: fit-content; }
+.td .rec-detail p { margin: 4px 0 0; word-break: break-all; }
 .td .td-empty { padding: 20px 4px; color: var(--ink-3); font-size: 14px; }
 @media (min-width: 900px) {
   .td.td-app { padding: 24px 0; }

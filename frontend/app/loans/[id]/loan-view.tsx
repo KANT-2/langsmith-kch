@@ -75,6 +75,6 @@ export function LoanDetail({ id }: { id: string }) {
       <b>{c.case.summary}</b><span>{new Date(c.case.created_at).toLocaleString("ko-KR", { timeZone: "Asia/Seoul" })} · <Dec d={c.case.decision} />{c.meta.invalidated ? " · 이후 무효" : ""}</span></div></li>)}</ul>
       : <p className="td-empty">아직 판단 기록이 없어요.</p>}
     <SecT title="말 꺼낼 문구" />
-    <Preview what="문구 고르기(H7s)·문구 준비 완료(H7)는 화면에서 부를 API가 아직 없어요. 서버의 상환일 점검(deadline-tick)이 만든 결과물이 생기면 알림함에서 볼 수 있어요." />
+    <Preview what="문구 고르기·문구 준비 완료는 화면에서 부를 API가 아직 없어요. 서버의 상환일 점검(deadline-tick)이 만든 결과물이 생기면 알림함에서 볼 수 있어요." />
   </>);
 }

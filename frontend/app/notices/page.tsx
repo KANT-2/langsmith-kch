@@ -32,7 +32,7 @@ export default function Notices() {
   const count = (k: F) => data.cases.filter(c => kind(c) === k).length;
   const pass = (id: string) => data.passes.find(p => p.pass_id === id);
   return shell(<>
-    <div className="card mint-soft with-peek" style={{ marginBottom: 20 }}>
+    <div className="card mint-soft with-peek" style={{ marginTop: 56, marginBottom: 20 }}>
       <span className="peek tr" aria-hidden="true" style={{ width: 72, top: -50 }}><Face k="E12" /></span>
       <h2 className="h-md">새 공지를 전달해 주세요</h2><p className="sub">공지 원문은 판단을 위한 자료로만 확인해요.</p>
       <div className="sj"><NoticeForm /></div>
