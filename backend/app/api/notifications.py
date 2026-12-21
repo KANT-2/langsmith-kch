@@ -3,21 +3,28 @@
 나경 12/18 범위: N20(운영 종료 공지) · N36(상환 D-3) · N37(상환 당일) + 확인 요청(HOLD).
 - Personal과 알림 정책을 통과한 결과만: SILENT는 알림·배지·배너 0, HOLD는 확인 요청만
 - 거절한 결과물, 알림 끔, 상환 완료, 정정·조건 변경으로 바뀐 이전 결과는 빼거나 최신 것으로 갱신
-- 읽음 상태만 저장한다(docs). 웹 푸시는 이번 범위에서 제외 (인앱 + 모의 배너)
-- 하루 1회·주간 한도 같은 발송 빈도 정책은 이번 범위 밖 (알림함은 결과 목록)
+- 읽음 상태와 발송 기록만 저장한다(docs). 웹 푸시는 이번 범위에서 제외 (인앱 + 모의 배너)
+- 발송 정책(조용한 시간 21–09 · 일반 알림 하루 1번, 위험 알림 예외)은 app/notifications/policy.py,
+  적용은 POST /api/notifications/dispatch. GET /api/notifications는 결과 목록 그대로다
 """
 
 from fastapi import APIRouter, HTTPException
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
 
+from app.approval.store import now
 from app.loans import service as loans
-from app.schemas import Decision, DraftStatus, NoticeType
+from app.notifications import policy
+from app.schemas import Decision, DraftStatus, NoticeType, QuietHours, ReasonCode
 
 from .deps import Store
 
 router = APIRouter(prefix="/api", tags=["notifications"])
 
 READ = "notif_read"
+SETTINGS = "notif_settings"
+SENT = "notif_sent"
 CONFIRM_TITLE = "확인이 필요해요"
+STATUS_CLOSED_TITLE = "다니던 곳이 폐업한 것으로 조회돼요"
 
 
 def _notice_items(store) -> list[dict]:
@@ -31,15 +38,22 @@ def _notice_items(store) -> list[dict]:
         closure = (
             c.classification is not None and c.classification.notice_type is NoticeType.CLOSURE
         )
-        if c.decision is Decision.ACTION and not closure:
-            continue  # 이번 범위의 공지 알림은 운영 종료(N20)만
+        status_closed = ReasonCode.STATUS_CLOSED_NO_NOTICE in c.reasons
+        if c.decision is Decision.ACTION and not (closure or status_closed):
+            continue  # 이번 범위의 공지 알림은 운영 종료(N20) · 잠수 폐업(N20)만
         hold = c.decision is Decision.HOLD
+        if hold:
+            title = CONFIRM_TITLE
+        elif status_closed:
+            title = STATUS_CLOSED_TITLE
+        else:
+            title = "이용 중인 곳이 운영을 종료한대요"
         out.append(
             {
                 "notification_id": f"ntf-{c.case_id}",
                 "code": "HOLD" if hold else "N20",
                 "kind": "confirm" if hold else "action",
-                "title": CONFIRM_TITLE if hold else "이용 중인 곳이 운영을 종료한대요",
+                "title": title,
                 "body": c.summary,
                 "target": {"type": "case", "case_id": c.case_id, "pass_id": c.pass_id},
                 "created_at": c.created_at.isoformat(),
@@ -118,3 +132,137 @@ def mark_read(notification_id: str, store: Store):
         if store.get_doc(READ, notification_id) is None:
             store.put_doc(READ, notification_id, {})
     return {"notification_id": notification_id, "read": True}
+
+
+# ── 알림 발송 정책: 조용한 시간(기본 21–09) · 일반 알림 하루 1번 (위험 알림 예외) ──
+
+
+class SettingsIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    quiet_hours: QuietHours = Field(default_factory=QuietHours)
+    daily_notification_limit: int = Field(default=policy.DEFAULT_DAILY_LIMIT, ge=0, le=10)
+
+
+class DispatchIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    at: AwareDatetime | None = None  # 판단 시각. 비우면 지금(KST)
+    commit: bool = True  # True면 보낸 알림을 오늘 기록 (하루 한도 계산에 쓴다)
+
+
+def _settings(store) -> tuple[QuietHours, int]:
+    hit = store.get_doc(SETTINGS, "me")
+    body = hit[1] if hit else {}
+    try:
+        quiet = QuietHours.model_validate(body.get("quiet_hours", {}))
+    except Exception:  # 깨진 설정은 기본값(21–09)으로
+        quiet = QuietHours()
+    limit = body.get("daily_notification_limit", policy.DEFAULT_DAILY_LIMIT)
+    if not isinstance(limit, int) or not 0 <= limit <= 10:
+        limit = policy.DEFAULT_DAILY_LIMIT
+    return quiet, limit
+
+
+@router.get("/notifications/settings")
+def get_notification_settings(store: Store):
+    quiet, limit = _settings(store)
+    return {
+        "quiet_hours": quiet.model_dump(mode="json"),
+        "daily_notification_limit": limit,
+    }
+
+
+@router.put("/notifications/settings")
+def put_notification_settings(body: SettingsIn, store: Store):
+    with store.lock:
+        store.put_doc(
+            SETTINGS,
+            "me",
+            {
+                "quiet_hours": body.quiet_hours.model_dump(mode="json"),
+                "daily_notification_limit": body.daily_notification_limit,
+            },
+        )
+    return {
+        "quiet_hours": body.quiet_hours.model_dump(mode="json"),
+        "daily_notification_limit": body.daily_notification_limit,
+    }
+
+
+@router.post("/notifications/dispatch")
+def dispatch_notifications(store: Store, body: DispatchIn | None = None):
+    """지금 알림 목록을 조용한 시간·일일 한도에 맞춰 보낼지 정한다.
+
+    - 위험 알림(운영 종료·잠수 폐업, N20)은 조용한 시간과 일일 한도를 건너뛰고 바로 보낸다
+    - 일반 알림은 조용한 시간이면 아침 9시로, 오늘 한도를 채웠으면 다음 날로 미룬다
+    - commit=True면 오늘 보낸 일반 알림을 기록한다 (다시 부르면 그만큼 한도에서 뺀다)
+    """
+    at = body.at if body is not None and body.at is not None else now()
+    commit = body.commit if body is not None else True
+    day = at.astimezone(policy.KST).date().isoformat()
+    with store.lock:
+        quiet, limit = _settings(store)
+        hit = store.get_doc(SENT, day)
+        sent = hit[1] if hit else {}
+        sent_general = list(dict.fromkeys(sent.get("general", [])))
+        already_sent = set()
+        for _, _, record in store.list_docs(SENT):
+            already_sent.update(record.get("general", []))
+            already_sent.update(record.get("urgent", []))
+        items = [it for it in _all(store) if it["notification_id"] not in already_sent]
+        plans = policy.plan_delivery(
+            items,
+            at,
+            quiet=quiet,
+            sent_general_today=len(sent_general),
+            daily_limit=limit,
+        )
+        if commit:
+            newly = [
+                p.notification_id
+                for p in plans
+                if p.deliver and p.classification is policy.NotificationClass.GENERAL
+            ]
+            urgent = [
+                p.notification_id
+                for p in plans
+                if p.deliver and p.classification is not policy.NotificationClass.GENERAL
+            ]
+            if newly or urgent:
+                sent_general.extend(newly)
+                store.put_doc(
+                    SENT,
+                    day,
+                    {"general": sent_general, "urgent": [*sent.get("urgent", []), *urgent]},
+                )
+    by_id = {it["notification_id"]: it for it in items}
+    delivered = [
+        {
+            "notification_id": p.notification_id,
+            "classification": p.classification.value,
+            "reason": p.reason,
+            "code": by_id[p.notification_id]["code"],
+            "title": by_id[p.notification_id]["title"],
+        }
+        for p in plans
+        if p.deliver
+    ]
+    held = [
+        {
+            "notification_id": p.notification_id,
+            "classification": p.classification.value,
+            "reason": p.reason,
+            "defer_until": p.defer_until.isoformat() if p.defer_until else None,
+            "code": by_id[p.notification_id]["code"],
+            "title": by_id[p.notification_id]["title"],
+        }
+        for p in plans
+        if not p.deliver
+    ]
+    return {
+        "at": at.isoformat(),
+        "quiet_hours": quiet.model_dump(mode="json"),
+        "daily_notification_limit": limit,
+        "sent_general_today": len(sent_general),
+        "delivered": delivered,
+        "held": held,
+    }

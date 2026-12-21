@@ -11,6 +11,16 @@
       ],
       "title": "NoticeChannel",
       "type": "string"
+    },
+    "SourceTrust": {
+      "description": "소식 출처의 신뢰 순서 (떼돈_v1.5_PM반영.html · 알림 정책 N24).\n\nofficial(공식 채널 공지) → sms(공유한 문자) → community(커뮤니티 글).\n공식 근거 없이 community만 있으면 요청서(ACTION)를 만들지 않고 HOLD로 보류한다.",
+      "enum": [
+        "official",
+        "sms",
+        "community"
+      ],
+      "title": "SourceTrust",
+      "type": "string"
     }
   },
   "additionalProperties": false,
@@ -78,6 +88,10 @@
       ],
       "default": null,
       "title": "Corrects Notice Id"
+    },
+    "source_trust": {
+      "$ref": "#/$defs/SourceTrust",
+      "default": "official"
     }
   },
   "required": [

@@ -10,12 +10,15 @@
 구성
 - lookup.py  조회기 두 가지. 열쇠(NTS_SERVICE_KEY)가 없으면 가짜 명부, 있으면 국세청 무료 API
 - judge.py   조회 결과 + 공지 종료일 → 판정 (LLM 없음, 규칙만)
+             judge_with_bizstatus는 공지 판단과 합친다
+- scan.py    공지 없이 조회만으로 잠수 폐업(ACTION)·휴업(HOLD) 사건을 만든다
+             (POST /api/bizstatus/scan)
 - tool.py    LangSmith 기록이 남는 실행 함수와 에이전트용 LangChain 도구
 
 메일·카드 연결은 이 범위가 아니다.
 """
 
-from .judge import StatusVerdict, judge_status
+from .judge import CombinedVerdict, StatusVerdict, judge_status, judge_with_bizstatus
 from .lookup import (
     BizStatus,
     FakeStatusProvider,
@@ -28,6 +31,7 @@ from .tool import lookup_business_status, run_status_check
 
 __all__ = [
     "BizStatus",
+    "CombinedVerdict",
     "FakeStatusProvider",
     "NtsStatusProvider",
     "StatusLookup",
@@ -35,6 +39,7 @@ __all__ = [
     "StatusVerdict",
     "get_provider",
     "judge_status",
+    "judge_with_bizstatus",
     "lookup_business_status",
     "run_status_check",
 ]

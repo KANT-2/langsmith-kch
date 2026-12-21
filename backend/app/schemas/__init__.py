@@ -62,7 +62,13 @@ from .loan import (
     RepaymentStatus,
     ResponseChoice,
 )
-from .notice import Notice, NoticeChannel, NoticeClassification
+from .notice import (
+    Notice,
+    NoticeChannel,
+    NoticeClassification,
+    SourceTrust,
+    strongest_trust,
+)
 from .pass_ import (
     Business,
     Contract,
@@ -76,7 +82,15 @@ from .pass_ import (
     ResolutionKind,
     Usage,
 )
-from .personal import AgreementKind, AgreementRef, Goal, PersonalProfile, Preference, Tone
+from .personal import (
+    AgreementKind,
+    AgreementRef,
+    Goal,
+    PersonalProfile,
+    Preference,
+    QuietHours,
+    Tone,
+)
 from .writer import RequestWriterInput, RequestWriterOutput, WriterDraft
 
 EXPORTED_MODELS = [
@@ -127,10 +141,12 @@ __all__ = [
     "LoanStatus",
     "PersonalProfile",
     "Preference",
+    "QuietHours",
     "Repayment",
     "RepaymentStatus",
     "ResponseChoice",
     "SourceKind",
+    "SourceTrust",
     "Tone",
     "Business",
     "Case",
@@ -164,6 +180,7 @@ __all__ = [
     "RequestWriterInput",
     "RequestWriterOutput",
     "RecordKind",
+    "strongest_trust",
     "Resolution",
     "ResolutionKind",
     "Route",

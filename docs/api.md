@@ -63,6 +63,8 @@ GET  /api/outbox · /api/records?case_id= · /api/passes
 
 정정 공지는 `"corrects_notice_id": "<원래 notice_id>"`를 붙입니다. 지점은 `branch_text`로, 없으면 본문 속 "OO점"으로 비교해 내 지점이 아니면 SILENT(`other_branch`)입니다.
 
+**소식 출처 신뢰도**: `"source_trust": "official" | "sms" | "community"` (기본 `official` — 기존 요청과 호환). 공식 근거 없이 `community`(커뮤니티 글)만 있으면 요청서를 만들지 않고 HOLD(`missing_notice_source`)로 보류합니다. 같은 내용의 공식 공지가 나중에 오면 그때 정상 판단합니다.
+
 **관련 공지**(종료·승계 공지, 또는 정정 공지)가 처리되면 그 이용권의 대기 중 요청서는 무효(`invalidated`)가 되고, 새 사건의 `supersedes_case_id`에 옛 사건이 들어갑니다 (S03). 가격 안내·휴업·소문은 기존 요청서를 건드리지 않습니다.
 공지가 거의 동시에 여러 건 와도 **나중에 접수된 관련 공지가 기준**입니다. 먼저 접수됐는데 늦게 끝난 공지는 요청서를 만들지 않고 SILENT(`newer_notice_exists`)로 끝납니다.
 
@@ -108,3 +110,29 @@ GET  /api/outbox · /api/records?case_id= · /api/passes
 - 센터: 항상
 - 보증기관: `prepayment_guarantee`가 `verified`/`stated`면 포함, `not_stated`면 제외 + `checklist`에 "센터에 가입 여부 묻기", `unknown`이면 `checklist`에 "계약서에서 확인"
 - 승계 공지면 승계 업체 경로 추가. 이미 해결·신청한 경로는 제외
+
+## 사업자 상태 조회 (국세청 · 가짜 명부)
+
+- 공지 그래프: 종료 공지에 사업자번호(`business.biz_reg_no`)가 있으면 상태를 조회합니다. 종료일이 지났는데 아직 정상 영업이거나, 휴업이거나, 조회 실패·없는 번호면 HOLD(`status_conflict` · `execution_failed` · `impact_unknown`). 종료일 전 정상 영업·폐업 일치는 공지 판단 그대로 요청서를 만듭니다. 사업자번호가 없으면 기존 흐름 그대로입니다
+- `POST /api/bizstatus/scan` `{"as_of": "YYYY-MM-DD", "pass_id": "…"}` (둘 다 선택)
+  - 공지 없이 조회만으로 **잠수 폐업 → ACTION**(`status_closed_no_notice`, 알림 N20) · **휴업 → HOLD**(`impact_unknown`) · 조회 실패 → HOLD(`execution_failed`) · 정상 영업 → SILENT(사건 없음)
+  - 응답 `{"as_of", "checked", "created", "results": [{pass_id, biz_reg_no, status, decision, reason, message, case_id, created}]}`
+  - 같은 이용권·같은 조회 결과는 다시 사건을 만들지 않습니다(`created: false`, 같은 `case_id`)
+
+## 선결제 기한 점검
+
+- `POST /api/passes/prepay-deadlines` `{"as_of": "2026-12-22T09:00:00+09:00", "replay_id": null}`
+  - ① 카드 할부 다음 청구일: D-3 · D-0 (`prepay_deadline` 이벤트). 기본 D-3·D-0, 이용권 선호가 있으면 그 설정
+  - ② 요청서 발송 후 7일 미답변 재확인: 모의 발송함 또는 `POST /api/drafts/{id}/sent`(‘보냈어요’) 뒤 7일 (`prepay_followup` 이벤트). 해결 기록·정정·거절은 제외
+  - 응답 `{"as_of", "count", "events": [EventEnvelope…]}`. 같은 키는 다시 만들지 않음
+- `GET /api/passes/prepay-deadlines` → `{"seen": [키…]}`
+- `POST /api/drafts/{id}/sent` `{"sent_at": "…"}` (선택) → `{"draft_id", "sent_at", "recorded": true}`. 거절·무효 요청서는 409
+
+## 알림 발송 정책 (조용한 시간 · 하루 1번)
+
+- `GET /api/notifications/settings` · `PUT /api/notifications/settings` `{"quiet_hours": {"enabled": true, "start": "21:00", "end": "09:00"}, "daily_notification_limit": 1}`
+  - 기본 조용한 시간 21:00~09:00(KST), 일반 알림 하루 1회. `PersonalProfile.quiet_hours` · `Preference.quiet_hours` · `PersonalProfile.daily_notification_limit` 스키마도 있음
+- `POST /api/notifications/dispatch` `{"at": "…", "commit": true}` (둘 다 선택)
+  - 위험 알림(운영 종료·잠수 폐업, 코드 `N20`)은 조용한 시간과 일일 한도를 건너뛰고 바로 발송(`risk_exempt`)
+  - 일반 알림은 조용한 시간이면 다음 09:00으로(`quiet_hours`), 오늘 한도를 채웠으면 다음 날로(`daily_limit`) 미룸. `commit: true`면 오늘 보낸 일반 알림 수를 기록
+  - 응답 `{"at", "quiet_hours", "daily_notification_limit", "sent_general_today", "delivered": […], "held": [{…, "defer_until"}]}`

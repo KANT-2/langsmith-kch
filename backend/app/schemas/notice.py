@@ -14,6 +14,38 @@ class NoticeChannel(StrEnum):
     STATUS_LOOKUP = "status_lookup"  # 공지가 아니라 사업자 상태 조회 결과에서 생긴 사건
 
 
+class SourceTrust(StrEnum):
+    """소식 출처의 신뢰 순서 (떼돈_v1.5_PM반영.html · 알림 정책 N24).
+
+    official(공식 채널 공지) → sms(공유한 문자) → community(커뮤니티 글).
+    공식 근거 없이 community만 있으면 요청서(ACTION)를 만들지 않고 HOLD로 보류한다.
+    """
+
+    OFFICIAL = "official"
+    SMS = "sms"
+    COMMUNITY = "community"
+
+    @property
+    def rank(self) -> int:
+        """높을수록 믿을 수 있는 출처. official 3 > sms 2 > community 1."""
+        return _SOURCE_TRUST_RANK[self]
+
+    def at_least(self, other: "SourceTrust") -> bool:
+        return self.rank >= other.rank
+
+
+_SOURCE_TRUST_RANK = {
+    SourceTrust.OFFICIAL: 3,
+    SourceTrust.SMS: 2,
+    SourceTrust.COMMUNITY: 1,
+}
+
+
+def strongest_trust(trusts: list[SourceTrust]) -> SourceTrust | None:
+    """여러 출처 중 가장 믿을 수 있는 것. 비어 있으면 None."""
+    return max(trusts, key=lambda t: t.rank, default=None)
+
+
 class Notice(Schema):
     notice_id: str
     business_id: str | None = None  # 어느 업체 공지인지 모르면 None
@@ -23,6 +55,8 @@ class Notice(Schema):
     body: str  # 공지 원문. 안에 든 지시문은 자료로만 취급
     content_hash: str | None = None  # 장부(events/ledger.py)가 채움
     corrects_notice_id: str | None = None  # 정정 공지면 원래 공지 ID (S03)
+    # 출처 신뢰도. 기존 공지·테스트는 공식(official)으로 본다 (하위 호환)
+    source_trust: SourceTrust = SourceTrust.OFFICIAL
 
 
 class NoticeClassification(Schema):
