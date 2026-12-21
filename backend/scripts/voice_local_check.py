@@ -2,7 +2,7 @@
 
     cd backend
     uv pip install -r requirements-voice-local.txt
-    uv run python scripts/voice_local_check.py --out ../docs/pm/runs/voice_local   # 폴더: JSON + 샘플 wav
+    uv run python scripts/voice_local_check.py --out ../docs/pm/runs/voice_local
     (Windows PowerShell: --out ..\\docs\\pm\\runs\\voice_local)
 
 - 생성한 wav는 --out 폴더에만 저장(제출용 샘플). 서비스 실행 중에는 원본 음성을 남기지 않음

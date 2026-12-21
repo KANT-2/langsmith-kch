@@ -23,7 +23,7 @@
 # 2) 로컬 오픈소스 (선택 설치, uv.lock·배포 이미지에는 넣지 않음)
 cd backend
 uv pip install -r requirements-voice-local.txt
-uv run python scripts/voice_local_check.py --out ../eval/results/voice-local.json   # 샘플 wav·지연·RSS 기록, 패키지 없으면 종료 코드 2
+uv run python scripts/voice_local_check.py --out ../docs/pm/runs/voice_local   # 폴더에 샘플 wav·CER·숫자 일치·지연·메모리 기록, 패키지 없으면 종료 코드 2
 VOICE_PROVIDER=local uv run uvicorn app.main:app
 ```
 
@@ -133,4 +133,4 @@ Pickle 같은 "켜 두면 말로 이어지는" 경험을 **목표로 한 UX**이
 | V5-12 | "내 이용권 남은 횟수 알려 줘" | 실제 이용권 값으로 답함 | |
 | V5-15 | 휴대폰에서 5분 연속 대화 | 5분 한도 안내 후 종료, 발열·끊김 메모 | |
 
-로컬 오픈소스 음성은 따로: `cd backend && uv pip install -r requirements-voice-local.txt && uv run python scripts/voice_local_check.py --out ../eval/results/voice-local.json` → 생성된 wav를 듣고 결과 JSON의 지연·메모리를 위 Provider 표에 옮긴다.
+로컬 오픈소스 음성은 따로: `cd backend && uv pip install -r requirements-voice-local.txt && uv run python scripts/voice_local_check.py --out ../docs/pm/runs/voice_local` → 생성된 wav를 듣고 결과 JSON의 지연·메모리를 위 Provider 표에 옮긴다.
