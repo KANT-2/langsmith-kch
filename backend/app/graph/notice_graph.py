@@ -935,6 +935,7 @@ async def deep_review(st: State, config: RunnableConfig) -> State:
         "failure": out.get("failure"),
         "delegations": int(out.get("delegations") or 0),
         "tools": [t.get("name") for t in out.get("tools", [])],
+        "read_audit": out.get("read_audit", []),
         "answer": (out.get("answer") or "")[:2000],
         "at": now().isoformat(),
     }
