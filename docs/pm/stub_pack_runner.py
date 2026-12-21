@@ -2,6 +2,10 @@
 
 Reports observed API checks only; does not claim browser, DB, live-model or
 complete 93-case acceptance. Unsupported operations stay explicitly blocked.
+
+Loan-agreement fixtures run on the real loan routes (app/api/loans.py) through the
+same in-process app and are compared with result_check.compare (see LOAN_SCOPE).
+Still stub/policy level: deterministic policy, no live model, no UI.
 """
 import argparse
 import json
@@ -17,6 +21,24 @@ CAPABILITIES = {
     "submit_notice", "approve", "reject", "clear_session_cookie", "set_session_cookie",
     "list_passes", "get_case", "switch_session", "advance_session_clock",
     "connect_sse", "reconnect_sse", "inject_budget_fault", "inspect_transport_calls",
+}
+# Loan-agreement fixtures run against the real loan routes (app/api/loans.py).
+# Operations with no faithful route stay blocked: there is no loan message intake /
+# classification route (submit_loan_message), no replay-compare harness, no browser.
+LOAN_CAPABILITIES = {
+    "deadline_tick", "record_repayment", "confirm_repayment", "reverse_repayment",
+    "counterparty_response", "change_preference", "approve", "reject",
+}
+# Fixture args each loan operation can honour; any other arg blocks the case.
+LOAN_OP_ARGS = {
+    "deadline_tick": {"as_of"},
+    "record_repayment": {"amount", "evidence_ref", "principal_applied", "interest_applied"},
+    "confirm_repayment": {"actor_role", "target_hash", "target_version"},
+    "reverse_repayment": {"repayment_id"},
+    "counterparty_response": {"choice", "proposed_due_on"},
+    "change_preference": {"tone"},  # no goal or optimistic version on PUT .../preference
+    "approve": {"artifact_selector", "repeat"},
+    "reject": {"artifact_selector"},
 }
 
 
@@ -176,6 +198,322 @@ class _record_outbound_connections:
         return False
 
 
+# ---------------- loan agreements (real loan routes, stub/policy level) ----------------
+LOAN_SCOPE = {
+    "level": "stub/policy: in-process ASGI app, deterministic policy, no live model, no UI",
+    "seed": "fixture agreement created through POST /api/loans and its repayments through "
+            "POST /api/loans/{id}/repayments; preference through PUT /api/loans/{id}/preference "
+            "(reminder/tone) and PATCH /api/personal/profile (default_tone)",
+    "delta_window": "effects of the fixture's last operation (external_send: whole case)",
+    "delta_map": {
+        "action_card": "new loan case with decision ACTION",
+        "hold_card": "new loan case with decision HOLD",
+        "action_card_update": "pre-existing ACTION loan case whose stored row changed",
+        "artifact": "new loan artifact of kind loan_doc/amendment",
+        "draft_bundle": "new loan artifact of kind reminder/reply",
+        "sticker_options": "options listed on the case that carries a new draft_bundle",
+        "outbox": "new /api/loan-outbox item",
+        "stamp": "loan whose status became completed (host has no separate stamp record)",
+        "external_send": "outbound socket connections opened by the service",
+    },
+    "not_applied": ["preference.goal (no field on the loan preference route)"],
+    "transition_rows": "expected_decision null = state transition (manifest note); "
+                       "judged on delta/total/sequence/observations, not on a decision",
+    "silent_tick": "a tick that emits no case has no decision/reason to compare: "
+                   "reported as missing decision, never as SILENT",
+}
+DOCUMENT_ARTIFACTS = {"loan_doc", "amendment"}
+DRAFT_ARTIFACTS = {"reminder", "reply"}
+# Fixture omits a repayment date; the route requires one. Adapter default, labelled.
+ADAPTER_REPAYMENT_ON = "2027-01-21"
+
+
+class SeedError(Exception):
+    """The fixture's starting agreement state cannot be reached through the routes."""
+
+
+def loan_missing(fixture):
+    """Operations (or operation args) of a loan fixture with no faithful route."""
+    missing=set()
+    for action in fixture["input"]["operations"]:
+        op,args=action["operation"],action["args"]
+        if op not in LOAN_CAPABILITIES:
+            missing.add(op)
+            continue
+        for arg in sorted(set(args)-LOAN_OP_ARGS[op]):
+            missing.add(f"{op}.{arg}")
+        if op in {"approve","reject"} and args.get("artifact_selector","latest_pending")!="latest_pending":
+            missing.add(f"{op}.artifact_selector={args['artifact_selector']}")
+    return sorted(missing)
+
+
+def _reminder_value(pref):
+    enabled,days=pref.get("reminder_enabled"),pref.get("reminder_days")
+    if enabled is None:
+        return None
+    if enabled is False:
+        return "off"
+    if days in (0,3):
+        return f"d{days}"
+    raise SeedError(f"reminder_days={days} not offered by the preference route")
+
+
+def _ok(response,what):
+    if response.status_code>=400:
+        raise SeedError(f"{what}: HTTP {response.status_code}")
+    return response.json()
+
+
+def _seed_loan(client,agreement,preference):
+    """Create the fixture agreement through the routes and check the reached state."""
+    interest=agreement.get("interest") or {}
+    body={"role":agreement.get("role","lender"),"counterparty_ref":agreement.get("counterparty_ref"),
+          "principal":agreement.get("principal"),"due_on":agreement.get("due_on"),
+          "interest_kind":interest.get("kind"),"interest_basis":interest.get("basis_ref"),
+          "funded":agreement.get("funded_status")=="confirmed"}
+    loan_id=_ok(client.post("/api/loans",json=body),"create loan")["loan"]["loan_id"]
+    pref={"reminder":_reminder_value(preference),"tone":preference.get("tone")}
+    _ok(client.put(f"/api/loans/{loan_id}/preference",json=pref),"set preference")
+    if preference.get("default_tone") is not None:
+        _ok(client.patch("/api/personal/profile",json={"default_tone":preference["default_tone"]}),
+            "set default tone")
+    ids={}
+    for r in agreement.get("repayments",[]):
+        if r.get("status")!="confirmed":
+            raise SeedError("only confirmed seed repayments are supported")
+        got=_ok(client.post(f"/api/loans/{loan_id}/repayments",json={
+            "amount":r["amount"],"on":r["on"],"evidence_ref":r["evidence_ref"],
+            "principal_applied":r.get("principal_applied"),"interest_applied":r.get("interest_applied")}),
+            "seed repayment "+r["repayment_id"])
+        ids[r["repayment_id"]]=got["loan"]["repayments"][-1]["repayment_id"]
+    view=_ok(client.get(f"/api/loans/{loan_id}"),"read loan")
+    loan=view["loan"]
+    for key in ("status","terms_version","repayment_version","principal","due_on"):
+        if key in agreement and loan.get(key)!=agreement[key]:
+            raise SeedError(f"seed {key}: fixture {agreement[key]!r}, reached {loan.get(key)!r}")
+    return loan_id,ids
+
+
+def _loan_snapshot(client):
+    cases={r["case"]["case_id"]:r for r in client.get("/api/loan-cases").json()}
+    artifacts={}
+    for row in cases.values():
+        for aid in row["case"]["artifact_ids"]:
+            artifacts[aid]=client.get(f"/api/loan-artifacts/{aid}").json()
+    loans={x["loan"]["loan_id"]:x for x in client.get("/api/loans").json()}
+    outbox=client.get("/api/loan-outbox").json()
+    return {"cases":cases,"artifacts":artifacts,"loans":loans,"outbox":outbox}
+
+
+def _loan_effects(before,after,sockets):
+    new=[after["cases"][k] for k in after["cases"] if k not in before["cases"]]
+    new.sort(key=lambda r:r["meta"]["seq"])
+    new_arts=[after["artifacts"][a] for r in new for a in r["case"]["artifact_ids"]]
+    drafts=[a for a in new_arts if a["kind"] in DRAFT_ARTIFACTS]
+    stickers=sum(len(r["meta"].get("options") or []) for r in new
+                 if any(after["artifacts"][a]["kind"] in DRAFT_ARTIFACTS for a in r["case"]["artifact_ids"]))
+    updated=sum(1 for k,row in before["cases"].items()
+                if row["case"]["decision"]=="ACTION" and after["cases"].get(k)!=row)
+    def completed(snap):
+        return {k for k,v in snap["loans"].items() if v["loan"]["status"]=="completed"}
+    effects={
+        "action_card":sum(r["case"]["decision"]=="ACTION" for r in new),
+        "hold_card":sum(r["case"]["decision"]=="HOLD" for r in new),
+        "action_card_update":updated,
+        "artifact":sum(a["kind"] in DOCUMENT_ARTIFACTS for a in new_arts),
+        "draft_bundle":len(drafts),
+        "sticker_options":stickers,
+        "outbox":len(after["outbox"])-len(before["outbox"]),
+        "stamp":len(completed(after)-completed(before)),
+        "external_send":sockets,
+    }
+    return new,effects
+
+
+def execute_loan(fixture,app,fixture_dir):
+    """Run a loan fixture on the real loan routes and return per-step observations."""
+    from contextlib import ExitStack
+
+    from fastapi.testclient import TestClient
+    from app.session import SessionRegistry, SessionCreateLimiter
+
+    inp=fixture["input"]
+    app.state.sessions=SessionRegistry(fixture_dir,86400,50)
+    app.state.session_limiter=SessionCreateLimiter(500,60)
+    app.state.step_delay=0
+    steps=[]
+    with ExitStack() as stack:
+        stack.callback(_restore_state(app))
+        connects=stack.enter_context(_record_outbound_connections())
+        client=stack.enter_context(TestClient(app))
+        client.post("/api/session").raise_for_status()
+        loan_id,repayment_ids=_seed_loan(client,inp["agreement"],inp.get("preference") or {})
+        seed_sockets=len(connects)
+        for action in inp["operations"]:
+            kind,args=action["operation"],action["args"]
+            before=_loan_snapshot(client)
+            start=len(connects)
+            step={"operation":kind,"http_statuses":[]}
+            if kind=="deadline_tick":
+                r=client.post("/api/loans/deadline-tick",json={"as_of":args["as_of"]})
+                step["http_statuses"].append(r.status_code)
+            elif kind=="record_repayment":
+                r=client.post(f"/api/loans/{loan_id}/repayments",json={
+                    "amount":args["amount"],"on":ADAPTER_REPAYMENT_ON,
+                    "evidence_ref":args["evidence_ref"],
+                    "principal_applied":args.get("principal_applied"),
+                    "interest_applied":args.get("interest_applied")})
+                step["http_statuses"].append(r.status_code)
+                if r.status_code<400:
+                    symbol=args["evidence_ref"].removeprefix("receipt-")
+                    repayment_ids[symbol]=r.json()["loan"]["repayments"][-1]["repayment_id"]
+            elif kind=="confirm_repayment":
+                snap=client.get(f"/api/loans/{loan_id}").json()["repayment_snapshot"]
+                r=client.post(f"/api/loans/{loan_id}/confirmations",json={
+                    "actor_role":args["actor_role"],
+                    "target_version":args.get("target_version",snap["version"]),
+                    "target_hash":args.get("target_hash",snap["hash"])})
+                step["http_statuses"].append(r.status_code)
+            elif kind=="reverse_repayment":
+                real=repayment_ids.get(args["repayment_id"])
+                if real is None:
+                    raise ValueError("unknown repayment symbol")
+                r=client.post(f"/api/loans/{loan_id}/repayments/{real}/revoke")
+                step["http_statuses"].append(r.status_code)
+            elif kind=="counterparty_response":
+                body={"choice":args["choice"]}
+                if args.get("proposed_due_on") is not None:
+                    body["proposed_due_on"]=args["proposed_due_on"]
+                r=client.post(f"/api/loans/{loan_id}/responses",json=body)
+                step["http_statuses"].append(r.status_code)
+            elif kind=="change_preference":
+                was=before["loans"][loan_id]
+                step["loan_before"]={**{k:was["loan"][k] for k in
+                                        ("principal","due_on","interest","terms_version")},
+                                     "balance":was["balance"]}
+                current=client.get(f"/api/loans/{loan_id}").json()["preference"]
+                r=client.put(f"/api/loans/{loan_id}/preference",
+                             json={"reminder":current["reminder"],"tone":args["tone"]})
+                step["http_statuses"].append(r.status_code)
+            elif kind in {"approve","reject"}:
+                target=next((aid for row in sorted(before["cases"].values(),
+                                                    key=lambda r:r["meta"]["seq"],reverse=True)
+                             for aid in row["case"]["artifact_ids"]
+                             if before["artifacts"][aid]["status"]=="pending_approval"),None)
+                if target is None:
+                    raise ValueError("no pending loan artifact")
+                route="approve" if kind=="approve" else "decline"
+                sequence=[]
+                for _ in range(args.get("repeat",1)):
+                    count=len(client.get("/api/loan-outbox").json())
+                    r=client.post(f"/api/loan-artifacts/{target}/{route}")
+                    step["http_statuses"].append(r.status_code)
+                    outbox=client.get("/api/loan-outbox").json()
+                    sequence.append({"outbox_delta":len(outbox)-count,
+                                     "outbox_id":r.json().get("outbox_id") if r.status_code<400 else None})
+                step["sequence"]=sequence
+            else:
+                raise ValueError("unsupported loan operation")
+            after=_loan_snapshot(client)
+            new,effects=_loan_effects(before,after,len(connects)-start)
+            step["new_cases"]=[{"decision":r["case"]["decision"],"reasons":r["case"]["reasons"],
+                                "kind":r["meta"]["kind"],"recommendation":r["meta"].get("recommendation"),
+                                "checklist":r["case"]["checklist"]} for r in new]
+            step["effects"]=effects
+            steps.append(step)
+        final=_loan_snapshot(client)
+        loan=final["loans"][loan_id]
+        history=loan["loan"]["repayments"]
+    return {"steps":steps,"loan":loan["loan"],"balance":loan["balance"],
+            "repayments":[{"symbol":next((s for s,v in repayment_ids.items() if v==h["repayment_id"]),None),
+                           "status":h["status"]} for h in history],
+            "case_count":len(final["cases"]),
+            "outbox_total":len(final["outbox"]),
+            "completed_total":sum(v["loan"]["status"]=="completed" for v in final["loans"].values()),
+            "external_send_total":len(connects)-seed_sockets}
+
+
+def loan_actual(case,observed):
+    """Observed values in result_check.compare's shape (only what was really observed)."""
+    steps=observed["steps"]
+    last=steps[-1]
+    actual={"delta":dict(last["effects"])}
+    actual["delta"]["external_send"]=observed["external_send_total"]
+    if last["new_cases"]:
+        final=last["new_cases"][-1]
+        actual["decision"]=final["decision"]
+        if len(final["reasons"])==1:
+            actual["reason"]=final["reasons"][0]
+        if final["recommendation"] is not None:
+            actual["recommendation"]=final["recommendation"]
+    if "sequence" in last:
+        actual["sequence"]=last["sequence"]
+    actual["total"]={"outbox":observed["outbox_total"],"stamp":observed["completed_total"]}
+    loan=observed["loan"]
+    obs={"completed":loan["status"]=="completed","due_on":loan["due_on"],
+         "stamp_delta":last["effects"]["stamp"],
+         "repeat_reminder_delta":last["effects"]["draft_bundle"],
+         "draft_count":last["effects"]["draft_bundle"]}
+    if observed["balance"] is not None:
+        obs["balance"]=observed["balance"]
+    if last["operation"]=="counterparty_response":
+        obs["response_recorded"]=last["http_statuses"]==[200] and any(
+            c["kind"]=="response" for c in last["new_cases"])
+    if last["new_cases"]:
+        obs["checklist_nonempty"]=bool(last["new_cases"][-1]["checklist"])
+    reversed_rows=[r for r in observed["repayments"] if r["status"]=="reversed"]
+    if last["operation"]=="reverse_repayment":
+        obs["history_preserved"]=bool(reversed_rows) and len(observed["repayments"])>=2
+    pref_steps=[s for s in steps if s["operation"]=="change_preference"]
+    if pref_steps:
+        # Agreement and balance as they stood before the first preference change vs. at the end.
+        was=pref_steps[0]["loan_before"]
+        obs["amount_unchanged"]=(was["principal"],was["balance"])==(loan["principal"],observed["balance"])
+        obs["due_on_unchanged"]=was["due_on"]==loan["due_on"]
+        obs["terms_unchanged"]=all(was[k]==loan[k] for k in ("principal","due_on","interest","terms_version"))
+    actual["observations"]=obs
+    return actual
+
+
+def classify(errors):
+    """result_check errors → pass / fail (observed contradiction) / blocked (not observable)."""
+    missing=[e for e in errors if e.endswith(": missing") or e.endswith(": missing observation")]
+    contradictions=[e for e in errors if e not in missing]
+    if contradictions:
+        return "fail",contradictions,missing
+    if missing:
+        return "blocked",[],missing
+    return "pass",[],[]
+
+
+def loan_checks(case,observed):
+    """Compare loan observations to the manifest with the PM's strict result_check.compare."""
+    from result_check import compare
+
+    expected=dict(case)
+    if expected.get("expected_decision") is None:
+        expected.pop("expected_decision",None)  # transition row (manifest note)
+    actual=loan_actual(case,observed)
+    errors=compare(expected,actual)
+    status,mismatches,missing=classify(errors)
+    row={"status":status,"level":"stub/policy (loan routes)","checked":sorted(
+             k[len("expected_"):] for k in expected if k.startswith("expected_")
+             and expected[k] is not None and k!="expected_ui"),
+         "mismatches":mismatches,
+         "observed":{k:actual.get(k) for k in ("decision","reason","recommendation","delta",
+                                               "total","sequence") if k in actual},
+         "operations":[{"operation":s["operation"],"http_statuses":s["http_statuses"],
+                        "decisions":[(c["decision"],c["reasons"]) for c in s["new_cases"]]}
+                       for s in observed["steps"]]}
+    if missing:
+        row["missing"]=["observation:"+e.rsplit(":",1)[0] for e in missing]
+    if "decision" not in actual and "expected_decision" in expected:
+        last=observed["steps"][-1]
+        row["note"]=(f"last operation {last['operation']} emitted no decision record "
+                     f"(HTTP {last['http_statuses']}); decision/reason not observable")
+    return row
+
+
 # Who has to provide each missing capability (for the blocker report, not for blame).
 OWNER = {"browser_action": "UX/UI"}
 DEFAULT_OWNER = "tech lead (host API / integration)"
@@ -323,17 +661,27 @@ def main():
     ids=json.loads((ROOT/"required_inventory.json").read_text())["cases"]
     fixtures=materialize(pack,ids)
     rows=[]
+    manifest_by_id={c["id"]:c for c in json.loads((ROOT/"expected_cases_v1_4.json").read_text())["cases"]}
     for case_id,fixture in fixtures.items():
-        missing=sorted({a["operation"] for a in fixture["input"]["operations"]}-CAPABILITIES)
-        if fixture["input"]["agreement_kind"]!="pass":
-            missing.append("loan_api")
+        is_loan=fixture["input"]["agreement_kind"]=="loan"
+        missing=(loan_missing(fixture) if is_loan else
+                 sorted({a["operation"] for a in fixture["input"]["operations"]}-CAPABILITIES))
+        if not is_loan and fixture["input"]["agreement_kind"]!="pass":
+            missing.append("unknown_agreement_kind")
         if missing:
             rows.append({"case_id":case_id,"status":"blocked","missing":missing})
             continue
         try:
             with tempfile.TemporaryDirectory() as directory:
-                actual=execute(fixture,app,Path(directory))
-            rows.append({"case_id":case_id,**checks(case_id,actual)})
+                if is_loan:
+                    observed=execute_loan(fixture,app,Path(directory))
+                    rows.append({"case_id":case_id,**loan_checks(manifest_by_id[case_id],observed)})
+                else:
+                    actual=execute(fixture,app,Path(directory))
+                    rows.append({"case_id":case_id,**checks(case_id,actual)})
+        except SeedError as exc:
+            rows.append({"case_id":case_id,"status":"blocked","missing":["seed_state"],
+                         "detail":str(exc)})
         except Exception as exc:
             rows.append({"case_id":case_id,"status":"execution_error","error_type":type(exc).__name__})
     counts={s:sum(r["status"]==s for r in rows) for s in
@@ -341,6 +689,7 @@ def main():
     manifest=json.loads((ROOT/"expected_cases_v1_4.json").read_text())["cases"]
     verdict=acceptance(counts,len(ids))
     print(json.dumps({"scope":"isolated stub API observations only","counts":counts,
+                      "loan_scope":LOAN_SCOPE,
                       **verdict,"blockers":blocker_summary(rows,manifest),"rows":rows},
                      ensure_ascii=False,indent=2))
     return verdict["exit_code"]
