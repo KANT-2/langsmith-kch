@@ -13,6 +13,7 @@ from app.api import (
     cases,
     connectors,
     cooldowns,
+    goals,
     internal,
     loans,
     memory,
@@ -148,6 +149,7 @@ for r in (
     preferences.router,
     internal.router,
     voice.router,
+    goals.router,
     connectors.router,
 ):
     app.include_router(r)

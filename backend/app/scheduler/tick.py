@@ -265,6 +265,10 @@ def tick_store(
         refund_events = run_refund_checks(store, as_of=as_of, replay_id=replay_id, now_fn=now)
         followup_events = check_prepay_followup_events(store, as_of, replay_id=replay_id, now=now)
         intake_nudges = nudge_unfinished_intakes(store, as_of, now=now)
+        # 맡긴 일: 하루 한 번 다시 관측해 다음 단계·재계획 (모델은 쓰지 않음 — 비용 방지)
+        from app.tasks.lifecycle import advance_all
+
+        goals = advance_all(store, as_of=as_of)
         routed = route_pending(store)
         _briefing, briefing_saved = briefing_mod.save_weekly_briefing(
             store, as_of=as_of, now_fn=now
@@ -287,6 +291,7 @@ def tick_store(
         "events_scanned": routed["events_scanned"],
         "notifications_new": routed["notifications_new"] + intake_nudges,
         "weekly_briefing_saved": briefing_saved,
+        "goals_changed": goals["goals_changed"],
     }
 
 
