@@ -233,6 +233,7 @@ def test_forbidden_external_tool_call_is_blocked():
     ]
     assert out["delegations"] == 0
 
+
 def test_review_without_required_read_tools_stays_hold():
     store = _store()
     model = RecordingModel(responses=[_ai("근거를 봤다고 주장하지만 도구는 쓰지 않았어요.")])
@@ -246,18 +247,20 @@ def test_review_without_required_read_tools_stays_hold():
 
 def test_required_read_error_holds_even_with_final_answer():
     store = _store()
-    model = RecordingModel(responses=[
-        _task("contract_checker", "t1"),
-        _call("get_contract", {}, "c1"),
-        _call("get_payments", {}, "c2"),
-        _call("get_usage", {}, "c3"),
-        _ai("계약 확인"),
-        _task("rules_researcher", "t2"),
-        _call("search_rules", {"query": "환불"}, "c4"),
-        _call("read_source", {"article_id": "invalid-source"}, "c5"),
-        _ai("근거를 확인했다고 주장"),
-        _ai("문제가 없어요."),
-    ])
+    model = RecordingModel(
+        responses=[
+            _task("contract_checker", "t1"),
+            _call("get_contract", {}, "c1"),
+            _call("get_payments", {}, "c2"),
+            _call("get_usage", {}, "c3"),
+            _ai("계약 확인"),
+            _task("rules_researcher", "t2"),
+            _call("search_rules", {"query": "환불"}, "c4"),
+            _call("read_source", {"article_id": "invalid-source"}, "c5"),
+            _ai("근거를 확인했다고 주장"),
+            _ai("문제가 없어요."),
+        ]
+    )
     agent = main_agent.build_main_agent(model, store, "pass-a", searcher=FakeSearcher())
     out = main_agent.run_main_agent(agent, "검토해 주세요")
     assert out["failure"] is not None and out["plan"]["decision"] == "HOLD"
