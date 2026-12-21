@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { partialProblem, refundAmounts, refundView } from "./refund.ts";
+import { latestSuccessor, partialProblem, refundAmounts, refundView, refundViewFor } from "./refund.ts";
 import type { RefundCheck } from "./api.ts";
 
 const base = { case_id: "c", pass_id: "p", expected_refund_on: "2026-12-10", status: "waiting", checked_event_id: null, received_amount: null, remaining_amount: null, snooze_until: null } as unknown as RefundCheck;
@@ -48,4 +48,14 @@ test("refund amounts only label server values and never add them up", () => {
     history: [{ response: "partial", at: "x", expected_refund_on: "2026-12-18", received_amount: 300000, remaining_amount: 1620000, snooze_until: null }] } as RefundCheck);
   assert.deepEqual(replanned.map((r) => [r.key, r.value]), [["initial", 1920000], ["received", 300000], ["remaining", 1620000], ["next_due", "2027.01.15"]]);
   assert.equal(refundAmounts({ ...base, status: "received", received_amount: 1920000, remaining_amount: 0, history: [] } as unknown as RefundCheck).some((r) => r.key === "remaining"), false);
+});
+
+test("a corrected case is shown as superseded even if the server still says partial", () => {
+  const cases = [{ case_id: "a" }, { case_id: "b", supersedes_case_id: "a" }, { case_id: "c", supersedes_case_id: "b" }];
+  assert.equal(latestSuccessor("a", cases), "c");
+  assert.equal(latestSuccessor("c", cases), null);
+  const v = refundViewFor({ ...base, status: "partial" } as RefundCheck, "c");
+  assert.equal(v.stage, "superseded");
+  assert.ok(!v.canAnswer && !v.canReplan);
+  assert.equal(refundViewFor({ ...base, status: "partial" } as RefundCheck, null).stage, "partial");
 });

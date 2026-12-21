@@ -62,3 +62,20 @@ export function refundAmounts(c: RefundCheck | null): RefundAmountRow[] {
 
 /** 가게 환불과 카드 할부 항변은 같은 돈을 두 번 받는 길이 아니에요 (단순 합산 금지). */
 export const NOT_ADDITIVE_NOTE = "가게 환불과 카드사 할부 항변은 같은 돈을 두 번 받는 길이 아니에요. 카드사가 남은 할부 청구를 멈추면 그만큼은 가게에 받을 돈에서 빠질 수 있어요. 두 금액을 더하지 말고, 정확한 금액은 가게·카드사와 확인해 주세요.";
+
+/** 정정 공지로 새 사건이 생긴 사건이면 서버 상태와 상관없이 '대체됨'으로 보여요 (답·예정일 입력 잠금). */
+export function refundViewFor(c: RefundCheck | null, successorId: string | null): RefundView {
+  if (!successorId) return refundView(c);
+  return { stage: "superseded", tone: "line", title: "정정 공지로 새 사건이 생겼어요", sub: "이 사건에서는 더 묻지 않아요. 환불 기록은 최신 사건에서 이어서 확인해 주세요.", resolved: false, canAnswer: false, canReplan: false };
+}
+
+/** 사건 목록에서 이 사건을 대체한 가장 최근 사건 번호 (없으면 null). */
+export function latestSuccessor(id: string, cases: { case_id: string; supersedes_case_id?: string | null }[]): string | null {
+  let cur = id;
+  const seen = new Set([id]);
+  for (;;) {
+    const next = cases.find((x) => x.supersedes_case_id === cur);
+    if (!next || seen.has(next.case_id)) return cur === id ? null : cur;
+    seen.add(next.case_id); cur = next.case_id;
+  }
+}

@@ -7,21 +7,23 @@ import { useState } from "react";
 import { ProductShell } from "@/components/product-shell";
 import { Failed, Loading, useAction, useServer } from "@/components/td/state";
 import { Chip, Guard, Hdr, Kv, man } from "@/components/td/ui";
-import { api, ApiError, errorMessage, getCase, wave, type RefundCheck, type RefundReply } from "@/lib/api";
-import { NOT_ADDITIVE_NOTE, REPLY_LABEL, partialProblem, refundAmounts, refundView } from "@/lib/refund";
+import { api, ApiError, errorMessage, getCase, v15, wave, type RefundCheck, type RefundReply } from "@/lib/api";
+import { NOT_ADDITIVE_NOTE, REPLY_LABEL, latestSuccessor, partialProblem, refundAmounts, refundViewFor } from "@/lib/refund";
 import type { Case, Pass } from "@/lib/types";
 
-type Data = { c: Case | null; plan: RefundCheck | null; pass?: Pass };
+type Data = { c: Case | null; plan: RefundCheck | null; pass?: Pass; successor: string | null };
 
 export function RefundScreen({ id }: { id: string }) {
   const { data, setData, error, reload } = useServer<Data>(async (signal) => {
-    const [c, plan, passes] = await Promise.all([
+    const [c, plan, passes, cases] = await Promise.all([
       getCase(id, signal),
       // 사건이 없으면 getCase가 404로 알려 줘요. 여기 404는 "예정일을 아직 안 적음"이에요.
       wave.refundPlan(id, signal).catch((e) => { if (e instanceof ApiError && e.status === 404) return null; throw e; }),
       api.passes(signal).catch(() => [] as Pass[]),
+      // 정정 공지로 대체됐는지 보려고 사건 목록도 읽어요. 못 읽으면 대체 여부만 모르는 채로 보여요.
+      v15.cases(signal).catch(() => [] as Case[]),
     ]);
-    return { c, plan, pass: passes.find((p) => p.pass_id === c?.pass_id) };
+    return { c, plan, pass: passes.find((p) => p.pass_id === c?.pass_id), successor: latestSuccessor(id, cases) };
   });
   const { busy, run } = useAction();
   const [msg, setMsg] = useState("");
@@ -67,7 +69,7 @@ export function RefundScreen({ id }: { id: string }) {
   if (error) return shell(<Failed message={error} onRetry={reload} />);
   if (!data) return shell(<Loading>환불 확인을 불러오고 있어요.</Loading>);
   if (!data.c) return shell(<><Loading>사건을 아직 확인하고 있어요.</Loading><button type="button" className="btn ghost sm mt-12" onClick={reload}>다시 불러오기</button></>);
-  const c = data.c, plan = data.plan, v = refundView(plan);
+  const c = data.c, plan = data.plan, v = refundViewFor(plan, data.successor);
   const name = data.pass ? `${data.pass.business.name} ${data.pass.business.branch ?? ""}`.trim() : "이 이용권";
   if (c.decision !== "ACTION" && !plan) return shell(<>
     <Hdr face="E14" eyebrow="환불 확인" title="이 사건은 환불을 챙기지 않아요" sub="요청서를 준비한 사건에서만 환불 예정일을 적을 수 있어요." sm />
@@ -81,6 +83,7 @@ export function RefundScreen({ id }: { id: string }) {
     <Hdr face={v.resolved ? "E22" : v.stage === "asking" ? "E16" : "E07"} eyebrow={`환불 확인 · ${name}`} title={v.stage === "asking" ? "환불 받으셨나요?" : v.title} sub={v.sub} sm />
     {msg && <Guard icon="check">{msg}</Guard>}
     {fail && <div className="td-err mt-12" role="alert">{fail}</div>}
+    {data.successor && <Link className="btn pri sm mt-12" href={`/cases/${encodeURIComponent(data.successor)}/refund`}>최신 사건의 환불 확인으로</Link>}
 
     <div className={`card mt-16 ${v.tone === "amber" ? "amber" : v.tone === "coral" ? "coral" : v.tone === "forest" ? "mint" : ""}`}>
       <div className="row" style={{ gap: 6 }}>
