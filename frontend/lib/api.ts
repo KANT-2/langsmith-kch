@@ -1,5 +1,6 @@
 import type { Case, Draft, OutboxItem, Pass, Record as ProcessingRecord } from "./types.ts";
 
+export type NoticeSource = "official" | "sms" | "community";
 export const API_BASE = (process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000").replace(/\/$/, "");
 export type Failure = { error?: string; detail?: unknown; current_version?: number; latest?: unknown; draft?: Draft; new_case_id?: string | null;
   new_draft_id?: string | null; missing_info?: string[]; retry_after_s?: number; words?: string[] };
@@ -59,9 +60,11 @@ export const api = {
   outbox: (signal?: AbortSignal) => request<OutboxItem[]>("/api/outbox", { signal }),
   drafts: (id: string, signal?: AbortSignal) => request<Draft[]>(`/api/cases/${encodeURIComponent(id)}/drafts`, { signal }),
   draft: (id: string) => request<Draft>(`/api/drafts/${encodeURIComponent(id)}`),
-  notice: (pass_id: string, body: string, corrects_notice_id?: string) =>
+  // source_trust: 사용자가 고른 공지 출처. 보내지 않으면 서버(#66 이후)가 커뮤니티 글로 보고 보류(HOLD)해요.
+  notice: (pass_id: string, body: string, corrects_notice_id?: string, source_trust?: NoticeSource) =>
     request<{ case_id: string; notice_id: string }>("/api/notices", { method: "POST",
-      body: JSON.stringify({ pass_id, body, channel: "manual", ...(corrects_notice_id ? { corrects_notice_id } : {}) }) }),
+      body: JSON.stringify({ pass_id, body, channel: "manual", ...(corrects_notice_id ? { corrects_notice_id } : {}),
+        ...(source_trust ? { source_trust } : {}) }) }),
   edit: (id: string, body: string) => request<Draft>(`/api/drafts/${encodeURIComponent(id)}`, { method: "PUT", body: JSON.stringify({ body }) }),
   act: (id: string, action: "approve" | "reject") => request<Draft>(`/api/drafts/${encodeURIComponent(id)}/${action}`, { method: "POST" }),
 };
