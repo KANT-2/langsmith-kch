@@ -282,31 +282,143 @@ def s7_refund_receipt_cancel(run: Run) -> Result:
         "환불 수령 취소 후 잔액 복구",
         {},
         "제출 범위에 넣을 경우에만: 수령 취소 → 잔액·회차 재계산",
-        "제출 후보(main 기반)에 환불 후속 추적(#36·#50)이 들어 있지 않아 실행하지 않음",
+        "회차별 수령 원장(#36)은 이번 제출에서 보류해 실행하지 않음 (H9 예정일 확인은 S8)",
         "not_run",
     )
 
 
-def deep_agents_probe() -> Result:
-    """폐업 공지 흐름에 Deep Agents 단계가 있는지 코드로 확인한다 (실행 성공으로 치지 않는다)."""
-    import inspect
+def s8_refund_h9(run: Run) -> Result:
+    """H9 환불 예정일 경과 확인: 일부 환불은 해결 완료가 아니고, 나중에는 알림만 미룬다."""
+    with run as c:
+        case = _notice(c, CLOSURE)["case"]
+        cid = case["case_id"]
+        plan = c.put(f"/api/cases/{cid}/refund-plan", json={"expected_refund_on": "2026-12-25"})
+        early = c.post("/api/passes/refund-checks", json={"as_of": "2026-12-25T21:00:00+09:00"})
+        late = c.post("/api/passes/refund-checks", json={"as_of": "2026-12-26T09:00:00+09:00"})
+        again = c.post("/api/passes/refund-checks", json={"as_of": "2026-12-26T10:00:00+09:00"})
+        part = c.post(
+            f"/api/cases/{cid}/refund-check",
+            json={
+                "response": "partial",
+                "received_amount": 1_000_000,
+                "at": "2026-12-26T11:00:00+09:00",
+            },
+        ).json()
+        settled = app.state.store.get_pass("pass-a").is_settled()
+        codes = [i["code"] for i in c.get("/api/notifications").json()["items"]]
+        ok = (
+            plan.status_code == 200
+            and early.json()["count"] == 0
+            and late.json()["count"] == 1
+            and again.json()["count"] == 0
+            and part.get("status") == "partial"
+            and part.get("settles_all") is False
+            and not settled
+            and "N29" in codes
+            and "N28" not in codes
+        )
+        actual = (
+            f"예정일 당일 0건, 다음 날 1건, 다시 돌려도 {again.json()['count']}건; 일부 환불 "
+            f"{part.get('received_amount'):,}원·남은 {part.get('remaining_amount'):,}원, "
+            f"해결 완료 {settled}; 알림 {sorted(set(codes))}"
+        )
+        return Result(
+            "S8",
+            "H9 환불 예정일 경과 확인 → 일부 환불",
+            {"expected_refund_on": "2026-12-25", "response": "partial", "received": 1_000_000},
+            "예정일 다음 날 확인 요청 1건(중복 0), 일부 환불은 해결 완료 아님, N29 알림·N28 정리",
+            actual,
+            "pass" if ok else "fail",
+            _trace(c, case),
+        )
 
+
+def s9_loan_deadline(run: Run) -> Result:
+    """차용 상환일 D-3 능동 판단: 알림 설정에 따라 ACTION(말 꺼낼 문구) / SILENT."""
+    loan = {
+        "principal": 1_000_000,
+        "due_on": "2027-01-25",
+        "interest_kind": "none_explicit",
+        "interest_basis": "fixture-explicit-no-interest",
+        "funded": True,
+    }
+    with run as c:
+        on = c.post("/api/loans", json=loan).json()["loan"]["loan_id"]
+        off = c.post("/api/loans", json=loan).json()["loan"]["loan_id"]
+        c.put(f"/api/loans/{on}/preference", json={"reminder": "d3", "tone": "warm"})
+        c.put(f"/api/loans/{off}/preference", json={"reminder": "off", "tone": None})
+        d3 = c.post("/api/loans/deadline-tick", json={"as_of": "2027-01-22T09:00:00+09:00"})
+        rows = d3.json()
+        got = {r["case"]["loan_id"]: (r["case"]["decision"], r["case"]["reasons"][0]) for r in rows}
+        d0 = c.post("/api/loans/deadline-tick", json={"as_of": "2027-01-25T09:00:00+09:00"}).json()
+        got0 = {r["case"]["loan_id"]: (r["case"]["decision"], r["case"]["reasons"][0]) for r in d0}
+        ok = (
+            got.get(on) == ("ACTION", "deadline_reminder_due")
+            and off not in got
+            and (got0.get(off) == ("SILENT", "reminder_off"))
+        )
+        return Result(
+            "S9",
+            "차용 상환일 D-3 능동 판단 (알림 켬 / 끔)",
+            {"due_on": "2027-01-25", "reminder": ["d3·warm", "off"]},
+            "알림 켠 약속은 D-3에 ACTION(문구 준비), 끈 약속은 D-3에 없음·D0에 SILENT reminder_off",
+            f"D-3: {got} · D0: {got0}",
+            "pass" if ok else "fail",
+        )
+
+
+def deep_agents_probe(run: Run) -> Result:
+    """폐업 공지 흐름의 Deep Agents 교차 검토(deep_review 노드)를 확인한다.
+
+    키가 없으면 노드가 연결돼 있는지만 보고 not_run으로 둔다 (실행 성공으로 치지 않는다).
+    키가 있으면 S1 공지를 돌려 검토 보고(deep_review 문서)의 위임·도구 호출을 확인한다.
+    """
     from app.graph import notice_graph
 
-    src = inspect.getsource(notice_graph)
-    used = "create_deep_agent" in src or "deepagents" in src or "explain_policy" in src
-    return Result(
-        "DA",
-        "Deep Agents 사용 위치 확인 (폐업 공지 흐름)",
-        {"graph_nodes": list(notice_graph.ORDER)},
-        "실제 핵심 작업에 Deep Agents가 도구를 호출하고 trace가 남을 것",
-        "폐업 공지 그래프(notice_graph)는 LangGraph 노드만 쓰고 Deep Agents 호출이 없음. "
-        "Deep Agents는 차용 판단 설명(app/loans/explain.py → personal_skill.explain_policy)에만 "
-        "연결됨. 키가 없어 그 경로도 실행하지 않음"
-        if not used
-        else "폐업 공지 그래프에 Deep Agents 호출 있음 (실모델 실행은 별도 확인 필요)",
-        "blocked" if not used else "not_run",
-    )
+    nodes = list(notice_graph.ORDER)
+    inp = {"graph_nodes": nodes, "body": CLOSURE, "pass_id": "pass-a"}
+    expected = "deep_review 노드가 하위 역할에 위임하고 읽기 도구를 호출, 판정은 ACTION 유지"
+    if "deep_review" not in nodes:
+        return Result(
+            "DA",
+            "Deep Agents 교차 검토 (폐업 공지 흐름)",
+            inp,
+            expected,
+            "폐업 공지 그래프에 deep_review 노드가 없음",
+            "blocked",
+        )
+    if getattr(app.state, "main_model", None) is None:
+        return Result(
+            "DA",
+            "Deep Agents 교차 검토 (폐업 공지 흐름)",
+            inp,
+            expected,
+            "deep_review 노드가 draft 직전에 연결돼 있음. 키가 없어 실행하지 않음 "
+            "(처리 기록에 '실행하지 않았어요'만 남음)",
+            "not_run",
+        )
+    with run as c:
+        case = _notice(c, CLOSURE)["case"]
+        hit = app.state.store.get_doc(notice_graph.DEEP_REVIEW_DOC, case["case_id"])
+        report = hit[1] if hit else {}
+        ok = (
+            case["decision"] == "ACTION"
+            and report.get("status") == "done"
+            and report.get("delegations", 0) >= 1
+        )
+        actual = (
+            f"{case['decision']} {case['reasons']}, 검토 {report.get('status')} "
+            f"위임 {report.get('delegations')}번, 도구 {report.get('tools')}"
+        )
+        return Result(
+            "DA",
+            "Deep Agents 교차 검토 (폐업 공지 흐름)",
+            inp,
+            expected,
+            actual,
+            "pass" if ok else "fail",
+            _trace(c, case),
+        )
 
 
 SCENARIOS: list[Callable[..., Result]] = [
@@ -317,6 +429,8 @@ SCENARIOS: list[Callable[..., Result]] = [
     s5_correction,
     s6_approve_reject,
     s7_refund_receipt_cancel,
+    s8_refund_h9,
+    s9_loan_deadline,
 ]
 
 
@@ -326,7 +440,7 @@ def run_all(empty_dir: Path) -> list[Result]:
     out = []
     for fn in SCENARIOS:
         out.append(fn(run, empty_dir) if fn is s3_missing_evidence else fn(run))
-    out.append(deep_agents_probe())
+    out.append(deep_agents_probe(run))
     return out
 
 
