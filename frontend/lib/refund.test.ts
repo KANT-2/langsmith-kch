@@ -38,8 +38,12 @@ test("validates a partial amount against the contract amount", () => {
 test("refund amounts only label server values and never add them up", () => {
   const first = refundAmounts({ ...base, status: "partial", expected_refund_amount: 1920000, received_amount: 300000, remaining_amount: 1620000,
     history: [{ response: "partial", at: "x", expected_refund_on: "2026-12-18", received_amount: 300000, remaining_amount: 1620000, snooze_until: null }] } as RefundCheck);
-  // 일부를 받은 뒤엔 expected_refund_amount를 '처음 예상액'이라 부르지 않아요 (서버가 남은 금액으로 다시 잡을 수 있어서)
-  assert.deepEqual(first.map((r) => r.key), ["this_round", "received", "remaining"]);
+  // 같은 예정일에서 일부만 받은 직후엔 서버 값이 아직 처음 예상액이에요
+  assert.deepEqual(first.map((r) => r.key), ["initial", "received", "remaining"]);
+  // 새 예정일을 적은 뒤엔 서버가 남은 금액으로 다시 잡아서 '처음 예상액'이라 부르지 않아요
+  const again = refundAmounts({ ...base, status: "waiting", expected_refund_on: "2026-12-19", expected_refund_amount: 1620000, received_amount: 300000, remaining_amount: 1620000,
+    history: [{ response: "partial", at: "x", expected_refund_on: "2026-12-18", received_amount: 300000, remaining_amount: 1620000, snooze_until: null }] } as RefundCheck);
+  assert.deepEqual(again.map((r) => r.key), ["this_round", "received", "remaining", "next_due"]);
   assert.deepEqual(first.map((r) => r.value), [1920000, 300000, 1620000]);
   const fresh = refundAmounts({ ...base, expected_refund_amount: 1920000, history: [] } as unknown as RefundCheck);
   assert.equal(fresh[0].label, "처음 예상한 환불액");

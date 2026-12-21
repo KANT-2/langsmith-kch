@@ -47,10 +47,11 @@ export type RefundAmountRow = { key: "initial" | "this_round" | "received" | "re
 export function refundAmounts(c: RefundCheck | null): RefundAmountRow[] {
   if (!c) return [];
   const rows: RefundAmountRow[] = [];
-  const answeredPartly = c.history.some((h) => h.response === "partial");
+  // 지금 서버는 '일부 받음' 뒤 새 예정일을 적을 때 expected_refund_amount를 남은 금액으로 바꿔요.
+  // 그래서 일부 받은 답의 예정일과 지금 예정일이 다르면, 그 값은 더 이상 '처음 예상액'이 아니에요.
+  const replannedAfterPartial = c.history.some((h) => h.response === "partial" && h.expected_refund_on !== c.expected_refund_on);
   const replanned = c.history.length > 0 && c.status === "waiting";
-  // 처음 예상액: 서버가 따로 주면 그 값, 아직 일부 환불 전이면 expected_refund_amount가 곧 처음 예상액이에요.
-  const initial = c.initial_expected_amount ?? (answeredPartly ? null : c.expected_refund_amount);
+  const initial = c.initial_expected_amount ?? (replannedAfterPartial ? null : c.expected_refund_amount);
   if (initial != null) rows.push({ key: "initial", label: "처음 예상한 환불액", value: initial, small: "남은 수업 단순 환산 · 실제 환급액과 다를 수 있어요" });
   else if (c.expected_refund_amount != null) rows.push({ key: "this_round", label: "이번 예정일 기준 금액", value: c.expected_refund_amount, small: "일부를 받은 뒤라 남은 금액을 기준으로 다시 잡은 값이에요" });
   if (c.received_total != null) rows.push({ key: "received", label: "지금까지 받은 금액 (합계)", value: c.received_total });

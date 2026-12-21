@@ -87,7 +87,7 @@ export function RefundScreen({ id }: { id: string }) {
 
     <div className={`card mt-16 ${v.tone === "amber" ? "amber" : v.tone === "coral" ? "coral" : v.tone === "forest" ? "mint" : ""}`}>
       <div className="row" style={{ gap: 6 }}>
-        <Chip tone={v.tone === "line" ? "line" : v.tone}>{v.resolved ? "해결 완료" : v.stage === "partial" ? "일부만 받음 · 진행 중" : v.stage === "none" ? "예정일 없음" : "진행 중"}</Chip>
+        <Chip tone={v.tone === "line" ? "line" : v.tone}>{v.resolved ? "해결 완료" : v.stage === "superseded" ? "정정으로 대체됨" : v.stage === "partial" ? "일부만 받음 · 진행 중" : v.stage === "none" ? "예정일 없음" : "진행 중"}</Chip>
         {plan && <Chip tone="line">예정일 {plan.expected_refund_on.replaceAll("-", ".")}</Chip>}
       </div>
       {plan && <div className="mt-12">
