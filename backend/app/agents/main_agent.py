@@ -312,6 +312,15 @@ def run_main_agent(
             "failure": "required_read_failed" if failures else "required_read_missing",
             "plan": _hold_plan("필수 계약·법령 원문 조회를 확인하지 못했어요."),
         }
+    if delegations < 3:
+        return {
+            "answer": None,
+            "tools": tools,
+            "delegations": delegations,
+            "attempts": attempts,
+            "failure": "delegation_incomplete",
+            "plan": _hold_plan("계약·근거·요청서 세 역할의 검토를 모두 확인하지 못했어요."),
+        }
     return {
         "answer": text,
         "tools": tools,
