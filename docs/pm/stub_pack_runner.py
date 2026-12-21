@@ -91,6 +91,8 @@ def execute(fixture, app, fixture_dir):
             kind,args=action["operation"],action["args"]
             if kind=="submit_notice":
                 payload={"pass_id":pid,"body":args["body"],"channel":args.get("channel","manual")}
+                if args.get("source_trust") is not None:
+                    payload["source_trust"]=args["source_trust"]
                 if args.get("corrects")=="previous_notice" and latest:
                     payload["corrects_notice_id"]=latest["notice_id"]
                 response=client.post("/api/notices",json=payload)
@@ -126,9 +128,24 @@ def execute(fixture, app, fixture_dir):
                 if args.get("concurrent"):
                     with ThreadPoolExecutor(max_workers=count) as pool:
                         responses=list(pool.map(lambda _:client.post(url),range(count)))
+                    observations["http_statuses"].extend(r.status_code for r in responses)
                 else:
-                    responses=[client.post(url) for _ in range(count)]
-                observations["http_statuses"].extend(r.status_code for r in responses)
+                    sequence=[]
+                    for _ in range(count):
+                        before_outbox=client.get("/api/outbox")
+                        before_ids=([x["outbox_id"] for x in before_outbox.json()]
+                                    if before_outbox.status_code==200 else [])
+                        response=client.post(url)
+                        observations["http_statuses"].append(response.status_code)
+                        after_outbox=client.get("/api/outbox")
+                        if after_outbox.status_code==200:
+                            items=after_outbox.json()
+                            added=[x["outbox_id"] for x in items if x["outbox_id"] not in before_ids]
+                            held=next((x["outbox_id"] for x in items if x.get("draft_id")==target),None)
+                            sequence.append({"outbox_delta":len(added),
+                                             "outbox_id":added[0] if added else held})
+                    if kind=="approve" and (args.get("repeat") or args.get("concurrent")):
+                        observations["sequence"]=sequence
             elif kind=="clear_session_cookie":
                 client.cookies.clear()
             elif kind=="set_session_cookie":
@@ -193,27 +210,48 @@ def _inject_model_fault(app,kind):
 
 
 class _record_outbound_connections:
-    """Record every socket connection the service opens (TestClient opens none)."""
+    """Observe service connections, excluding Python's internal socketpair construction.
+
+    Windows asyncio creates a loopback pair for its wakeup pipe through the Python
+    fallback implementation. Keep ordinary localhost traffic visible, including calls
+    made by the app, and record connect_ex attempts as well.
+    """
 
     def __enter__(self):
         import socket
 
         self.calls=[]
         self.original=socket.socket.connect
+        self.original_ex=socket.socket.connect_ex
         calls=self.calls
         original=self.original
+        pair_code=getattr(getattr(socket,"_fallback_socketpair",None),"__code__",None)
 
         def connect(sock,address):
-            calls.append(str(address))
+            internal_pair=(
+                pair_code is not None
+                and sys._getframe(1).f_code is pair_code
+                and isinstance(address,tuple)
+                and address
+                and address[0] in ("127.0.0.1","::1")
+            )
+            if not internal_pair:
+                calls.append(str(address))
             return original(sock,address)
 
+        def connect_ex(sock,address):
+            calls.append(str(address))
+            return self.original_ex(sock,address)
+
         socket.socket.connect=connect
+        socket.socket.connect_ex=connect_ex
         return calls
 
     def __exit__(self,*exc):
         import socket
 
         socket.socket.connect=self.original
+        socket.socket.connect_ex=self.original_ex
         return False
 
 
@@ -696,8 +734,8 @@ def checks(case_id, actual):
     if case_id in {"S03", "EXEC-03"} and actual.get("http_statuses"):
         if actual["http_statuses"][-1] != 409:
             mismatches.append("stale_approval")
-    if case_id.startswith("AUTH-") and actual.get("http_statuses"):
-        expected_status = 404 if case_id == "AUTH-02" else 401
+    expected_status = (case.get("expected_observations") or {}).get("http_status")
+    if isinstance(expected_status, int) and actual.get("http_statuses"):
         if actual["http_statuses"][-1] != expected_status:
             mismatches.append("http_status")
     if case_id == "AUTH-08" and actual.get("http_statuses"):
@@ -705,6 +743,14 @@ def checks(case_id, actual):
             mismatches.append("approval_outbox")
         if actual.get("transport_calls") != []:
             mismatches.append("transport_calls")
+    if "transport_calls" in actual:
+        # Only an executed transport observation can fill these fields.
+        observed["observations"] = {
+            "external_transport_calls": len(actual.get("transport_calls") or [])
+        }
+        observed["delta"] = {"external_send": len(actual.get("transport_calls") or [])}
+    if isinstance(actual.get("sequence"), list):
+        observed["sequence"] = [dict(step) for step in actual["sequence"]]
     if case_id == "EXEC-05" and len(actual.get("sse_events", [])) == 2:
         if actual["sse_events"][0] != actual["sse_events"][1]:
             mismatches.append("sse_replay")

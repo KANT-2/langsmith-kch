@@ -176,10 +176,13 @@ def run_isolated(backend, fixture_root):
                 "S09-B": "suspension_affects_agreement",
                 "S09-C": "impact_unknown",
             }[fixture["id"]]
+            # S09-B (confirmed impact) prepares one response draft; A (no impact) and
+            # C (unknown impact) produce none. Drafts are never sent (outbox 0).
             check(fixture["id"] + "/stub-classification", {
                 "decision": case["decision"], "reason": expected_reason in case["reasons"],
                 "draft_count": len(drafts.json()), "outbox_count": len(outbox(client)),
-            }, {"decision": fixture["decision"], "reason": True, "draft_count": 0,
+            }, {"decision": fixture["decision"], "reason": True,
+                "draft_count": 1 if fixture["id"] == "S09-B" else 0,
                 "outbox_count": 0})
             candidate = Candidate(category="temporary_closure", rationale="synthetic policy fixture",
                                   evidence_excerpt=fixture["body"])
@@ -192,8 +195,13 @@ def run_isolated(backend, fixture_root):
             check(fixture["id"] + "/isolated-policy", plan.decision, fixture["decision"])
             results[-1]["mode"] = "synthetic_verified_facts_policy"
         # Production default must reject incomplete approval, even when editable.
+        # Use the template writer here so the draft really lacks verified citations.
+        from app.graph.writer import template_writer
+
         previous = app.state.allow_incomplete
+        previous_rules_writer = app.state.writer
         app.state.allow_incomplete = False
+        app.state.writer = template_writer
         try:
             client = guest(stack)
             _, case = submit(client, data["closure"])
@@ -220,6 +228,7 @@ def run_isolated(backend, fixture_root):
             }, {"edit": 201, "approve": 409, "missing_info_kept": True, "outbox_count": 0})
         finally:
             app.state.allow_incomplete = previous
+            app.state.writer = previous_rules_writer
         # API half of UI-10 and UI-11: SSE ends with case.done and no draft.ready
         # for a duplicate (SILENT) and an unsure rumor (HOLD).
         client = guest(stack)

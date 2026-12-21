@@ -7,7 +7,8 @@
   "correction": {
     "pass_id": "pass-a",
     "body": "정정: B스튜디오가 회원권을 승계합니다. 남은 횟수는 그대로 이용 가능합니다.",
-    "channel": "manual"
+    "channel": "manual",
+    "source_trust": "official"
   },
   "expected_money": {
     "unused_value": 1920000,

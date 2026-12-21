@@ -153,6 +153,55 @@ class StrictStubObservationTests(unittest.TestCase):
         self.assertEqual(result["status"], "blocked", result)
         self.assertIn("observations: missing", result["missing"])
 
+    def test_auth08_approval_is_not_judged_as_401(self):
+        observed = {
+            "decisions": ["ACTION"],
+            "last_reasons": ["closure_with_remaining"],
+            "draft_counts": [2],
+            "route_sets": [["business", "card_company"]],
+            "outbox_ids": ["o1"],
+            "http_statuses": [202, 200],
+            "transport_calls": [],
+            "sse_events": [],
+        }
+        result = checks("AUTH-08", observed)
+        self.assertEqual(result["status"], "blocked", result)
+        self.assertEqual(result["mismatches"], [])
+        self.assertEqual(result["observed"]["observations"], {"external_transport_calls": 0})
+        self.assertEqual(result["observed"]["delta"], {"external_send": 0})
+
+    def test_s06_observed_sequence_keeps_one_outbox_identity(self):
+        observed = {
+            "decisions": ["ACTION"],
+            "last_reasons": ["closure_with_remaining"],
+            "draft_counts": [2],
+            "route_sets": [["business", "card_company"]],
+            "outbox_ids": ["o1"],
+            "http_statuses": [202, 200, 200, 200],
+            "sequence": [
+                {"outbox_delta": 1, "outbox_id": "o1"},
+                {"outbox_delta": 0, "outbox_id": "o1"},
+                {"outbox_delta": 0, "outbox_id": "o1"},
+            ],
+            "sse_events": [],
+        }
+        result = checks("S06", observed)
+        self.assertEqual(result["status"], "blocked", result)
+        self.assertEqual(result["mismatches"], [])
+        self.assertNotIn("sequence: outbox identity mismatch", result["mismatches"])
+
+    def test_s03_fixture_declares_trusted_source_and_contract_clauses(self):
+        import json
+        from pathlib import Path
+
+        root = Path(__file__).parent
+        pack = json.loads((root / "acceptance_inputs.json").read_text(encoding="utf-8"))
+        clauses = {c["clause_id"] for c in pack["base_agreements"]["pass"]["contract"]["clauses"]}
+        self.assertTrue({"c3", "c7", "c9"} <= clauses)
+        correction = pack["cases"]["S03"]["input"]["operations"][1]["args"]
+        self.assertEqual(correction["channel"], "manual")
+        self.assertEqual(correction["source_trust"], "official")
+
 
 if __name__ == "__main__":
     unittest.main()
