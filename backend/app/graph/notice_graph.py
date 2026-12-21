@@ -198,6 +198,8 @@ class Deps:
     personal_model: Any = None  # #20 Personal 판단 보조용 모델. 없으면 'Personal 미실행' 기록만
     status_provider: Any = None  # 사업자 상태 조회기 (app/bizstatus). 없으면 상태 조회를 건너뛴다
     today: date | None = None  # 판단 기준 날짜 (시험·재생용). 없으면 오늘 (KST)
+    # Deep Agents 메인(app/agents/main_agent.py)용 모델. 없으면 검토를 건너뛰고 기록만 남긴다
+    main_model: Any = None
 
 
 class State(TypedDict, total=False):
@@ -865,6 +867,75 @@ async def draft(st: State, config: RunnableConfig) -> State:
     return {"done": True}
 
 
+DEEP_REVIEW_DOC = "deep_review"  # case_id → Deep Agents 검토 보고 (답·도구·위임 수)
+DEEP_REVIEW_QUESTION = (
+    "이 사건의 계약·결제·이용 기록을 contract_checker로 확인하고, 근거 조항을 "
+    "rules_researcher로 찾아 원문을 읽고, request_writer로 요청서 미리보기와 증빙 목록을 "
+    "준비한 뒤 세 결과를 한국어로 요약해 주세요. 판정을 바꾸거나 저장·발송하지 마세요."
+)
+
+
+async def deep_review(st: State, config: RunnableConfig) -> State:
+    """Deep Agents 메인 + 하위 3역할 교차 검토 (계약 확인 · 근거 조사 · 요청서 미리보기).
+
+    결정형 경로(분류·Personal·근거 검증)가 ACTION으로 요청서를 만들기 직전에 돈다.
+    - 낮추기만 한다: 실행 실패·예산 초과·빈 응답이면 요청서 없이 HOLD(execution_failed).
+      성공해도 판정·금액·인용은 바꾸지 않는다 (요청서는 draft 노드가 코드로 만든다)
+    - 도구는 읽기 전용 허용목록뿐이고 외부 발송·결제는 막혀 있다 (app/agents/tools.py)
+    - 모델이 없으면(키 없음) 실행하지 않고 그 사실을 처리 기록에 남긴다
+    """
+    d, case_id, pass_id = _deps(config), st["case_id"], st["pass_id"]
+    if d.main_model is None:
+        with d.store.lock:
+            d.store.record(
+                RecordKind.DECIDED, "Deep Agents 검토: 모델 키가 없어 실행하지 않았어요", case_id
+            )
+        return {}
+    from app.agents.main_agent import build_main_agent, run_main_agent
+
+    def _run() -> dict[str, Any]:
+        searcher = d.evidence.searcher() if d.evidence is not None else None
+        agent = build_main_agent(d.main_model, d.store, pass_id, searcher=searcher, case_id=case_id)
+        return run_main_agent(agent, DEEP_REVIEW_QUESTION)
+
+    try:
+        out = await asyncio.to_thread(_run)
+    except Exception as exc:  # 허용목록 위반(PermissionError) 포함, 실패는 모두 사람 확인으로
+        log.warning("Deep Agents 검토 실패: %s (%s)", case_id, type(exc).__name__)
+        out = {"answer": None, "tools": [], "delegations": 0, "failure": type(exc).__name__}
+    report = {
+        "status": "failed" if out.get("failure") else "done",
+        "failure": out.get("failure"),
+        "delegations": int(out.get("delegations") or 0),
+        "tools": [t.get("name") for t in out.get("tools", [])],
+        "answer": (out.get("answer") or "")[:2000],
+        "at": now().isoformat(),
+    }
+    with d.store.lock:
+        d.store.put_doc(DEEP_REVIEW_DOC, case_id, report)
+    if report["status"] == "failed":
+        with d.store.lock:
+            p = _pass(d.store, pass_id)
+        return _finish(
+            d,
+            st,
+            Decision.HOLD,
+            [ReasonCode.EXECUTION_FAILED],
+            "에이전트 교차 검토를 끝내지 못해 요청서를 만들지 않았어요",
+            checklist=["잠시 뒤 다시 시도하거나 공지와 계약서를 직접 확인해 주세요"],
+            money=summarize(p),
+            **_common(st),
+        )
+    with d.store.lock:
+        d.store.record(
+            RecordKind.DECIDED,
+            f"Deep Agents 검토: 하위 역할 {report['delegations']}번 위임, "
+            f"읽기 도구 {len(report['tools'])}번 호출 (판정은 바꾸지 않음)",
+            case_id,
+        )
+    return {}
+
+
 ORDER = [
     "precheck",
     "classify",
@@ -875,6 +946,7 @@ ORDER = [
     "personal",
     "rules_search",
     "cooldown",
+    "deep_review",
     "draft",
 ]
 NODES = {
@@ -883,6 +955,7 @@ NODES = {
     "order": order,
     "triage": triage,
     "cooldown": cooldown,
+    "deep_review": deep_review,
     "bizstatus": bizstatus,
     "contract": contract,
     "personal": personal,
@@ -918,6 +991,7 @@ async def run(
     personal_model: Any = None,
     status_provider: Any = None,
     today: date | None = None,
+    main_model: Any = None,
 ) -> None:
     deps = Deps(
         store,
@@ -928,6 +1002,7 @@ async def run(
         personal_model,
         status_provider,
         today,
+        main_model,
     )
     try:
         from app.agents.tracing import trace_config
@@ -940,6 +1015,7 @@ async def run(
                 "pass_id": pass_id,
                 "notice_id": notice_id,
                 "personal_model": deps.personal_model is not None,
+                "deep_agents": deps.main_model is not None,
             },
         )
         cfg = {

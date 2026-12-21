@@ -75,6 +75,7 @@ def post_notice(
         getattr(request.app.state, "personal_model", None),  # main.py: #20 Personal 판단 보조
         status_provider=getattr(request.app.state, "status_provider", None),
         today=getattr(request.app.state, "status_as_of", None),
+        main_model=getattr(request.app.state, "main_model", None),  # Deep Agents 교차 검토
     )
     return NoticeAccepted(
         notice_id=notice.notice_id,
