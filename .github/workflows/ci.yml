@@ -33,6 +33,10 @@ jobs:
       - run: uv run pytest -q
       - name: PM evaluation runner tests
         run: PYTHONPATH=. uv run pytest -q ../docs/pm --ignore=../docs/pm/qa
+      - name: 93-case evaluation regression gate (stub, production approval)
+        run: |
+          uv run python ../docs/pm/stub_pack_runner.py --backend . --production-approval > /tmp/eval-now.json || true
+          uv run python ../docs/pm/regression_gate.py ../eval/results/2026-12-22/runner-adapters/stub-production-approval.json /tmp/eval-now.json
 
   frontend:
     runs-on: ubuntu-latest
