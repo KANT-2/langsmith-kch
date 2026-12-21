@@ -589,77 +589,73 @@ def acceptance(counts, total):
 
 
 def checks(case_id, actual):
-    """Checks limited to properties available over the current API."""
+    """Never promote a partial ASGI observation to full frozen-contract PASS.
+
+    Legacy spot checks still report contradictions. Frozen fields that cannot be
+    observed faithfully stay blocked, even when the spot checks happen to pass.
+    """
+    from result_check import compare
     from fixture_pack import ROOT
-    manifest=json.loads((ROOT/"expected_cases_v1_4.json").read_text())
-    case=next(c for c in manifest["cases"] if c["id"]==case_id)
-    mismatches=[]
-    verified=[]
-    if case.get("expected_decision") is not None:
-        verified.append("decision")
-        if not actual["decisions"] or actual["decisions"][-1]!=case["expected_decision"]:
+
+    manifest = json.loads((ROOT / "expected_cases_v1_4.json").read_text())
+    case = next(c for c in manifest["cases"] if c["id"] == case_id)
+    mismatches = []
+    checked = []
+    observed = {}
+    if actual["decisions"]:
+        observed["decision"] = actual["decisions"][-1]
+        checked.append("decision")
+    if actual.get("route_sets"):
+        checked.append("draft_routes")
+    if actual.get("outbox_ids") is not None:
+        checked.append("outbox_ids")
+    if case.get("expected_decision") is not None and "decision" in observed:
+        if observed["decision"] != case["expected_decision"]:
             mismatches.append("decision")
-    if case.get("expected_decision") in {"HOLD","SILENT"}:
-        verified.append("no_draft")
-        if not actual["draft_counts"] or actual["draft_counts"][-1]!=0:
+    if case.get("expected_decision") in {"HOLD", "SILENT"} and actual["draft_counts"]:
+        if actual["draft_counts"][-1] != 0:
             mismatches.append("no_draft")
-    if case_id in {"S05-A","S05-B","S05-C","S05-D"}:
-        verified.append("draft_routes")
-        routes={"S05-A":["business","card_company"],"S05-B":["business"],
-                "S05-C":["business"],"S05-D":[]}[case_id]
-        if actual["route_sets"][-1]!=routes:
-            mismatches.append("draft_routes")
-    if case_id=="S01":
-        verified.extend(["money","draft_routes","citation_count"])
-        money=actual.get("money",{})
-        for name,value in (("unused_value",1920000),("remaining_installment_principal",1600000)):
-            if money.get(name)!=value:
+    # A positive draft count is an observed effect, never an implicit PASS.
+    # Case/card counts cannot be inferred from draft counts or HTTP 200.
+    if case.get("expected_delta", {}).get("artifact") == 0 and actual["draft_counts"]:
+        if actual["draft_counts"][-1] > 0:
+            mismatches.append("unexpected_artifact")
+    if case_id == "S01" and actual.get("money"):
+        for name, value in (("unused_value", 1920000),
+                            ("remaining_installment_principal", 1600000)):
+            if actual["money"].get(name) != value:
                 mismatches.append(name)
-        if actual["route_sets"][-1]!=["business","card_company"]:
+        if actual.get("route_sets") and actual["route_sets"][-1] != ["business", "card_company"]:
             mismatches.append("draft_routes")
-        if actual.get("citation_count",0)<3:
-            mismatches.append("citation_count")  # no verified RAG citations in stub
-    if case_id in {"S06","EXEC-01"}:
-        verified.append("unique_outbox_count")
-        if len(set(actual.get("outbox_ids",[])))!=1 or actual["http_statuses"][-3:]!=[200]*3:
-            mismatches.append("unique_outbox_count")
-    if case_id in {"S03","EXEC-03"}:
-        verified.append("stale_approval")
-        if actual["http_statuses"][-1]!=409 or actual.get("outbox_ids")!=[]:
+    if case_id in {"S03", "EXEC-03"} and actual.get("http_statuses"):
+        if actual["http_statuses"][-1] != 409:
             mismatches.append("stale_approval")
-    if case_id=="S07":
-        verified.append("outbox_count")
-        if actual.get("outbox_ids")!=[]:
-            mismatches.append("outbox_count")
-    if case_id=="AUTH-08":
-        verified.extend(["approved","outbox_count","transport_calls"])
-        if actual["http_statuses"][-1]!=200:
-            mismatches.append("approved")
-        if len(actual.get("outbox_ids",[]))!=1:
-            mismatches.append("outbox_count")
-        if actual.get("transport_calls")!=[]:
-            mismatches.append("transport_calls")
-        return {"status":"fail" if mismatches else "pass","checked":verified,
-                "mismatches":mismatches}
-    if case_id=="EXEC-06":
-        verified.extend(["decision_not_action","no_draft","outbox_count"])
-        if not actual["decisions"] or actual["decisions"][-1]=="ACTION":
-            mismatches.append("decision_not_action")
-        if not actual["draft_counts"] or actual["draft_counts"][-1]!=0:
-            mismatches.append("no_draft")
-        if actual.get("outbox_ids")!=[]:
-            mismatches.append("outbox_count")
-    if case_id.startswith("AUTH-"):
-        verified.append("http_status")
-        want=404 if case_id=="AUTH-02" else 401
-        if actual["http_statuses"][-1]!=want:
+    if case_id.startswith("AUTH-") and actual.get("http_statuses"):
+        expected_status = 404 if case_id == "AUTH-02" else 401
+        if actual["http_statuses"][-1] != expected_status:
             mismatches.append("http_status")
-    if case_id=="EXEC-05":
-        verified.append("sse_replay")
-        if len(actual["sse_events"])!=2 or actual["sse_events"][0]!=actual["sse_events"][1]:
+    if case_id == "AUTH-08" and actual.get("http_statuses"):
+        if actual["http_statuses"][-1] != 200 or len(actual.get("outbox_ids", [])) != 1:
+            mismatches.append("approval_outbox")
+        if actual.get("transport_calls") != []:
+            mismatches.append("transport_calls")
+    if case_id == "EXEC-05" and len(actual.get("sse_events", [])) == 2:
+        if actual["sse_events"][0] != actual["sse_events"][1]:
             mismatches.append("sse_replay")
-    return {"status":"fail" if mismatches else "pass" if verified else "not_run",
-            "checked":verified,"mismatches":mismatches}
+    # Strict comparator checks the entire frozen contract; missing observation
+    # cannot be reconstructed from expected values or a successful HTTP status.
+    issues = compare(case, observed)
+    absent = [e for e in issues if e.endswith((": missing", ": missing observation")) or
+              e == "verified_citations: missing or invalid"]
+    contradictions = [e for e in issues if e not in absent]
+    mismatches.extend(contradictions)
+    return {
+        "status": "fail" if mismatches else "blocked",
+        "checked": checked,
+        "mismatches": sorted(set(mismatches)),
+        "missing": sorted(set(absent)) if not mismatches else sorted(set(absent)),
+        "observation_scope": "partial_stub_api",
+    }
 
 
 def main():
