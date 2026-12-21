@@ -100,7 +100,9 @@ def test_default_pass_fixtures_have_unique_ids():
 
 
 def test_effective_end_is_exclusive():
-    spec = importlib.util.spec_from_file_location("hit_at_3_boundary", ROOT / "eval/experiments/hit_at_3.py")
+    spec = importlib.util.spec_from_file_location(
+        "hit_at_3_boundary", ROOT / "eval/experiments/hit_at_3.py"
+    )
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     row = {"effective_from": "2026-01-01", "effective_until": "2026-12-18"}
