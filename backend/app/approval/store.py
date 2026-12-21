@@ -247,8 +247,10 @@ class InMemoryStore:
 
     # --- 읽기 도우미 ---
     def latest_case_for_pass(self, pass_id: str, exclude: str | None = None) -> Case | None:
+        # 같은 시각(Windows 시계 해상도 등)이면 나중에 저장한 사건이 최신 (Postgres seq와 같은 규칙)
+        order = {cid: i for i, cid in enumerate(self.cases)}
         cases = [c for c in self.cases.values() if c.pass_id == pass_id and c.case_id != exclude]
-        return max(cases, key=lambda c: c.created_at, default=None)
+        return max(cases, key=lambda c: (c.created_at, order[c.case_id]), default=None)
 
     def successor_case(self, case_id: str) -> Case | None:
         return next((c for c in self.cases.values() if c.supersedes_case_id == case_id), None)

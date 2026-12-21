@@ -661,7 +661,7 @@ class PgStore:
     def latest_case_for_pass(self, pass_id: str, exclude: str | None = None) -> Case | None:
         row = self._one(
             "SELECT body FROM cases WHERE session_id = %s AND pass_id = %s"
-            " AND case_id IS DISTINCT FROM %s ORDER BY created_at DESC, seq LIMIT 1",
+            " AND case_id IS DISTINCT FROM %s ORDER BY created_at DESC, seq DESC LIMIT 1",
             pass_id,
             exclude,
         )

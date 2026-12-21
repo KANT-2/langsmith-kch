@@ -149,17 +149,45 @@ class LawApiClient:
             for r in rows
         ]
 
+    def versions(self, law_name: str, *, display: int = 50) -> list[dict]:
+        """시행일 기준 법령 목록(target=eflaw): 연혁·현행·예정 판본과 각 시행일."""
+        body = self._get(
+            "/lawSearch.do", target="eflaw", query=law_name, display=display, nw="1,2,3"
+        )
+        rows = (body.get("LawSearch") or {}).get("law") or []
+        rows = [rows] if isinstance(rows, dict) else rows
+        return [
+            {
+                "law_name": r.get("법령명한글"),
+                "mst": r.get("법령일련번호"),
+                "effective_date": _ymd(r.get("시행일자")),
+                "status": r.get("현행연혁코드") or r.get("현행연혁구분"),
+                "kind_label": r.get("법령구분명"),
+            }
+            for r in rows
+            if r.get("법령명한글") == law_name
+        ]
+
     def articles(
-        self, mst: str, *, as_of: date, law_name: str, kind_label: str = ""
+        self,
+        mst: str,
+        *,
+        as_of: date,
+        law_name: str,
+        kind_label: str = "",
+        effective_ymd: str | None = None,
     ) -> list[LawEvidence]:
-        body = self._get("/lawService.do", target="law", MST=mst)
+        if effective_ymd:  # 특정 시행일 판본
+            body = self._get("/lawService.do", target="eflaw", MST=mst, efYd=effective_ymd)
+        else:
+            body = self._get("/lawService.do", target="law", MST=mst)
         law = body.get("법령") or {}
         basic = law.get("기본정보") or {}
         eff = _ymd(basic.get("시행일자"))
         amend = basic.get("제개정구분") or basic.get("제개정구분명")
         units = ((law.get("조문") or {}).get("조문단위")) or []
         units = [units] if isinstance(units, dict) else units
-        in_force = eff is None or eff <= as_of.isoformat()
+        repealed = "폐지" in str(amend or "")
         out = []
         for u in units:
             if u.get("조문여부") not in (None, "조문"):
@@ -173,19 +201,28 @@ class LawApiClient:
             for p in paras:
                 if isinstance(p, dict) and p.get("항내용"):
                     text += "\n" + str(p["항내용"]).strip()
+            art_eff = _ymd(u.get("조문시행일자")) or eff
+            if repealed:
+                status = "repealed"
+            elif art_eff is None:
+                status = "effective_date_unknown"  # 시행일을 모르면 유효하다고 보지 않음
+            elif art_eff > as_of.isoformat():
+                status = "not_in_force_at_as_of"
+            else:
+                status = "api_verified"
             out.append(
                 LawEvidence(
                     law_name=law_name,
                     law_id=basic.get("법령ID"),
                     article_no=article,
                     text=text,
-                    effective_date=_ymd(u.get("조문시행일자")) or eff,
+                    effective_date=art_eff,
                     amendment=amend,
                     url=f"https://www.law.go.kr/법령/{law_name}/{article}",
                     retrieved_at=_now(),
                     applied_as_of=as_of.isoformat(),
                     source_kind=_kind_of(law_name, kind_label),
-                    verification="api_verified" if in_force else "not_in_force_at_as_of",
+                    verification=status,
                     origin="law_api",
                 )
             )
@@ -233,6 +270,25 @@ def _corpus_dir() -> Path:
     return Path(default_sources_dir())
 
 
+def _norm_article(text: str) -> str:
+    """'제16조 제1항' → '제16조', '제5조의2' → '제5조의2' (항·호는 떼고 조 단위로 비교)."""
+    m = re.match(r"제?\s*(\d+)\s*조(?:\s*의\s*(\d+))?", re.sub(r"\s", "", text or ""))
+    if not m:
+        return ""
+    return f"제{m.group(1)}조" + (f"의{m.group(2)}" if m.group(2) else "")
+
+
+def _same_article(candidate: str, wanted: str) -> bool:
+    """정확히 같은 조만 (제1조가 제16조·제1조의2에 맞지 않게)."""
+    a, b = _norm_article(candidate), _norm_article(wanted)
+    return bool(a) and a == b
+
+
+def _in_force(start: str | None, end: str | None, as_of: date) -> bool:
+    day = as_of.isoformat()
+    return (start is None or start <= day) and (end is None or end > day)
+
+
 def corpus_article(law_name: str, article_no: str, *, as_of: date) -> LawEvidence | None:
     sid = LOCAL_SOURCE_IDS.get(law_name)
     if sid is None:
@@ -241,9 +297,12 @@ def corpus_article(law_name: str, article_no: str, *, as_of: date) -> LawEvidenc
     if not path.exists():
         return None
     src = json.loads(path.read_text(encoding="utf-8"))
-    want = re.sub(r"\s", "", article_no)
+    if not _in_force(src.get("effective_from"), src.get("effective_until"), as_of) or src.get(
+        "repealed"
+    ):
+        return None  # 기준일에 유효하지 않은 사본은 근거로 쓰지 않는다
     for a in src.get("articles", []):
-        if re.sub(r"\s", "", a.get("article", "")).startswith(want):
+        if _same_article(a.get("article", ""), article_no):
             eff = src.get("effective_from")
             return LawEvidence(
                 law_name=src.get("title", law_name),
@@ -272,20 +331,48 @@ def fetch_article(
         try:
             client = LawApiClient(oc, transport=transport)
             found = [r for r in client.search_laws(law_name) if r.get("law_name") == law_name]
-            if found:
-                arts = client.articles(
-                    found[0]["mst"],
-                    as_of=as_of,
-                    law_name=law_name,
-                    kind_label=found[0].get("kind_label") or "",
-                )
-                want = re.sub(r"\s", "", article_no)
-                hit = next((a for a in arts if (a.article_no or "").startswith(want)), None)
-                if hit is not None:
-                    return {"evidence": hit.as_dict(), "fallback": False, "reason": None}
-                reason = "article_not_found"
-            else:
+            if not found:
                 reason = "law_not_found"
+            else:
+                head = found[0]
+                target = {"mst": head["mst"], "ymd": None, "kind": head.get("kind_label") or ""}
+                if head.get("effective_date") and head["effective_date"] > as_of.isoformat():
+                    # 현행 목록이 기준일 뒤 시행 판본을 돌려줌 → 기준일에 유효한 판본을 다시 찾는다
+                    valid = [
+                        v
+                        for v in client.versions(law_name)
+                        if v["effective_date"] and v["effective_date"] <= as_of.isoformat()
+                    ]
+                    if valid:
+                        best = max(valid, key=lambda v: v["effective_date"])
+                        target = {
+                            "mst": best["mst"],
+                            "ymd": best["effective_date"].replace("-", ""),
+                            "kind": best.get("kind_label") or target["kind"],
+                        }
+                    else:
+                        target = None
+                        reason = "no_version_in_force_at_as_of"
+                if target is not None:
+                    arts = client.articles(
+                        target["mst"],
+                        as_of=as_of,
+                        law_name=law_name,
+                        kind_label=target["kind"],
+                        effective_ymd=target["ymd"],
+                    )
+                    hit = next(
+                        (a for a in arts if _same_article(a.article_no or "", article_no)), None
+                    )
+                    if hit is None:
+                        reason = "article_not_found"
+                    elif hit.verification != "api_verified":
+                        reason = (
+                            hit.verification
+                        )  # 미래·폐지·시행일 미상 판본은 근거로 반환하지 않음
+                    else:
+                        hit.extra["version_requeried"] = target["ymd"] is not None
+                        return {"evidence": hit.as_dict(), "fallback": False, "reason": None}
         except LawApiError as e:
             reason = e.code
     else:

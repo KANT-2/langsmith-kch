@@ -71,7 +71,8 @@ def test_api_article_has_contract_fields_and_is_verified():
     assert ev["source_kind"] == "law" and ev["law_id"] == "001234" and ev["retrieved_at"]
 
 
-def test_not_in_force_at_as_of_is_flagged():
+def test_future_only_law_is_not_evidence_and_unavailable_without_valid_copy():
+    """기준일 이전 판본이 API에도 사본에도 없으면 근거 없음 (요청서 인용 차단 쪽)."""
     out = law_api.fetch_article(
         "할부거래에 관한 법률",
         "제16조",
@@ -79,7 +80,101 @@ def test_not_in_force_at_as_of_is_flagged():
         oc="test-oc",
         transport=_transport(),
     )
-    assert out["evidence"]["verification"] == "not_in_force_at_as_of"
+    assert out["reason"] == "no_version_in_force_at_as_of"
+    assert out["evidence"]["verification"] == "unavailable"
+
+
+def _future_current_transport(calls):
+    """PM 실측: 현행 조회가 2027-09-09 시행 판본(ID 000355) → 시행일 목록에서 2026 판본 재조회."""
+    future = {
+        "LawSearch": {
+            "law": [
+                {
+                    "법령명한글": "할부거래에 관한 법률",
+                    "법령ID": "000355",
+                    "법령일련번호": "999",
+                    "시행일자": "20270909",
+                }
+            ]
+        }
+    }
+    versions = {
+        "LawSearch": {
+            "law": [
+                {
+                    "법령명한글": "할부거래에 관한 법률",
+                    "법령일련번호": "999",
+                    "시행일자": "20270909",
+                },
+                {
+                    "법령명한글": "할부거래에 관한 법률",
+                    "법령일련번호": "289407",
+                    "시행일자": "20260908",
+                },
+                {
+                    "법령명한글": "할부거래에 관한 법률",
+                    "법령일련번호": "100",
+                    "시행일자": "20240101",
+                },
+                {
+                    "법령명한글": "할부거래에 관한 법률 시행령",
+                    "법령일련번호": "5",
+                    "시행일자": "20260101",
+                },
+            ]
+        }
+    }
+    old = {
+        "법령": {
+            "기본정보": {"법령ID": "000355", "시행일자": "20260908", "제개정구분": "일부개정"},
+            "조문": {
+                "조문단위": [
+                    {"조문여부": "조문", "조문번호": "1", "조문내용": "제1조(목적)"},
+                    {"조문여부": "조문", "조문번호": "16", "조문내용": "제16조(소비자의 항변권)"},
+                    {
+                        "조문여부": "조문",
+                        "조문번호": "16",
+                        "조문가지번호": "2",
+                        "조문내용": "제16조의2",
+                    },
+                ]
+            },
+        }
+    }
+
+    def handler(request):
+        q = dict(request.url.params)
+        calls.append(
+            (request.url.path.rsplit("/", 1)[-1], q.get("target"), q.get("MST"), q.get("efYd"))
+        )
+        if request.url.path.endswith("lawSearch.do"):
+            return httpx.Response(200, json=versions if q["target"] == "eflaw" else future)
+        assert q == {**q, "target": "eflaw", "MST": "289407", "efYd": "20260908"}
+        return httpx.Response(200, json=old)
+
+    return httpx.MockTransport(handler)
+
+
+def test_future_current_version_requeries_version_in_force_at_as_of():
+    calls = []
+    out = law_api.fetch_article(
+        "할부거래에 관한 법률",
+        "제16조",
+        as_of=date(2026, 12, 21),
+        oc="test-oc",
+        transport=_future_current_transport(calls),
+    )
+    ev = out["evidence"]
+    assert out["fallback"] is False and ev["verification"] == "api_verified"
+    assert ev["effective_date"] == "2026-09-08" and ev["law_id"] == "000355"
+    assert ev["article_no"] == "제16조" and ev["extra"]["version_requeried"] is True
+    assert ("lawService.do", "eflaw", "289407", "20260908") in calls
+
+
+def test_article_match_is_exact():
+    assert law_api._same_article("제16조", "제16조 제1항")
+    assert not law_api._same_article("제16조의2", "제16조")
+    assert not law_api._same_article("제16조", "제1조")
 
 
 def test_errors_fall_back_to_verified_corpus_and_say_so():
