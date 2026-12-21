@@ -724,6 +724,10 @@ def checks(case_id, actual):
         "mismatches": sorted(set(mismatches)),
         "missing": sorted(set(absent)),
         "observed": observed,
+        "observed_reason_codes": list(actual.get("last_reasons") or []),
+        "observed_draft_counts": list(actual.get("draft_counts") or []),
+        "observed_route_sets": list(actual.get("route_sets") or []),
+        "observed_outbox_ids": actual.get("outbox_ids"),
         "notice_decisions": list(actual["decisions"]),
         "observation_scope": "partial_stub_api",
     }
