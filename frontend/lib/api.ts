@@ -59,9 +59,10 @@ export const api = {
   outbox: (signal?: AbortSignal) => request<OutboxItem[]>("/api/outbox", { signal }),
   drafts: (id: string, signal?: AbortSignal) => request<Draft[]>(`/api/cases/${encodeURIComponent(id)}/drafts`, { signal }),
   draft: (id: string) => request<Draft>(`/api/drafts/${encodeURIComponent(id)}`),
-  notice: (pass_id: string, body: string, corrects_notice_id?: string) =>
+  // source_trust를 비우면 서버가 커뮤니티 출처로 보고 HOLD(missing_notice_source)로 둔다.
+  notice: (pass_id: string, body: string, corrects_notice_id?: string, source_trust?: "official" | "sms" | "community") =>
     request<{ case_id: string; notice_id: string }>("/api/notices", { method: "POST",
-      body: JSON.stringify({ pass_id, body, channel: "manual", ...(corrects_notice_id ? { corrects_notice_id } : {}) }) }),
+      body: JSON.stringify({ pass_id, body, channel: "manual", ...(source_trust ? { source_trust } : {}), ...(corrects_notice_id ? { corrects_notice_id } : {}) }) }),
   edit: (id: string, body: string) => request<Draft>(`/api/drafts/${encodeURIComponent(id)}`, { method: "PUT", body: JSON.stringify({ body }) }),
   act: (id: string, action: "approve" | "reject") => request<Draft>(`/api/drafts/${encodeURIComponent(id)}/${action}`, { method: "POST" }),
 };
@@ -114,7 +115,7 @@ export function errorMessage(error: unknown): string {
     already_resolved: "이미 다 받았다고 기록한 약속이에요.", superseded: "정정 공지로 새 사건이 생겼어요. 최신 사건에서 확인해 주세요.",
     already_answered: "이미 답한 확인이에요.", invalid_route: "이 사건에 없는 요청 경로예요.",
     not_due: "아직 예정일이 지나지 않았어요. 예정일이 지나면 여쭤볼게요.", no_refund_plan: "환불 예정일을 먼저 적어 주세요.",
-    invalid_amount: "받은 금액이 계약 기준 금액보다 클 수 없어요.", no_sent_draft: "모의 발송함에 저장한 요청서가 없어요.",
+    invalid_amount: "받은 금액이 남은 금액보다 클 수 없어요.", no_sent_draft: "모의 발송함에 저장한 요청서가 없어요.",
     pending_draft: "다시 준비한 요청서가 이미 있어요. 사건 화면에서 확인해 주세요.",
     pass_exists: "같은 이용권이 이미 있어요.", invalid_pass: "이용권 정보를 다시 확인해 주세요.",
     missing_fields: "비어 있거나 잘못된 항목을 채워 주세요.", invalid_usage: "사용 횟수를 다시 확인해 주세요.",
@@ -124,6 +125,9 @@ export function errorMessage(error: unknown): string {
     request_budget_exceeded: "이번 시간에 대화를 많이 했어요. 잠시 쉬었다가 다시 물어봐 주세요.",
     token_budget_exceeded: "이번 시간에 대화를 많이 했어요. 잠시 쉬었다가 다시 물어봐 주세요.",
     tts_failed: "음성을 만들지 못했어요. 글로 된 브리핑을 먼저 읽어 주세요.", audio_disabled: "지금은 음성을 만들 수 없어요.",
+    stt_failed: "음성을 글자로 바꾸지 못했어요. 다시 말하거나 글로 입력해 주세요.",
+    voice_not_configured: "음성 기능이 아직 설정되지 않았어요. 글로 입력해 주세요.",
+    voice_budget_exceeded: "음성은 한 시간에 정해진 횟수까지만 쓸 수 있어요. 잠시 뒤 다시 해 주세요.",
     not_connected: "연결 안 된 서비스예요.", unknown_provider: "모르는 연결 서비스예요.",
   };
   if (error.data.error && messages[error.data.error]) return messages[error.data.error];
@@ -148,10 +152,12 @@ export type Snooze = { notification_id: string; reason: string; defer_until: str
 export type RefundStatus = "waiting" | "received" | "partial" | "not_received" | "later" | "superseded";
 export type RefundStep = { step: number; kind: string; code: string; title: string; detail: string; action: string; available: boolean };
 export type RefundHistory = { response: "received" | "partial" | "not_received" | "later"; at: string; expected_refund_on: string | null;
-  received_amount: number | null; remaining_amount: number | null; snooze_until: string | null };
+  // 회차별: 이 응답에서 받은 금액 / 이 응답 뒤 남은 금액 / 이 응답까지 받은 누적 금액
+  received_amount: number | null; remaining_amount: number | null; received_total?: number | null; snooze_until: string | null };
 export type RefundCheck = { case_id: string; pass_id: string; expected_refund_on: string; route: string; status: RefundStatus;
   checked_event_id: string | null; checked_at: string | null; responded_at: string | null; next_steps: string[]; next_steps_detail: RefundStep[];
   installment_dispute: { months: number; paid_count: number; remaining_count: number; remaining_amount: number | null; next_billing_on: string | null } | null;
+  // #68 계약: expected_refund_amount=최초 예상액(새 예정일에도 유지) · received_amount=누적 수령액 · remaining_amount=최초−누적
   expected_refund_amount: number | null; received_amount: number | null; remaining_amount: number | null; snooze_until: string | null; history: RefundHistory[] };
 export type RefundReply = "received" | "partial" | "not_received" | "later";
 export type PassDraft = { business?: { name?: string; branch?: string | null }; contract?: { product_name?: string; total_sessions?: number | null; price?: number | null; signed_on?: string; expires_on?: string | null };
@@ -160,6 +166,7 @@ export type Intake = { intake_id: string; status: string; filename: string; pars
 export type PendingConfirmation = { confirmation_id: string; action: string; summary: string; requires_confirmation: boolean; status: string; expires_at: string };
 export type AgentReply = { reply: string; intent: string; pending_confirmation: PendingConfirmation | null; blocked: { reason: string; detail: string } | null;
   budget: { requests_used: number; requests_limit: number } };
+export type VoiceTranscription = { transcript: string; duration_s: number; provider: string; format: string; warning: string | null };
 export type VoiceBriefing = { script: string; provider: string; audio_content_type: string | null; audio_base64: string | null; item_count: number; warning: string | null };
 export type Me = { authenticated: boolean; user: { email: string | null; name: string | null; provider: string } | null };
 export type ConnectorStatus = { connectors: { provider: string; connected: boolean; scopes: string[]; connected_at: string | null; needs_reauth: boolean; capabilities: string[] }[]; oauth_mode: string; mcp_servers: number };
@@ -192,8 +199,12 @@ export const wave = {
   patchPass: (id: string, body: PassDraft, expected_version: number) => request<Pass>(`/api/passes/${enc(id)}`, send("PATCH", { ...body, expected_version })),
   upload: (file: File) => { const form = new FormData(); form.append("file", file); return request<Intake>("/api/passes/intake/uploads", { method: "POST", body: form }); },
   confirmIntake: (id: string, body: PassDraft) => request<Pass>(`/api/passes/intake/${enc(id)}/confirm`, send("POST", body)),
-  chat: (message: string) => request<AgentReply>("/api/agent/chat", send("POST", { message, channel: "text" })),
+  chat: (message: string, channel: "text" | "voice" = "text") => request<AgentReply>("/api/agent/chat", send("POST", { message, channel })),
   voiceBriefing: () => request<VoiceBriefing>("/api/voice/briefing", send("POST", { scope: "today", focus: "full", include_audio: true, response_format: "json" })),
+  // 답변 읽어 주기: 같은 TTS 경로에 대본(script)만 넘겨요.
+  speak: (script: string) => request<VoiceBriefing>("/api/voice/briefing", send("POST", { script: script.slice(0, 4000), include_audio: true, response_format: "json" })),
+  transcribe: (audio: Blob, filename: string) => { const form = new FormData(); form.append("file", audio, filename);
+    return request<VoiceTranscription>("/api/voice/transcribe", { method: "POST", body: form }); },
   me: (signal?: AbortSignal) => request<Me>("/api/me", { signal }),
   logout: () => request<{ logged_out: boolean }>("/api/auth/logout", send("POST")),
   connectors: (signal?: AbortSignal) => request<ConnectorStatus>("/api/connectors/status", { signal }),

@@ -83,8 +83,9 @@ curl -sS -X POST "https://<배포 주소>/api/internal/tick" \
 
 | env | 필수? | 설명 |
 |---|---|---|
-| `OPENAI_API_KEY` | 선택 | 있으면 음성 STT/TTS(TTS는 `OPENAI_API_KEY` 필요)를 OpenAI로, 없으면 stub. 실패 시 stub으로 내려간다 |
+| `OPENAI_API_KEY` | 선택 | 있으면 음성 STT/TTS(TTS는 `OPENAI_API_KEY` 필요)를 OpenAI로. 호출 실패는 502 `stt_failed`/`tts_failed`로 알리고 가짜 전사·무음으로 대체하지 않는다. 운영에서 키가 없으면 503 `voice_not_configured` |
 | `VOICE_MAX_UPLOAD_BYTES` | 선택 | 음성 업로드 최대 크기(기본 10MB). wav/mp3/m4a/webm/ogg만, 매직 바이트까지 검증 |
+| `VOICE_MAX_REQUESTS_PER_HOUR` | 선택 | 세션마다 한 시간 창에 음성 인식·브리핑(TTS) 호출 수 제한(기본 60). 넘으면 429 `voice_budget_exceeded` |
 | `VOICE_STT_MODEL` / `VOICE_TTS_MODEL` / `VOICE_TTS_VOICE` | 선택 | 기본 `gpt-4o-mini-transcribe` / `gpt-4o-mini-tts` / `alloy` |
 | `AGENT_CHAT_MAX_REQUESTS_PER_HOUR` / `AGENT_CHAT_MAX_TOKENS_PER_HOUR` | 선택 | `/api/agent/chat` 한 세션·한 시간 창 예산(기본 120회 / 60,000토큰 추정) |
 | `GOOGLE_OAUTH_CLIENT_ID` / `GOOGLE_OAUTH_CLIENT_SECRET` | 선택 | Wave 1 로그인과 같은 OAuth 클라이언트 공유. 비우면 Google 연결은 stub으로 돈다 |

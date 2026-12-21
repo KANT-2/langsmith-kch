@@ -3,6 +3,7 @@
 // 서버는 확인한 기억(active_for_judgment)만 판단에 넘겨요. 지우면 바로 목록·판단에서 빠져요.
 import { useState } from "react";
 import { ProductShell } from "@/components/product-shell";
+import { Dropdown } from "@/components/ui";
 import { TdIcon } from "@/components/td/icon";
 import { Failed, Loading, useAction, useServer } from "@/components/td/state";
 import { Chip, Face, Guard, Hdr } from "@/components/td/ui";
@@ -81,11 +82,8 @@ export default function MemoryPage() {
 
         <p className="cap" style={{ fontWeight: 700, margin: "24px 4px 8px" }}>새로 기억할 것</p>
         <div className="card tight">
-          <div className="field"><label htmlFor="mem-scope">어디에 쓸까요?</label>
-            <select id="mem-scope" className="inp" value={scope} disabled={!!busy} onChange={(e) => setScope(e.target.value)}>
-              <option value="global">전체 약속</option>
-              {data.passes.map((p) => <option key={p.pass_id} value={p.pass_id}>{p.business.name}{p.business.branch ? ` ${p.business.branch}` : ""}</option>)}
-            </select></div>
+          <div className="sj td-dd"><Dropdown label="어디에 쓸까요?" value={scope} disabled={!!busy} onChange={setScope}
+            options={[{ value: "global", label: "전체 약속" }, ...data.passes.map((p) => ({ value: p.pass_id, label: `${p.business.name}${p.business.branch ? ` ${p.business.branch}` : ""}` }))]} /></div>
           <div className="field mt-12"><label>종류</label><div className="seg" role="group" aria-label="기억 종류">
             {MEMORY_KINDS.map((k) => <button key={k.value} type="button" aria-pressed={kind === k.value} disabled={!!busy} onClick={() => setKind(k.value)}>{k.label}</button>)}</div></div>
           <div className="field mt-12"><label htmlFor="mem-content">내용</label>

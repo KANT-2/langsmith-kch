@@ -2,14 +2,17 @@
 
 - ``STTProvider`` / ``TTSProvider``: 갈아 끼울 수 있는 인터페이스
 - ``OpenAIVoiceProvider``: OPENAI_API_KEY가 있을 때 OpenAI 오디오 API를 쓴다
-  (전사: /v1/audio/transcriptions, 합성: /v1/audio/speech). 실패하면 stub으로 내려간다
-- ``StubVoiceProvider``: 키가 없거나 로컬·테스트용. 외부 패키지 없이 표준 라이브러리만 쓴다.
+  (전사: /v1/audio/transcriptions, 합성: /v1/audio/speech). 실패하면 ``VoiceProviderError``.
+  가짜 전사("안녕하세요")나 무음으로 대체하지 않는다 — 실패를 성공처럼 보이게 하지 않기 위해
+- ``StubVoiceProvider``: 키가 없을 때 로컬·테스트용. 운영(https)에서는 API가 503으로 막는다.
+  외부 패키지 없이 표준 라이브러리만 쓴다.
   업로드 바이트에 ``STUBTEXT:<문장>``이 있으면 그 문장을 전사 결과로 돌려주고,
   TTS는 짧은 무음 WAV를 만든다
 """
 
 from __future__ import annotations
 
+import http.client
 import json
 import re
 import secrets
@@ -23,6 +26,25 @@ from app.voice import audio
 
 STUB_TEXT_MARKER = re.compile(r"STUBTEXT:([^\x00\r\n]+)")
 DEFAULT_STUB_TRANSCRIPT = "안녕하세요"
+
+
+class VoiceProviderError(Exception):
+    """실제 STT·TTS 호출 실패. code는 stt_failed | tts_failed (API가 502로 돌려준다)."""
+
+    def __init__(self, code: str, cause: str) -> None:
+        super().__init__(f"{code}: {cause}")
+        self.code, self.cause = code, cause
+
+
+# 네트워크·HTTP 오류(HTTPError는 URLError), 끊긴 연결(OSError), 깨진 응답
+_CALL_ERRORS = (
+    urllib.error.URLError,
+    TimeoutError,
+    OSError,
+    http.client.HTTPException,
+    KeyError,
+    ValueError,
+)
 
 
 @dataclass
@@ -103,7 +125,7 @@ class StubVoiceProvider(STTProvider, TTSProvider):
 
 
 class OpenAIVoiceProvider(STTProvider, TTSProvider):
-    """OpenAI 오디오 API. 호출이 실패하면 StubVoiceProvider로 대체한다."""
+    """OpenAI 오디오 API. 호출이 실패하면 VoiceProviderError (stub으로 대체하지 않음)."""
 
     name = "openai"
     stt_endpoint = "https://api.openai.com/v1/audio/transcriptions"
@@ -118,7 +140,6 @@ class OpenAIVoiceProvider(STTProvider, TTSProvider):
         voice: str = "alloy",
         timeout_s: float = 60.0,
         opener: Any = None,
-        fallback: StubVoiceProvider | None = None,
     ) -> None:
         self.api_key = api_key
         self.stt_model = stt_model
@@ -126,7 +147,6 @@ class OpenAIVoiceProvider(STTProvider, TTSProvider):
         self.voice = voice
         self.timeout_s = timeout_s
         self._open = opener or urllib.request.urlopen
-        self.fallback = fallback or StubVoiceProvider()
 
     @staticmethod
     def _safe_filename(filename: str) -> str:
@@ -170,10 +190,9 @@ class OpenAIVoiceProvider(STTProvider, TTSProvider):
         )
         with self._open(req, timeout=self.timeout_s) as resp:  # noqa: S310
             payload = json.loads(resp.read().decode("utf-8"))
-        text = payload.get("text")
-        if not isinstance(text, str):
+        if not isinstance(payload, dict) or not isinstance(payload.get("text"), str):
             raise ValueError("transcript missing")
-        return text.strip()
+        return payload["text"].strip()
 
     def transcribe(
         self,
@@ -187,29 +206,14 @@ class OpenAIVoiceProvider(STTProvider, TTSProvider):
         fmt = family or audio.sniff_family(data) or "wav"
         try:
             text = self._transcribe_openai(data, content_type, filename, language)
-            return TranscriptionResult(
-                transcript=text,
-                duration_s=audio.estimate_duration_s(data, fmt, text),
-                provider=self.name,
-                language=language,
-            )
-        except (
-            urllib.error.URLError,
-            TimeoutError,
-            KeyError,
-            ValueError,
-            json.JSONDecodeError,
-        ) as e:
-            fb = self.fallback.transcribe(
-                data, content_type, filename, family=fmt, language=language
-            )
-            return TranscriptionResult(
-                transcript=fb.transcript,
-                duration_s=fb.duration_s,
-                provider=fb.provider,
-                language=fb.language,
-                warning=f"OpenAI STT 호출 실패({type(e).__name__}) — 스텁으로 대체",
-            )
+        except _CALL_ERRORS as e:
+            raise VoiceProviderError("stt_failed", type(e).__name__) from e
+        return TranscriptionResult(
+            transcript=text,
+            duration_s=audio.estimate_duration_s(data, fmt, text),
+            provider=self.name,
+            language=language,
+        )
 
     def synthesize(self, text: str, *, voice: str | None = None) -> SpeechResult:
         body = json.dumps(
@@ -234,21 +238,14 @@ class OpenAIVoiceProvider(STTProvider, TTSProvider):
                 data = resp.read()
             if not data:
                 raise ValueError("empty audio")
-            return SpeechResult(
-                audio=data,
-                content_type="audio/mpeg",
-                provider=self.name,
-                duration_s=audio.estimate_duration_s(data, "mp3", text),
-            )
-        except (urllib.error.URLError, TimeoutError, ValueError) as e:
-            fb = self.fallback.synthesize(text, voice=voice)
-            return SpeechResult(
-                audio=fb.audio,
-                content_type=fb.content_type,
-                provider=fb.provider,
-                duration_s=fb.duration_s,
-                warning=f"OpenAI TTS 호출 실패({type(e).__name__}) — 스텁으로 대체",
-            )
+        except _CALL_ERRORS as e:
+            raise VoiceProviderError("tts_failed", type(e).__name__) from e
+        return SpeechResult(
+            audio=data,
+            content_type="audio/mpeg",
+            provider=self.name,
+            duration_s=audio.estimate_duration_s(data, "mp3", text),
+        )
 
 
 def make_voice_provider(settings: Any) -> STTProvider & TTSProvider:

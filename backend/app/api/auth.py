@@ -14,7 +14,7 @@ import secrets
 from fastapi import APIRouter, Request, Response
 from fastapi.responses import JSONResponse, RedirectResponse
 
-from app.auth import OAuthError, make_provider
+from app.auth import OAuthError, make_provider, new_pkce_pair
 from app.config import get_settings
 from app.session import COOKIE
 
@@ -23,6 +23,13 @@ from .deps import Store
 router = APIRouter(prefix="/api", tags=["auth"])
 
 STATE_COOKIE = "kch_oauth_state"
+NOT_CONFIGURED = {"error": "oauth_not_configured", "detail": "로그인 설정이 아직 없어요"}
+
+
+def split_state_cookie(raw: str) -> tuple[str, str]:
+    """state 쿠키 = "<state>.<PKCE verifier>". 둘 다 token_urlsafe라 '.'이 들어가지 않는다."""
+    state, _, verifier = raw.partition(".")
+    return state, verifier
 
 
 def _base_url(request: Request) -> str:
@@ -64,12 +71,15 @@ def _clear_cookie(response: Response, key: str) -> None:
 
 @router.get("/auth/google/login")
 def google_login(request: Request):
-    """OAuth 동의 화면으로 보낸다. state는 HttpOnly 쿠키에 둔다 (CSRF 방지)."""
-    state = secrets.token_urlsafe(24)
+    """OAuth 동의 화면으로 보낸다. state·PKCE verifier는 HttpOnly 쿠키에 (CSRF·코드 주입 방지)."""
     provider = _provider(request)
-    url = provider.authorization_url(state, _callback_url(request))
+    if not getattr(provider, "configured", True):
+        return JSONResponse(NOT_CONFIGURED, status_code=503)
+    state = secrets.token_urlsafe(24)
+    verifier, challenge = new_pkce_pair()
+    url = provider.authorization_url(state, _callback_url(request), challenge)
     response = RedirectResponse(url, status_code=302)
-    _set_cookie(response, STATE_COOKIE, state, max_age=600)
+    _set_cookie(response, STATE_COOKIE, f"{state}.{verifier}", max_age=600)
     return response
 
 
@@ -82,8 +92,14 @@ def google_callback(request: Request):
             {"error": "oauth_denied", "detail": f"로그인이 취소됐거나 거부됐어요: {err}"},
             status_code=400,
         )
-    state, cookie_state = q.get("state") or "", request.cookies.get(STATE_COOKIE) or ""
-    if not state or not cookie_state or not secrets.compare_digest(state, cookie_state):
+    state = q.get("state") or ""
+    cookie_state, verifier = split_state_cookie(request.cookies.get(STATE_COOKIE) or "")
+    if (
+        not state
+        or not cookie_state
+        or not verifier
+        or not secrets.compare_digest(state, cookie_state)
+    ):
         return JSONResponse(
             {"error": "invalid_state", "detail": "로그인 요청이 만료됐거나 올바르지 않아요"},
             status_code=400,
@@ -94,8 +110,10 @@ def google_callback(request: Request):
             {"error": "missing_code", "detail": "인가 코드가 없어요"}, status_code=400
         )
     provider = _provider(request)
+    if not getattr(provider, "configured", True):
+        return JSONResponse(NOT_CONFIGURED, status_code=503)
     try:
-        identity = provider.exchange_code(code, _callback_url(request))
+        identity = provider.exchange_code(code, _callback_url(request), verifier)
     except OAuthError as e:
         return JSONResponse({"error": "oauth_failed", "detail": str(e)}, status_code=e.status)
 

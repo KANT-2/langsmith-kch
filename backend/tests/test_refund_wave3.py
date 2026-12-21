@@ -339,7 +339,9 @@ def test_branch_partial_records_amounts_keeps_n20_and_chases_remaining(client):
     # 남은 금액에 새 예정일 재등록 → 다시 점검 → 받으면 전체 해결
     plan = _plan(client, case["case_id"], "2027-01-10")
     assert plan["status"] == "waiting" and plan["checked_event_id"] is None
-    assert plan["expected_refund_amount"] == 920_000
+    # 최초 예상 환불액은 그대로, 누적 수령액·남은 금액도 유지 (12/21 P0 r2)
+    assert plan["expected_refund_amount"] == 1_920_000
+    assert plan["received_amount"] == 1_000_000 and plan["remaining_amount"] == 920_000
     assert [h["response"] for h in plan["history"]] == ["partial"]
     assert _tick_api(client, "2027-01-11T09:00:00+09:00")["count"] == 1
     assert len(_refund_inbox(client)) == 1

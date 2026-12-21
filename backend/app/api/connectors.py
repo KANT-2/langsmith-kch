@@ -20,6 +20,8 @@ import secrets
 from fastapi import APIRouter, Query, Request
 from fastapi.responses import JSONResponse, RedirectResponse
 
+from app.api.auth import split_state_cookie
+from app.auth import new_pkce_pair
 from app.config import get_settings
 from app.connectors import calendar as calendar_conn
 from app.connectors import drive as drive_conn
@@ -151,12 +153,15 @@ def connectors_status(request: Request, store: Store):
 
 @router.get("/connectors/google/connect")
 def google_connect(request: Request, store: Store):
-    """Google 동의 화면(키가 없으면 stub 콜백)으로 보낸다. state는 HttpOnly 쿠키에 둔다."""
-    state = secrets.token_urlsafe(24)
+    """Google 동의 화면(키가 없으면 stub 콜백)으로 보낸다. state·PKCE는 HttpOnly 쿠키에 둔다."""
     ws = _workspace(request)
-    url = ws.authorization_url(state, _callback_url(request))
+    if not getattr(ws, "configured", True):
+        return _err(503, "oauth_not_configured", "Google 연결 설정이 아직 없어요")
+    state = secrets.token_urlsafe(24)
+    verifier, challenge = new_pkce_pair()
+    url = ws.authorization_url(state, _callback_url(request), challenge)
     response = RedirectResponse(url, status_code=302)
-    _set_state_cookie(response, state)
+    _set_state_cookie(response, f"{state}.{verifier}")
     return response
 
 
@@ -168,15 +173,22 @@ def google_callback(request: Request, store: Store):
     if err := q.get("error"):
         return _err(400, "oauth_denied", f"연결이 취소됐거나 거부됐어요: {err}")
     state = q.get("state") or ""
-    cookie_state = request.cookies.get(STATE_COOKIE) or ""
-    if not state or not cookie_state or not secrets.compare_digest(state, cookie_state):
+    cookie_state, verifier = split_state_cookie(request.cookies.get(STATE_COOKIE) or "")
+    if (
+        not state
+        or not cookie_state
+        or not verifier
+        or not secrets.compare_digest(state, cookie_state)
+    ):
         return _err(400, "invalid_state", "연결 요청이 만료됐거나 올바르지 않아요")
     code = q.get("code")
     if not code:
         return _err(400, "missing_code", "인가 코드가 없어요")
     ws = _workspace(request)
+    if not getattr(ws, "configured", True):
+        return _err(503, "oauth_not_configured", "Google 연결 설정이 아직 없어요")
     try:
-        bundle = ws.exchange_code(code, _callback_url(request))
+        bundle = ws.exchange_code(code, _callback_url(request), verifier)
     except WorkspaceError as e:
         return _err(e.status, e.code, str(e))
     tokens.save_token(store, "google", bundle, tokens.connector_key(settings))

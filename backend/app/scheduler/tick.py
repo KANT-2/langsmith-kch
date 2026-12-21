@@ -323,7 +323,8 @@ def run_tick(
         try:
             rep = tick_store(store, as_of=as_of, replay_id=replay_id, now=now)
         except Exception as e:  # 한 세션의 오류가 다른 사용자 tick을 막지 않는다
-            log.exception("tick 실패: %s", sid)
+            # 게스트 세션 ID는 쿠키 값이라 로그에는 앞부분만 남긴다
+            log.exception("tick 실패: %s…", sid[:6])
             rep = {"error": type(e).__name__}
         rep["session_id"] = sid
         details.append(rep)

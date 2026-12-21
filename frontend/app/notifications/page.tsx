@@ -56,13 +56,16 @@ export default function Notifications() {
         <span className="end" style={{ flexDirection: "column", alignItems: "flex-end", gap: 8 }}>
           <button type="button" className="btn xs sec" disabled={!!busy} aria-label={`${n.title} 7일 미루기`} onClick={() => snooze(n)}>{busy === `s-${n.notification_id}` ? "미루는 중…" : "7일 미루기"}</button>
         </span>
-      </div>)}</div> : <div className="state"><Face k="E11" /><h2>알림이 없어요</h2><p>알릴 일이 생기면 여기에 모아 둘게요. 조용히 지나간 일은 처리 기록에 남아요.</p></div>}
+      </div>)}</div> : <div className="state"><Face k="E11" /><h2>알림이 없어요</h2><p>알릴 일이 생기면 여기에 모아 둘게요.<br />조용히 지나간 일은 처리 기록에 남아요.</p></div>}
       {data.snoozed.length > 0 && <>
         <p className="cap" style={{ fontWeight: 700, margin: "24px 4px 8px" }}>미뤄 둔 알림 {data.snoozed.length}개</p>
         <div className="set">{data.snoozed.map((s) => <div key={s.notification_id} className="sr2"><span className="tx"><b>{s.title ?? "미뤄 둔 알림"}</b><span>{untilLabel(s.defer_until)} 숨겨 둠</span></span>
           <button type="button" className="btn xs sec" disabled={!!busy} onClick={() => unsnooze(s)}>{busy === `u-${s.notification_id}` ? "되돌리는 중…" : "다시 보기"}</button></div>)}</div>
       </>}
-      <Link className="agent-strip mt-16" href="/records"><TdIcon name="help" /><span><b>왜 이 알림을 보냈는지</b> 처리 기록에서 판단 근거를 볼 수 있어요</span><TdIcon name="right" /></Link>
+      {/* 알림이 0개면 "왜 이 알림을…"이 맞지 않아서, 조용히 지나간 일을 보러 가는 말로 바꿔요 */}
+      <Link className="agent-strip mt-16" href="/records"><TdIcon name={data.items.length ? "help" : "record"} /><span>{data.items.length
+        ? <><b>왜 이 알림을 보냈는지</b> 처리 기록에서 판단 근거를 볼 수 있어요</>
+        : <><b>조용히 지나간 일 보기</b> 알리지 않은 판단도 처리 기록에 남아 있어요</>}</span><TdIcon name="right" /></Link>
     </>}
   </ProductShell>;
 }

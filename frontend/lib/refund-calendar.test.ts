@@ -39,10 +39,11 @@ test("later sits on the re-ask day, not the promised day", () => {
 });
 
 test("partial refund then a new date: remaining amount moves to the new day, old day stays as prior", () => {
-  // 서버(PUT refund-plan): 일부 수령 뒤 새 예정일 → status waiting, received/remaining 유지, expected_refund_amount = remaining, history에 이전 응답.
+  // #68 (PUT refund-plan): 일부 수령 뒤 새 예정일 → status waiting, expected_refund_amount=최초 예상액(600,000) 유지,
+  // received_amount=누적 수령액(200,000), remaining_amount=최초−누적(400,000), history에 회차별 수령액·누적.
   const replanned = { ...base, expected_refund_on: "2026-12-28", status: "waiting", received_amount: 200000, remaining_amount: 400000,
-    expected_refund_amount: 400000, responded_at: "2026-12-11T01:00:00+00:00",
-    history: [{ response: "partial", at: "2026-12-11T01:00:00+00:00", expected_refund_on: "2026-12-10", received_amount: 200000, remaining_amount: 400000, snooze_until: null }] } as unknown as RefundCheck;
+    expected_refund_amount: 600000, responded_at: "2026-12-11T01:00:00+00:00",
+    history: [{ response: "partial", at: "2026-12-11T01:00:00+00:00", expected_refund_on: "2026-12-10", received_amount: 200000, remaining_amount: 400000, received_total: 200000, snooze_until: null }] } as unknown as RefundCheck;
   const out = calendarEntries([replanned]);
   const now = out.find((e) => e.kind !== "prior")!;
   assert.equal(now.date, "2026-12-28");

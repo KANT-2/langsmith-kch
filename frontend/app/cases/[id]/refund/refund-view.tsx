@@ -7,21 +7,23 @@ import { useState } from "react";
 import { ProductShell } from "@/components/product-shell";
 import { Failed, Loading, useAction, useServer } from "@/components/td/state";
 import { Chip, Guard, Hdr, Kv, man } from "@/components/td/ui";
-import { api, ApiError, errorMessage, getCase, wave, type RefundCheck, type RefundReply } from "@/lib/api";
-import { REPLY_LABEL, partialProblem, refundView } from "@/lib/refund";
+import { api, ApiError, errorMessage, getCase, v15, wave, type RefundCheck, type RefundReply } from "@/lib/api";
+import { NOT_ADDITIVE_NOTE, REPLY_LABEL, latestSuccessor, partialProblem, refundAmounts, refundViewFor } from "@/lib/refund";
 import type { Case, Pass } from "@/lib/types";
 
-type Data = { c: Case | null; plan: RefundCheck | null; pass?: Pass };
+type Data = { c: Case | null; plan: RefundCheck | null; pass?: Pass; successor: string | null };
 
 export function RefundScreen({ id }: { id: string }) {
   const { data, setData, error, reload } = useServer<Data>(async (signal) => {
-    const [c, plan, passes] = await Promise.all([
+    const [c, plan, passes, cases] = await Promise.all([
       getCase(id, signal),
       // 사건이 없으면 getCase가 404로 알려 줘요. 여기 404는 "예정일을 아직 안 적음"이에요.
       wave.refundPlan(id, signal).catch((e) => { if (e instanceof ApiError && e.status === 404) return null; throw e; }),
       api.passes(signal).catch(() => [] as Pass[]),
+      // 정정 공지로 대체됐는지 보려고 사건 목록도 읽어요. 못 읽으면 대체 여부만 모르는 채로 보여요.
+      v15.cases(signal).catch(() => [] as Case[]),
     ]);
-    return { c, plan, pass: passes.find((p) => p.pass_id === c?.pass_id) };
+    return { c, plan, pass: passes.find((p) => p.pass_id === c?.pass_id), successor: latestSuccessor(id, cases) };
   });
   const { busy, run } = useAction();
   const [msg, setMsg] = useState("");
@@ -67,13 +69,15 @@ export function RefundScreen({ id }: { id: string }) {
   if (error) return shell(<Failed message={error} onRetry={reload} />);
   if (!data) return shell(<Loading>환불 확인을 불러오고 있어요.</Loading>);
   if (!data.c) return shell(<><Loading>사건을 아직 확인하고 있어요.</Loading><button type="button" className="btn ghost sm mt-12" onClick={reload}>다시 불러오기</button></>);
-  const c = data.c, plan = data.plan, v = refundView(plan);
+  const c = data.c, plan = data.plan, v = refundViewFor(plan, data.successor);
   const name = data.pass ? `${data.pass.business.name} ${data.pass.business.branch ?? ""}`.trim() : "이 이용권";
   if (c.decision !== "ACTION" && !plan) return shell(<>
     <Hdr face="E14" eyebrow="환불 확인" title="이 사건은 환불을 챙기지 않아요" sub="요청서를 준비한 사건에서만 환불 예정일을 적을 수 있어요." sm />
     <Link className="btn sec mt-16" href={`/cases/${encodeURIComponent(id)}`}>사건으로 돌아가기</Link>
   </>);
-  const problem = picked === "partial" ? partialProblem(amount, plan?.expected_refund_amount ?? null) : null;
+  // #68 계약: 일부 수령 뒤에는 남은 금액(remaining_amount)까지만 '이번에 받은 금액'으로 적을 수 있어요.
+  const partialLimit = plan?.remaining_amount ?? plan?.expected_refund_amount ?? null;
+  const problem = picked === "partial" ? partialProblem(amount, partialLimit) : null;
   const steps = v.stage === "not_received" || v.stage === "partial" ? plan?.next_steps_detail ?? [] : [];
   const today = new Date().toLocaleDateString("sv-SE", { timeZone: "Asia/Seoul" });
 
@@ -81,17 +85,19 @@ export function RefundScreen({ id }: { id: string }) {
     <Hdr face={v.resolved ? "E22" : v.stage === "asking" ? "E16" : "E07"} eyebrow={`환불 확인 · ${name}`} title={v.stage === "asking" ? "환불 받으셨나요?" : v.title} sub={v.sub} sm />
     {msg && <Guard icon="check">{msg}</Guard>}
     {fail && <div className="td-err mt-12" role="alert">{fail}</div>}
+    {data.successor && <Link className="btn pri sm mt-12" href={`/cases/${encodeURIComponent(data.successor)}/refund`}>최신 사건의 환불 확인으로</Link>}
 
     <div className={`card mt-16 ${v.tone === "amber" ? "amber" : v.tone === "coral" ? "coral" : v.tone === "forest" ? "mint" : ""}`}>
       <div className="row" style={{ gap: 6 }}>
-        <Chip tone={v.tone === "line" ? "line" : v.tone}>{v.resolved ? "해결 완료" : v.stage === "partial" ? "일부만 받음 · 진행 중" : v.stage === "none" ? "예정일 없음" : "진행 중"}</Chip>
+        <Chip tone={v.tone === "line" ? "line" : v.tone}>{v.resolved ? "해결 완료" : v.stage === "superseded" ? "정정으로 대체됨" : v.stage === "partial" ? "일부만 받음 · 진행 중" : v.stage === "none" ? "예정일 없음" : "진행 중"}</Chip>
         {plan && <Chip tone="line">예정일 {plan.expected_refund_on.replaceAll("-", ".")}</Chip>}
       </div>
       {plan && <div className="mt-12">
-        <Kv k="계약 기준 금액" v={man(plan.expected_refund_amount)} icon="coins" small="남은 수업 단순 환산 · 실제 환급액과 다를 수 있어요" />
-        {plan.received_amount != null && <Kv k="받은 금액" v={man(plan.received_amount)} icon="receive" />}
-        {plan.remaining_amount != null && plan.status !== "received" && <Kv k="아직 못 받은 금액" v={man(plan.remaining_amount)} icon="clock" />}
+        {/* 금액은 서버 값 그대로. 화면에서 더하거나 빼지 않아요 (lib/refund.ts refundAmounts). */}
+        {refundAmounts(plan).map((r) => <Kv key={r.key} k={r.label} v={typeof r.value === "number" ? man(r.value) : r.value}
+          icon={r.key === "received" ? "receive" : r.key === "remaining" ? "clock" : r.key === "next_due" ? "cal" : "coins"} small={r.small} />)}
       </div>}
+      {plan?.installment_dispute && <p className="help mt-8">{NOT_ADDITIVE_NOTE}</p>}
     </div>
 
     {v.canAnswer && <>
@@ -105,8 +111,9 @@ export function RefundScreen({ id }: { id: string }) {
           </button>)}
       </div>
       {picked === "partial" && <div className="card tight mt-12">
-        <div className="field"><label htmlFor="amt">지금까지 받은 금액 (합계)</label>
+        <div className="field"><label htmlFor="amt">이번에 받은 금액</label>
           <input id="amt" className="inp num" inputMode="numeric" placeholder="예: 300,000" value={amount} disabled={!!busy} onChange={(e) => setAmount(e.target.value)} /></div>
+        {plan?.history.some((h) => h.response === "partial") && <p className="help mt-8">지난번에 받은 금액은 빼고, 이번에 새로 들어온 금액만 적어 주세요.</p>}
         {amount && problem && <p className="help err mt-8" role="alert">{problem}</p>}
         <button type="button" className="btn pri sm mt-12" disabled={!!busy || !!problem} onClick={() => answer("partial")}>{busy === "partial" ? "기록하는 중…" : "일부 받은 금액 기록"}</button>
       </div>}
@@ -127,7 +134,7 @@ export function RefundScreen({ id }: { id: string }) {
         {open === s.kind && s.kind === "card_installment" && <div className="guard amber" style={{ width: "100%" }}><div>
           카드 할부로 결제했고 가게가 약속을 지키지 않으면, 카드사에 남은 할부금 청구를 멈춰 달라고(할부 항변) 요청할 수 있어요.
           {plan?.installment_dispute && <> 남은 할부 {plan.installment_dispute.remaining_count}회 · {man(plan.installment_dispute.remaining_amount)}{plan.installment_dispute.next_billing_on ? ` · 다음 청구 ${plan.installment_dispute.next_billing_on.replaceAll("-", ".")}` : ""}.</>}
-          {" "}카드사에는 직접 연락해 주세요. 저는 대신 연락하지 않아요.</div></div>}
+          {" "}{NOT_ADDITIVE_NOTE} 카드사에는 직접 연락해 주세요. 저는 대신 연락하지 않아요.</div></div>}
         {open === s.kind && s.kind === "consumer_agency" && <div className="guard" style={{ width: "100%" }}><div>
           1372 소비자상담센터에서 상담을 받을 수 있어요. 계약서·결제 내역·가게와 주고받은 기록을 준비하면 좋아요. 상담 신청은 직접 해 주세요.</div></div>}
       </div>)}</div>
@@ -146,7 +153,7 @@ export function RefundScreen({ id }: { id: string }) {
     {!!plan?.history.length && <>
       <p className="cap" style={{ fontWeight: 700, margin: "24px 4px 8px" }}>지난 답</p>
       <ul className="tl">{[...plan.history].reverse().map((h, i) => <li key={i}><span className={`dot ${h.response === "received" ? "done" : "hold"}`} /><div>
-        <b>{REPLY_LABEL[h.response]}{h.received_amount != null ? ` · 받은 금액 ${man(h.received_amount)}` : ""}</b>
+        <b>{REPLY_LABEL[h.response]}{h.received_amount != null ? ` · ${h.response === "partial" ? "이번에 받은 금액" : "받은 금액"} ${man(h.received_amount)}` : ""}{h.received_total != null ? ` · 누적 ${man(h.received_total)}` : ""}{h.response !== "received" && h.remaining_amount != null ? ` · 남은 ${man(h.remaining_amount)}` : ""}</b>
         <span>{new Date(h.at).toLocaleString("ko-KR", { timeZone: "Asia/Seoul" })}{h.expected_refund_on ? ` · 예정일 ${h.expected_refund_on.replaceAll("-", ".")}` : ""}</span></div></li>)}</ul>
     </>}
 

@@ -39,6 +39,7 @@ test("record labels hide decision codes", () => {
   assert.equal(recordDetail(tech), tech.message);
   assert.equal(recordLabel({ kind: "decided", message: "Personal 미실행 (모델 키 없음)" } as Log), "내 기억과 설정을 정해진 규칙으로 확인했어요");
   assert.equal(recordDetail({ kind: "decided", message: "ACTION: 준비" } as Log), null);
+  assert.equal(recordLabel({ kind: "decided", message: "H9 환불 확인: 일부만 받았어요 → 300,000원 받음" } as Log), "환불 확인 · 일부만 받았어요 · 300,000원 받음");
 });
 
 test("parallel reads share one session, expired approval is not replayed, DELETE supports 204", async t => {

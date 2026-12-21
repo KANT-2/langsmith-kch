@@ -12,6 +12,7 @@ from .provider import (
     OAuthProvider,
     StubOAuthProvider,
     make_provider,
+    new_pkce_pair,
 )
 
 __all__ = [
@@ -22,4 +23,5 @@ __all__ = [
     "StubOAuthProvider",
     "User",
     "make_provider",
+    "new_pkce_pair",
 ]

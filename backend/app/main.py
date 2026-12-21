@@ -1,7 +1,8 @@
 import os
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 
 from app.agents.main_agent import make_main_model
 from app.api import (
@@ -32,6 +33,7 @@ from app.auth import make_provider
 from app.bizstatus import get_provider as make_status_provider
 from app.config import get_settings
 from app.connectors.google import make_workspace_provider
+from app.connectors.tokens import ConnectorKeyMissing
 from app.graph.classify import make_classifier
 from app.graph.drafting import make_writer
 from app.graph.evidence import EvidenceFinder
@@ -50,6 +52,17 @@ if settings.langsmith_tracing and settings.langsmith_api_key:
     os.environ.setdefault("LANGSMITH_API_KEY", settings.langsmith_api_key)
     os.environ.setdefault("LANGSMITH_PROJECT", settings.langsmith_project)
 app = FastAPI(title="langsmith-kch")
+
+
+@app.exception_handler(ConnectorKeyMissing)
+def _connector_key_missing(_request: Request, _exc: ConnectorKeyMissing) -> JSONResponse:
+    """운영에서 암호화 키가 없으면 토큰을 저장·복호화하지 않고 503 (대체 키로 저장하지 않음)."""
+    return JSONResponse(
+        {"error": "connector_key_missing", "detail": "외부 연결 암호화 키가 설정되지 않았어요"},
+        status_code=503,
+    )
+
+
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.cors_origins,

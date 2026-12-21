@@ -71,6 +71,9 @@ services:
       # Wave 4: 음성 에이전트 · 외부 데이터 연결. 비우면 stub으로 돈다
       - key: VOICE_MAX_UPLOAD_BYTES
         value: "10485760"
+      # 세션마다 한 시간 창 음성 인식·브리핑(TTS) 호출 수 제한 (넘으면 429)
+      - key: VOICE_MAX_REQUESTS_PER_HOUR
+        value: "60"
       - key: AGENT_CHAT_MAX_REQUESTS_PER_HOUR
         value: "120"
       - key: AGENT_CHAT_MAX_TOKENS_PER_HOUR

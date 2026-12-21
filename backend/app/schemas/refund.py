@@ -64,8 +64,9 @@ class RefundResponseRecord(Schema):
     response: RefundCheckReply
     at: AwareDatetime
     expected_refund_on: date | None = None
-    received_amount: Won | None = Field(default=None, ge=0)
-    remaining_amount: Won | None = Field(default=None, ge=0)
+    received_amount: Won | None = Field(default=None, ge=0)  # 이번 응답에서 받은 금액 (회차별)
+    remaining_amount: Won | None = Field(default=None, ge=0)  # 이 응답 뒤 남은 금액
+    received_total: Won | None = Field(default=None, ge=0)  # 이 응답까지 받은 누적 금액
     snooze_until: date | None = None
 
 
@@ -86,9 +87,10 @@ class RefundCheck(Schema):
     next_steps: list[str] = []  # '아직 못 받았어요' 후속 조치 요약 (A12, 하위 호환)
     next_steps_detail: list[RefundFollowUp] = []  # A12/A13 구조화된 후속 조치
     installment_dispute: InstallmentDispute | None = None  # A13 남은 할부 정보
-    expected_refund_amount: Won | None = Field(default=None, ge=0)  # 계약 기준 남은 수업 금액
-    received_amount: Won | None = Field(default=None, ge=0)  # 실제로 받은 금액
-    remaining_amount: Won | None = Field(default=None, ge=0)  # 아직 받지 못한 금액
+    # 최초 예상 환불액 (계약 기준 남은 수업 금액). 새 예정일을 다시 잡아도 바꾸지 않는다
+    expected_refund_amount: Won | None = Field(default=None, ge=0)
+    received_amount: Won | None = Field(default=None, ge=0)  # 지금까지 받은 누적 금액
+    remaining_amount: Won | None = Field(default=None, ge=0)  # 최초 예상액 − 누적 수령액
     snooze_until: date | None = None  # '나중에' 3일 유예가 끝나는 날
     reask_count: int = Field(default=0, ge=0)  # '나중에' 이후 다시 물어본 횟수
     history: list[RefundResponseRecord] = []  # 지난 응답 이력 (새 예정일 등록 뒤에도 남음)

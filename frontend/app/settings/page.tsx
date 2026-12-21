@@ -9,8 +9,9 @@ import { ProductShell } from "@/components/product-shell";
 import { TdIcon } from "@/components/td/icon";
 import { Failed, Loading, useAction, useServer } from "@/components/td/state";
 import { Chip, Face, Guard } from "@/components/td/ui";
-import { ApiError, errorMessage, loginUrl, wave, type ConnectorStatus, type Me, type NotificationSettings, type PersonalProfile, type ProfilePatch } from "@/lib/api";
+import { ApiError, errorMessage, wave, type ConnectorStatus, type Me, type NotificationSettings, type PersonalProfile, type ProfilePatch } from "@/lib/api";
 import { BRAND } from "@/lib/brand";
+import { Dropdown } from "@/components/ui";
 import { TONES, formProblem, limitLabel, quietLabel, sameForm, toForm, type NotifyForm } from "@/lib/settings";
 
 type Data = { p: PersonalProfile; eff: NotificationSettings | null; me: Me | null; conn: ConnectorStatus | null };
@@ -106,18 +107,20 @@ export default function Settings() {
         <div className="field"><label htmlFor="qh-e">끝</label><input id="qh-e" type="time" className="inp" value={f.quiet.end} disabled={!!busy} onChange={(e) => setQuiet({ end: e.target.value })} /></div>
       </div>}
       <p className="help mt-8">조용한 시간에는 일반 알림을 아침으로 미뤄요. 운영 종료·환불 예정일 같은 위험 알림은 바로 보내요.</p>
-      <div className="field mt-16"><label htmlFor="lim">하루 알림 수 (일반 알림)</label>
-        <select id="lim" className="inp" value={f.limit} disabled={!!busy} onChange={(e) => setForm({ ...f, limit: Number(e.target.value) })}>
-          {Array.from({ length: 11 }, (_, n) => <option key={n} value={n}>{limitLabel(n)}</option>)}
-        </select></div>
+      {/* 브라우저 기본 목록 대신 디자인 시스템 드롭다운(열린 목록도 같은 모양) */}
+      <div className="sj td-dd mt-16"><Dropdown label="하루 알림 수 (일반 알림)" value={String(f.limit)} disabled={!!busy}
+        options={Array.from({ length: 11 }, (_, n) => ({ value: String(n), label: limitLabel(n) }))}
+        onChange={(v) => setForm({ ...f, limit: Number(v) })} /></div>
       {problem && <p className="help err mt-8" role="alert">{problem}</p>}
       <div className="btn-row mt-12">
         <button type="button" className="btn sec sm" disabled={!!busy || sameForm(f, saved)} onClick={() => setForm(null)}>되돌리기</button>
         <button type="button" className="btn pri sm" disabled={!!busy || !!problem || sameForm(f, saved)}
           onClick={() => save("notify", { default_tone: f.tone, quiet_hours: f.quiet, daily_notification_limit: f.limit }, "알림 설정을 저장했어요.")}>{busy === "notify" ? "저장 중…" : "알림 설정 저장"}</button>
       </div>
+      {/* 위에서 바꾼 값과 아래 '지금 적용 중'이 다르게 보일 때, 저장 전이라서 그렇다는 걸 알려요 */}
+      {!sameForm(f, saved) && <p className="help mt-8" role="status">아직 저장하지 않았어요. 저장하면 아래 ‘지금 적용 중’이 바뀌어요.</p>}
     </div>
-    {data.eff && <p className="cap mt-8" style={{ padding: "0 4px" }}>지금 적용 중 · {quietLabel(data.eff.effective.quiet_hours)} · {limitLabel(data.eff.effective.daily_notification_limit)}{overrides ? ` · 이용권별 설정 ${overrides}건은 따로 적용` : ""}</p>}
+    {data.eff && <p className="cap mt-12" style={{ padding: "0 4px", lineHeight: 1.6 }}>지금 적용 중 · {quietLabel(data.eff.effective.quiet_hours)} · {limitLabel(data.eff.effective.daily_notification_limit)}{overrides ? ` · 이용권별 설정 ${overrides}건은 따로 적용` : ""}</p>}
     <div className="set mt-12">{soon("알림 미리보기", "잠금화면 · 앱 안에서 어떻게 보이는지")}</div>
 
     {head("계정과 연결")}
@@ -125,14 +128,14 @@ export default function Settings() {
       <div className="sr2"><span className="tx"><b>{data.me?.authenticated ? `${data.me.user?.name ?? "로그인한 계정"}` : "게스트로 쓰는 중"}</b>
         <span>{data.me == null ? "계정 상태를 불러오지 못했어요." : data.me.authenticated ? `${data.me.user?.email ?? ""} · 로그아웃해도 기록은 계정에 남아요` : "브라우저를 닫거나 24시간이 지나면 기록이 사라져요."}</span></span>
         {data.me?.authenticated ? <button type="button" className="btn xs sec" disabled={!!busy} onClick={logout}>{busy === "logout" ? "로그아웃 중…" : "로그아웃"}</button>
-          : stub ? <Chip tone="line" sm>연결 안 됨</Chip> : data.me ? <a className="btn xs pri" href={loginUrl}>Google 로그인</a> : null}
+          : data.me ? <Link className="btn xs pri" href="/login">로그인</Link> : null}
       </div>
       <div className="sr2"><span className="tx"><b>Google 메일·캘린더·드라이브 (읽기 전용)</b>
         <span>{data.conn == null ? "연결 상태를 불러오지 못했어요." : google?.connected ? `연결됨 · ${google.needs_reauth ? "다시 로그인이 필요해요" : "공지 메일과 일정만 읽어요"}` : stub ? "연결 안 됨 · 서버에 Google 키가 없어 지금은 연결할 수 없어요" : "연결 안 됨"}</span></span>
         {google?.connected ? <button type="button" className="btn xs sec" disabled={!!busy} onClick={() => disconnect("google")}>{busy === "dc-google" ? "끊는 중…" : "연결 끊기"}</button> : <Chip tone="line" sm>연결 안 됨</Chip>}
       </div>
     </div>
-    {stub && !data.me?.authenticated && <p className="cap mt-8" style={{ padding: "0 4px" }}>로그인과 Google 연결은 서버에 Google 키를 넣어야 켜져요. 지금은 게스트로만 쓸 수 있어요.</p>}
+    {stub && !data.me?.authenticated && <p className="cap mt-8" style={{ padding: "0 4px" }}>카카오·Google 로그인과 Google 연결은 서버에 앱 키를 넣어야 켜져요. 지금은 데모 모드라 게스트로 쓸 수 있어요.</p>}
 
     {head(BRAND)}
     <div className="set">
