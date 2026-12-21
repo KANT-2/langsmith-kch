@@ -343,6 +343,50 @@ async def classify(st: State, config: RunnableConfig) -> State:
     return {"cls": cls, "impact": None, "changes": []}
 
 
+def _refund_update(d: Deps, st: State, n: Notice) -> State | None:
+    """S08-B-new: 기존 종료 사건에서 센터 접수 조건만 바뀌면 새 초안 없이 안내한다."""
+    store, pid = d.store, st["pass_id"]
+    with store.lock:
+        p = _pass(store, pid)
+        biz = f"{p.business.name} {p.business.branch or ''}".strip()
+        body = n.body.strip().removeprefix(biz).lstrip(":： ").rstrip(".。")
+        if not re.fullmatch(
+            r"환[급불]\s*(?:신청\s*)?접수\s*"
+            r"(?:창구가\s*변경(?:되었|됐)습니다|는\s*"
+            r"(?:1[0-2]|[1-9])월\s*(?:3[01]|[12]\d|[1-9])일까지\s*받습니다)",
+            body,
+        ):
+            return None
+        previous = store.relevant_notice_of(pid)
+        case = store.case_for_notice(pid, previous) if previous else None
+        resolved = p.resolved_routes()
+        if (
+            case is None
+            or case.decision != Decision.ACTION
+            or ReasonCode.CLOSURE_WITH_REMAINING not in case.reasons
+            or Route.BUSINESS not in case.routes
+            or Route.CARD_COMPANY not in resolved
+            or Route.BUSINESS in resolved
+            or p.is_settled()
+        ):
+            return None
+        if not store.is_latest_relevant(pid, n.notice_id):
+            return _finish(d, st, Decision.SILENT, [NEWER[0]], NEWER[1], classification=st["cls"])
+        # 접수 안내는 정정이 아니다. 기존 환불 장부를 대체하지 않는다.
+        store.set_relevant_notice(pid, n.notice_id)
+        _invalidate_pending(store, pid, n.notice_id)
+        return _finish(
+            d,
+            st,
+            Decision.ACTION,
+            [ReasonCode.CLOSURE_WITH_REMAINING],
+            "센터 환급 접수 안내가 새로 왔어요",
+            classification=st["cls"],
+            routes=[Route.BUSINESS],
+            checklist=["원문에서 접수 창구와 마감일을 확인해 주세요"],
+        )
+
+
 async def order(st: State, config: RunnableConfig) -> State:
     """관련 공지면 기준 공지를 갱신하고 대기 요청서를 무효로 한다 (S03)."""
     d, pass_id, notice_id = _deps(config), st["pass_id"], st["notice_id"]
@@ -350,6 +394,10 @@ async def order(st: State, config: RunnableConfig) -> State:
     n = _notice(store, notice_id)
     superseded: str | None = None
     correction = [ReasonCode.CORRECTION_RECEIVED] if n.corrects_notice_id else []
+    if not correction and cls.notice_type == NoticeType.OTHER:
+        update = _refund_update(d, st, n)
+        if update is not None:
+            return update
     uncertain = cls.notice_type in (NoticeType.CLOSURE, NoticeType.TRANSFER) and negated(
         n.body, cls.notice_type
     )
