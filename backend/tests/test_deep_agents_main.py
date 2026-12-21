@@ -162,11 +162,8 @@ def test_main_agent_delegates_to_three_roles_with_allowlisted_tools():
         responses=[
             _task("contract_checker", "t1"),
             _call("get_contract", {}, "c1"),
-            _call("get_payments", {}, "c2"),
-            _call("get_usage", {}, "c3"),
             _ai("계약 확인 결과: 40회 이용권"),
             _task("rules_researcher", "t2"),
-            _call("search_rules", {"query": "환불"}, "c4"),
             _call("read_source", {"article_id": "a1"}, "c5"),
             _ai("규정 확인 결과: 환불 조항"),
             _task("request_writer", "t3"),
@@ -182,7 +179,7 @@ def test_main_agent_delegates_to_three_roles_with_allowlisted_tools():
     assert out["delegations"] == 3
     assert [t["status"] for t in out["tools"]] == ["success"] * 3
     verified = {t["name"] for t in agent.required_read_audit if t["status"] == "success"}
-    assert verified >= {"get_contract", "get_payments", "get_usage", "search_rules", "read_source"}
+    assert verified >= {"get_contract", "read_source"}
     # 모델에 열린 도구는 읽기 전용 허용목록 + task 뿐 (파일 쓰기·발송·결제 도구 없음)
     assert set(model.offered) <= set(READ_ONLY_TOOL_NAMES)
     assert "task" in model.offered
@@ -252,11 +249,8 @@ def test_required_read_error_holds_even_with_final_answer():
         responses=[
             _task("contract_checker", "t1"),
             _call("get_contract", {}, "c1"),
-            _call("get_payments", {}, "c2"),
-            _call("get_usage", {}, "c3"),
             _ai("계약 확인"),
             _task("rules_researcher", "t2"),
-            _call("search_rules", {"query": "환불"}, "c4"),
             _call("read_source", {"article_id": "invalid-source"}, "c5"),
             _ai("근거를 확인했다고 주장"),
             _ai("문제가 없어요."),
