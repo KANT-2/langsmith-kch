@@ -22,8 +22,13 @@ class PushSubscriptionIn(Schema):
 
     @model_validator(mode="after")
     def _endpoint(self) -> "PushSubscriptionIn":
-        if not self.endpoint.startswith("https://"):
-            raise ValueError("endpoint는 https:// 주소여야 해요")
+        from app.notifications.endpoint_policy import PushEndpointRejected, check_push_endpoint
+
+        try:
+            check_push_endpoint(self.endpoint)
+        except PushEndpointRejected as e:
+            # 주소 자체는 오류 메시지·로그에 넣지 않는다 (구독 주소는 기기 식별자)
+            raise ValueError(f"브라우저 푸시 서비스 주소만 등록할 수 있어요 ({e})") from None
         return self
 
 

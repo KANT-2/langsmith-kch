@@ -16,6 +16,7 @@ from typing import Any, Protocol
 from app.approval.store import KST, now
 from app.notifications import catalog as cat
 from app.notifications import store as nstore
+from app.notifications.endpoint_policy import PushEndpointRejected, check_push_endpoint
 
 DEFAULT_SUBJECT = "mailto:admin@example.com"
 
@@ -37,6 +38,15 @@ class PushTransport(Protocol):
     def send(self, subscription: dict, payload: dict, vapid: VapidConfig) -> dict: ...
 
 
+def _no_redirect_session():
+    """리디렉트를 따라가지 않는 requests 세션 (허용 도메인 밖으로 끌려가지 않게)."""
+    import requests
+
+    session = requests.Session()
+    session.max_redirects = 0
+    return session
+
+
 class PyWebPushTransport:
     """pywebpush 기반 실제 발송. 네트워크·키 오류는 예외 대신 결과 dict로 돌려준다."""
 
@@ -54,6 +64,7 @@ class PyWebPushTransport:
         try:
             webpush(
                 subscription_info=info,
+                requests_session=_no_redirect_session(),
                 data=json.dumps(payload, ensure_ascii=False),
                 vapid_private_key=vapid.private_key,
                 vapid_claims={"sub": vapid.subject},
@@ -128,7 +139,13 @@ def send_notification(
     sent = failed = 0
     results = []
     for sub in subs:
-        res = transport.send(sub, payload, vapid)
+        try:
+            check_push_endpoint(str(sub.get("endpoint", "")))
+        except PushEndpointRejected as e:
+            # 정책 이전에 저장된 구독이라도 내부 주소로는 보내지 않는다
+            res = {"ok": False, "status_code": None, "error": f"endpoint_rejected:{e}"}
+        else:
+            res = transport.send(sub, payload, vapid)
         ok = bool(res.get("ok"))
         results.append(
             {
