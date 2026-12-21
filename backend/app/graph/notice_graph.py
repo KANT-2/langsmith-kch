@@ -823,6 +823,7 @@ async def draft(st: State, config: RunnableConfig) -> State:
         citations=ev.all() if ev else [],
         facts=facts,
     )
+
     # 작성기(검사·재작성 포함)는 lock 밖에서. 실패하면 요청서 없이 HOLD → 승인·발송 불가 (S01-V06)
     async def goal_writer(writer_input: RequestWriterInput):
         result = await write(d.writer, writer_input)
@@ -831,8 +832,7 @@ async def draft(st: State, config: RunnableConfig) -> State:
             suffix = {
                 "continue_using": "남은 이용 횟수와 기한, 예약 가능 조건을 우선 확인 부탁드립니다.",
                 "want_to_end": (
-                    "이용 종료 선택 가능 여부와 환급 조건 및 절차를 "
-                    "우선 확인 부탁드립니다."
+                    "이용 종료 선택 가능 여부와 환급 조건 및 절차를 우선 확인 부탁드립니다."
                 ),
             }.get(goal)
             if suffix:
