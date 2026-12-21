@@ -402,6 +402,7 @@ def test_no_model_key_falls_back_to_deterministic_policy():
         notice_body="가격 안내입니다.",
         notice_type=NoticeType.OTHER,
         remaining_sessions=32,
+        verified_source=True,
         impact_confirmed=False,
         correction=False,
         previous_artifact=False,
