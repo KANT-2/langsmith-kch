@@ -22,7 +22,7 @@ class NoticeIn(BaseModel):
     branch_text: str | None = None
     corrects_notice_id: str | None = None
     received_at: datetime | None = None
-    # 기존 수동 입력은 호환 유지, 문자 채널은 출처 미지정 시 SMS로 분류한다.
+    # 출처 미지정 수동 입력은 미확인으로 보류한다.
     source_trust: SourceTrust | None = None
 
 
@@ -59,7 +59,13 @@ def post_notice(
             body=data.body,
             corrects_notice_id=data.corrects_notice_id,
             source_trust=data.source_trust
-            or (SourceTrust.SMS if data.channel is NoticeChannel.SMS else SourceTrust.OFFICIAL),
+            or (
+                SourceTrust.SMS
+                if data.channel is NoticeChannel.SMS
+                else SourceTrust.OFFICIAL
+                if data.channel is NoticeChannel.REPLAY
+                else SourceTrust.COMMUNITY
+            ),
         )
         case_id = store.accept_notice(notice, data.pass_id)
     background.add_task(
