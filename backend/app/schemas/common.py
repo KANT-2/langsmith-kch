@@ -88,6 +88,8 @@ class ReasonCode(StrEnum):
     # ACTION
     SUSPENSION_AFFECTS_AGREEMENT = "suspension_affects_agreement"  # 휴업이 이용에 영향 (근거 필요)
     SUCCESSION_NOTICE = "succession_notice"  # 양도·승계 공지 (근거 필요)
+    # 공식 공지로 이용 기한이 줄어 남은 횟수에 영향 (근거 필요, 12/21 정책 2)
+    EXPIRY_SHORTENED = "expiry_shortened"
 
 
 class Route(StrEnum):

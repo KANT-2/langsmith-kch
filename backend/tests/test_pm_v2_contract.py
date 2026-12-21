@@ -170,9 +170,12 @@ def test_manual_notice_without_source_holds_missing_notice_source(client):
 
 def test_manual_notice_with_selected_source_reaches_action_without_weakening_hold(client):
     # 프런트가 사용자가 고른 출처를 그대로 보내면(manual + source_trust) 서버가 그 신뢰로 판단한다
-    for i, trust in enumerate(("official", "sms")):
-        body = CLOSURE if i == 0 else CLOSURE + " 추가 안내입니다."
-        case = notice(client, body=body, channel="manual", source_trust=trust)["case"]
+    # 출처마다 다른 이용권으로 본다. 같은 이용권에서 공식 공지 뒤에 온 공유 문자는
+    # 12/21 정책 3에 따라 공식 사건을 바꾸지 않고 HOLD (tests/test_notice_policy_1221.py)
+    for pass_id, trust in (("pass-a", "official"), ("pass-b", "sms")):
+        case = notice(client, body=CLOSURE, pass_id=pass_id, channel="manual", source_trust=trust)[
+            "case"
+        ]
         assert case["decision"] == "ACTION"
         assert case["draft_ids"]
         assert client.get("/api/outbox").json() == []

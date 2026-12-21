@@ -37,6 +37,8 @@ _FALLBACK_CATEGORY = {
     "transfer": "succession",
     "other": "unrelated",
     "rumor": "uncertain",
+    # 이용 기한 단축(그래프가 영향을 확인한 경우만): 이용 조건이 바뀌는 공지로 본다 (12/21 정책 2)
+    "expiry": "temporary_closure",
 }
 
 

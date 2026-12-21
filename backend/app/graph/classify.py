@@ -10,6 +10,7 @@
 import logging
 import re
 from collections.abc import Awaitable, Callable
+from datetime import date
 from enum import StrEnum
 from typing import Any
 
@@ -443,3 +444,56 @@ def make_classifier(api_key: str, model: str) -> Classifier:
 
     llm = ChatOpenAI(model=model, api_key=api_key, temperature=0, timeout=20, max_retries=1)
     return LLMClassifier(llm.with_structured_output(NoticeClassification))
+
+
+# ---- 공지 날짜·기한 단축 (12/21 나경님 판단 정책 1·2) ----
+_FULL_DATE = re.compile(r"(20\d{2})\s*(?:년|[.\-/])\s*(\d{1,2})\s*(?:월|[.\-/])\s*(\d{1,2})\s*일?")
+_MONTH_DAY = re.compile(r"(?<!\d)(\d{1,2})\s*월\s*(\d{1,2})\s*일")
+_EXPIRY_WORD = (
+    r"(?:유효\s*기간|이용권\s*기한|이용\s*기한|이용\s*기간|사용\s*기한|사용\s*기간|만료일)"
+)
+_EXPIRY_SHORT = re.compile(
+    _EXPIRY_WORD + r"[^.\n]{0,30}?(?:단축|앞당|줄어|줄입|줄이)"
+    r"|(?:단축|앞당)[^.\n]{0,15}?" + _EXPIRY_WORD
+)
+
+
+def explicit_dates(body: str) -> list[date]:
+    """연도까지 적힌 날짜만 (예: 2024년 3월 1일, 2024.03.01). 연도를 추측하지 않는다."""
+    out = []
+    for y, m, d in _FULL_DATE.findall(body):
+        try:
+            out.append(date(int(y), int(m), int(d)))
+        except ValueError:
+            continue
+    return out
+
+
+_EXPIRY_NOT = re.compile(r"^[^.\n]{0,12}?(?:없|않|아닙|아니)")
+
+
+def expiry_shortened(body: str) -> bool:
+    """이용권 유효기간·이용 기한을 줄인다는 공지인가 ('유효기간이 12월 31일로 단축됩니다').
+
+    바로 뒤에 '없습니다'·'않습니다'가 오면 줄인다는 공지로 보지 않는다.
+    """
+    return any(not _EXPIRY_NOT.search(body[m.end() :]) for m in _EXPIRY_SHORT.finditer(body))
+
+
+def shortened_until(body: str, received: date) -> date | None:
+    """단축된 새 기한. 연도가 있으면 그대로, 월·일만 있으면 받은 날 기준으로 가장 가까운 앞날."""
+    full = explicit_dates(body)
+    if full:
+        return min(full)
+    for m, d in _MONTH_DAY.findall(body):
+        try:
+            got = date(received.year, int(m), int(d))
+        except ValueError:
+            continue
+        if got < received:
+            try:
+                got = date(received.year + 1, int(m), int(d))
+            except ValueError:
+                continue
+        return got
+    return None

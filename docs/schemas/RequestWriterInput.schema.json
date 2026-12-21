@@ -676,7 +676,8 @@
         "impact_unknown",
         "evidence_conflict",
         "suspension_affects_agreement",
-        "succession_notice"
+        "succession_notice",
+        "expiry_shortened"
       ],
       "title": "ReasonCode",
       "type": "string"
