@@ -85,7 +85,7 @@ uv run python scripts/law_lookup.py --help
 
 ```powershell
 uv pip install -r requirements-voice-local.txt
-uv run python scripts/voice_local_check.py --out ..\docs\pm\runs\1222\voice-local.json
+uv run python scripts/voice_local_check.py --out ..\docs\pm\runs\1222\voice_local
 # 생성된 wav를 직접 듣고 docs\voice\VOICE_COMPARISON.md 실기기 확인표에 기록
 ```
 
