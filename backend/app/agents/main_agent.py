@@ -247,11 +247,11 @@ def run_main_agent(
             run_name="main_agent", tags=["deep_agents", "main"], settings=settings
         )
     audit = getattr(agent, "required_read_audit", None)
-    if isinstance(audit, list):
-        audit.clear()  # Do not reuse proof of previous invocation.
     attempts = 0
     result: dict[str, Any] = {}
     while True:
+        if isinstance(audit, list):
+            audit.clear()  # Failed attempts cannot supply proof for a retry.
         attempts += 1
         try:
             budget.check_time()
@@ -282,13 +282,25 @@ def run_main_agent(
     text = final.content if final is not None and isinstance(final.content, str) else ""
     tools: list[dict[str, str]] = []
     delegations = 0
+    task_roles: dict[str, str] = {}
+    completed_roles: set[str] = set()
     for m in messages:
+        if isinstance(m, AIMessage):
+            for call in m.tool_calls:
+                call_id = call.get("id")
+                if call["name"] == "task" and call_id:
+                    role = call["args"].get("subagent_type")
+                    if isinstance(role, str) and role in ROLE_TOOLS:
+                        task_roles[call_id] = role
         if not isinstance(m, ToolMessage):
             continue
         name = m.name or ""
         tools.append({"name": name, "status": m.status})
-        if name == "task" and m.status != "error":
+        if name == "task" and m.status == "success":
             delegations += 1
+            role = task_roles.pop(m.tool_call_id, None)
+            if role:
+                completed_roles.add(role)
     if not text.strip():
         return {
             "answer": None,
@@ -300,7 +312,7 @@ def run_main_agent(
         }
     # Review success requires real tool execution evidence, not merely fluent text.
     # The host already checks money and verified legal citations; the agent must
-    # additionally read the contract and a primary source within the 12-call cap.
+    # additionally read the contract and a primary source within the review budget.
     observed_tool_results = audit if isinstance(audit, list) else tools
     failures = [t["name"] for t in observed_tool_results if t["status"] != "success"]
     required_reads = {"get_contract", "read_source"}
@@ -315,7 +327,7 @@ def run_main_agent(
             "failure": "required_read_failed" if failures else "required_read_missing",
             "plan": _hold_plan("필수 계약·법령 원문 조회를 확인하지 못했어요."),
         }
-    if delegations < 3:
+    if completed_roles != set(ROLE_TOOLS):
         return {
             "answer": None,
             "tools": tools,

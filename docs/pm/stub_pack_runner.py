@@ -266,6 +266,15 @@ def _ok(response,what):
     return response.json()
 
 
+def new_repayment_id(previous, current):
+    """HTTP 200 can also mean HOLD or duplicate. Never alias an old receipt."""
+    old = {row["repayment_id"] for row in previous}
+    added = [row["repayment_id"] for row in current if row["repayment_id"] not in old]
+    if len(added) > 1:
+        raise ValueError("multiple repayments for one operation")
+    return added[0] if added else None
+
+
 def _seed_loan(client,agreement,preference):
     """Create the fixture agreement through the routes and check the reached state."""
     interest=agreement.get("interest") or {}
@@ -280,6 +289,7 @@ def _seed_loan(client,agreement,preference):
         _ok(client.patch("/api/personal/profile",json={"default_tone":preference["default_tone"]}),
             "set default tone")
     ids={}
+    previous=[]
     for r in agreement.get("repayments",[]):
         if r.get("status")!="confirmed":
             raise SeedError("only confirmed seed repayments are supported")
@@ -287,7 +297,12 @@ def _seed_loan(client,agreement,preference):
             "amount":r["amount"],"on":r["on"],"evidence_ref":r["evidence_ref"],
             "principal_applied":r.get("principal_applied"),"interest_applied":r.get("interest_applied")}),
             "seed repayment "+r["repayment_id"])
-        ids[r["repayment_id"]]=got["loan"]["repayments"][-1]["repayment_id"]
+        current=got["loan"]["repayments"]
+        added=new_repayment_id(previous,current)
+        if not added:
+            raise SeedError("seed repayment was not recorded")
+        ids[r["repayment_id"]]=added
+        previous=current
     view=_ok(client.get(f"/api/loans/{loan_id}"),"read loan")
     loan=view["loan"]
     for key in ("status","terms_version","repayment_version","principal","due_on"):
@@ -371,9 +386,6 @@ def execute_loan(fixture,app,fixture_dir):
                     "principal_applied":args.get("principal_applied"),
                     "interest_applied":args.get("interest_applied")})
                 step["http_statuses"].append(r.status_code)
-                if r.status_code<400:
-                    symbol=args["evidence_ref"].removeprefix("receipt-")
-                    repayment_ids[symbol]=r.json()["loan"]["repayments"][-1]["repayment_id"]
             elif kind=="confirm_repayment":
                 snap=client.get(f"/api/loans/{loan_id}").json()["repayment_snapshot"]
                 r=client.post(f"/api/loans/{loan_id}/confirmations",json={
@@ -422,6 +434,14 @@ def execute_loan(fixture,app,fixture_dir):
             else:
                 raise ValueError("unsupported loan operation")
             after=_loan_snapshot(client)
+            if kind == "record_repayment":
+                prior = before["loans"][loan_id]
+                current = after["loans"][loan_id]
+                added = new_repayment_id(prior["loan"]["repayments"], current["loan"]["repayments"])
+                if added and r.is_success:
+                    repayment_ids[args["evidence_ref"].removeprefix("receipt-")] = added
+                step["repayment_added"] = added is not None
+                step["balance_changed"] = prior["balance"] != current["balance"]
             new,effects=_loan_effects(before,after,len(connects)-start)
             step["new_cases"]=[{"decision":r["case"]["decision"],"reasons":r["case"]["reasons"],
                                 "kind":r["meta"]["kind"],"recommendation":r["meta"].get("recommendation"),
@@ -430,8 +450,8 @@ def execute_loan(fixture,app,fixture_dir):
             # Separate visible inbox observations from legacy case-based card counts.
             # Do not use these diagnostics to relax the frozen acceptance contract.
             step["inbox_observation"]={
-                "added":[after["notifications"][k] for k in sorted(after["notifications"].keys()-before["notifications"].keys())],
-                "removed":sorted(before["notifications"].keys()-after["notifications"].keys()),
+                "added":len(after["notifications"].keys()-before["notifications"].keys()),
+                "removed":len(before["notifications"].keys()-after["notifications"].keys()),
                 "visible_total":len(after["notifications"]),
             }
             steps.append(step)
@@ -510,6 +530,17 @@ def loan_checks(case,observed):
     actual=loan_actual(case,observed)
     errors=compare(expected,actual)
     status,mismatches,missing=classify(errors)
+    for step in observed["steps"]:
+        decisions = {c["decision"] for c in step["new_cases"]}
+        conflict = any(c["decision"] == "HOLD" and "evidence_conflict" in c["reasons"]
+                       for c in step["new_cases"])
+        if (conflict or decisions == {"SILENT"}) and step["operation"] == "record_repayment":
+            if step.get("repayment_added") or step.get("balance_changed"):
+                mismatches.append("repayment_mutated_without_action")
+        if decisions == {"SILENT"} and step.get("inbox_observation", {}).get("added"):
+            mismatches.append("silent_notification")
+    if mismatches:
+        status = "fail"
     row={"status":status,"level":"stub/policy (loan routes)","checked":sorted(
              k[len("expected_"):] for k in expected if k.startswith("expected_")
              and expected[k] is not None and k!="expected_ui"),
@@ -517,6 +548,7 @@ def loan_checks(case,observed):
          "observed":{k:actual.get(k) for k in ("decision","reason","recommendation","delta",
                                                "total","sequence") if k in actual},
          "operations":[{"operation":s["operation"],"http_statuses":s["http_statuses"],
+                        **{k:s[k] for k in ("inbox_observation","repayment_added","balance_changed") if k in s},
                         "decisions":[(c["decision"],c["reasons"]) for c in s["new_cases"]]}
                        for s in observed["steps"]]}
     if missing:
@@ -541,7 +573,15 @@ def blocker_summary(rows, manifest_cases):
     blocked = [r for r in rows if r["status"] == "blocked"]
     by_capability = Counter(op for r in blocked for op in r.get("missing", []))
     by_owner = Counter(OWNER.get(op, DEFAULT_OWNER) for op in by_capability.elements())
+    failures = [r for r in rows if r["status"] == "fail"]
+    effects_only = sorted(
+        r["case_id"] for r in failures if r.get("mismatches") and not r.get("missing")
+        and all(e.startswith("delta.") and e.endswith(": unexpected effect") for e in r["mismatches"])
+    )
     return {
+        "undeclared_effect_only_failed": effects_only,
+        "other_failed": sorted(r["case_id"] for r in failures if r["case_id"] not in effects_only),
+        "mandatory_safety_counts": dict(Counter(r["status"] for r in rows if r["case_id"] in mandatory)),
         "blocked_cases": len(blocked),
         "by_missing_capability": dict(by_capability.most_common()),
         "capability_owner": {op: OWNER.get(op, DEFAULT_OWNER) for op in by_capability},
@@ -551,7 +591,9 @@ def blocker_summary(rows, manifest_cases):
             r["case_id"] for r in rows if r["status"] in ("fail", "execution_error")
             and r["case_id"] in mandatory
         ),
-        "acceptance_complete": not blocked and all(r["status"] == "pass" for r in rows),
+        "acceptance_complete": bool(rows) and len(rows) == len(manifest_cases)
+        and {r["case_id"] for r in rows} == {c["id"] for c in manifest_cases}
+        and all(r["status"] == "pass" for r in rows),
     }
 
 

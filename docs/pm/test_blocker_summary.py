@@ -7,6 +7,8 @@ from stub_pack_runner import (
     acceptance,
     blocker_summary,
     checks,
+    loan_checks,
+    new_repayment_id,
 )
 
 
@@ -26,6 +28,50 @@ class BlockerSummaryTests(unittest.TestCase):
         self.assertEqual(out["mandatory_safety_blocked"], ["S13"])
         self.assertEqual(out["mandatory_safety_failed"], ["S09"])
         self.assertFalse(out["acceptance_complete"])
+
+
+class LoanObservationTests(unittest.TestCase):
+    def test_hold_does_not_reuse_old_receipt(self):
+        old = [{"repayment_id": "old"}]
+        self.assertIsNone(new_repayment_id([], []))
+        self.assertIsNone(new_repayment_id(old, old))
+        self.assertEqual(new_repayment_id(old, [{"repayment_id": "new"}, *old]), "new")
+        with self.assertRaises(ValueError):
+            new_repayment_id([], [{"repayment_id": "new"}, *old])
+
+    def check_step(self, decision, added=False, changed=False, notifications=0):
+        step = {
+            "operation": "record_repayment", "http_statuses": [200],
+            "new_cases": [{"decision": decision, "reasons": ["evidence_conflict"],
+                           "recommendation": None, "checklist": []}],
+            "repayment_added": added, "balance_changed": changed,
+            "inbox_observation": {"added": notifications, "removed": 0, "visible_total": notifications},
+            "effects": {"hold_card": int(decision == "HOLD"), "stamp": 0, "draft_bundle": 0},
+        }
+        return loan_checks({"expected_decision": decision}, {
+            "steps": [step], "external_send_total": 0, "outbox_total": 0, "completed_total": 0,
+            "loan": {"status": "active", "due_on": None}, "balance": 100, "repayments": [],
+        })
+
+    def test_undeclared_effect_stays_failed(self):
+        row = self.check_step("HOLD", notifications=1)
+        self.assertEqual(row["status"], "fail")
+        self.assertEqual(row["operations"][0]["inbox_observation"]["added"], 1)
+        summary = blocker_summary([dict(row, case_id="a")], [{"id":"a","mandatory_safety":True}])
+        self.assertEqual(summary["undeclared_effect_only_failed"], ["a"])
+        self.assertEqual(summary["mandatory_safety_counts"], {"fail": 1})
+        self.assertFalse(summary["acceptance_complete"])
+
+    def test_conflict_mutations_and_silent_notifications_fail(self):
+        for arg in ("added", "changed"):
+            row = self.check_step("HOLD", **{arg: True})
+            self.assertIn("repayment_mutated_without_action", row["mismatches"])
+        self.assertIn("silent_notification", self.check_step("SILENT", notifications=1)["mismatches"])
+
+    def test_partial_inventory_is_incomplete(self):
+        self.assertFalse(blocker_summary([], [])["acceptance_complete"])
+        row = {"case_id":"a", "status":"pass"}
+        self.assertFalse(blocker_summary([row, row], [{"id":"a"}, {"id":"b"}])["acceptance_complete"])
 
 
 class AcceptanceExitTests(unittest.TestCase):

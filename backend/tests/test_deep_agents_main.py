@@ -192,6 +192,30 @@ def test_main_agent_delegates_to_three_roles_with_allowlisted_tools():
     }
 
 
+def test_duplicate_delegation_cannot_replace_missing_writer():
+    budget = ExecutionBudget(max_calls=18)
+    model = RecordingModel(
+        responses=[
+            _task("contract_checker", "t1"),
+            _call("get_contract", {}, "c1"),
+            _ai("계약 확인"),
+            _task("rules_researcher", "t2"),
+            _call("read_source", {"article_id": "a1"}, "c5"),
+            _ai("근거 확인"),
+            _task("contract_checker", "t3"),
+            _ai("계약 재확인"),
+            _ai("세 번 확인했어요."),
+        ]
+    )
+    agent = main_agent.build_main_agent(
+        model, _store(), "pass-a", budget=budget, searcher=FakeSearcher()
+    )
+    out = main_agent.run_main_agent(agent, "검토해 주세요", budget=budget)
+    assert out["delegations"] == 3
+    assert out["failure"] == "delegation_incomplete"
+    assert out["answer"] is None
+
+
 def test_subagent_tool_call_is_executed_inside_budget():
     store = _store()
     budget = ExecutionBudget()
