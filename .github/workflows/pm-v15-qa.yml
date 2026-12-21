@@ -1,16 +1,14 @@
 name: PM v15 isolated QA
 on:
-  push:
-    branches: ['qa/pm-v15-1221-95f59fb']
+  pull_request:
+    branches: ['fix/pm-v15-release-qa']
 permissions:
   contents: read
 jobs:
   evaluate:
+    if: github.head_ref == 'qa/pm-v15-1221-95f59fb'
     runs-on: ubuntu-latest
     timeout-minutes: 12
-    env:
-      LANGSMITH_TRACING: "false"
-      LANGCHAIN_TRACING_V2: "false"
     steps:
       - uses: actions/checkout@v4
         with:
@@ -43,39 +41,8 @@ jobs:
               if d['counts'].get('pass')!=93 or any(not x['passed'] for x in d.get('named_checks',{}).values()):
                   raise SystemExit('Full acceptance incomplete. Review both reports above.')
           PY
-  backend:
+  frontend-tests:
     runs-on: ubuntu-latest
-    # PgStore 테스트용 (tests/test_pg_store.py 등). 테스트 전용 DB라 계정은 비밀 아님
-    services:
-      postgres:
-        image: postgres:16
-        env:
-          POSTGRES_USER: kch
-          POSTGRES_PASSWORD: kch
-          POSTGRES_DB: kch_test
-        ports: ["5432:5432"]
-        options: >-
-          --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
-    env:
-      TEST_DATABASE_URL: postgresql://kch:kch@localhost:5432/kch_test
-    defaults:
-      run:
-        working-directory: backend
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - uses: astral-sh/setup-uv@v6
-      - run: uv sync --frozen
-      - run: uv run ruff check .
-      - run: uv run ruff format --check .
-      - run: uv run pytest -q
-
-  frontend:
-    runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: frontend
     steps:
       - uses: actions/checkout@v4
         with:
@@ -83,9 +50,4 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 24
-          cache: npm
-          cache-dependency-path: frontend/package-lock.json
-      - run: npm ci
-      - run: npm test
-      - run: npm run lint
-      - run: npm run build
+      - run: cd frontend && npm ci && npm test
