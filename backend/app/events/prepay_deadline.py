@@ -144,7 +144,7 @@ def _envelope(
 def _is_answered(p: Pass, sent_at: datetime) -> bool:
     """보낸 뒤에 해결 기록(환급 입금 등)이 생겼으면 답을 받은 것으로 본다."""
     for r in p.resolutions:
-        if r.recorded_at >= sent_at:
+        if r.recorded_at >= sent_at and r.settles_all:
             return True
     return False
 
@@ -168,7 +168,7 @@ def check_prepay_deadlines(
 
     passes·preferences: 이용권과 이용권 선호 (AgreementKind.PASS)
     cases·drafts: 진행 중 사건·요청서. 발송 후 7일 재확인에 쓴다
-    outbox: 모의 발송함 (draft_id → saved_at). saved_at을 발송 시각으로 본다
+    outbox: 모의 발송함 (draft_id → saved_at). 재생에서만 발송 시각으로 본다
     sent_by_draft: {'보냈어요'}로 기록한 발송 시각 (draft_id → aware datetime)
     answered_drafts: 답을 받은 요청서 ID (있으면 재확인을 만들지 않는다)
     replay_id: 시연·평가 재생이면 시나리오 ID. 실제 점검이면 None
@@ -228,7 +228,9 @@ def check_prepay_deadlines(
     }
 
     for d in sorted(drafts, key=lambda x: x.draft_id):
-        sent_at = outbox_sent.get(d.draft_id) or sent_manual.get(d.draft_id)
+        sent_at = sent_manual.get(d.draft_id)
+        if sent_at is None and replay_id is not None:
+            sent_at = outbox_sent.get(d.draft_id)
         if sent_at is None:
             continue
         if d.status in skipped_status:
