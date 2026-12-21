@@ -21,9 +21,20 @@ class EventKind(StrEnum):
     DEADLINE = "deadline"  # 상환 기한 도래 (기한 재생 포함)
     REPAYMENT = "repayment"  # 상환 기록·증빙 (source_ref = repayment_id)
     PASS_EXPIRY = "pass_expiry"  # 이용권 유효기간 도래 (능동 스캔, Wave 2)
+    # Wave 3 / 10 S17
+    PREPAY_FOLLOWUP = "prepay_followup"  # 요청서 발송 후 7일 미답변 재확인
+    PREPAY_REFUND_CHECK = "prepay_refund_check"  # 예정일 경과 + 입금 미확인 → 받으셨나요?
 
 
-PASS_EVENT_KINDS = frozenset({EventKind.NOTICE, EventKind.PASS_EXPIRY})
+# 이용권(Pass)에만 붙는 이벤트. 차용 이벤트(상환 기한 DEADLINE 포함)는 이용권에 붙지 않는다
+PASS_EVENT_KINDS = frozenset(
+    {
+        EventKind.NOTICE,
+        EventKind.PASS_EXPIRY,
+        EventKind.PREPAY_FOLLOWUP,
+        EventKind.PREPAY_REFUND_CHECK,
+    }
+)
 
 
 class SourceKind(StrEnum):

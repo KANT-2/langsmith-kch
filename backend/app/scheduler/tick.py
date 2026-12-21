@@ -20,6 +20,7 @@ from collections.abc import Callable
 from datetime import datetime, time, timedelta
 
 from app.events.deadline import KST, replay_key_prefix
+from app.events.prepay_followup import check_prepay_followups
 from app.loans import service as loans
 from app.schemas import (
     AgreementKind,
@@ -34,6 +35,8 @@ log = logging.getLogger(__name__)
 
 OWNER = loans.OWNER  # "me" — 세션 하나 = 사용자 한 명
 EVENTS = "events"
+PREPAY_FOLLOWUP_SEEN = "prepay_followup_seen"
+PASS_INTAKE = "pass_intake"
 PASS_EXPIRY_DEFAULT_OFFSETS = (7, 3, 0)
 
 
@@ -176,6 +179,62 @@ def check_notices(
     return out
 
 
+def check_prepay_followup_events(
+    store,
+    as_of: datetime,
+    *,
+    replay_id: str | None = None,
+    now: Callable[[], datetime] = loans.now,
+) -> list[EventEnvelope]:
+    """요청서 발송 후 7일 미답변 재확인 이벤트를 만든다 (store.lock 안)."""
+    from app.passes.refund_check import list_checks
+
+    seen = {doc_id for doc_id, _, _ in store.list_docs(PREPAY_FOLLOWUP_SEEN)}
+    before = set(seen)
+    drafts = [d for c in store.list_cases() for d in store.drafts_of(c)]
+    answered_cases = {c.case_id for c in list_checks(store) if c.responded_at is not None}
+    out = check_prepay_followups(
+        store.list_passes(),
+        store.list_cases(),
+        drafts,
+        store.list_outbox(),
+        as_of,
+        seen,
+        lambda: next_event_sequence(store),
+        answered_case_ids=answered_cases,
+        replay_id=replay_id,
+        now=now,
+    )
+    for ev in out:
+        _persist_event(store, ev)
+    for key in seen - before:
+        store.put_doc(PREPAY_FOLLOWUP_SEEN, key, {"seen": True})
+    return out
+
+
+def nudge_unfinished_intakes(
+    store, as_of: datetime, *, now: Callable[[], datetime] = loans.now
+) -> int:
+    """24시간 넘게 확정하지 않은 문서 인식 초안에 N03을 남긴다 (store.lock 안)."""
+    from app.notifications import emit
+
+    threshold = as_of - timedelta(hours=24)
+    created = 0
+    at = now()
+    for _doc_id, _version, body in store.list_docs(PASS_INTAKE):
+        if body.get("status") != "draft":
+            continue
+        try:
+            made = datetime.fromisoformat(str(body.get("created_at", "")))
+        except ValueError:
+            continue
+        if made.tzinfo is None:
+            made = made.replace(tzinfo=KST)
+        if made <= threshold and emit.emit_intake_nudge(store, body, at=at) is not None:
+            created += 1
+    return created
+
+
 def tick_store(
     store,
     *,
@@ -184,6 +243,8 @@ def tick_store(
     now: Callable[[], datetime] = loans.now,
 ) -> dict:
     """한 세션(저장소)의 통합 tick. store.lock 안에서 1·2·3 단계를 차례로 돌린다."""
+    from app.notifications import briefing as briefing_mod
+    from app.passes.refund_check import run_refund_checks
     from app.scheduler.router import route_pending
 
     as_of = as_of or now()
@@ -193,15 +254,31 @@ def tick_store(
         deadline_events, _rows = loans.run_deadline_tick(store, as_of, replay_id)
         expiry_events = check_pass_expiry(store, as_of, replay_id=replay_id, now=now)
         notice_events = check_notices(store, as_of, replay_id=replay_id, now=now)
+        refund_events = run_refund_checks(store, as_of=as_of, replay_id=replay_id, now_fn=now)
+        followup_events = check_prepay_followup_events(store, as_of, replay_id=replay_id, now=now)
+        intake_nudges = nudge_unfinished_intakes(store, as_of, now=now)
         routed = route_pending(store)
-    events_new = len(deadline_events) + len(expiry_events) + len(notice_events)
+        _briefing, briefing_saved = briefing_mod.save_weekly_briefing(
+            store, as_of=as_of, now_fn=now
+        )
+    events_new = (
+        len(deadline_events)
+        + len(expiry_events)
+        + len(notice_events)
+        + len(refund_events)
+        + len(followup_events)
+    )
     return {
         "deadlines_new": len(deadline_events),
         "pass_expiry_events": len(expiry_events),
         "notice_events": len(notice_events),
+        "refund_check_events": len(refund_events),
+        "prepay_followup_events": len(followup_events),
+        "intake_nudges_new": intake_nudges,
         "events_new": events_new,
         "events_scanned": routed["events_scanned"],
-        "notifications_new": routed["notifications_new"],
+        "notifications_new": routed["notifications_new"] + intake_nudges,
+        "weekly_briefing_saved": briefing_saved,
     }
 
 
@@ -226,6 +303,9 @@ def run_tick(
         "deadlines_new": 0,
         "pass_expiry_events": 0,
         "notice_events": 0,
+        "refund_check_events": 0,
+        "prepay_followup_events": 0,
+        "intake_nudges_new": 0,
         "events_new": 0,
         "notifications_new": 0,
     }

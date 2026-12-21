@@ -64,6 +64,13 @@ services:
       # (운영에서는 반드시 넣는다: Cron은 Authorization 대신 X-Internal-Tick-Token 헤더로 보낸다)
       - key: INTERNAL_TICK_TOKEN
         sync: false
+      # Wave 3: Web Push (VAPID). 비우면 발송하지 않고 인앱 알림함으로 폴백한다
+      - key: VAPID_PUBLIC_KEY
+        sync: false
+      - key: VAPID_PRIVATE_KEY
+        sync: false
+      - key: VAPID_SUBJECT
+        value: mailto:admin@example.com
 
 # Wave 2 Render Cron Job placeholder (B안을 쓸 때만 주석을 풀고 INTERNAL_TICK_TOKEN을 둘 다에 맞춘다)
 #  - type: cron

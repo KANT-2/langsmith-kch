@@ -6,6 +6,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.api import (
     approvals,
     auth,
+    briefings,
     cases,
     internal,
     loans,
@@ -16,6 +17,8 @@ from app.api import (
     personal,
     preferences,
     profile,
+    push,
+    refunds,
     session,
     stream,
 )
@@ -64,6 +67,9 @@ app.state.personal_model = make_personal_model(settings.openai_api_key, settings
 app.state.oauth_provider = make_provider(settings)
 # 문서 인식: OPENAI_API_KEY가 있으면 Vision, 없으면 규칙 추출 stub (app/passes/ocr.py)
 app.state.pass_parser = make_parser(settings)
+# Wave 3: 설정·Web Push transport (기본은 pywebpush, 테스트는 바꿔 끼운다)
+app.state.settings = settings
+app.state.push_transport = None
 # 스케줄러 실행기 + POST /api/internal/tick 토큰 (Wave 2). SCHEDULER_ENABLED일 때만 백그라운드 루프
 install_scheduler(app, settings)
 for r in (
@@ -71,11 +77,14 @@ for r in (
     auth.router,
     notices.router,
     cases.router,
+    refunds.router,  # GET /api/passes/refund-checks 가 /api/passes/{pass_id}보다 먼저
     passes.router,
     approvals.router,
     stream.router,
     loans.router,
     notifications.router,
+    push.router,
+    briefings.router,
     profile.router,
     personal.router,
     memory.router,

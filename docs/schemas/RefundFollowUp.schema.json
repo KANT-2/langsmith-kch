@@ -1,0 +1,47 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "A12 후속 조치 한 단계 (재요청 → 카드사 → 소비자 상담).",
+  "properties": {
+    "step": {
+      "minimum": 1,
+      "title": "Step",
+      "type": "integer"
+    },
+    "kind": {
+      "title": "Kind",
+      "type": "string"
+    },
+    "code": {
+      "title": "Code",
+      "type": "string"
+    },
+    "title": {
+      "title": "Title",
+      "type": "string"
+    },
+    "detail": {
+      "title": "Detail",
+      "type": "string"
+    },
+    "action": {
+      "title": "Action",
+      "type": "string"
+    },
+    "available": {
+      "default": true,
+      "title": "Available",
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "step",
+    "kind",
+    "code",
+    "title",
+    "detail",
+    "action"
+  ],
+  "title": "RefundFollowUp",
+  "type": "object"
+}

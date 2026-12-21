@@ -178,13 +178,13 @@ EventEnvelope를 `docs(kind="events")`에 영속 저장 ③ EventKind → Case/N
 |---|---|
 | 헤더 | `X-Internal-Tick-Token`(또는 `INTERNAL_TICK_TOKEN`). 서버 `INTERNAL_TICK_TOKEN`이 비어 있으면 헤더 없이 허용, 설정돼 있고 다르면 401 |
 | 본문(선택) | `{"as_of": "2026-12-21T09:00:00+09:00", "replay_id": null, "session_ids": null}` (`as_of`는 시간대 포함, 비우면 지금 KST) |
-| 성공 응답 | 200 `{"executed": true, "as_of", "replay_id", "sessions", "deadlines_new", "pass_expiry_events", "notice_events", "events_new", "notifications_new", "details": [{session_id, ...}]}` |
+| 성공 응답 | 200 `{"executed": true, "as_of", "replay_id", "sessions", "deadlines_new", "pass_expiry_events", "notice_events", "refund_check_events", "prepay_followup_events", "intake_nudges_new", "events_new", "notifications_new", "details": [{session_id, ...}]}` (Wave 3에서 환불 확인·7일 재확인·등록 초안·주간 브리핑 단계 추가) |
 | 중복 실행 방지 | 이미 도는 tick이 있으면 `{"executed": false, "reason": "busy"}`, Postgres advisory lock을 다른 인스턴스가 쥐고 있으면 `{"executed": false, "reason": "locked_elsewhere"}` (200) |
 | 멱등성 | 같은 `as_of`를 두 번 돌려도 중복 이벤트·알림 0건. `replay_id`를 주면 재생 이벤트는 실제 점검과 키가 분리된다 |
 
 - 이벤트는 `EventEnvelope` 모양 그대로 `docs(kind="events", doc_id=event_id)`에 남는다.
   새 `EventKind.PASS_EXPIRY`(이용권 유효기간 도래, `AgreementKind.PASS`) 추가 → `docs/schemas/EventEnvelope.schema.json` 갱신
-- `PASS_EXPIRY` 알림: `code: "PASS_EXPIRY"`, `kind: "info"`, `target: {"type": "pass", "pass_id"}`, 제목 "이용권 유효기간이 N일 남았어요"/"오늘 이용권 유효기간이 끝나요". 발송 시점은 pass_pref가 확인돼 있으면 그 설정(`reminder_days`·0), 없으면 D-7·D-3·D-0
+- `PASS_EXPIRY` 알림: 카탈로그 코드 `N09`(D-n, 제목 "우리 사이에 유효기간이 있대." · 본문 "{업체} 이용 기한까지 N일 남았어요.") / 기한 당일 `N10`("오늘이 마지막 날이에요" · "{업체} 이용 기한이 오늘까지예요."). `target: {"type": "pass", "pass_id"}`. 발송 시점은 pass_pref가 확인돼 있으면 그 설정(`reminder_days`·0), 없으면 D-7·D-3·D-0
 
 ### 알림함 연동
 
@@ -197,3 +197,81 @@ EventEnvelope를 `docs(kind="events")`에 영속 저장 ③ EventKind → Case/N
 - `app/agents/tools.py`: 읽기 전용 도구 `get_contract`, `get_payments`, `get_usage`, `get_preference`, `get_memories`, `get_profile`, `search_rules`, `read_source`, `draft_request`, `build_evidence_list`. 서버가 확인해 결속한 세션·이용권 값만 읽고, 기억은 확인된 것(`confirmed_at != None`, `active_memories`)만 돌려준다
 - Personal 통합(`graph/personal_step.py`, `graph/notice_graph.py`, `loans/service.py`): Wave 1 `PersonalProfile`·확인된 `pass_pref`/차용 선호·확인된 기억만 구조화된 사실로 판단 노드에 전달한다(미확인 기억·미확인 선호 goal은 제외). 모델 키가 없으면 결정형 정책(`personal_policy.py`/`personal_notice.py`)으로 폴백하고, 실행 실패·예산 초과는 `HOLD(execution_failed)`로 승격하며 판단 이유를 기록(`[차용 판단 이유]`, Personal note)에 남긴다
 - `OPENAI_API_KEY`·`LANGSMITH_API_KEY`가 있으면 `trace_config` 메타데이터(run_name·tags·pass_id·agreement_id·profile_version·preference_version·memory_count·model)가 붙는다
+
+## Wave 3 — 알림 50종·유예 큐·주간 브리핑·Web Push (09) · S17 환불 후속 완성 (10)
+
+### 알림 50종 카탈로그 (`app/notifications/catalog.py`)
+
+PM `떼돈_v1.5_PM반영.html`의 PUSH 표 N01–N50을 그대로 옮겼다. 각 항목은 코드·영역(선결제/차용)·상황·시점·우선순위 P0–P4·채널(인앱/인앱 우선/푸시/조건부/선택적)·제목/본문 템플릿·조건부 규칙·최소 간격(일)·분류(`risk`/`general`)를 갖는다. `risk`는 운영 종료(N20)·환불 신청 기한(N19)·환불 예정일 확인(N28)으로 조용한 시간·일일 한도 예외다.
+
+- 기존 코드 매핑: `HOLD → N24`, `PASS_EXPIRY → N09`(D-n) / `N10`(D0). N20·N28·N36·N37은 같은 코드
+- **지금 데이터로 발행하는 코드(16종)**: N01·N02·N03·N09·N10·N20·N23·N24·N25·N26·N27·N28·N29·N30·N36·N37
+  - N01/N02: `POST /api/passes`·문서 인식 confirm 직후 (빠진 정보가 있으면 N02)
+  - N03: 24시간 넘게 남은 문서 인식 초안 (스케줄러 tick)
+  - N09/N10: 이용권 유효기간 (스케줄러 tick의 PASS_EXPIRY 이벤트 → 카탈로그 코드)
+  - N20: 운영 종료 공지 ACTION · N23: 정정 공지 사건 · N24: 확인 필요(HOLD) · N25: 요청서 초안 준비(다른 ACTION·다시 요청서) · N26: 정정으로 초안 무효화
+  - N27: `PREPAY_FOLLOWUP`(요청서 발송 7일 미답변)
+  - N28: H9 환불 예정일 경과 · N29: 일부 환불 · N30: 환불·이용 완료
+  - N36/N37: 차용 상환 D-3/D0
+- `GET /api/notifications` 항목 모양(`notification_id`, `code`, `kind`, `title`, `body`, `target`, `created_at`, `read`)과 `{items, unread}` 계약은 그대로다. `?at=<ISO8601>`을 주면 그 시각 기준으로 `user_snooze` 중인 항목을 숨긴다
+- 정정·대체된 사건의 옛 N20·N28은 자동으로 빠진다. H9 '받았어요'(전체 해결)나 해결 기록이 생기면 그 이용권의 옛 공지·기한 알림(N20·N09·N10)도 알림함에서 빠진다
+
+### 유예/스누즈 영속 큐 · 알림 설정 · dispatch
+
+| 요청 | 성공 | 설명 |
+|---|---|---|
+| `POST /api/notifications/{id}/snooze` `{"reason": "user_snooze"\|"quiet_hours"\|"daily_limit", "days"?: 1–30, "until"?: ISO8601, "at"?: ISO8601}` | 200 `{notification_id, reason, defer_until, code, title, queued, duplicate}` | `user_snooze` 기본 7일(7일 안 재요청은 더 짧게 당기지 않음·중복 한 줄), `quiet_hours`는 조용한 시간 끝(아침) 또는 다음 조용한 시간 시작, `daily_limit`은 다음 브리핑(아침). 끝난 시각보다 이른 `until`은 422 `invalid_until` |
+| `DELETE /api/notifications/{id}/snooze` | 200 `{notification_id, cleared}` | 유예 취소 |
+| `GET /api/notifications/queue?at=` | 200 `{at, items, active, due}` | 영속 큐(docs kind `notif_defer`) 조회 |
+| `GET /api/notifications/settings` | 200 `{quiet_hours, daily_notification_limit, effective, profile_version}` | 기존 설정 문서 + 실제 적용값 요약 |
+| `PUT /api/notifications/settings` | 200 | 기존 알림 설정 문서 저장. Wave 1 `PersonalProfile`·`pass_pref`가 있으면 그쪽이 우선 |
+| `POST /api/notifications/dispatch` `{"at"?: ISO8601, "commit"?: true, "push"?: true}` | 200 `{at, quiet_hours, daily_notification_limit, overrides, sent_general_today, delivered[], held[], queue[], push[]}` | 아래 규칙으로 발송 판단 |
+
+dispatch 규칙 (`app/notifications/policy.py`):
+- 설정 우선순위: `pass_pref.quiet_hours`(그 이용권 알림) → `PersonalProfile.quiet_hours`·`daily_notification_limit` → 기존 `notif_settings` → 기본값(21–09, 하루 1회)
+- `risk` 알림은 조용한 시간·일일 한도를 건너뛰고 바로(`reason: risk_exempt`)
+- 일반 알림은 조용한 시간이면 `quiet_hours`(아침 9시로), 하루 한도를 채웠으면 `daily_limit`(다음 아침)로 미루고 `notif_defer` 큐에 남긴다
+- 같은 알림을 같은 날 또 보내지 않고(`already_sent`), 같은 코드·같은 대상은 카탈로그 `min_interval_days`(예: N09 7일) 안에 다시 보내지 않는다(`min_interval`, `defer_until`=마지막 발송+간격). 발송 기록은 docs kind `notif_delivery`
+- `commit=true`면 발송 기록·큐 저장, false면 계획만 돌려준다
+- 보낸 알림 중 카탈로그 채널이 인앱 전용이 아니면 Web Push를 시도한다. 키 미설정·구독 없음·발송 실패는 `push[].fallback: "in_app"`으로 표시하고 알림함 항목은 그대로 둔다
+
+### 주간 브리핑 (`GET /api/briefings/weekly?as_of=`)
+
+`as_of`가 속한 주(월요일~일요일, KST) 요약을 돌려준다. 응답: `{week_start, week_end, as_of, generated_at, summary, counts{deadlines,refunds_in_progress,refunds_waiting,refunds_received,refunds_partial,refunds_not_received,refunds_later,resolved,notifications_delivered}, deadlines[](pass_expiry·installment·refund_expected·loan_due), refunds{counts, items[]}, resolved{count, items[]}, notifications{delivered, risk, general}}`.
+- 스케줄러 tick은 같은 주 브리핑을 docs kind `weekly_briefing`(doc_id=월요일 날짜)에 주당 한 번 저장한다(`weekly_briefing_saved`)
+
+### Web Push (`app/api/push.py` · `app/notifications/push.py`)
+
+| 요청 | 성공 | 설명 |
+|---|---|---|
+| `GET /api/push/vapid-public-key` | 200 `{public_key, configured, subject}` | 키가 없으면 `configured:false` |
+| `POST /api/push/subscriptions` (브라우저 `PushSubscription.toJSON()`: `{endpoint, keys:{p256dh, auth}, expiration_time?, user_agent?}`) | 201 새 구독 / 200 같은 endpoint 갱신 | `subscription_id`는 endpoint 해시(`sub-…`). endpoint는 https만, 422 검증 |
+| `GET /api/push/subscriptions` | 200 `{items: [{subscription_id, endpoint, created_at, updated_at}]}` | 내 세션 구독 목록 |
+| `DELETE /api/push/subscriptions/{subscription_id}` | 200 `{subscription_id, deleted: true}` | 없으면 404 |
+
+- env: `VAPID_PUBLIC_KEY`(Application Server Key base64url) · `VAPID_PRIVATE_KEY`(PEM) · `VAPID_SUBJECT`(mailto:…). `uv run vapid --gen` / `uv run vapid --applicationServerKey`로 만든다
+- 발송은 pluggable transport(`PyWebPushTransport`는 `pywebpush` 사용). 404/410 구독은 지우고, 그 밖의 실패·키 미설정은 인앱 폴백. 발송 로그는 docs kind `push_log`
+
+### S17 환불 후속 완성 (`app/api/refunds.py` · `app/schemas/refund.py`)
+
+| 요청 | 성공 | 실패 / 규칙 |
+|---|---|---|
+| `PUT /api/cases/{case_id}/refund-plan` `{"expected_refund_on": "YYYY-MM-DD", "route"?: Route}` | 200 `RefundCheck` | 경로가 없는 사건 409 `not_refund_case`, 해결된 이용권·`received` 사건 409 `already_resolved`, 정정·대체 사건 409 `superseded`, 사건 경로가 아닌 `route` 422 `invalid_route`. `not_received`·`partial`·`later` 뒤에는 새 예정일 재등록 허용(이전 응답은 `history`에 보존) |
+| `GET /api/cases/{case_id}/refund-plan` | 200 `RefundCheck` | 기록 전 404 |
+| `POST /api/passes/refund-checks` `{"as_of"?: ISO8601, "replay_id"?: str}` | 200 `{as_of, count, events[], checks[{case_id, round, event_id}]}` | 예정일이 지나고 입금 확인이 없는 건(WAITING, 또는 `later` 유예 종료)에 `prepay_refund_check` 이벤트 생성. 정정·대체된 사건은 자동 제외하고 대기 중 확인을 새 사건으로 옮기거나 `superseded`로 접는다. 같은 키는 한 번만 |
+| `GET /api/passes/refund-checks` | 200 `{seen[], checks[]}` | 점검 키와 확인 문서 목록 |
+| `POST /api/cases/{case_id}/refund-check` `{"response": "received"\|"partial"\|"not_received"\|"later", "received_amount"?: int, "at"?: ISO8601}` | 200 `{case_id, pass_id, expected_refund_on, route, response, status, settles_all, silent_after, next_steps[], next_steps_detail[], installment_dispute, expected_refund_amount, received_amount, remaining_amount, snooze_until, responded_at, notifications[], catalog_codes[]}` | 아래 4분기 |
+| `POST /api/cases/{case_id}/re-request` | 201 새 `Draft` (`pending_approval`, `supersedes_draft_id`=보낸 초안) | 보낸 요청서가 없으면 409 `no_sent_draft`, 이미 다시 준비한 초안이 있으면 409 `pending_draft`(`draft_id`), 해결·대체 409 |
+
+H9 4분기:
+- **`received`** (네, 다 받았어요): `REFUND_RECEIVED`·`settles_all=true` 해결 기록, `status: "resolved"`·`silent_after: true`, `N30` 알림. 같은 이용권의 옛 N20·N28은 알림함에서 빠지고 이후 공지는 SILENT(`already_resolved`). 다시 눌러도 같은 결과
+- **`partial`** (일부만 받았어요, `received_amount` 필수): `settles_all=false`, `remaining_amount`=계약 기준 금액−받은 금액, `N29` 알림. 이용권은 해결되지 않고 N20은 남는다. 남은 금액에 새 예정일을 등록해 계속 챙길 수 있고, 이후 다 받으면 `received_amount`는 누적 합계·N30
+- **`not_received`** (아직 못 받았어요): `status: "follow_up"`, A12 후속 조치 `next_steps`(문자열 3단계) + `next_steps_detail`(구조화: `re_request` A12 · `card_installment` A13 · `consumer_agency` A12) + `installment_dispute`(남은 할부 회차·금액·다음 청구일) 저장. 새 예정일 재등록 허용. 같은 응답을 다시 보내면 `responded_at`을 덮어쓰지 않는다
+- **`later`** (잘 모르겠어요 · 나중에): `status: "snoozed"`, `snooze_until`=응답일+3일. N28은 숨고 그날(당일 포함) tick이 새 라운드 키(`…|r1`)로 다시 묻는다
+- 계약 기준 금액보다 큰 `partial` 금액은 422 `invalid_amount`
+- 정정·대체된 사건의 옛 N28·N20은 알림함에서 즉시 빠진다. 정정 사건에 환불 경로가 있으면 확인 문서를 새 사건으로 옮기고, 없으면 `superseded`로 접는다
+- `PREPAY_FOLLOWUP`: 모의 발송함에 저장된 요청서의 발송일(KST)+7일이 지나도록 답이 없으면(해결 기록·H9 응답·정정·해결 이용권 제외) tick이 이벤트를 만들고 알림함에 `N27`(\"가게 답변이 아직 없어요\")으로 보인다
+- `POST /api/cases/{case_id}/re-request`: 보낸 요청서(모의 발송함) 본문의 날짜(ISO·점·슬래시·한글 날짜)만 오늘(KST)로 바꿔 새 초안을 만든다. 본문에 날짜가 없으면 `요청일: YYYY-MM-DD`를 덧붙인다. N25 알림을 남기고 원래 보낸 초안은 모의 발송 기록으로 남는다
+
+### 스키마
+- `cd backend && uv run python -m app.schemas.export` 실행 (`RefundCheck`·`RefundFollowUp`·`RefundResponseRecord`·`PushSubscription` 추가, `EventEnvelope`에 `prepay_followup`·`prepay_refund_check` 이벤트 종류 추가). 프론트·API 클라이언트용 `docs/schemas/` 갱신

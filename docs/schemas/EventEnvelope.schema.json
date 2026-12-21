@@ -40,7 +40,9 @@
         "loan_response",
         "deadline",
         "repayment",
-        "pass_expiry"
+        "pass_expiry",
+        "prepay_followup",
+        "prepay_refund_check"
       ],
       "title": "EventKind",
       "type": "string"

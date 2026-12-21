@@ -128,11 +128,27 @@ def test_pass_expiry_notification_for_pass_with_expires_on():
     rep = tick.tick_store(store, as_of=D3)
     assert rep["pass_expiry_events"] == 1
     recs = nstore.list_notifications(store)
-    assert [(r.code, r.kind) for r in recs] == [("PASS_EXPIRY", "info")]
-    assert "3일" in recs[0].title and "2027-01-25" in recs[0].body
+    assert [(r.code, r.kind) for r in recs] == [("N09", "info")]
+    assert recs[0].title == "우리 사이에 유효기간이 있대."
+    assert "3일" in recs[0].body and "pass-a" in recs[0].target.values()
     assert recs[0].target == {"type": "pass", "pass_id": "pass-a"}
     # 취소된 이용권·해결된 이용권 수정본은 다시 알리지 않는다
     assert tick.tick_store(store, as_of=D3)["pass_expiry_events"] == 0
+
+
+def test_pass_expiry_on_d_day_uses_n10_catalog_code():
+    store = _store()
+    p = store.get_pass("pass-a")
+    store.save_pass(
+        p.model_copy(
+            update={"contract": p.contract.model_copy(update={"expires_on": date(2027, 1, 25)})}
+        )
+    )
+    rep = tick.tick_store(store, as_of=D0)
+    assert rep["pass_expiry_events"] == 1
+    rec = nstore.list_notifications(store)[0]
+    assert rec.code == "N10" and rec.title == "오늘이 마지막 날이에요"
+    assert "오늘까지" in rec.body
 
 
 def test_pass_pref_confirmed_controls_expiry_reminder_offsets():
@@ -182,7 +198,7 @@ def test_tick_runs_across_all_active_sessions_and_isolates_users():
     assert report["events_new"] == 2 and report["notifications_new"] == 2
     a_codes = [r.code for r in nstore.list_notifications(store_a)]
     b_codes = [r.code for r in nstore.list_notifications(store_b)]
-    assert a_codes == ["N36"] and b_codes == ["PASS_EXPIRY"]
+    assert a_codes == ["N36"] and b_codes == ["N09"]
     # 세션을 골라 실행할 수 있다
     only_b = tick.run_tick(reg, as_of=D0, session_ids=[sid_b])
     assert only_b["sessions"] == 1 and only_b["details"][0]["session_id"] == sid_b

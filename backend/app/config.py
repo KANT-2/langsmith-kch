@@ -81,6 +81,11 @@ class Settings(BaseSettings):
     # 여러 인스턴스가 동시에 tick을 호출해도 한 번만 돌게 하는 Postgres advisory lock 이름
     scheduler_pg_lock_key: str = "kch-scheduler-tick"
 
+    # Web Push (Wave 3 / 09). VAPID 키가 없으면 발송하지 않고 인앱 폴백
+    vapid_public_key: str = ""
+    vapid_private_key: str = ""
+    vapid_subject: str = "mailto:admin@example.com"
+
     @model_validator(mode="after")
     def _check_proxy(self) -> "Settings":
         import ipaddress

@@ -41,13 +41,17 @@ def test_rejected_all_drafts_hides_n20(client):
 
 def test_correction_keeps_only_latest(client):
     first = notice(client)
-    notice(
+    second = notice(
         client,
         body="정정합니다. 운영 종료는 취소되었습니다.",
         corrects_notice_id=first["notice_id"],
     )
-    ids = [i["target"]["case_id"] for i in _inbox(client)["items"]]
-    assert first["case_id"] not in ids and len(ids) <= 1
+    items = _inbox(client)["items"]
+    ids = [i["target"]["case_id"] for i in items]
+    # 옛 사건은 빠지고 새 정정 사건만 남는다 (N23 공지 정정 + N26 요청서 무효화)
+    assert first["case_id"] not in ids
+    assert all(cid == second["case_id"] for cid in ids)
+    assert sorted(i["code"] for i in items) == ["N23", "N26"]
 
 
 def test_n36_then_n37_and_off_and_completion(client):
@@ -91,4 +95,4 @@ def test_paid_claim_hold_is_confirm_only(client):
     loan_id = _loan(client)["loan"]["loan_id"]
     client.post(f"/api/loans/{loan_id}/responses", json={"choice": "paid_claim"})
     got = _inbox(client)["items"]
-    assert [(i["code"], i["kind"]) for i in got] == [("HOLD", "confirm")]
+    assert [(i["code"], i["kind"]) for i in got] == [("N24", "confirm")]

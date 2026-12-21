@@ -97,6 +97,15 @@ from .personal import (
     QuietHours,
     Tone,
 )
+from .push import PushKeys, PushSubscription, PushSubscriptionIn
+from .refund import (
+    InstallmentDispute,
+    RefundCheck,
+    RefundCheckReply,
+    RefundCheckStatus,
+    RefundFollowUp,
+    RefundResponseRecord,
+)
 from .writer import RequestWriterInput, RequestWriterOutput, WriterDraft
 
 EXPORTED_MODELS = [
@@ -124,6 +133,11 @@ EXPORTED_MODELS = [
     PassCreate,
     PassPatch,
     UsageRecordIn,
+    # Wave 3: 환불 후속 · Web Push
+    RefundCheck,
+    RefundResponseRecord,
+    RefundFollowUp,
+    PushSubscription,
 ]
 
 __all__ = [
@@ -197,8 +211,17 @@ __all__ = [
     "ProgressEvent",
     "ProgressStep",
     "ProvidedInfo",
+    "InstallmentDispute",
+    "PushKeys",
+    "PushSubscription",
+    "PushSubscriptionIn",
     "ReasonCode",
     "Record",
+    "RefundCheck",
+    "RefundCheckReply",
+    "RefundCheckStatus",
+    "RefundFollowUp",
+    "RefundResponseRecord",
     "RequestWriterInput",
     "RequestWriterOutput",
     "RecordKind",
