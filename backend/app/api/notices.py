@@ -23,7 +23,7 @@ class NoticeIn(BaseModel):
     branch_text: str | None = None
     corrects_notice_id: str | None = None
     received_at: datetime | None = None
-    # 기존 수동 입력은 호환 유지, 문자 채널은 출처 미지정 시 SMS로 분류한다.
+    # 출처 미지정 수동 입력은 미검증으로 처리한다. 문자 채널 기본값은 SMS.
     source_trust: SourceTrust | None = None
 
 
@@ -52,7 +52,9 @@ def post_notice(
             # 다른 세션·이용권 여부를 노출하지 않고, 접수와 무효화 전에 차단한다.
             raise HTTPException(404, "이 이용권에서 정정할 원래 공지를 찾지 못했어요.")
         trust = data.source_trust
-        if get_settings().production_mode and data.channel is NoticeChannel.MANUAL:
+        if data.channel is NoticeChannel.MANUAL and (
+            get_settings().production_mode or data.source_trust is None
+        ):
             # A pasted message cannot authenticate its own origin.
             trust = SourceTrust.COMMUNITY
         notice = Notice(
