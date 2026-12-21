@@ -142,7 +142,10 @@ def build_main_agent(
 
     if type(max_delegations) is not int or max_delegations < 0:
         raise ValueError("invalid delegation limit")
-    budget = budget if budget is not None else ExecutionBudget()
+    # Separate bounded review cap: 3 delegated roles and verified reads need more
+    # reservations than the generic 12-call personal check. Token/time ceilings
+    # remain unchanged; no model call is made when credentials are absent.
+    budget = budget if budget is not None else ExecutionBudget(max_calls=18)
     all_tools = (
         list(tools)
         if tools is not None
