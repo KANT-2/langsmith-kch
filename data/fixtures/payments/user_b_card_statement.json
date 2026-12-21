@@ -1,0 +1,26 @@
+{
+  "payment_history_id": "pay-b",
+  "pass_id": "pass-b",
+  "owner_id": "user-b",
+  "kind": "card_statement",
+  "card_label": "가상카드",
+  "merchant_text": "A필라테스 연남점",
+  "approved_on": "2026-09-20",
+  "approved_amount": 2400000,
+  "installment_months": 2,
+  "billings": [
+    {
+      "seq": 1,
+      "billed_on": "2026-10-25",
+      "amount": 1200000,
+      "status": "billed"
+    },
+    {
+      "seq": 2,
+      "billed_on": "2026-11-25",
+      "amount": 1200000,
+      "status": "billed"
+    }
+  ],
+  "note": "가상 데이터. 실제 카드사·사람 정보 없음"
+}

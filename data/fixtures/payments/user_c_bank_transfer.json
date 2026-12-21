@@ -1,0 +1,15 @@
+{
+  "payment_history_id": "pay-c",
+  "pass_id": "pass-c",
+  "owner_id": "user-c",
+  "kind": "bank_transfer",
+  "transfers": [
+    {
+      "transferred_on": "2026-09-20",
+      "amount": 2400000,
+      "to_text": "A필라테스 연남점 (가상 계좌)",
+      "evidence_ref": "transfer-capture-c1"
+    }
+  ],
+  "note": "가상 데이터. 실제 계좌번호 없음"
+}

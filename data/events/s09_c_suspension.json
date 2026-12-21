@@ -1,0 +1,47 @@
+{
+  "replay_id": "replay-s09-c",
+  "case_ids": [
+    "S09-C"
+  ],
+  "title": "S09-C 휴업: 영향 불명",
+  "expected_source": "team/feat/pm-personal-policy:docs/pm/expected_cases_v1_4.json",
+  "pm_expected": {
+    "S09-C": {
+      "decision": "HOLD",
+      "condition": "영향 불명"
+    }
+  },
+  "agreement_fixture": "data/fixtures/pass_user_a.json",
+  "sources": {
+    "notices": [
+      {
+        "notice_id": "n-s09-c",
+        "business_id": "biz-a-yeonnam",
+        "branch_text": "연남점",
+        "channel": "group_chat",
+        "received_at": "2026-12-16T09:00:00+09:00",
+        "body": "A필라테스 연남점 공지: 휴업합니다. 기존 예약과 이용 기한에 영향이 있는지는 아직 정해지지 않았습니다."
+      }
+    ]
+  },
+  "events": [
+    {
+      "event_id": "replay-s09-c-e1",
+      "owner_id": "user-a",
+      "ref": {
+        "kind": "pass",
+        "ref_id": "pass-a",
+        "owner_id": "user-a"
+      },
+      "kind": "notice",
+      "source_kind": "replay",
+      "source_ref": "n-s09-c",
+      "payload_hash": "sha256:d9e4a4dfa8939c86fcc184b1820081a6525579e74983567155533f98d91264a0",
+      "occurred_at": "2026-12-16T09:00:00+09:00",
+      "received_at": "2026-12-16T09:00:00+09:00",
+      "as_of": "2026-12-16T09:00:00+09:00",
+      "sequence": 1,
+      "replay_id": "replay-s09-c"
+    }
+  ]
+}

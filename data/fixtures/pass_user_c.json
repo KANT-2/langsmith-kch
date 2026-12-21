@@ -1,0 +1,49 @@
+{
+  "pass_id": "pass-c",
+  "member": {
+    "member_id": "user-c",
+    "display_name": "사용자 C"
+  },
+  "business": {
+    "business_id": "biz-a-yeonnam",
+    "name": "A필라테스",
+    "branch": "연남점"
+  },
+  "contract": {
+    "product_name": "40회 이용권",
+    "total_sessions": 40,
+    "price": 2400000,
+    "signed_on": "2026-09-20",
+    "prepayment_guarantee": "not_stated",
+    "clauses": [
+      {
+        "clause_id": "c3",
+        "title": "이용권 양도·승계",
+        "text": "(가상 계약서) 센터가 영업을 양도하는 경우 센터는 양도일 14일 전까지 회원에게 알린다. 회원은 승계 업체에서 계속 이용하거나 남은 이용료 환급을 선택할 수 있다."
+      },
+      {
+        "clause_id": "c7",
+        "title": "환불",
+        "text": "(가상 계약서) 센터 사정으로 수업을 제공할 수 없게 된 경우 센터는 (총 결제금액 ÷ 총 횟수) × 남은 횟수를 환급한다. 회원 사정으로 해지하는 경우의 공제는 소비자분쟁해결기준에 따른다."
+      },
+      {
+        "clause_id": "c9",
+        "title": "휴업",
+        "text": "(가상 계약서) 센터가 시설 공사 등으로 휴업하는 경우 7일 전까지 알린다. 횟수제 이용권은 남은 횟수가 그대로 유지된다."
+      }
+    ],
+    "version": 1
+  },
+  "payment": {
+    "method": "bank_transfer",
+    "amount": 2400000,
+    "paid_on": "2026-09-20",
+    "card_label": null,
+    "installment": null
+  },
+  "usage": {
+    "used_sessions": 8,
+    "last_used_on": "2026-12-10"
+  },
+  "resolutions": []
+}
