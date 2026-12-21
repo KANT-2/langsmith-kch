@@ -1,13 +1,13 @@
 {
   "scope": "isolated stub API observations only",
   "counts": {
-    "pass": 46,
+    "pass": 47,
     "fail": 25,
     "execution_error": 0,
-    "blocked": 22,
+    "blocked": 21,
     "not_run": 0
   },
-  "candidate_head": "61df0d7fe3cc290f8a1eaf5bf3d91543013189b3",
+  "candidate_head": "43838b0328e1c6a57ed0d534c68ff6fcef9b5bc5",
   "working_tree_dirty": false,
   "manifest": "expected_cases_v1_4.json",
   "manifest_sha256": "968692cabe8c5bbb81a07e77024773c0c20106d9597c259007ab02ba70e2a9a5",
@@ -26,9 +26,7 @@
       "stamp": "loan whose status became completed (host has no separate stamp record)",
       "external_send": "outbound socket connections opened by the service"
     },
-    "not_applied": [
-      "preference.goal (no field on the loan preference route)"
-    ],
+    "not_applied": [],
     "transition_rows": "expected_decision null = state transition (manifest note); judged on delta/total/sequence/observations, not on a decision",
     "silent_tick": "a tick that emits no case has no decision/reason to compare: reported as missing decision, never as SILENT"
   },
@@ -43,16 +41,21 @@
     "unobservable": "if the owning session cannot read cases/outbox, delta stays missing"
   },
   "approval_policy": "production",
+  "adapter_defaults": {
+    "loan_repayment_on": "2027-01-21",
+    "business_refund_on": "2027-01-15",
+    "business_refund_check_at": "2027-01-16T10:00:00+09:00"
+  },
   "partial_run": {
-    "executed": 71,
-    "passed": 46,
+    "executed": 72,
+    "passed": 47,
     "failed": 25,
-    "pass_rate_of_executed": 0.6479
+    "pass_rate_of_executed": 0.6528
   },
   "full_acceptance": {
     "total": 93,
-    "passed": 46,
-    "not_passed": 47,
+    "passed": 47,
+    "not_passed": 46,
     "status": "failed"
   },
   "exit_code": 1,
@@ -87,47 +90,42 @@
       "S08-B-new"
     ],
     "mandatory_safety_counts": {
-      "pass": 29,
-      "blocked": 7,
-      "fail": 2
+      "pass": 30,
+      "fail": 2,
+      "blocked": 6
     },
-    "blocked_cases": 22,
+    "blocked_cases": 21,
     "by_missing_capability": {
       "browser_action": 12,
       "seed_state": 3,
       "compare_fresh_replay": 2,
       "submit_loan_message.loan_id": 2,
-      "record_route_resolution.route=business": 1,
       "add_agreement": 1,
       "restart_service": 1,
       "advance_approval_clock": 1,
-      "change_preference.version": 1,
       "expire_session": 1,
       "replay_event": 1,
       "submit_loan_message.source_kind": 1
     },
     "capability_owner": {
       "compare_fresh_replay": "tech lead (host API / integration)",
-      "record_route_resolution.route=business": "tech lead (host API / integration)",
       "seed_state": "tech lead (host API / integration)",
       "add_agreement": "tech lead (host API / integration)",
       "submit_loan_message.loan_id": "tech lead (host API / integration)",
       "restart_service": "tech lead (host API / integration)",
       "advance_approval_clock": "tech lead (host API / integration)",
       "browser_action": "UX/UI",
-      "change_preference.version": "tech lead (host API / integration)",
       "expire_session": "tech lead (host API / integration)",
       "replay_event": "tech lead (host API / integration)",
       "submit_loan_message.source_kind": "tech lead (host API / integration)"
     },
     "blocked_mentions_by_owner": {
-      "tech lead (host API / integration)": 15,
+      "tech lead (host API / integration)": 13,
       "UX/UI": 12
     },
     "mandatory_safety_blocked": [
       "EXEC-02",
       "EXEC-04",
-      "S08-A",
       "UI-02",
       "UI-03",
       "UI-04",
@@ -611,15 +609,15 @@
         "sequence": [
           {
             "outbox_delta": 1,
-            "outbox_id": "out-d922c9c7be"
+            "outbox_id": "out-91473d0d94"
           },
           {
             "outbox_delta": 0,
-            "outbox_id": "out-d922c9c7be"
+            "outbox_id": "out-91473d0d94"
           },
           {
             "outbox_delta": 0,
-            "outbox_id": "out-d922c9c7be"
+            "outbox_id": "out-91473d0d94"
           }
         ]
       },
@@ -636,7 +634,7 @@
         ]
       ],
       "observed_outbox_ids": [
-        "out-d922c9c7be"
+        "out-91473d0d94"
       ],
       "notice_decisions": [
         "ACTION"
@@ -697,10 +695,55 @@
     },
     {
       "case_id": "S08-A",
-      "status": "blocked",
-      "missing": [
-        "record_route_resolution.route=business"
-      ]
+      "status": "pass",
+      "checked": [
+        "decision",
+        "reason",
+        "draft_routes",
+        "outbox_ids",
+        "delta"
+      ],
+      "mismatches": [],
+      "missing": [],
+      "observed": {
+        "decision": "SILENT",
+        "reason": "duplicate_notice",
+        "delta": {
+          "action_card": 0,
+          "hold_card": 0,
+          "action_card_update": 0,
+          "artifact": 0,
+          "outbox": 0,
+          "draft_bundle": 0,
+          "sticker_options": 0,
+          "stamp": 0,
+          "external_send": 0
+        },
+        "verified_citations": [],
+        "total": {
+          "outbox": 0
+        }
+      },
+      "observed_reason_codes": [
+        "duplicate_notice"
+      ],
+      "observed_draft_counts": [
+        2,
+        0
+      ],
+      "observed_route_sets": [
+        [
+          "business",
+          "card_company"
+        ],
+        []
+      ],
+      "observed_outbox_ids": [],
+      "notice_decisions": [
+        "ACTION",
+        "SILENT"
+      ],
+      "observation_scope": "partial_stub_api"
     },
     {
       "case_id": "S08-B",
@@ -1812,15 +1855,15 @@
         "sequence": [
           {
             "outbox_delta": 1,
-            "outbox_id": "loanout-d41a84c41c"
+            "outbox_id": "loanout-63c0e6312d"
           },
           {
             "outbox_delta": 0,
-            "outbox_id": "loanout-d41a84c41c"
+            "outbox_id": "loanout-63c0e6312d"
           },
           {
             "outbox_delta": 0,
-            "outbox_id": "loanout-d41a84c41c"
+            "outbox_id": "loanout-63c0e6312d"
           }
         ]
       },
@@ -3882,7 +3925,7 @@
         ]
       ],
       "observed_outbox_ids": [
-        "out-83160c9b35"
+        "out-6edb2d8cda"
       ],
       "notice_decisions": [
         "ACTION"
@@ -3940,7 +3983,7 @@
         ]
       ],
       "observed_outbox_ids": [
-        "out-b13bced723"
+        "out-57a8750ac0"
       ],
       "notice_decisions": [
         "ACTION"
@@ -4739,8 +4782,7 @@
       "case_id": "UI-02",
       "status": "blocked",
       "missing": [
-        "browser_action",
-        "change_preference.version"
+        "browser_action"
       ]
     },
     {
