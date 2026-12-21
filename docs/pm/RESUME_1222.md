@@ -16,3 +16,18 @@
 4. 백로그 88 상태표 `docs/pm/BACKLOG_88_STATUS_1222.md` (첨부 CSV 미수신 → FOLLOWUP_80_CONTRACT·PRIORITIES 기준)
 5. 차용 화면 말 꺼낼 문구 미리보기 → 실제 API 연결(#48 잔여)
 6. 최종 회귀(backend PG·PM·frontend·브라우저·stub)·최종 보고
+
+## 02:20~03:00 진행 (커밋 순)
+- 독립 QA: 금액 미확인 완료 차단, 비교군 어휘 gold 비의존, #89 반례·필수 환불 회귀 고정
+- PR 37건 종료 → 열린 PR #92·#36·#65
+- 목표 전 과정·차용 화면 브라우저 검증, 위임 권한 세분화(N03), 후속 2·3차·정책 설정(05-05), 판단 변경 조건(N04)
+- MCP 기본 차단·JSON-RPC 엄격·annotations·탐색, 로컬 음성 Windows 호환·CER 지표
+- 문서: RUN_WINDOWS_1222.md, BACKLOG_88_STATUS_1222.md, EVAL_FAILURE_CAUSES_1222.md
+
+## 다음에 이어서 할 것 (우선순위)
+1. N07 출처 충돌 지도·N06 정정 영향 요약 화면·N05 우선순위 가중
+2. 05-07 차용 장기 목표 라이프사이클(목표 엔진에 차용 연결)
+3. CONTRIBUTIONS.md에 #59 이후 실제 포함 기여 갱신
+4. RAG 임계값(dev 조정·holdout 검증), 무근거 오반환 정의·분리 측정
+5. 남은 평가 차단: browser_action 12건 어댑터, restart_service·advance_approval_clock·inspect_sanitized_trace
+6. 최종 회귀 후 최종 보고 갱신
