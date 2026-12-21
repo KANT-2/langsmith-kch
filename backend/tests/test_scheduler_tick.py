@@ -407,3 +407,17 @@ def test_stored_loan_notification_stays_hidden_when_reminder_turned_off(client):
     assert [i["code"] for i in client.get("/api/notifications").json()["items"]] == ["N36"]
     loans.set_preference(store, loan_id, "off", None)
     assert client.get("/api/notifications").json()["items"] == []
+
+
+def test_internal_tick_refuses_without_token_on_https_deploy(client, monkeypatch):
+    """https 배포(SESSION_COOKIE_SECURE=true)에서 토큰이 비면 tick을 열어 두지 않는다."""
+    from app.config import get_settings
+
+    prev_token = app.state.internal_tick_token
+    app.state.internal_tick_token = ""
+    monkeypatch.setattr(get_settings(), "session_cookie_secure", True)
+    try:
+        r = client.post("/api/internal/tick", json={})
+        assert r.status_code == 503
+    finally:
+        app.state.internal_tick_token = prev_token
