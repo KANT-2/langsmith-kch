@@ -74,9 +74,10 @@ export type NotificationTarget = { type: "case"; case_id: string; pass_id: strin
 export type Loan = { loan_id: string; role: "lender" | "borrower"; counterparty_ref: string; principal: number | null; due_on: string | null;
   interest: { kind: string; annual_rate_pct: number | null; basis_ref: string | null }; funded_status: string; terms_version: number;
   repayment_version: number; status: string; repayments: { repayment_id: string; amount: number; on: string; evidence_ref: string; status?: string }[] };
-export type LoanCase = { case: { case_id: string; decision: "ACTION" | "HOLD" | "SILENT"; reasons: string[]; summary: string; checklist: string[]; created_at: string }; meta: { kind: string; invalidated: boolean } };
+export type LoanCase = { case: { case_id: string; decision: "ACTION" | "HOLD" | "SILENT"; reasons: string[]; summary: string; checklist: string[]; created_at: string; artifact_ids?: string[] }; meta: { kind: string; invalidated: boolean; event_id?: string; recommendation?: string | null; extracted?: { intent: string; proposed_due_on?: string } } };
+export type LoanArtifact = { artifact_id: string; case_id: string; kind: string; title: string; body: string; status: string; version: number };
 export type LoanView = { loan: Loan; balance: number | null; repayment_snapshot: { version: number; hash: string };
-  preference: { reminder: "d3" | "d0" | "off" | null; tone: string | null; version: number }; cases?: LoanCase[] };
+  preference: { reminder: "d3" | "d0" | "off" | null; tone: string | null; goal?: "deadline_matters" | "flexible" | null; version: number }; cases?: LoanCase[] };
 export type Profile = { display_name: string | null; profile_version: number };
 export const v15 = {
   cases: (signal?: AbortSignal) => request<Case[]>("/api/cases", { signal }),
@@ -90,6 +91,12 @@ export const v15 = {
     request<LoanView>(`/api/loans/${encodeURIComponent(id)}/repayments`, { method: "POST", body: JSON.stringify(body) }),
   preference: (id: string, reminder: "d3" | "d0" | "off", tone?: "warm" | "plain" | "coordinating") =>
     request<LoanView["preference"]>(`/api/loans/${encodeURIComponent(id)}/preference`, { method: "PUT", body: JSON.stringify({ reminder, ...(tone ? { tone } : {}) }) }),
+  loanMessage: (id: string, text: string, corrects_event_id?: string) =>
+    request<LoanCase>(`/api/loans/${encodeURIComponent(id)}/messages`, { method: "POST", body: JSON.stringify({ text, occurred_at: new Date().toISOString(), ...(corrects_event_id ? { corrects_event_id } : {}) }) }),
+  loanGoal: (id: string, reminder: "d3" | "d0" | "off" | null, goal: "deadline_matters" | "flexible" | null) =>
+    request<LoanView["preference"]>(`/api/loans/${encodeURIComponent(id)}/preference`, { method: "PUT", body: JSON.stringify({ reminder, goal }) }),
+  loanArtifact: (id: string, signal?: AbortSignal) => request<LoanArtifact>(`/api/loan-artifacts/${encodeURIComponent(id)}`, { signal }),
+  loanArtifactAct: (id: string, act: "approve" | "decline") => request<unknown>(`/api/loan-artifacts/${encodeURIComponent(id)}/${act}`, { method: "POST" }),
   profile: (signal?: AbortSignal) => request<Profile>("/api/profile", { signal }),
   saveProfile: (display_name: string | null, expected_version: number) =>
     request<Profile>("/api/profile", { method: "PATCH", body: JSON.stringify({ display_name, expected_version }) }),

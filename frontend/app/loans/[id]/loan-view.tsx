@@ -1,10 +1,11 @@
 "use client";
 // A3l 빌려준 돈 상세 + A5 받은 돈 기록 (v1.5). /api/loans/{id} 조회, 상환 기록은 POST /repayments, 알림은 PUT /preference.
-// 말 꺼낼 문구(H7s)는 아직 화면용 API가 없어 미리보기로 남겨 둬요.
+// 상대가 보낸 말·목표·말 꺼낼 문구 승인은 components/loan-talk.tsx (1222).
 import { useEffect, useRef, useState } from "react";
 import { ProductShell } from "@/components/product-shell";
 import { dLabel, daysUntil } from "@/components/td/promise-card";
-import { Chip, Dec, Guard, Kv, Peek, Preview, SecT, man } from "@/components/td/ui";
+import { LoanTalk } from "@/components/loan-talk";
+import { Chip, Dec, Guard, Kv, Peek, SecT, man } from "@/components/td/ui";
 import { errorMessage, v15, type LoanView } from "@/lib/api";
 
 const REMIND = { d3: "3일 전", d0: "당일", off: "끔" } as const;
@@ -74,7 +75,6 @@ export function LoanDetail({ id }: { id: string }) {
     {v.cases?.length ? <ul className="tl">{v.cases.map((c) => <li key={c.case.case_id}><span className={`dot ${c.case.decision === "HOLD" ? "hold" : "done"}`} /><div>
       <b>{c.case.summary}</b><span>{new Date(c.case.created_at).toLocaleString("ko-KR", { timeZone: "Asia/Seoul" })} · <Dec d={c.case.decision} />{c.meta.invalidated ? " · 이후 무효" : ""}</span></div></li>)}</ul>
       : <p className="td-empty">아직 판단 기록이 없어요.</p>}
-    <SecT title="말 꺼낼 문구" />
-    <Preview what="문구 고르기·문구 준비 완료는 화면에서 부를 API가 아직 없어요. 서버의 상환일 점검(deadline-tick)이 만든 결과물이 생기면 알림함에서 볼 수 있어요." />
+    {!done && <LoanTalk v={v} onChange={() => setReload((n) => n + 1)} />}
   </>);
 }

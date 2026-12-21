@@ -1,0 +1,35 @@
+import { chromium } from "/home/claude/langsmith-kch/frontend/node_modules/playwright-core/index.mjs";
+const OUT = "/home/claude/langsmith-kch/docs/pm/qa/browser-loan-talk-1222";
+const API = "http://127.0.0.1:18106", WEB = "http://127.0.0.1:13106";
+const b = await chromium.launch({ executablePath: "/usr/bin/google-chrome" });
+const p = await b.newPage({ viewport: { width: 390, height: 900 } });
+const errs = []; p.on("pageerror", e => errs.push(e.message));
+await p.goto(WEB + "/", { waitUntil: "networkidle" });
+const api = (m, u, bd) => p.evaluate(async ([m, u, bd]) => { const r = await fetch(u, { method: m, credentials: "include", headers: { "Content-Type": "application/json" }, body: bd ? JSON.stringify(bd) : undefined }); return { s: r.status, j: await r.json().catch(() => null) }; }, [m, API + u, bd]);
+const loan = await api("POST", "/api/loans", { counterparty_ref: "친구 B", principal: 1000000, due_on: "2027-01-25", interest_kind: "none_explicit", interest_basis: "메신저 무이자 약속", funded: true });
+const id = loan.j.loan.loan_id;
+await p.goto(`${WEB}/loans/${id}`, { waitUntil: "networkidle" }); await p.waitForTimeout(1000);
+const r = {};
+await p.getByRole("button", { name: "기한이 중요해요" }).click(); await p.waitForTimeout(1000);
+r.goal = (await api("GET", `/api/loans/${id}`)).j.preference.goal;
+await p.fill("#loan-msg", "2월 25일로 갚는 날짜를 바꿀 수 있을까?");
+await p.getByRole("button", { name: "판단 받기" }).click(); await p.waitForTimeout(1200);
+r.after_msg = await p.locator("body").innerText().then(t => (t.match(/최근 판단:[^\n]*/) || [""])[0]);
+await p.screenshot({ path: OUT + "/1_message_action.png", fullPage: true });
+await p.fill("#loan-msg", "정정: 2월 10일로 바꾸고 싶어.");
+await p.getByRole("button", { name: "앞의 말 정정" }).click(); await p.waitForTimeout(1200);
+const v = (await api("GET", `/api/loans/${id}`)).j;
+r.message_cases = v.cases.filter(c => c.meta.kind === "message").map(c => [c.case.decision, c.case.reasons[0]]);
+// reminder artifact via deadline tick (D-3)
+await api("PUT", `/api/loans/${id}/preference`, { reminder: "d3", goal: "deadline_matters" });
+await api("POST", "/api/loans/deadline-tick", { as_of: "2027-01-22T09:00:00+09:00" });
+await p.reload({ waitUntil: "networkidle" }); await p.waitForTimeout(1500);
+r.pending_buttons = await p.getByRole("button", { name: "승인" }).count();
+await p.screenshot({ path: OUT + "/2_reminder_pending.png", fullPage: true });
+if (r.pending_buttons) { await p.getByRole("button", { name: "승인" }).first().click(); await p.waitForTimeout(1200); }
+r.loan_outbox = (await api("GET", "/api/loan-outbox")).j.length;
+r.overflow = await p.evaluate(() => document.documentElement.scrollWidth > innerWidth);
+r.errors = errs;
+await p.screenshot({ path: OUT + "/3_approved.png", fullPage: true });
+console.log(JSON.stringify(r, null, 1));
+await b.close();
