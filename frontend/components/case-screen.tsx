@@ -1,4 +1,5 @@
 "use client";
+import { changeConditions } from "@/lib/decision-change";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
@@ -110,6 +111,7 @@ export function CaseScreen({ id }: { id: string }) {
         {" "}<Button variant="text" onClick={() => router.push(`/cases/${encodeURIComponent(latestCase)}`)}>최신 사건 확인하기</Button></Banner></div>}
       {data.decision !== "ACTION" ? <div className="product-section"><Banner tone={data.decision === "SILENT" ? "quiet" : "warn"} title={data.decision === "SILENT" ? "새 할 일을 만들지 않았어요." : holdTitle(data.reasons)}>{data.summary}</Banner>
         <Checklist items={(data.checklist || []).map((label) => ({ label: missingLabel(label), checked: false }))} />
+        {changeConditions(data.reasons).length > 0 && <div className="product-section"><Callout lead="판단이 바뀌려면">{changeConditions(data.reasons).join(" ")}</Callout></div>}
         <Link href="/records" className="sj-btn sj-btn--text">이유와 처리 기록 보기</Link></div> : <>
         <Tabs id="case" label="사건 상세" value={tab} onChange={setTab} items={[{ value: "analysis", label: "확인 결과" }, { value: "consult", label: "근거 보기" }, { value: "drafts", label: "요청서", count: drafts.length }]} />
         <TabPanel id="case" value={tab}><div className="product-section">
