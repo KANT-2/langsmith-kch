@@ -448,6 +448,11 @@ def make_classifier(api_key: str, model: str) -> Classifier:
 
 # ---- 공지 날짜·기한 단축 (12/21 나경님 판단 정책 1·2) ----
 _FULL_DATE = re.compile(r"(20\d{2})\s*(?:년|[.\-/])\s*(\d{1,2})\s*(?:월|[.\-/])\s*(\d{1,2})\s*일?")
+# 두 자리 연도 (25.12.01 · 25-12-01 · 25년 12월 1일). 앞뒤가 숫자·점이면 금액·버전으로 보고 뺀다.
+_SHORT_YEAR_DATE = re.compile(
+    r"(?<![\d.])(\d{2})\s*[.\-/]\s*(\d{1,2})\s*[.\-/]\s*(\d{1,2})(?![\d.])"
+    r"|(?<!\d)(\d{2})\s*년\s*(\d{1,2})\s*월\s*(\d{1,2})\s*일"
+)
 _MONTH_DAY = re.compile(r"(?<!\d)(\d{1,2})\s*월\s*(\d{1,2})\s*일")
 _EXPIRY_WORD = (
     r"(?:유효\s*기간|이용권\s*기한|이용\s*기한|이용\s*기간|사용\s*기한|사용\s*기간|만료일)"
@@ -459,11 +464,20 @@ _EXPIRY_SHORT = re.compile(
 
 
 def explicit_dates(body: str) -> list[date]:
-    """연도까지 적힌 날짜만 (예: 2024년 3월 1일, 2024.03.01). 연도를 추측하지 않는다."""
+    """연도까지 적힌 날짜만 (예: 2024년 3월 1일, 2024.03.01, 24.03.01). 연도를 추측하지 않는다.
+
+    두 자리 연도는 2000년대로 읽는다.
+    """
     out = []
     for y, m, d in _FULL_DATE.findall(body):
         try:
             out.append(date(int(y), int(m), int(d)))
+        except ValueError:
+            continue
+    for groups in _SHORT_YEAR_DATE.findall(body):
+        y, m, d = groups[:3] if groups[0] else groups[3:]
+        try:
+            out.append(date(2000 + int(y), int(m), int(d)))
         except ValueError:
             continue
     return out
@@ -481,19 +495,21 @@ def expiry_shortened(body: str) -> bool:
 
 
 def shortened_until(body: str, received: date) -> date | None:
-    """단축된 새 기한. 연도가 있으면 그대로, 월·일만 있으면 받은 날 기준으로 가장 가까운 앞날."""
+    """단축된 새 기한. 연도가 있으면 그대로, 월·일만 있으면 받은 날과 가장 가까운 날.
+
+    월·일만 있을 때 이미 지난 날짜를 다음 해로 넘기지 않는다 (12월 21일에 받은 '12월 1일'은
+    2027-12-01이 아니라 2026-12-01). 받은 날보다 앞선 기한인지는 호출하는 쪽이 판단한다.
+    """
     full = explicit_dates(body)
     if full:
         return min(full)
     for m, d in _MONTH_DAY.findall(body):
-        try:
-            got = date(received.year, int(m), int(d))
-        except ValueError:
-            continue
-        if got < received:
+        got = []
+        for y in (received.year - 1, received.year, received.year + 1):
             try:
-                got = date(received.year + 1, int(m), int(d))
+                got.append(date(y, int(m), int(d)))
             except ValueError:
                 continue
-        return got
+        if got:
+            return min(got, key=lambda x: abs((x - received).days))
     return None

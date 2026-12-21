@@ -578,6 +578,12 @@ def _triage_suspension(d: Deps, st: State) -> State:
     return _finish(d, st, Decision.SILENT, reasons, msg, **_common(st))
 
 
+def _kdate(day: date, base: date) -> str:
+    """화면·요청서용 날짜: 같은 해면 '12월 31일', 다른 해면 '2027년 1월 5일'."""
+    md = f"{day.month}월 {day.day}일"
+    return md if day.year == base.year else f"{day.year}년 {md}"
+
+
 def _triage_expiry(d: Deps, st: State) -> State:
     """정책 2: 이용 기한 단축 공지. 돈과 무관하다고 넘기지 않는다.
 
@@ -607,16 +613,35 @@ def _triage_expiry(d: Deps, st: State) -> State:
             ],
             **_common(st),
         )
+    if until < received:
+        # 받은 날보다 앞선 새 기한은 날짜를 잘못 읽었거나 공지가 오래된 것. 연도를 바꿔
+        # 공지에 없는 날짜를 요청서에 넣지 않고 확인을 받는다.
+        return _finish(
+            d,
+            st,
+            Decision.HOLD,
+            [ReasonCode.IMPACT_UNKNOWN, *correction],
+            f"공지의 새 기한({_kdate(until, received)})이 공지를 받은 날"
+            f"({_kdate(received, received)})보다 앞서 날짜를 확인해야 해요",
+            checklist=[
+                "센터에 줄어든 이용 기한이 정확히 언제인지 물어봐 주세요",
+                "답을 받으면 그 내용을 새 공지로 넣어 주세요. 다시 판단할게요",
+            ],
+            **_common(st),
+        )
     if cur is not None and until >= cur:
         return _finish(
             d,
             st,
             Decision.SILENT,
             [ReasonCode.NO_IMPACT, *correction],
-            f"공지의 새 기한({until:%Y-%m-%d})이 지금 기한({cur:%Y-%m-%d})보다 이르지 않아요",
+            f"공지의 새 기한({_kdate(until, received)})이 지금 기한"
+            f"({_kdate(cur, received)})보다 이르지 않아요",
             **_common(st),
         )
-    return {"expiry": True, "changes": [f"{until:%Y-%m-%d}까지"]}
+    # 새 기한을 분류의 적용일로 남겨 요청서 검사가 '입력에 있는 날짜'로 확인할 수 있게 한다
+    cls = st["cls"].model_copy(update={"effective_on": until})
+    return {"expiry": True, "cls": cls, "changes": [f"{_kdate(until, received)}까지"]}
 
 
 async def triage(st: State, config: RunnableConfig) -> State:

@@ -99,7 +99,8 @@ export function CaseScreen({ id }: { id: string }) {
       <ProgressSteps steps={events.filter((e) => STEPS.includes(e.step as typeof STEPS[number])).map((e) => ({ event: e.step, label: STEP_LABELS[STEPS.indexOf(e.step as typeof STEPS[number])], state: "done" }))} />
     </section> : <>
       <div className="product-section"><DecisionChip decision={data.decision} /> {pass?.member.display_name} · {pass?.contract.product_name}</div>
-      {data.decision === "ACTION" && !latestCase && <div className="product-section"><Callout lead="환불 확인">가게가 환불 날짜를 약속했다면 적어 두세요. 그날이 지나면 받았는지 여쭤볼게요.
+      {data.decision === "ACTION" && !latestCase && data.reasons.includes("expiry_shortened") && <div className="product-section"><Callout lead="기한 확인">가게가 기한을 되돌리거나 남은 횟수를 환급하겠다고 답하면 그 답을 새 공지로 넣어 주세요. 다시 판단할게요.</Callout></div>}
+      {data.decision === "ACTION" && !latestCase && !data.reasons.includes("expiry_shortened") && <div className="product-section"><Callout lead="환불 확인">가게가 환불 날짜를 약속했다면 적어 두세요. 그날이 지나면 받았는지 여쭤볼게요.
         {" "}<Link className="sj-btn sj-btn--text" href={`/cases/${encodeURIComponent(id)}/refund`}>환불 예정일·받았는지 기록하기</Link></Callout></div>}
       {data.classification?.evidence_quote && <blockquote className="notice-quote"><strong>받은 소식 발췌</strong><p>{data.classification.evidence_quote}</p></blockquote>}
       {data.supersedes_case_id && <div className="product-section"><Banner title="정정 공지를 기준으로 다시 확인했어요.">이전 요청서는 사용할 수 없어요.</Banner></div>}

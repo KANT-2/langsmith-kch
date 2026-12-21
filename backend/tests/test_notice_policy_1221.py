@@ -4,18 +4,26 @@
 경우만 여기서 확인한다. 모든 데이터는 가상이다.
 """
 
-from datetime import date
+from datetime import date, timedelta
 
 import pytest
 from fastapi.testclient import TestClient
 
 from app.api.deps import get_store
 from app.approval.store import InMemoryStore
-from app.graph.classify import expiry_shortened, shortened_until
+from app.graph.classify import expiry_shortened, explicit_dates, shortened_until
 from app.main import app
 from tests.test_flow import CLOSURE, drafts, notice, user
 
-EXPIRY = "A필라테스 연남점입니다. 내부 사정으로 이용권 유효기간이 12월 31일로 단축됩니다."
+# 날짜는 시험을 돌리는 날 기준으로 만든다 (연도를 넘겨도 같은 뜻이 되게)
+TODAY = date.today()
+SOON = TODAY + timedelta(days=10)
+LATER = TODAY + timedelta(days=30)
+PAST = TODAY - timedelta(days=20)
+EXPIRY = (
+    "A필라테스 연남점입니다. 내부 사정으로 이용권 유효기간이 "
+    f"{SOON.month}월 {SOON.day}일로 단축됩니다."
+)
 
 
 @pytest.fixture
@@ -25,7 +33,7 @@ def client():
         user("pass-a"),
         user("pass-b"),
         user("pass-late", contract__signed_on="2099-01-01"),
-        user("pass-exp", contract__expires_on="2026-12-31"),
+        user("pass-exp", contract__expires_on=LATER.isoformat()),
         user("pass-x", contract__total_sessions=None),
     ):
         store.passes[p.pass_id] = p
@@ -91,11 +99,25 @@ def test_recent_notice_still_reaches_action(client):
 
 def test_expiry_shortening_with_remaining_sessions_is_action(client):
     case = notice(client, body=EXPIRY)["case"]
-    assert case["decision"] == "ACTION", case
+    assert case["decision"] == "ACTION", (case["reasons"], case["summary"])
     assert "expiry_shortened" in case["reasons"]
     got = drafts(client, case["case_id"])
     assert set(got) == {"business"}
     assert "기한" in got["business"]["title"]
+    # 화면·요청서 날짜는 '12월 31일' 꼴이고, 공지에 없는 연도를 덧붙이지 않는다
+    words = f"{SOON.month}월 {SOON.day}일까지"
+    assert words in case["summary"]
+    assert SOON.isoformat() not in case["summary"]
+
+
+def test_already_passed_month_day_is_not_moved_to_next_year(client):
+    # QA-P1-16: 12월 21일에 받은 '12월 1일로 단축'을 다음 해 12월 1일로 읽지 않는다
+    body = f"A필라테스 연남점입니다. 이용권 유효기간이 {PAST.month}월 {PAST.day}일로 단축됩니다."
+    case = notice(client, body=body)["case"]
+    assert case["decision"] == "HOLD"
+    assert "impact_unknown" in case["reasons"]
+    assert drafts(client, case["case_id"]) == {}
+    assert str(PAST.year + 1) not in case["summary"]
 
 
 def test_expiry_shortening_without_date_holds(client):
@@ -116,7 +138,10 @@ def test_expiry_shortening_without_known_sessions_holds(client):
 
 
 def test_expiry_not_earlier_than_current_is_silent(client):
-    body = "A필라테스 연남점입니다. 이용권 유효기간이 2026년 12월 31일로 단축됩니다."
+    body = (
+        "A필라테스 연남점입니다. 이용권 유효기간이 "
+        f"{LATER.year}년 {LATER.month}월 {LATER.day}일로 단축됩니다."
+    )
     case = notice(client, body=body, pass_id="pass-exp")["case"]
     assert case["decision"] == "SILENT"
     assert "no_impact" in case["reasons"]
@@ -140,6 +165,37 @@ def test_shortened_until_reads_full_and_month_day_dates():
     assert shortened_until("이용 기한이 12월 31일로 앞당겨집니다", received) == date(2026, 12, 31)
     assert shortened_until("이용 기한이 1월 5일로 앞당겨집니다", received) == date(2027, 1, 5)
     assert shortened_until("유효기간이 단축됩니다", received) is None
+    # 이미 지난 월·일은 다음 해로 넘기지 않는다 (판정은 그래프가 HOLD로)
+    assert shortened_until("유효기간이 12월 1일로 단축됩니다", received) == date(2026, 12, 1)
+
+
+@pytest.mark.parametrize(
+    ("body", "want"),
+    [
+        ("25.12.01부로 운영을 종료합니다", date(2025, 12, 1)),
+        ("25-12-01부로 운영을 종료합니다", date(2025, 12, 1)),
+        ("25년 12월 1일부로 운영을 종료합니다", date(2025, 12, 1)),
+        ("2025.12.01부로 운영을 종료합니다", date(2025, 12, 1)),
+    ],
+)
+def test_explicit_dates_reads_two_and_four_digit_years(body, want):
+    assert explicit_dates(body) == [want]
+
+
+@pytest.mark.parametrize(
+    "body", ["남은 금액 1,920,000원", "버전 1.5.0 안내", "12월 15일부로 운영을 종료합니다"]
+)
+def test_explicit_dates_ignores_amounts_versions_and_month_day(body):
+    assert explicit_dates(body) == []
+
+
+def test_two_digit_year_notice_before_contract_holds(client):
+    # QA-P2-20
+    body = "A필라테스 연남점은 25.12.01부로 운영을 종료합니다."
+    case = notice(client, body=body)["case"]
+    assert case["decision"] == "HOLD"
+    assert "agreement_unconfirmed" in case["reasons"]
+    assert drafts(client, case["case_id"]) == {}
 
 
 # ── 정책 3: 공유 문자 ───────────────────────────────────────────────
