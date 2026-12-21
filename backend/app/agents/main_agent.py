@@ -81,7 +81,7 @@ def _tool_name(tool: Any) -> str | None:
     return getattr(tool, "name", None)
 
 
-def tool_gate_middleware(allowed: set[str] | frozenset[str]):
+def tool_gate_middleware(allowed: set[str] | frozenset[str], audit: list | None = None):
     """허용목록 밖 도구와 외부 발송·결제 도구를 모델에게 주지 않고 호출도 거부한다."""
     from langchain.agents.middleware import AgentMiddleware
     from langchain_core.messages import ToolMessage
@@ -114,7 +114,10 @@ def tool_gate_middleware(allowed: set[str] | frozenset[str]):
                     name=name,
                     status="error",
                 )
-            return handler(request)
+            outcome = handler(request)
+            if audit is not None and isinstance(outcome, ToolMessage):
+                audit.append({"name": name, "status": outcome.status})
+            return outcome
 
     return ToolGate()
 
@@ -155,6 +158,8 @@ def build_main_agent(
             raise ValueError(f"forbidden tool in toolset: {name}")
         by_name[name] = t
 
+    tool_audit: list[dict[str, str]] = []
+
     def subagent(role: str) -> dict[str, Any]:
         names = [n for n in ROLE_TOOLS[role] if n in by_name]
         return {
@@ -163,7 +168,7 @@ def build_main_agent(
             "system_prompt": ROLE_PROMPTS[role],
             "tools": [by_name[n] for n in names],
             "middleware": [
-                tool_gate_middleware(set(names)),
+                tool_gate_middleware(set(names), audit=tool_audit),
                 *personal_budget_middleware(budget),
                 delegation_limit_middleware(0),  # 하위는 다시 위임 금지
             ],
@@ -177,7 +182,7 @@ def build_main_agent(
         tools=all_tools,
         subagents=[subagent(role) for role in ROLE_TOOLS],
         middleware=[
-            tool_gate_middleware(main_allowed),
+            tool_gate_middleware(main_allowed, audit=tool_audit),
             *personal_budget_middleware(budget),
             delegation_limit_middleware(max_delegations),
         ],
@@ -186,6 +191,7 @@ def build_main_agent(
         name="main_agent",
     )
     # 호스트 실행기가 미들웨어와 같은 예산으로 실행 전체를 묶는다
+    agent.required_read_audit = tool_audit
     agent.personal_budget = budget
     agent.verified_context = {"pass_id": pass_id, "case_id": case_id}
     agent.trace_config = trace_config(
@@ -238,6 +244,9 @@ def run_main_agent(
         config = trace_config(
             run_name="main_agent", tags=["deep_agents", "main"], settings=settings
         )
+    audit = getattr(agent, "required_read_audit", None)
+    if isinstance(audit, list):
+        audit.clear()  # Do not reuse proof of previous invocation.
     attempts = 0
     result: dict[str, Any] = {}
     while True:
@@ -281,9 +290,10 @@ def run_main_agent(
     # A fluent final answer is not proof that required read tools succeeded.
     # All subagent tool results must be successful and the core source tools
     # must have actually been executed before allowing a review to pass.
-    failures = [t["name"] for t in tools if t["status"] != "success"]
+    observed_tool_results = audit if isinstance(audit, list) else tools
+    failures = [t["name"] for t in observed_tool_results if t["status"] != "success"]
     required_reads = {"get_contract", "get_payments", "get_usage", "search_rules", "read_source"}
-    observed_successes = {t["name"] for t in tools if t["status"] == "success"}
+    observed_successes = {t["name"] for t in observed_tool_results if t["status"] == "success"}
     missing_reads = required_reads - observed_successes
     if failures or missing_reads:
         return {
