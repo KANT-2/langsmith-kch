@@ -5,6 +5,8 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { ProductShell } from "@/components/product-shell";
 import { ActiveGoals } from "@/components/active-goals";
+import { ProactiveVoiceCard } from "@/components/proactive-voice";
+import { FirstMeet } from "@/components/first-meet";
 import { TdIcon } from "@/components/td/icon";
 import { LoanCard, PassCard, dLabel, daysUntil } from "@/components/td/promise-card";
 import { Chip, Face, Peek, SecT } from "@/components/td/ui";
@@ -85,6 +87,8 @@ export default function Home() {
         <span>일부 소식을 불러오지 못했어요. 보이는 내용은 그대로 확인할 수 있어요.</span>
         <button type="button" className="btn xs ghost" onClick={() => window.location.reload()}>다시 불러오기</button></div>}
       <Link className="askbar mt-16" href="/agent"><span className="av"><Face k="E06" /></span><span className="q"><b>{BRAND_TO} 물어보기</b><small>“친구 B 언제 갚기로 했지?”</small></span><span className="go"><TdIcon name="mic" /></span></Link>
+      <FirstMeet name={data.name} onNamed={(name) => setData({ ...data, name })} />
+      <ProactiveVoiceCard />
       <div className="brief mt-28">
         <span className="bm bob" aria-hidden="true"><Face k={todo ? "E07" : "E11"} /></span>
         <div className="bh"><span className="dotl" />오늘의 브리핑</div>

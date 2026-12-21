@@ -15,6 +15,7 @@ import { MAX_RECORD_S, SPEECH_NOTE, TRANSCRIPT_NOTE, clock, formatFromMime, micE
   speechOutcome, sttErrorMessage, transcriptOutcome, type RecordingFormat } from "@/lib/voice";
 import { BLOCK_LABEL, audioSrc, confirmationScreen } from "@/lib/agent";
 import { BRAND_TO } from "@/lib/brand";
+import { VoiceConversation } from "@/components/voice-conversation";
 
 type Turn = { id: number; me: string; voice?: boolean; reply?: AgentReply; error?: string; dismissed?: boolean;
   speech?: "loading" | "playing"; speechNote?: string };
@@ -44,6 +45,7 @@ export default function Agent() {
   const cancelled = useRef(false);
   const timer = useRef<ReturnType<typeof setInterval> | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+  const [talk, setTalk] = useState(false); // 음성 5단계 연속 대화 패널
   function release() {
     if (timer.current) { clearInterval(timer.current); timer.current = null; }
     stream.current?.getTracks().forEach((t) => t.stop()); stream.current = null;
@@ -215,6 +217,9 @@ export default function Agent() {
       <div ref={end} />
     </div>
     <div className="composer">
+      {talk && <VoiceConversation onClose={() => setTalk(false)} onTurn={(me, reply) => { stopAll(); const id = ++seq.current; setTurns((t) => [...t, { id, me, voice: true, reply }]); }} />}
+      {!talk && <button type="button" className="btn xs sec" style={{ margin: "0 4px 8px" }} disabled={busy || rec !== "idle"} onClick={() => { stopAll(); setTalk(true); }}>
+        <TdIcon name="mic" /> 말로 이어서 대화하기</button>}
       <div className="sugg">{SUGGEST.map((q) => <button key={q} type="button" disabled={busy} onClick={() => ask(q)}>{q}</button>)}</div>
       {(rec !== "idle" || recNote || busy) && <p className="cap" role={recNote?.tone === "error" ? "alert" : "status"} aria-live="polite"
         style={{ margin: "0 4px 8px", color: recNote?.tone === "error" && rec === "idle" ? "var(--red)" : undefined }}>
@@ -229,7 +234,7 @@ export default function Agent() {
       </div> : <form className="box" onSubmit={(e) => { e.preventDefault(); ask(text, fromVoice); }}>
         <input ref={inputRef} placeholder="예: 친구 B 언제 갚기로 했지?" maxLength={2000} value={text} disabled={busy || rec !== "idle"} aria-label="메시지"
           onChange={(e) => { setText(e.target.value); if (!e.target.value) setFromVoice(false); }} />
-        <button type="button" className="ib" aria-label="음성으로 말하기" disabled={busy || rec !== "idle"} onClick={startRec}
+        <button type="button" className="ib" aria-label="음성으로 말하기" disabled={busy || rec !== "idle" || talk} onClick={startRec}
           style={{ width: 40, height: 40 }}><TdIcon name="mic" /></button>
         <button type="submit" className="send" aria-label="보내기" disabled={busy || rec !== "idle" || !text.trim()}><TdIcon name="send" /></button>
       </form>}

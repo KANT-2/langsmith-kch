@@ -33,6 +33,35 @@
       "default": null,
       "title": "Voice"
     },
+    "style": {
+      "anyOf": [
+        {
+          "maxLength": 20,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Style"
+    },
+    "privacy": {
+      "anyOf": [
+        {
+          "enum": [
+            "summary",
+            "full"
+          ],
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Privacy"
+    },
     "include_audio": {
       "default": true,
       "title": "Include Audio",

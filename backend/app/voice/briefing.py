@@ -96,10 +96,12 @@ def _collect(store, scope: str, focus: str, now_dt: datetime) -> dict[str, Any]:
     }
 
 
-def _script(data: dict[str, Any], name: str | None) -> str:
+def _script(data: dict[str, Any], name: str | None, privacy: str = "full") -> str:
+    """privacy="summary"면 이름·금액·알림 본문·가게 이름을 빼고 건수와 날짜만 말한다 (공용 공간)."""
+    summary = privacy == "summary"
     scope = data["scope"]
     parts: list[str] = []
-    greeting = f"{name}님, " if name else ""
+    greeting = f"{name}님, " if name and not summary else ""
     if scope == "today":
         parts.append(f"{greeting}오늘 브리핑이에요.")
     else:
@@ -111,7 +113,7 @@ def _script(data: dict[str, Any], name: str | None) -> str:
     else:
         if notes:
             parts.append(f"챙길 알림이 {len(notes)}건 있어요.")
-            for it in notes[:3]:
+            for it in [] if summary else notes[:3]:
                 title = str(it.get("title") or "").strip()
                 body = str(it.get("body") or "").strip()
                 if body and body != title:
@@ -131,7 +133,12 @@ def _script(data: dict[str, Any], name: str | None) -> str:
                         if row["remaining_sessions"] is not None
                         else ""
                     )
-                    parts.append(f"{where} {row['product_name']} 이용권 만료일이 {when}예요{left}.")
+                    if summary:
+                        parts.append(f"이용권 하나의 만료일이 {when}예요.")
+                    else:
+                        parts.append(
+                            f"{where} {row['product_name']} 이용권 만료일이 {when}예요{left}."
+                        )
             elif data["passes"]:
                 parts.append(f"등록된 이용권은 {len(data['passes'])}개예요.")
             else:
@@ -142,7 +149,7 @@ def _script(data: dict[str, Any], name: str | None) -> str:
 
             for loan in data["due_loans"][:3]:
                 when = _date_label(loan["days_left"])
-                if loan["balance"] is not None:
+                if loan["balance"] is not None and not summary:
                     parts.append(f"갚을 돈이 {loan['balance']:,}원, 기한은 {when}이에요.")
                 else:
                     parts.append(f"갚을 돈 기한이 {when}이에요.")
@@ -157,12 +164,13 @@ def build_briefing(
     focus: str = "full",
     *,
     now_dt: datetime | None = None,
+    privacy: str = "full",
 ) -> dict[str, Any]:
     """브리핑 대본과 항목 목록. scope=today|week, focus=full|notifications."""
     moment = now_dt or kst_now()
     data = _collect(store, scope, focus, moment)
     name = _display_name(store)
-    script = _script(data, name)
+    script = _script(data, name, privacy)
     items: list[dict[str, str]] = []
     for it in data["notifications"]:
         items.append(

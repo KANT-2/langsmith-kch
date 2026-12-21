@@ -174,6 +174,11 @@ export type Goal = { goal_id: string; kind: string; title: string; pass_id: stri
   replan_reasons: { at: string; version: number; reason: string }[]; approval: { draft_ids: string[]; plan_version: number | null; approved_draft_ids: string[] };
   next_check_on: string | null; planner: { kind: string; model_calls: number }; created_at: string; updated_at: string; completed_at: string | null;
   history: { at: string; message: string; step?: string }[]; progress: { done: number; total: number; current: string | null }; needs_approval: boolean; version?: number };
+export type VoiceOption = { voice_id: string; label: string; description: string };
+export type VoicePrefs = { voice: string; proactive_voice: boolean; privacy: "summary" | "full"; version: number; voices: VoiceOption[]; styles: string[] };
+export type VoicePrefsPatch = Partial<Pick<VoicePrefs, "voice" | "proactive_voice" | "privacy">>;
+export type VoicePreview = { voice: string; script: string; provider: string; audio_content_type: string | null; audio_base64: string | null; warning: string | null };
+export type ProactiveVoice = { item: { notification_id: string; script: string; style: string; expression: string; privacy: "summary" | "full"; voice: string } | null; reason: string | null };
 export type Me = { authenticated: boolean; user: { email: string | null; name: string | null; provider: string } | null };
 export type ConnectorStatus = { connectors: { provider: string; connected: boolean; scopes: string[]; connected_at: string | null; needs_reauth: boolean; capabilities: string[] }[]; oauth_mode: string; mcp_servers: number };
 export type WeeklyBriefing = { week_start: string; week_end: string; summary: string;
@@ -216,6 +221,13 @@ export const wave = {
   goal: (id: string, signal?: AbortSignal) => request<Goal>(`/api/goals/${enc(id)}`, { signal }),
   startGoal: (case_id: string) => request<Goal>("/api/goals", send("POST", { case_id })),
   goalAction: (id: string, action: "advance" | "pause" | "resume" | "cancel") => request<Goal>(`/api/goals/${enc(id)}/${action}`, send("POST")),
+  // 음성 3·4단계: 목소리·능동 음성 설정 (목록에 있는 값만 서버가 받아요)
+  voicePrefs: (signal?: AbortSignal) => request<VoicePrefs>("/api/voice/preferences", { signal }),
+  saveVoicePrefs: (patch: VoicePrefsPatch, expected_version: number) => request<VoicePrefs>("/api/voice/preferences", send("PATCH", { ...patch, expected_version })),
+  voicePreview: (voice: string) => request<VoicePreview>("/api/voice/preview", send("POST", { voice })),
+  proactiveVoice: (signal?: AbortSignal) => request<ProactiveVoice>("/api/voice/proactive", { signal }),
+  ackProactive: (id: string) => request<{ ok: boolean }>(`/api/voice/proactive/${enc(id)}/ack`, send("POST")),
+  speakAs: (script: string, style?: string) => request<VoiceBriefing>("/api/voice/briefing", send("POST", { script: script.slice(0, 4000), ...(style ? { style } : {}), include_audio: true, response_format: "json" })),
   me: (signal?: AbortSignal) => request<Me>("/api/me", { signal }),
   logout: () => request<{ logged_out: boolean }>("/api/auth/logout", send("POST")),
   connectors: (signal?: AbortSignal) => request<ConnectorStatus>("/api/connectors/status", { signal }),
