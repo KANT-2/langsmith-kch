@@ -838,7 +838,13 @@ async def draft(st: State, config: RunnableConfig) -> State:
             if suffix:
                 for item in result.output.drafts:
                     if item.route == Route.SUCCESSOR:
-                        item.body = suffix + "\n\n" + item.body
+                        if d.writer is template_writer:
+                            item.body = (
+                                f"{p.business.name} 회원권 승계 안내를 받았습니다.\n\n"
+                                + suffix
+                            )
+                        else:
+                            item.body = suffix + "\n\n" + item.body
         return result
 
     res = await write(goal_writer, inp)
