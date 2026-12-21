@@ -5,19 +5,26 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.api import (
     approvals,
+    auth,
     cases,
     loans,
+    memory,
     notices,
     notifications,
+    passes,
+    personal,
+    preferences,
     profile,
     session,
     stream,
 )
+from app.auth import make_provider
 from app.config import get_settings
 from app.graph.classify import make_classifier
 from app.graph.drafting import make_writer
 from app.graph.evidence import EvidenceFinder
 from app.graph.personal_step import make_personal_model
+from app.passes.ocr import make_parser
 from app.session import SessionCreateLimiter, make_registry
 
 settings = get_settings()
@@ -51,15 +58,24 @@ app.state.evidence = EvidenceFinder(settings.rag_sources_dir)
 app.state.allow_incomplete = settings.allow_incomplete_approval
 # #20 Personal 판단 보조: 키가 있으면 공지 경로에서 부른다 (낮추기만, app/graph/personal_step.py)
 app.state.personal_model = make_personal_model(settings.openai_api_key, settings.openai_model)
+# OAuth provider: Google 키가 있으면 Google, 없으면 로컬·테스트용 stub (app/auth/provider.py)
+app.state.oauth_provider = make_provider(settings)
+# 문서 인식: OPENAI_API_KEY가 있으면 Vision, 없으면 규칙 추출 stub (app/passes/ocr.py)
+app.state.pass_parser = make_parser(settings)
 for r in (
     session.router,
+    auth.router,
     notices.router,
     cases.router,
+    passes.router,
     approvals.router,
     stream.router,
     loans.router,
     notifications.router,
     profile.router,
+    personal.router,
+    memory.router,
+    preferences.router,
 ):
     app.include_router(r)
 

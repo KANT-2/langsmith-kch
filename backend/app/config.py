@@ -28,6 +28,20 @@ class Settings(BaseSettings):
 
     database_url: str = ""
 
+    # OAuth 로그인 (Wave 1 / 06). 키가 없으면 로컬·테스트용 stub provider로 돈다
+    google_oauth_client_id: str = ""
+    google_oauth_client_secret: str = ""
+    app_base_url: str = ""  # 비우면 요청의 base_url을 쓴다. 예: https://api.example.com
+    auth_provider: Literal["auto", "google", "stub"] = "auto"
+    auth_success_redirect: str = ""  # 로그인 뒤 보낼 화면 주소. 비우면 /api/me
+    stub_oauth_subject: str = "stub-user"
+    stub_oauth_email: str = "stub@example.local"
+    stub_oauth_name: str = "테스트 사용자"
+
+    # 이용권 문서 인식 (Wave 1 / 05)
+    max_upload_bytes: int = 10 * 1024 * 1024  # 10MB
+    openai_vision_model: str = "gpt-4o-mini"
+
     # 법·규정 코퍼스 폴더 (app/rag). <category>/<source_id>.json
     rag_sources_dir: Path = ROOT_DIR / "data" / "sources"
 

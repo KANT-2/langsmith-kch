@@ -1,0 +1,110 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$defs": {
+    "MemoryScope": {
+      "enum": [
+        "global",
+        "pass"
+      ],
+      "title": "MemoryScope",
+      "type": "string"
+    },
+    "MemoryTier": {
+      "enum": [
+        "M1",
+        "M2"
+      ],
+      "title": "MemoryTier",
+      "type": "string"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "memory_id": {
+      "title": "Memory Id",
+      "type": "string"
+    },
+    "owner_id": {
+      "title": "Owner Id",
+      "type": "string"
+    },
+    "tier": {
+      "$ref": "#/$defs/MemoryTier",
+      "default": "M1"
+    },
+    "scope": {
+      "$ref": "#/$defs/MemoryScope",
+      "default": "global"
+    },
+    "pass_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Pass Id"
+    },
+    "kind": {
+      "default": "fact",
+      "maxLength": 40,
+      "minLength": 1,
+      "title": "Kind",
+      "type": "string"
+    },
+    "content": {
+      "maxLength": 2000,
+      "minLength": 1,
+      "title": "Content",
+      "type": "string"
+    },
+    "confirmed_at": {
+      "anyOf": [
+        {
+          "format": "date-time",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Confirmed At"
+    },
+    "created_at": {
+      "format": "date-time",
+      "title": "Created At",
+      "type": "string"
+    },
+    "updated_at": {
+      "format": "date-time",
+      "title": "Updated At",
+      "type": "string"
+    },
+    "source": {
+      "anyOf": [
+        {
+          "maxLength": 100,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Source"
+    }
+  },
+  "required": [
+    "memory_id",
+    "owner_id",
+    "content",
+    "created_at",
+    "updated_at"
+  ],
+  "title": "Memory",
+  "type": "object"
+}

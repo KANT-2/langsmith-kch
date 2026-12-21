@@ -4,7 +4,8 @@
 |---|---|---|
 | 백엔드 API | Render 웹 서비스 `1c-2g` (1 CPU · 2GB, 월 $25, Docker, 싱가포르) · `render.yaml` | 이 문서 |
 | 프론트 | Vercel (`frontend/`) | #22 머지 후 |
-| DB | 없음 (메모리). Postgres는 12/18 게이트 범위 | — |
+| DB | `DATABASE_URL`이 있으면 Postgres, 없으면 메모리 | Render 대시보드에서 `DATABASE_URL`을 넣는다. 표·인덱스는 시작 시 자동 생성(`init_db`) |
+| 계정 | 게스트 쿠키 + Google OAuth(로컬은 stub) | Wave 1. 키가 없으면 stub 로그인으로 흐름 확인 가능 |
 
 ## 백엔드 올리기 (처음 한 번, 테크 리드)
 
@@ -31,10 +32,26 @@ cd backend && uv run python scripts/smoke.py https://<배포 주소>
 | LangSmith Run ID | ❌ | 키 넣고 `LANGSMITH_TRACING=true` |
 
 ## 알아 둘 것
-
 - **플랜은 `1c-2g`(2GB).** 무료·`starter`는 512MB라 첫 공지 때 근거 검색 색인(Kiwi 형태소 분석기 포함, 약 620MiB)을 만들다 메모리 부족으로 재시작된다. 유료 플랜은 잠들지 않지만, 저장소가 메모리면 재배포·재시작 때 세션·사건이 사라진다. 첫 공지는 색인을 만드느라 몇 초 더 걸리니 데모 전에 한 번 돌려 둔다
 - 플랜 변경은 Render 대시보드에 결제 수단이 있어야 적용된다. Blueprint 동기화(머지 후) 때 `plan` 값이 반영된다
 - 예제 이용권은 `backend/tests/fixtures`(가상 사용자 A, A필라테스 연남점) — `data/fixtures`가 채워지면 `FIXTURES_DIR`을 바꾼다
 - **IP 제한 임시값**: Render 앞단 프록시 IP를 모두 공유해 보이므로 `SESSION_CREATE_LIMIT=60`. 로그에서 프록시 주소 대역을 확인하면 `TRUSTED_PROXY_HOPS`·`TRUSTED_PROXY_CIDRS`를 넣고 10으로 되돌린다
 - 프론트(Vercel)는 `/api`를 Render로 **rewrites**해서 같은 사이트로 부르는 쪽이 쿠키에 안전 (`SESSION_COOKIE_SAMESITE=lax` 유지). 이때 Vercel이 프록시 한 칸 더 → IP 설정 다시 확인
 - 키는 Render 대시보드에만. 레포·PR·Slack에 쓰지 않는다
+
+## Wave 1 배포 환경변수 (계정·이용권 등록·Personal)
+
+| env | 필수? | 설명 |
+|---|---|---|
+| `DATABASE_URL` | 운영 필수 | Postgres 연결 문자열. 비우면 예전처럼 메모리 세션(재시작 시 사라짐). `users`·`oauth_accounts`·`sessions.user_id`까지 시작 시 자동 생성된다 |
+| `GOOGLE_OAUTH_CLIENT_ID` / `GOOGLE_OAUTH_CLIENT_SECRET` | 운영 필수 | Google Cloud Console의 OAuth 2.0 웹 클라이언트. 승인된 redirect URI: `${APP_BASE_URL}/api/auth/google/callback` |
+| `APP_BASE_URL` | 운영 필수 | 공개 API 주소(끝 `/` 없이). OAuth callback·로그인 뒤 이동 주소를 만든다. 비우면 요청의 base URL을 쓴다 |
+| `AUTH_SUCCESS_REDIRECT` | 선택 | 로그인 뒤 보낼 화면 주소. 비우면 `/api/me`(JSON)로 보낸다. 프론트가 있으면 `https://<front>/`로 설정 |
+| `AUTH_PROVIDER` | 선택 | `auto`(기본: Google 키가 모두 있으면 Google, 없으면 stub) · `google` · `stub`. 운영에서는 `auto` 그대로 두고 키를 넣는다 |
+| `MAX_UPLOAD_BYTES` | 선택 | 이용권 문서 업로드 최대 크기(기본 10MB). 확장자는 JPG/PNG/WEBP/PDF만 받는다 |
+| `OPENAI_VISION_MODEL` | 선택 | 문서 인식 Vision 모델(기본 `gpt-4o-mini`). `OPENAI_API_KEY`가 없으면 규칙 기반 추출 stub으로 돌아간다 |
+
+- 로그인 데이터 승계: 게스트 쿠키(`kch_session`)로 쓰던 사본·기억·프로필은 로그인할 때 계정의 기준 세션으로 합쳐진다. 로그아웃은 쿠키만 끊고 계정 데이터는 남긴다(다음 로그인에서 이어 쓰기). 미로그인 게스트 흐름은 예전과 100% 같다
+- 로컬 확인: `GOOGLE_*`를 비우면 `/api/auth/google/login`이 stub 콜백으로 302 → `/api/me`까지 돈다. 실제 Google은 `APP_BASE_URL`과 위 redirect URI를 콘솔에 등록해야 한다
+- 업로드 원본 파일은 저장하지 않는다. 추출 초안(`pass_intake`)과 메모리·프로필·선호는 `docs` 테이블(jsonb)에 남는다
+- 문서 업로드 엔드포인트는 `python-multipart`가 필요하다(의존성 추가됨). 이미지/PDF 검증은 서버에서 확장자·MIME·크기를 모두 본다

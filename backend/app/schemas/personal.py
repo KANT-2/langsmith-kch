@@ -5,7 +5,7 @@
 - 목표·선호는 행동·문구 우선순위만 바꾼다. 금액·기한·합의 여부는 바꾸지 않는다
 """
 
-from datetime import date
+from datetime import date, time
 from enum import StrEnum
 from typing import Literal
 
@@ -53,6 +53,23 @@ class Tone(StrEnum):
     COORDINATING = "coordinating"  # 조율 선호
 
 
+class QuietHours(Schema):
+    """조용한 시간 (알림 정책 §시간). 기본 21:00~09:00, 이 시간에는 일반 알림을 보내지 않는다.
+
+    자정을 넘는 구간(start > end)도 지원한다. start == end는 잘못된 설정이다.
+    """
+
+    enabled: bool = True
+    start: time = time(21, 0)
+    end: time = time(9, 0)
+
+    @model_validator(mode="after")
+    def _check(self) -> "QuietHours":
+        if self.start == self.end:
+            raise ValueError("조용한 시간 시작과 끝이 같을 수 없어요")
+        return self
+
+
 class Preference(Schema):
     """약속 하나의 목표·알림·말투. 바뀌면 version이 오르고 대기 중 결과물을 다시 본다."""
 
@@ -64,6 +81,8 @@ class Preference(Schema):
     reminder_enabled: bool | None = None
     reminder_days: Literal[0, 3] | None = None  # 0 = 당일, 3 = 3일 전
     tone: Tone | None = None  # None이면 PersonalProfile.default_tone
+    # 이 약속 알림의 조용한 시간. None이면 PersonalProfile.quiet_hours를 따른다
+    quiet_hours: QuietHours | None = None
     confirmed_at: AwareDatetime | None = None  # 사용자가 직접 고른 시각. None = 미확인
     updated_at: AwareDatetime
 
@@ -84,7 +103,11 @@ class PersonalProfile(Schema):
 
     owner_id: str
     profile_version: int = Field(ge=1)
+    display_name: str | None = None
     default_tone: Tone | None = None
+    # 알림 정책: 조용한 시간(기본 21:00~09:00)과 일반 알림 일일 한도(기본 1회)
+    quiet_hours: QuietHours = Field(default_factory=QuietHours)
+    daily_notification_limit: int = Field(default=1, ge=0, le=10)
     preferences: list[Preference] = []
     updated_at: AwareDatetime
 

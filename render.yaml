@@ -39,3 +39,17 @@ services:
         sync: false
       - key: LANGSMITH_API_KEY
         sync: false
+      # Wave 1: 사용자별 영속성(Postgres). Render 대시보드에서 Postgres 연결 문자열을 넣는다
+      - key: DATABASE_URL
+        sync: false
+      # Wave 1: Google OAuth 로그인. 비우면 로컬용 stub provider로 돈다(운영은 반드시 키 입력)
+      - key: GOOGLE_OAUTH_CLIENT_ID
+        sync: false
+      - key: GOOGLE_OAUTH_CLIENT_SECRET
+        sync: false
+      # 공개 API 주소(예: https://yaksokssi-api.onrender.com). OAuth redirect_uri 계산에 쓴다
+      - key: APP_BASE_URL
+        sync: false
+      # 로그인 뒤 돌아갈 화면 주소(선택). 비우면 /api/me로 보낸다
+      - key: AUTH_SUCCESS_REDIRECT
+        sync: false

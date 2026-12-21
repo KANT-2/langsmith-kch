@@ -1,0 +1,452 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$defs": {
+    "BusinessCreate": {
+      "additionalProperties": false,
+      "properties": {
+        "business_id": {
+          "anyOf": [
+            {
+              "maxLength": 80,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Business Id"
+        },
+        "name": {
+          "maxLength": 120,
+          "minLength": 1,
+          "title": "Name",
+          "type": "string"
+        },
+        "branch": {
+          "anyOf": [
+            {
+              "maxLength": 80,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Branch"
+        },
+        "biz_reg_no": {
+          "anyOf": [
+            {
+              "maxLength": 30,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Biz Reg No"
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "title": "BusinessCreate",
+      "type": "object"
+    },
+    "ContractClause": {
+      "additionalProperties": false,
+      "properties": {
+        "clause_id": {
+          "title": "Clause Id",
+          "type": "string"
+        },
+        "title": {
+          "title": "Title",
+          "type": "string"
+        },
+        "text": {
+          "title": "Text",
+          "type": "string"
+        }
+      },
+      "required": [
+        "clause_id",
+        "title",
+        "text"
+      ],
+      "title": "ContractClause",
+      "type": "object"
+    },
+    "ContractCreate": {
+      "additionalProperties": false,
+      "properties": {
+        "product_name": {
+          "maxLength": 120,
+          "minLength": 1,
+          "title": "Product Name",
+          "type": "string"
+        },
+        "total_sessions": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Total Sessions"
+        },
+        "price": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Price"
+        },
+        "signed_on": {
+          "format": "date",
+          "title": "Signed On",
+          "type": "string"
+        },
+        "expires_on": {
+          "anyOf": [
+            {
+              "format": "date",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Expires On"
+        },
+        "prepayment_guarantee": {
+          "$ref": "#/$defs/GuaranteeStatus",
+          "default": "unknown"
+        },
+        "clauses": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/ContractClause"
+          },
+          "title": "Clauses",
+          "type": "array"
+        },
+        "version": {
+          "anyOf": [
+            {
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Version"
+        }
+      },
+      "required": [
+        "product_name",
+        "signed_on"
+      ],
+      "title": "ContractCreate",
+      "type": "object"
+    },
+    "GuaranteeStatus": {
+      "description": "선수금 보증(보증보험 등). 확인 못 한 것과 없다고 확인한 것을 구분한다.",
+      "enum": [
+        "unknown",
+        "not_stated",
+        "stated",
+        "verified"
+      ],
+      "title": "GuaranteeStatus",
+      "type": "string"
+    },
+    "Installment": {
+      "additionalProperties": false,
+      "properties": {
+        "months": {
+          "minimum": 2,
+          "title": "Months",
+          "type": "integer"
+        },
+        "paid_count": {
+          "minimum": 0,
+          "title": "Paid Count",
+          "type": "integer"
+        },
+        "next_billing_on": {
+          "anyOf": [
+            {
+              "format": "date",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Next Billing On"
+        }
+      },
+      "required": [
+        "months",
+        "paid_count"
+      ],
+      "title": "Installment",
+      "type": "object"
+    },
+    "MemberCreate": {
+      "additionalProperties": false,
+      "properties": {
+        "member_id": {
+          "anyOf": [
+            {
+              "maxLength": 80,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Member Id"
+        },
+        "display_name": {
+          "anyOf": [
+            {
+              "maxLength": 80,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Display Name"
+        }
+      },
+      "title": "MemberCreate",
+      "type": "object"
+    },
+    "PaymentCreate": {
+      "additionalProperties": false,
+      "properties": {
+        "method": {
+          "$ref": "#/$defs/PaymentMethod"
+        },
+        "amount": {
+          "minimum": 0,
+          "title": "Amount",
+          "type": "integer"
+        },
+        "paid_on": {
+          "format": "date",
+          "title": "Paid On",
+          "type": "string"
+        },
+        "card_label": {
+          "anyOf": [
+            {
+              "maxLength": 60,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Card Label"
+        },
+        "installment": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Installment"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "method",
+        "amount",
+        "paid_on"
+      ],
+      "title": "PaymentCreate",
+      "type": "object"
+    },
+    "PaymentMethod": {
+      "enum": [
+        "card_installment",
+        "card_lump_sum",
+        "bank_transfer",
+        "cash"
+      ],
+      "title": "PaymentMethod",
+      "type": "string"
+    },
+    "Resolution": {
+      "additionalProperties": false,
+      "description": "해결·진행 기록. 항상 어느 경로의 기록인지 적는다.",
+      "properties": {
+        "kind": {
+          "$ref": "#/$defs/ResolutionKind"
+        },
+        "route": {
+          "$ref": "#/$defs/Route"
+        },
+        "settles_all": {
+          "default": false,
+          "title": "Settles All",
+          "type": "boolean"
+        },
+        "recorded_at": {
+          "format": "date-time",
+          "title": "Recorded At",
+          "type": "string"
+        },
+        "note": {
+          "default": "",
+          "title": "Note",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "route",
+        "recorded_at"
+      ],
+      "title": "Resolution",
+      "type": "object"
+    },
+    "ResolutionKind": {
+      "enum": [
+        "refund_received",
+        "installment_stopped",
+        "successor_accepted",
+        "claim_filed"
+      ],
+      "title": "ResolutionKind",
+      "type": "string"
+    },
+    "Route": {
+      "description": "요청 경로 = 요청서 종류.",
+      "enum": [
+        "card_company",
+        "business",
+        "consumer_agency",
+        "successor",
+        "guarantor"
+      ],
+      "title": "Route",
+      "type": "string"
+    },
+    "UsageCreate": {
+      "additionalProperties": false,
+      "properties": {
+        "used_sessions": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": 0,
+          "title": "Used Sessions"
+        },
+        "last_used_on": {
+          "anyOf": [
+            {
+              "format": "date",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Last Used On"
+        }
+      },
+      "title": "UsageCreate",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "직접 입력 등록. pass_id·member·usage는 비우면 서버가 만든다.",
+  "properties": {
+    "pass_id": {
+      "anyOf": [
+        {
+          "maxLength": 80,
+          "pattern": "^[A-Za-z0-9._:-]+$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Pass Id"
+    },
+    "member": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/MemberCreate"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "business": {
+      "$ref": "#/$defs/BusinessCreate"
+    },
+    "contract": {
+      "$ref": "#/$defs/ContractCreate"
+    },
+    "payment": {
+      "$ref": "#/$defs/PaymentCreate"
+    },
+    "usage": {
+      "$ref": "#/$defs/UsageCreate"
+    },
+    "resolutions": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/Resolution"
+      },
+      "title": "Resolutions",
+      "type": "array"
+    }
+  },
+  "required": [
+    "business",
+    "contract",
+    "payment"
+  ],
+  "title": "PassCreate",
+  "type": "object"
+}

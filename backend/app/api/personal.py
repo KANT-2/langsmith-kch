@@ -1,0 +1,59 @@
+"""PersonalProfile API (Wave 1 / 02a).
+
+GET   /api/personal/profile → PersonalProfile (없으면 profile_version=0 기본값)
+PATCH /api/personal/profile → 이름·기본 말투·조용한 시간·일일 한도 부분 수정
+      expected_version을 보내면 다를 때 409 stale
+"""
+
+from typing import Any
+
+from fastapi import APIRouter
+from fastapi.responses import JSONResponse
+from pydantic import BaseModel, ConfigDict
+
+from app.approval.store import VersionConflict
+from app.personal import service as personal
+from app.schemas import Tone
+
+from .deps import Store
+
+router = APIRouter(prefix="/api/personal", tags=["personal"])
+
+
+class ProfilePatchIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    display_name: str | None = None
+    name: str | None = None  # display_name 별칭
+    default_tone: Tone | None = None
+    quiet_hours: dict[str, Any] | None = None
+    daily_notification_limit: int | None = None
+    expected_version: int | None = None
+
+
+def _err(e: personal.PersonalError) -> JSONResponse:
+    return JSONResponse({"error": e.code, "detail": e.detail, **e.extra}, status_code=e.status)
+
+
+@router.get("/profile")
+def get_profile(store: Store):
+    return personal.get_profile(store)
+
+
+@router.patch("/profile")
+def patch_profile(body: ProfilePatchIn, store: Store):
+    updates = body.model_dump(exclude_unset=True)
+    expected = updates.pop("expected_version", None)
+    try:
+        return personal.patch_profile(store, updates, expected_version=expected)
+    except VersionConflict as e:
+        return JSONResponse(
+            {
+                "error": "stale",
+                "detail": "프로필이 그새 바뀌었어요. 최신 내용을 확인해 주세요",
+                "current_version": e.current,
+                "latest": personal.get_profile(store),
+            },
+            status_code=409,
+        )
+    except personal.PersonalError as e:
+        return _err(e)

@@ -62,6 +62,7 @@ from .loan import (
     RepaymentStatus,
     ResponseChoice,
 )
+from .memory import Memory, MemoryScope, MemoryTier
 from .notice import Notice, NoticeChannel, NoticeClassification
 from .pass_ import (
     Business,
@@ -76,7 +77,26 @@ from .pass_ import (
     ResolutionKind,
     Usage,
 )
-from .personal import AgreementKind, AgreementRef, Goal, PersonalProfile, Preference, Tone
+from .pass_intake import (
+    BusinessCreate,
+    ContractCreate,
+    IntakeConfirmIn,
+    MemberCreate,
+    PassCreate,
+    PassPatch,
+    PaymentCreate,
+    UsageCreate,
+    UsageRecordIn,
+)
+from .personal import (
+    AgreementKind,
+    AgreementRef,
+    Goal,
+    PersonalProfile,
+    Preference,
+    QuietHours,
+    Tone,
+)
 from .writer import RequestWriterInput, RequestWriterOutput, WriterDraft
 
 EXPORTED_MODELS = [
@@ -99,6 +119,11 @@ EXPORTED_MODELS = [
     LoanConfirmation,
     LoanOutboxItem,
     CounterpartyResponse,
+    # Wave 1: 이용권 입력·기억
+    Memory,
+    PassCreate,
+    PassPatch,
+    UsageRecordIn,
 ]
 
 __all__ = [
@@ -125,8 +150,21 @@ __all__ = [
     "LoanRole",
     "LoanSnapshot",
     "LoanStatus",
+    "Memory",
+    "MemoryScope",
+    "MemoryTier",
     "PersonalProfile",
     "Preference",
+    "QuietHours",
+    "BusinessCreate",
+    "ContractCreate",
+    "IntakeConfirmIn",
+    "MemberCreate",
+    "PassCreate",
+    "PassPatch",
+    "PaymentCreate",
+    "UsageCreate",
+    "UsageRecordIn",
     "Repayment",
     "RepaymentStatus",
     "ResponseChoice",

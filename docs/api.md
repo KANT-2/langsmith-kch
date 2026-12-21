@@ -108,3 +108,59 @@ GET  /api/outbox · /api/records?case_id= · /api/passes
 - 센터: 항상
 - 보증기관: `prepayment_guarantee`가 `verified`/`stated`면 포함, `not_stated`면 제외 + `checklist`에 "센터에 가입 여부 묻기", `unknown`이면 `checklist`에 "계약서에서 확인"
 - 승계 공지면 승계 업체 경로 추가. 이미 해결·신청한 경로는 제외
+
+## Wave 1 — 계정·이용권 등록·Personal (기반)
+
+### 계정·로그인 (06)
+
+| 요청 | 성공 | 설명 |
+|---|---|---|
+| `GET /api/auth/google/login` | 302 | OAuth 동의 화면(Google 키가 없으면 로컬 stub)으로 보낸다. `state`는 HttpOnly `kch_oauth_state` 쿠키(10분) |
+| `GET /api/auth/google/callback` | 302 + `kch_session` 쿠키 | `state` 확인 → 코드 교환 → 계정 연결. 게스트 데이터를 계정 기준 세션으로 승계하고 `/api/me`(또는 `AUTH_SUCCESS_REDIRECT`)로 보낸다. `state` 불일치 400 `invalid_state`, provider 오류 502 `oauth_failed` |
+| `POST /api/auth/logout` | 200 `{"logged_out": true}` | 쿠키를 끊는다. 로그인 사용자의 데이터는 계정에 남아 다음 로그인에서 이어진다. 게스트 세션은 삭제 |
+| `GET /api/me` | 200 | `{"authenticated", "user": {user_id,email,name,provider,created_at}|null, "user_id", "email", "name"}`. 게스트도 세션 쿠키가 있으면 200(authenticated=false), 쿠키가 없으면 401 |
+
+- 미로그인 게스트 쿠키(`kch_session`) 흐름은 기존과 100% 같다
+- `users`·`oauth_accounts`·`sessions.user_id`는 `DATABASE_URL`이 있으면 Postgres에 남는다. 같은 OAuth 신원은 같은 `user_id`·같은 기준 세션으로 이어진다
+- 다른 사용자의 세션으로 로그인해도 데이터를 섞지 않는다(새 세션 배정)
+
+### 이용권 등록·수정·사용량 (05)
+
+| 요청 | 성공 | 실패 |
+|---|---|---|
+| `POST /api/passes` | 201 `Pass` | 409 `pass_exists`, 422(입력 검증) |
+| `GET /api/passes/{pass_id}` | 200 `Pass` | 404 `not_found` |
+| `PATCH /api/passes/{pass_id}` `{"expected_version": 1, "contract": {…}, "payment": {…}, "business": {…}, "usage": {…}}` | 200 `Pass` (`contract.version` +1) | 409 `stale`(`current_version`, `latest`), 422 `invalid_pass`, 404 |
+| `POST /api/passes/{pass_id}/usage` `{"delta": 1}` · `{"sessions": 1}` · `{"used_sessions": 9}` (빈 본문 = 1회) | 200 `Pass` | 422 `invalid_usage`(0 미만·총 횟수 초과·모르는 사용 횟수에 증가 기록), 409 `stale`(`expected_version`을 보냈을 때) |
+
+- `POST /api/passes` 본문은 중첩(`member`·`business`·`contract`·`payment`·`usage`) 또는 납작한 폼 필드(`business_name`, `product_name`, `total_sessions`, `payment_method` …)를 받는다. `pass_id`·`member`·`usage`를 비우면 서버가 만든다(사용 횟수 기본 0)
+- `PATCH`는 보낸 키만 깊게 합친다. `expected_version`은 필수이며 지금 `contract.version`과 다르면 409 `stale`(데이터는 바뀌지 않음). 성공하면 `contract.version`이 +1
+- 사용량 기록은 `contract.version`을 올리지 않는다(PR #49 선결제 기한 중복 키 `c{contract.version}` 보호)
+
+#### 문서 인식 intake
+
+| 요청 | 성공 | 실패 |
+|---|---|---|
+| `POST /api/passes/intake/uploads` (multipart `file`) | 201 `{intake_id, status:"draft", filename, content_type, size_bytes, parser, draft, extracted, missing_fields, warnings, text_preview, created_at}` | 400 `empty_file`, 413 `file_too_large`, 415 `unsupported_file_type` |
+| `POST /api/passes/intake/{intake_id}/confirm` (본문 선택) | 201 `Pass` (이미 확정한 초안은 200 같은 `Pass`) | 404, 422 `missing_fields`(`errors`) |
+
+- 업로드: JPG/JPEG/PNG/WEBP/PDF, 기본 10MB(`MAX_UPLOAD_BYTES`). 확장자·MIME·크기를 모두 검증하고 원본 파일은 저장하지 않는다
+- `passes/ocr.py`의 `DocumentParser`를 갈아 끼울 수 있다. `OPENAI_API_KEY`가 있으면 Vision 모델(`OPENAI_VISION_MODEL`), 없으면 규칙 기반 stub(`parser:"rule"`)이 업체명·상품명·횟수·금액·날짜·결제방식·할부·사용 횟수를 뽑는다. 모르는 값은 비워 두고 `missing_fields`에 표시
+- confirm 본문으로 추출 초안을 고쳐 보낼 수 있다: `{"contract": {"price": 1200000}, "payment": {…}, "draft": {…}}`
+
+### Personal 프로필·기억·선호 (02a)
+
+- `GET /api/personal/profile` → `PersonalProfile` 모양(`owner_id`, `profile_version`, `display_name`, `default_tone`, `quiet_hours`, `daily_notification_limit`, `preferences`, `updated_at`). 아직 저장 전이면 `profile_version: 0`과 기본값(조용한 시간 21:00~09:00, 일일 한도 1)
+- `PATCH /api/personal/profile` `{"display_name"|"name", "default_tone", "quiet_hours": {"enabled", "start", "end"}, "daily_notification_limit", "expected_version"}` → 200. `expected_version`이 다르면 409 `stale`(`current_version`, `latest`), 이름 422 `invalid_name`, 조용한 시간 422 `invalid_quiet_hours`, 한도 422 `invalid_daily_limit`
+- 이름은 기존 `/api/profile`의 `display_name`과 같은 값으로 맞춰진다. 조용한 시간은 자정을 넘는 구간(예: 21:00~09:00)을 지원하고 `start == end`는 422
+- `GET /api/memories?scope=&pass_id=&confirmed=&usable=&tier=&kind=` → 목록. 각 항목에 `active_for_judgment`(확인 완료 여부)가 붙는다
+- `POST /api/memories` `{"scope": "global"|"pass", "pass_id"(scope=pass), "tier"?("M1"|"M2"), "kind", "content", "confirmed"? / "confirmed_at"?}` → 201 `Memory`. `confirmed_at`이 없으면 목록에는 보이지만 판단(`active_memories`)에는 넘기지 않는다. scope=pass는 그 이용권이 있어야 한다(없으면 404)
+- `PATCH /api/memories/{id}` 부분 수정. `{"confirmed": true}`면 지금 시각으로 `confirmed_at`을 남기고, `{"confirmed": false}`/`{"confirmed_at": null}`이면 미확인으로 되돌린다
+- `DELETE /api/memories/{id}` → 204. 지우는 즉시 목록·판단 경로에서 빠진다
+- `GET /api/passes/{pass_id}/preference` → 저장된 `Preference` 모양. 없으면 `version: 0` 기본값
+- `PUT /api/passes/{pass_id}/preference` `{"reminder_enabled", "reminder_days": 0|3, "quiet_hours", "tone", "goal", "expected_version"?}` (또는 `{"reminder": "d3"|"d0"|"off"}` 단축값) → 200 `Preference`
+  - 저장 위치는 `docs`의 `kind="pass_pref"`, `doc_id=pass_id` (PR #49 선결제 기한 점검이 읽는 경로). `PersonalProfile.preferences`도 함께 맞춘다
+  - `reminder_enabled: true`에는 `reminder_days`(0|3)가 필요하고, 껐을 때는 넣지 않는다(422 `invalid_preference`). `expected_version` 불일치 409 `stale`
+
+### 스키마
+- `cd backend && uv run python -m app.schemas.export`로 `docs/schemas/`를 갱신한다 (`PersonalProfile`에 `QuietHours`·`display_name` 추가, `Memory`·`PassCreate`·`PassPatch`·`UsageRecordIn` 추가)
