@@ -48,6 +48,7 @@ export function PassDetail({ id }: { id: string }) {
       <Kv k="보증보험" v={p.contract.prepayment_guarantee === "not_stated" ? "확인 필요" : p.contract.prepayment_guarantee} icon="shield" />
       <Kv k="계약서 조항" v={`${p.contract.clauses?.length ?? 0}개`} icon="file" />
     </div>
+    <Link className="btn ghost sm mt-12" href={`/passes/${encodeURIComponent(p.pass_id)}/edit`}>이용권 정보 고치기</Link>
     <SecT title="이 약속의 기록" more="전체" href="/records" />
     {data.cases.length ? <ul className="tl">{data.cases.map(c => <li key={c.case_id}><span className={`dot ${c.decision === "HOLD" ? "hold" : "done"}`} /><div>
       <Link href={`/cases/${encodeURIComponent(c.case_id)}`}><b>{c.summary}</b></Link>
