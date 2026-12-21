@@ -62,6 +62,10 @@ def _scan_one(
     provider: StatusProvider,
     as_of: date,
 ) -> dict:
+    with store.lock:
+        previous = store.get_doc("bizstatus_generation", p.pass_id)
+        generation = (previous[1]["generation"] if previous else 0) + 1
+        store.put_doc("bizstatus_generation", p.pass_id, {"generation": generation})
     lookup = provider.lookup(p.business.biz_reg_no or "")
     verdict = judge_status(lookup, None, as_of)
     status_key = lookup.status.value if lookup.status is not None else "error"
@@ -71,7 +75,14 @@ def _scan_one(
 
     with store.lock:
         current = store.get_pass(p.pass_id)
-        if current is None or current.is_settled() or current.business != p.business:
+        latest = store.get_doc("bizstatus_generation", p.pass_id)
+        if (
+            current is None
+            or current.is_settled()
+            or current.business != p.business
+            or latest is None
+            or latest[1]["generation"] != generation
+        ):
             return {
                 "pass_id": p.pass_id,
                 "biz_reg_no": lookup.biz_reg_no,
@@ -84,98 +95,98 @@ def _scan_one(
                 "created": False,
             }
 
-    if verdict.decision is Decision.SILENT:
+        if verdict.decision is Decision.SILENT:
+            with store.lock:
+                active = store.get_doc(ACTIVE_DOC, p.pass_id)
+                if active is not None:
+                    previous = store.get_case(active[1].get("case_id", ""))
+                    if previous is not None:
+                        store.save_case(previous.model_copy(update={"decision": Decision.SILENT}))
+                        store.record(RecordKind.DECIDED, "사업자 상태 정상 복귀", previous.case_id)
+                    store.put_doc(ACTIVE_DOC, p.pass_id, {"case_id": None, "key": None})
+            return {
+                "pass_id": p.pass_id,
+                "biz_reg_no": lookup.biz_reg_no,
+                "status": lookup.status.value if lookup.status is not None else None,
+                "lookup_ok": lookup.ok,
+                "decision": Decision.SILENT.value,
+                "reason": reason.value if reason is not None else None,
+                "message": verdict.message,
+                "case_id": None,
+                "created": False,
+            }
+
         with store.lock:
             active = store.get_doc(ACTIVE_DOC, p.pass_id)
-            if active is not None:
-                previous = store.get_case(active[1].get("case_id", ""))
-                if previous is not None:
-                    store.save_case(previous.model_copy(update={"decision": Decision.SILENT}))
-                    store.record(RecordKind.DECIDED, "사업자 상태 정상 복귀", previous.case_id)
-                store.put_doc(ACTIVE_DOC, p.pass_id, {"case_id": None, "key": None})
-        return {
-            "pass_id": p.pass_id,
-            "biz_reg_no": lookup.biz_reg_no,
-            "status": lookup.status.value if lookup.status is not None else None,
-            "lookup_ok": lookup.ok,
-            "decision": Decision.SILENT.value,
-            "reason": reason.value if reason is not None else None,
-            "message": verdict.message,
-            "case_id": None,
-            "created": False,
-        }
+            previous_id = active[1].get("case_id") if active else None
+            hit = store.get_doc(SCAN_DOC, doc_key)
+            if hit is not None:
+                body = hit[1]
+                existing = store.get_case(body.get("case_id", ""))
+                if existing is not None and existing.case_id == previous_id:
+                    return {
+                        "pass_id": p.pass_id,
+                        "biz_reg_no": lookup.biz_reg_no,
+                        "status": lookup.status.value if lookup.status is not None else None,
+                        "lookup_ok": lookup.ok,
+                        "decision": existing.decision.value,
+                        "reason": body.get("reason"),
+                        "message": existing.summary,
+                        "case_id": existing.case_id,
+                        "created": False,
+                    }
 
-    with store.lock:
-        active = store.get_doc(ACTIVE_DOC, p.pass_id)
-        previous_id = active[1].get("case_id") if active else None
-        hit = store.get_doc(SCAN_DOC, doc_key)
-        if hit is not None:
-            body = hit[1]
-            existing = store.get_case(body.get("case_id", ""))
-            if existing is not None and existing.case_id == previous_id:
-                return {
-                    "pass_id": p.pass_id,
-                    "biz_reg_no": lookup.biz_reg_no,
-                    "status": lookup.status.value if lookup.status is not None else None,
-                    "lookup_ok": lookup.ok,
-                    "decision": existing.decision.value,
-                    "reason": body.get("reason"),
-                    "message": existing.summary,
-                    "case_id": existing.case_id,
-                    "created": False,
-                }
-
-        notice = Notice(
-            notice_id=new_id("notice"),
-            business_id=p.business.business_id,
-            branch_text=p.business.branch,
-            channel=NoticeChannel.STATUS_LOOKUP,
-            received_at=now(),
-            body=f"사업자 상태 조회: {verdict.message}",
-        )
-        case_id = store.accept_notice(notice, p.pass_id)
-        decision = verdict.decision or Decision.HOLD
-        case = Case(
-            case_id=case_id,
-            pass_id=p.pass_id,
-            notice_id=notice.notice_id,
-            decision=decision,
-            reasons=[reason or ReasonCode.EXECUTION_FAILED],
-            summary=verdict.message,
-            created_at=now(),
-            checklist=_checklist_for(reason),
-            supersedes_case_id=previous_id,
-        )
-        store.save_case(case)
-        store.put_doc(ACTIVE_DOC, p.pass_id, {"case_id": case_id, "key": doc_key})
-        store.record(
-            RecordKind.NOTICE_RECEIVED,
-            f"사업자 상태 조회({lookup.source}): {lookup.status or '실패'}",
-            case_id,
-        )
-        store.record(RecordKind.DECIDED, f"{decision}: {verdict.message}", case_id)
-        store.set_run(case_id, "done")
-        store.emit(case_id, ProgressStep.CASE_DONE, decision.value)
-        store.put_doc(
-            SCAN_DOC,
-            doc_key,
-            {
-                "case_id": case_id,
+            notice = Notice(
+                notice_id=new_id("notice"),
+                business_id=p.business.business_id,
+                branch_text=p.business.branch,
+                channel=NoticeChannel.STATUS_LOOKUP,
+                received_at=now(),
+                body=f"사업자 상태 조회: {verdict.message}",
+            )
+            case_id = store.accept_notice(notice, p.pass_id)
+            decision = verdict.decision or Decision.HOLD
+            case = Case(
+                case_id=case_id,
+                pass_id=p.pass_id,
+                notice_id=notice.notice_id,
+                decision=decision,
+                reasons=[reason or ReasonCode.EXECUTION_FAILED],
+                summary=verdict.message,
+                created_at=now(),
+                checklist=_checklist_for(reason),
+                supersedes_case_id=previous_id,
+            )
+            store.save_case(case)
+            store.put_doc(ACTIVE_DOC, p.pass_id, {"case_id": case_id, "key": doc_key})
+            store.record(
+                RecordKind.NOTICE_RECEIVED,
+                f"사업자 상태 조회({lookup.source}): {lookup.status or '실패'}",
+                case_id,
+            )
+            store.record(RecordKind.DECIDED, f"{decision}: {verdict.message}", case_id)
+            store.set_run(case_id, "done")
+            store.emit(case_id, ProgressStep.CASE_DONE, decision.value)
+            store.put_doc(
+                SCAN_DOC,
+                doc_key,
+                {
+                    "case_id": case_id,
+                    "decision": decision.value,
+                    "reason": reason.value if reason else None,
+                },
+            )
+            return {
+                "pass_id": p.pass_id,
+                "biz_reg_no": lookup.biz_reg_no,
+                "status": lookup.status.value if lookup.status is not None else None,
+                "lookup_ok": lookup.ok,
                 "decision": decision.value,
-                "reason": reason.value if reason else None,
-            },
-        )
-        return {
-            "pass_id": p.pass_id,
-            "biz_reg_no": lookup.biz_reg_no,
-            "status": lookup.status.value if lookup.status is not None else None,
-            "lookup_ok": lookup.ok,
-            "decision": decision.value,
-            "reason": reason.value if reason is not None else None,
-            "message": verdict.message,
-            "case_id": case_id,
-            "created": True,
-        }
+                "reason": reason.value if reason is not None else None,
+                "message": verdict.message,
+                "case_id": case_id,
+                "created": True,
+            }
 
 
 def scan_business_status(
