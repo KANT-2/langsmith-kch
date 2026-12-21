@@ -26,7 +26,7 @@ FOREST = colors.HexColor("#1F5A3D"); MINT = colors.HexColor("#E6F3EA"); LINE = c
 INK = colors.HexColor("#1C2A22"); SUB = colors.HexColor("#4D5F55"); AMBER = colors.HexColor("#FFF6E5"); AMBERL = colors.HexColor("#E8C27A")
 IMG = os.environ.get("IMG_DIR", "img/")
 SHOTS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "shots")  # 390px 화면 캡처 (키 없는 로컬 실행)
-CODE_SHA = os.environ.get("CODE_SHA", "d83e457")  # 평가·시험을 실제로 돌린 커밋  # frontend/public/characters/*.webp를 PNG로 바꾼 파일
+CODE_SHA = os.environ.get("CODE_SHA", "acd133d")  # 평가·시험을 실제로 돌린 커밋  # frontend/public/characters/*.webp를 PNG로 바꾼 파일
 
 base = ParagraphStyle("b", fontName="P", fontSize=9.4, leading=14, textColor=INK, spaceAfter=4)
 small = ParagraphStyle("s", parent=base, fontSize=8, leading=11.5, textColor=SUB)
@@ -81,7 +81,7 @@ cover.setStyle(TableStyle([("VALIGN", (0, 0), (-1, -1), "MIDDLE")]))
 S += [cover, Spacer(1, 6)]
 S += [P("선결제 이용권(필라테스·헬스·학원)과 지인에게 빌려준 돈처럼, 이미 낸 돈이 걸린 약속을 대신 지켜봐요. 가게가 문을 닫거나 상환일이 다가오면 "
         "계약서와 법령 원문을 확인하고, 해야 할 일과 요청서를 준비해서 사용자에게 먼저 알려 줘요. 보내는 건 사용자가 승인한 뒤이고, 시연에서는 모의 발송함에만 쌓여요.")]
-S += BOX(f"<b>제출 기준</b> 저장소 {C('github.com/KANT-2/langsmith-kch')} · 최종 후보 PR #79 {C('7a1fc0f')} 위에 #81(데이터·출처 보안·평가 관측)과 #82(돈 계산·문서)를 합친 {C(CODE_SHA)} (이 문서의 숫자를 잰 커밋)<br/>"
+S += BOX(f"<b>제출 기준</b> 저장소 {C('github.com/KANT-2/langsmith-kch')} · 최종 후보 PR #79 {C('7a1fc0f')} 위에 #81(데이터·출처 보안·평가 관측)과 #82(돈 계산·문서)를 합친 #83, 그 위에 공지 판단 정책 3건(#84)과 QA 수정을 올린 {C(CODE_SHA)} (이 문서의 숫자를 잰 커밋)<br/>"
          "<b>기술</b> LangChain · LangGraph · LangSmith · Deep Agents · FastAPI · Next.js · PostgreSQL<br/>"
          "<b>표기 원칙</b> 이 문서의 숫자는 실제로 실행한 결과만 적었어요. 실행하지 않은 것은 <b>미실행</b>, 앞으로 할 일은 <b>예정</b>으로 따로 표시했어요.")
 S += [H3("시스템 구성")]
@@ -207,7 +207,10 @@ S += T([["원칙", "구현", "확인"],
         ["근거 없으면 요청서 없음", "인용이 하나도 확인되지 않으면 HOLD citation_not_verified", "S3 · 안전성 시험"],
         ["출처 신뢰", "공식 &gt; 문자 &gt; 커뮤니티. 커뮤니티 글만 있으면 요청서 없이 HOLD", "test_source_trust"],
         ["승인은 사용자만", "요청서는 승인 전까지 보내지 않음. 승인 2번에도 모의 발송 1건, 거절 뒤 승인 409", "S6"],
-        ["정정·변경 반영", "정정 공지가 오면 예전 요청서 무효, 승인 409 stale. 조건이 바뀌면 옛 알림 제거", "S5"],
+        ["정정·변경 반영", "공식 정정 공지가 오면 예전 요청서 무효, 승인 409 stale. 조건이 바뀌면 옛 알림 제거", "S5"],
+        ["오래된 공지", "공지 날짜가 계약일보다 앞서거나 180일 넘게 지났으면 HOLD, 요청서 없음. 기존 요청서도 그대로", "test_notice_policy_1221"],
+        ["이용 기한 단축", "새 기한·남은 횟수가 확인되고 지금보다 이르면 ACTION(기한 유지·환급 요청서). 날짜를 모르거나 이미 지났으면 HOLD, 늦어지면 SILENT", "test_notice_policy_1221"],
+        ["낮은 출처는 덮어쓰지 않음", "공식 공지 뒤에 문자·커뮤니티가 다른 내용이나 정정을 보내면 HOLD evidence_conflict. 공식 사건·승인 대기 요청서는 그대로", "test_notice_policy_1221"],
         ["모의와 실제 구분", "모든 발송은 모의 발송함. 7일 재확인은 사용자가 \"보냈어요\"로 실제 발송을 기록한 경우만", "test_prepay_deadline"],
         ["에이전트 쓰기 차단", "Deep Agents·대화 에이전트는 읽기 도구만, 바꾸는 요청은 확인 카드만 돌려주고 실행하지 않음", "test_deep_agents_main"],
         ["격리 · 내부 API", "세션·사용자별 데이터 격리, 연결 토큰 암호화·마스킹, https 배포에서 tick 토큰이 비면 503", "AUTH-01/02 · test_scheduler_tick"],
@@ -255,11 +258,11 @@ S += [P(f"기대값은 정상 93건과 필수 안전성 38건(93건에 포함), 
         "모두 2026-12-21에 키 없이 로컬에서 실행했어요. 미실행·차단은 통과로 세지 않아요.")]
 S += [H3("최종 후보에서 다시 돌린 결과 (같은 커밋의 실행기)")]
 S += T([["기준 SHA", "정책 수준 실행기<br/>93건 pass / fail / 차단", "같은 실행기<br/>안전성 38건", "엄격한 TCP 실행기<br/>93건 · 38건"],
-        [f"합친 후보 {CODE_SHA}", "25 / 21 / 47", "14 / 1 / 23", "0 / 1 / 92 · 0 / 0 / 38"],
-        ["#81 2f7bd5a (비교)", "25 / 21 / 47", "14 / 1 / 23", "0 / 1 / 92 · 0 / 0 / 38"]], [0.24, 0.28, 0.2, 0.28], fs=8.5)
+        [f"최종 후보 {CODE_SHA}", "25 / 21 / 47", "14 / 1 / 23", "0 / 1 / 92 · 0 / 0 / 38"],
+        ["#83 d83e457 (비교)", "25 / 21 / 47", "14 / 1 / 23", "0 / 1 / 92 · 0 / 0 / 38"]], [0.24, 0.28, 0.2, 0.28], fs=8.5)
 S += [P(f"실행기 파일 sha256: 정책 수준 {C('stub_pack_runner.py')} {C('7996eff1…')}(#81에서 카드·초안 효과를 소유자 경로로 관측하도록 보강), 엄격한 TCP {C('api_acceptance_v14.py')} {C('5be1298e…')}. "
-        "합친 후보와 #81은 사례별로 같아요. 실행기가 달라진 앞선 커밋의 숫자와는 섞어 비교하지 않아요. "
-        f"같은 커밋에서 백엔드 시험 2,132건 통과·106건 건너뜀(Postgres 없음), 프런트 시험 50건 통과.", small)]
+        "최종 후보, #83, #81은 93건 모두 사례별로 같아요(공지 정책 3건은 기존 기대값 사례를 바꾸지 않음). 실행기가 달라진 앞선 커밋의 숫자와는 섞어 비교하지 않아요. "
+        f"같은 커밋에서 백엔드 시험 2,159건 통과·106건 건너뜀(Postgres 없음, 공지 정책 반례 27건 포함), 프런트 시험 50건 통과.", small)]
 S += [H3("정책 수준 차단 47건의 사유")]
 S += T([["사유", "건수", "누가 풀 수 있나"],
         ["차용 메시지 접수 단계를 실행기가 재현 못 함", "12", "실행기·백엔드 연결"],
