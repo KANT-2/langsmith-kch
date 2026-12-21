@@ -17,8 +17,10 @@
   -webkit-font-smoothing: antialiased;
 }
 .td *, .td *::before, .td *::after { box-sizing: border-box; }
-.td :where(button, input, textarea, select) { font: inherit; color: inherit; letter-spacing: inherit; }
-.td :where(button) { cursor: pointer; border: 0; background: none; padding: 0; }
+.td :where(button:not(.sj-btn), input, textarea, select) { font: inherit; color: inherit; letter-spacing: inherit; }
+.td :where(button:not(.sj-btn)) { cursor: pointer; border: 0; background: none; padding: 0; }
+.td :where(button.sj-btn) { font-family: inherit; letter-spacing: inherit; }
+/* 디자인 시스템 버튼(sj-btn)은 sj.css의 면·여백을 그대로 써요. 위 초기화가 덮으면 주 버튼이 흰 버튼처럼 보여요. */
 .td :where(a) { color: inherit; text-decoration: none; }
 .td :where(h1, h2, h3, p) { margin: 0; }
 .td svg.i { width: 20px; height: 20px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
