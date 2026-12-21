@@ -42,6 +42,11 @@ export default function UploadPass() {
     </div>
     {intake.missing_fields.length > 0 && <Guard tone="amber" icon="alert">못 읽은 칸: {intake.missing_fields.map(fieldLabel).join(" · ")}. 직접 채워 주세요.</Guard>}
     {intake.warnings.map((w) => <Guard key={w} tone="amber" icon="alert">{w}</Guard>)}
+    {!!intake.draft.contract?.clauses?.length && <div className="card tight mt-12">
+      <p className="cap" style={{ fontWeight: 700 }}>읽은 계약 규정 · 원문 그대로 저장해요</p>
+      {intake.draft.contract.clauses.map((c) => <p key={c.clause_id} className="p mt-8"><Chip tone="line" sm>{c.title}</Chip> {c.text}</p>)}
+      <p className="help mt-8">소식이 오면 이 규정을 근거로 판단해요. 틀린 문장이 있으면 저장 뒤 고쳐 주세요.</p>
+    </div>}
     {error && <div className="td-err mt-12" role="alert">{error}</div>}
     <PassFields f={f} set={setF} errors={errors} show={show} missing={missingKeys(intake.missing_fields)} disabled={!!busy} />
     <button type="button" className="btn text mt-12" disabled={!!busy} onClick={() => { setIntake(null); setF(null); setFile(null); }}>다른 파일로 다시 읽기</button>

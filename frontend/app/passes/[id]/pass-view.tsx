@@ -5,15 +5,17 @@ import { useEffect, useState } from "react";
 import { ProductShell } from "@/components/product-shell";
 import { Chip, Dec, Kv, Peek, SecT, man } from "@/components/td/ui";
 import { api, errorMessage, v15 } from "@/lib/api";
+import { pace } from "@/lib/pass-validity";
 import type { Case, Pass } from "@/lib/types";
 
 export function PassDetail({ id }: { id: string }) {
-  const [data, setData] = useState<{ pass?: Pass; cases: Case[] } | null>(null);
+  const [data, setData] = useState<{ pass?: Pass; cases: Case[]; today: string } | null>(null);
   const [error, setError] = useState("");
   useEffect(() => {
     const abort = new AbortController();
     Promise.all([api.passes(abort.signal), v15.cases(abort.signal)])
-      .then(([passes, cases]) => { if (!abort.signal.aborted) setData({ pass: passes.find(p => p.pass_id === id), cases: cases.filter(c => c.pass_id === id) }); })
+      .then(([passes, cases]) => { if (!abort.signal.aborted) setData({ pass: passes.find(p => p.pass_id === id), cases: cases.filter(c => c.pass_id === id),
+        today: new Date().toLocaleDateString("sv-SE", { timeZone: "Asia/Seoul" }) }); })
       .catch((e) => { if (!abort.signal.aborted) setError(errorMessage(e)); });
     return () => abort.abort();
   }, [id]);
@@ -28,6 +30,8 @@ export function PassDetail({ id }: { id: string }) {
   const inst = p.payment.installment;
   const closure = data.cases.some(c => c.classification?.notice_type === "closure");
   const last = data.cases.at(-1);
+  const pc = pace(p.contract.expires_on, left, data.today);
+  const clauses = p.contract.clauses ?? [];
   return shell(<>
     <div className="card dark" style={{ marginTop: 58, overflow: "visible" }}>
       <Peek k="E17" pos="tr" />
@@ -48,6 +52,12 @@ export function PassDetail({ id }: { id: string }) {
       <Kv k="보증보험" v={p.contract.prepayment_guarantee === "not_stated" ? "확인 필요" : p.contract.prepayment_guarantee} icon="shield" />
       <Kv k="계약서 조항" v={`${p.contract.clauses?.length ?? 0}개`} icon="file" />
     </div>
+    {pc && <div className={`card tight mt-12 ${pc.tone === "coral" ? "coral" : pc.tone === "amber" ? "amber" : pc.tone === "forest" ? "mint" : ""}`}>
+      <div className="row" style={{ gap: 6 }}><Chip tone={pc.tone}>사용 기한</Chip></div>
+      <p className="p mt-8"><b>{pc.title}</b></p><p className="help">{pc.sub}</p>
+    </div>}
+    {clauses.length > 0 && <><SecT title="계약 규정" />
+      <div className="card tight">{clauses.map((c) => <p key={c.clause_id} className="p mt-8"><Chip tone="line" sm>{c.title}</Chip> {c.text}</p>)}</div></>}
     <Link className="btn ghost sm mt-12" href={`/passes/${encodeURIComponent(p.pass_id)}/edit`}>이용권 정보 고치기</Link>
     <SecT title="이 약속의 기록" more="전체" href="/records" />
     {data.cases.length ? <ul className="tl">{data.cases.map(c => <li key={c.case_id}><span className={`dot ${c.decision === "HOLD" ? "hold" : "done"}`} /><div>

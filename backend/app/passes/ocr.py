@@ -17,6 +17,8 @@ from dataclasses import dataclass, field
 from datetime import date
 from typing import Any
 
+from app.passes import validity
+
 ALLOWED_EXTENSIONS = {".jpg", ".jpeg", ".png", ".webp", ".pdf"}
 EXT_TO_MIME = {
     ".jpg": "image/jpeg",
@@ -185,7 +187,17 @@ def extract_fields(text: str) -> tuple[dict[str, Any], list[str]]:
     contract["signed_on"] = _find_date(
         t, r"계약\s*일(?:자)?|가입\s*일(?:자)?|체결\s*일(?:자)?|시작\s*일"
     )
-    contract["expires_on"] = _find_date(t, r"만료\s*일(?:자)?|유효\s*기간|종료\s*일")
+    # "유효기간: 2026.01.01 ~ 2026.12.31"이면 앞 날짜가 아니라 끝 날짜가 만료일
+    if rng := re.search(
+        rf"(?:유효\s*기간|이용\s*기간|사용\s*기간)\s*[:：]?\s*{_DATE}\s*(?:~|-|〜|∼|부터)\s*{_DATE}",
+        t,
+    ):
+        try:
+            contract["expires_on"] = date(*(int(x) for x in rng.groups()[3:6])).isoformat()
+        except ValueError:
+            warnings.append("유효기간의 끝 날짜를 읽지 못했어요 — 확인해 주세요")
+    else:
+        contract["expires_on"] = _find_date(t, r"만료\s*일(?:자)?|유효\s*기간|종료\s*일")
     contract = {k: v for k, v in contract.items() if v is not None}
 
     # 결제 방식
@@ -252,6 +264,8 @@ def extract_fields(text: str) -> tuple[dict[str, Any], list[str]]:
         draft["payment"] = payment
     if usage:
         draft["usage"] = usage
+    # 사용 기한 규정("결제일로부터 1년 이내" 등)과 계약 조항 원문
+    warnings.extend(validity.apply_to_draft(draft, t))
     return draft, warnings
 
 
@@ -288,7 +302,9 @@ _VISION_PROMPT = """이용권(선결제 수강권·회원권) 문서에서 아�
 키: business{name,branch,biz_reg_no}, contract{product_name,total_sessions,price,signed_on,
 expires_on}, payment{method(카드할부=card_installment, 카드일시불=card_lump_sum,
 계좌이체=bank_transfer, 현금=cash), amount, paid_on, card_label,
-installment{months,paid_count,next_billing_on}}, usage{used_sessions,last_used_on}.
+installment{months,paid_count,next_billing_on}}, usage{used_sessions,last_used_on},
+validity_rule(사용 기한 규정 문장 원문 그대로, 예: "결제일로부터 1년 이내 사용"),
+rules(문서에 적힌 규정 문장 원문 배열: 사용 기한·연장·양도·환불·위약금. 요약하지 말고 그대로).
 마크다운·설명 없이 JSON 객체 하나만 답해."""
 
 
@@ -358,7 +374,18 @@ class OpenAIVisionParser(DocumentParser):
                 raise ValueError("not object")
             # 빈 값 제거
             fields = {k: v for k, v in fields.items() if v not in (None, {}, "")}
-            return ParsedDocument(text="", fields=fields, parser=self.name, warnings=[])
+            # 규정 문장은 서버 규칙으로 다시 계산한다 (모델이 낸 날짜 계산은 믿지 않음)
+            rule = fields.pop("validity_rule", None)
+            rules = fields.pop("rules", None)
+            lines = [
+                x
+                for x in [rule, *(rules if isinstance(rules, list) else [])]
+                if isinstance(x, str) and x.strip()
+            ]
+            notes = validity.apply_to_draft(fields, "\n".join(lines)) if lines else []
+            return ParsedDocument(
+                text="\n".join(lines), fields=fields, parser=self.name, warnings=notes
+            )
         except (
             urllib.error.URLError,
             TimeoutError,
