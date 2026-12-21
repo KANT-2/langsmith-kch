@@ -122,6 +122,7 @@ def _state(store, loan_id: str) -> dict:
         "history": [],
         "confirmations": [],
         "paid_claims": {},  # 응답 event_id → 그때의 약속·상환 버전 (S14-E2)
+        "amount_conflicts": {},  # 금액 불일치 접수 키 → 접수 내용 (S12, 기록·차감 안 함)
     }
     return {**base, **(hit[1] if hit else {})}
 
@@ -538,6 +539,10 @@ def run_deadline_tick(
             )
             out.append(row)
             created.append(ev)
+            # 같은 날 다시 점검해도 같은 이유의 SILENT 기록을 또 만들지 않게 표시
+            done = _scan_key(loan, as_of, plan.reason, replay_id)
+            store.put_doc(SEEN, done, {"case_id": row["case"]["case_id"]})
+            seen.add(done)
         # 이번 점검에서 기한 이벤트가 없던 약속도 '왜 조용한지'를 SILENT로 남긴다 (카드·알림 0).
         # 같은 약속·이유·날짜는 한 번만 (주기 점검이 기록을 쌓지 않게)
         judged = {ev.ref.ref_id for ev in events}
@@ -547,10 +552,7 @@ def run_deadline_tick(
             reason = _scan_reason(store, loan, as_of)
             if reason is None:
                 continue
-            key = (
-                f"{replay_key_prefix(replay_id)}scan|{loan.loan_id}|t{loan.terms_version}"
-                f"|{as_of.astimezone(KST).date().isoformat()}|{reason}"
-            )
+            key = _scan_key(loan, as_of, reason, replay_id)
             if key in seen:
                 continue
             row = _decide(
@@ -568,6 +570,11 @@ def run_deadline_tick(
             seen.add(key)
             out.append(row)
     return created, out
+
+
+def _scan_key(loan: LoanAgreement, as_of: datetime, reason: str, replay_id: str | None) -> str:
+    day = as_of.astimezone(KST).date().isoformat()
+    return f"{replay_key_prefix(replay_id)}scan|{loan.loan_id}|t{loan.terms_version}|{day}|{reason}"
 
 
 def _scan_reason(store, loan: LoanAgreement, as_of: datetime) -> str | None:
@@ -810,6 +817,8 @@ def add_repayment(store, loan_id: str, req: dict) -> dict:
         p, i = req.get("principal_applied"), req.get("interest_applied")
         if p is None and i is None and loan.interest.kind is InterestKind.NONE_EXPLICIT:
             p, i = amount, 0  # 무이자 명시면 전액 원금
+        if p is not None and i is not None and p + i != amount:
+            return _amount_conflict(store, loan, req, p, i)
         try:
             row = Repayment(
                 repayment_id=new_id("repay"),
@@ -830,6 +839,41 @@ def add_repayment(store, loan_id: str, req: dict) -> dict:
         )
         plan = _repayment_plan(store, loan, previously_completed=False)
         return _apply_repayment_plan(store, loan, plan, "repayment")
+
+
+def _amount_conflict(store, loan: LoanAgreement, req: dict, p: int, i: int) -> dict:
+    """상환액과 원금·이자 배분이 다르면 어느 쪽이 맞는지 추측하지 않는다 (S12).
+
+    상환 기록·잔액·원금·이자는 그대로 두고 HOLD evidence_conflict로 확인을 받는다.
+    요청서·발송은 만들지 않는다. 사용자가 금액을 고쳐 다시 기록해야 반영된다.
+    같은 약속·상환 버전에서 같은 접수가 다시 오면 HOLD를 또 만들지 않는다 (중복 접수 방지).
+    """
+    amount = req["amount"]
+    body = {
+        "amount": amount,
+        "on": str(req["on"]),
+        "evidence_ref": req["evidence_ref"],
+        "principal_applied": p,
+        "interest_applied": i,
+    }
+    raw = json.dumps([loan.terms_version, loan.repayment_version, body], sort_keys=True)
+    key = hashlib.sha256(raw.encode()).hexdigest()[:16]
+    st = _state(store, loan.loan_id)
+    if key in st["amount_conflicts"]:
+        plan = Plan("SILENT", "duplicate_event")
+    else:
+        st["amount_conflicts"][key] = body
+        store.put_doc(STATE, loan.loan_id, st)
+        plan = Plan(
+            "HOLD",
+            "evidence_conflict",
+            (
+                f"상환액 {amount:,}원과 원금·이자 배분 합계 {p + i:,}원이 달라요.",
+                "입금 내역을 확인하고 금액을 고쳐 다시 기록해 주세요.",
+            ),
+        )
+    case = _decide(store, loan, plan, "repayment", meta={"amount_conflict": key})
+    return {**view(store, loan), "case": case}
 
 
 def revoke_repayment(store, loan_id: str, repayment_id: str) -> dict:

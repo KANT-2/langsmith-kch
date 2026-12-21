@@ -2,9 +2,9 @@
   "scope": "isolated stub API observations only",
   "counts": {
     "pass": 40,
-    "fail": 14,
+    "fail": 16,
     "execution_error": 0,
-    "blocked": 39,
+    "blocked": 37,
     "not_run": 0
   },
   "loan_scope": {
@@ -29,10 +29,10 @@
     "silent_tick": "a tick that emits no case has no decision/reason to compare: reported as missing decision, never as SILENT"
   },
   "partial_run": {
-    "executed": 54,
+    "executed": 56,
     "passed": 40,
-    "failed": 14,
-    "pass_rate_of_executed": 0.7407
+    "failed": 16,
+    "pass_rate_of_executed": 0.7143
   },
   "full_acceptance": {
     "total": 93,
@@ -42,15 +42,13 @@
   },
   "exit_code": 1,
   "blockers": {
-    "blocked_cases": 39,
+    "blocked_cases": 37,
     "by_missing_capability": {
       "submit_loan_message": 16,
       "browser_action": 12,
       "record_route_resolution": 3,
       "submit_notice_background": 3,
       "compare_fresh_replay": 2,
-      "observation:decision": 2,
-      "observation:reason": 2,
       "drain_background": 2,
       "add_agreement": 1,
       "seed_state": 1,
@@ -68,8 +66,6 @@
       "compare_fresh_replay": "tech lead (host API / integration)",
       "record_route_resolution": "tech lead (host API / integration)",
       "submit_loan_message": "tech lead (host API / integration)",
-      "observation:decision": "tech lead (host API / integration)",
-      "observation:reason": "tech lead (host API / integration)",
       "add_agreement": "tech lead (host API / integration)",
       "seed_state": "tech lead (host API / integration)",
       "invoke_with_owner": "tech lead (host API / integration)",
@@ -86,7 +82,7 @@
       "replay_event": "tech lead (host API / integration)"
     },
     "blocked_mentions_by_owner": {
-      "tech lead (host API / integration)": 41,
+      "tech lead (host API / integration)": 37,
       "UX/UI": 12
     },
     "mandatory_safety_blocked": [
@@ -277,18 +273,22 @@
     },
     {
       "case_id": "S12",
-      "status": "blocked",
+      "status": "fail",
       "level": "stub/policy (loan routes)",
       "checked": [
         "decision",
         "delta",
         "reason"
       ],
-      "mismatches": [],
+      "mismatches": [
+        "delta.hold_card: unexpected effect"
+      ],
       "observed": {
+        "decision": "HOLD",
+        "reason": "evidence_conflict",
         "delta": {
           "action_card": 0,
-          "hold_card": 0,
+          "hold_card": 1,
           "action_card_update": 0,
           "artifact": 0,
           "draft_bundle": 0,
@@ -306,16 +306,18 @@
         {
           "operation": "record_repayment",
           "http_statuses": [
-            422
+            200
           ],
-          "decisions": []
+          "decisions": [
+            [
+              "HOLD",
+              [
+                "evidence_conflict"
+              ]
+            ]
+          ]
         }
-      ],
-      "missing": [
-        "observation:decision",
-        "observation:reason"
-      ],
-      "note": "last operation record_repayment emitted no decision record (HTTP [422]); decision/reason not observable"
+      ]
     },
     {
       "case_id": "S13-A",
@@ -985,15 +987,15 @@
         "sequence": [
           {
             "outbox_delta": 1,
-            "outbox_id": "loanout-671af3069b"
+            "outbox_id": "loanout-0f86382d2e"
           },
           {
             "outbox_delta": 0,
-            "outbox_id": "loanout-671af3069b"
+            "outbox_id": "loanout-0f86382d2e"
           },
           {
             "outbox_delta": 0,
-            "outbox_id": "loanout-671af3069b"
+            "outbox_id": "loanout-0f86382d2e"
           }
         ]
       },
@@ -2028,18 +2030,22 @@
     },
     {
       "case_id": "S12-conflict",
-      "status": "blocked",
+      "status": "fail",
       "level": "stub/policy (loan routes)",
       "checked": [
         "decision",
         "delta",
         "reason"
       ],
-      "mismatches": [],
+      "mismatches": [
+        "delta.hold_card: unexpected effect"
+      ],
       "observed": {
+        "decision": "HOLD",
+        "reason": "evidence_conflict",
         "delta": {
           "action_card": 0,
-          "hold_card": 0,
+          "hold_card": 1,
           "action_card_update": 0,
           "artifact": 0,
           "draft_bundle": 0,
@@ -2057,16 +2063,18 @@
         {
           "operation": "record_repayment",
           "http_statuses": [
-            422
+            200
           ],
-          "decisions": []
+          "decisions": [
+            [
+              "HOLD",
+              [
+                "evidence_conflict"
+              ]
+            ]
+          ]
         }
-      ],
-      "missing": [
-        "observation:decision",
-        "observation:reason"
-      ],
-      "note": "last operation record_repayment emitted no decision record (HTTP [422]); decision/reason not observable"
+      ]
     },
     {
       "case_id": "S15-order",
