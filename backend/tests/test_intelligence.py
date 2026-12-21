@@ -44,17 +44,55 @@ def setup_goal(client):
 
 @pytest.mark.parametrize("key", ["read", "search", "prepare", "track"])
 def test_revoke(client, key):
+    """1222 지시: 권한 하나를 끄면 그 권한이 필요한 단계만 막고, 허용된 일은 계속한다.
+
+    (#91 첫 구현은 어떤 권한이든 끄면 목표 전체를 멈췄다. 이 테스트가 그 동작을 대체한다.)
+    """
     url, g, body = setup_goal(client)
     body[key] = False
-    paused = client.put(url + "/limits", json=body).json()
-    assert paused["status"] == "paused"
-    assert client.post(url + "/resume").status_code == 409
-    assert client.post(url + "/advance").json() == paused
-    assert client.put(url + "/limits", json=body).status_code == 409
-    body.update(version=paused["version"])
-    body[key] = True
-    assert client.put(url + "/limits", json=body).json()["status"] == "paused"
-    assert client.post(url + "/resume").status_code == 200
+    changed = client.put(url + "/limits", json=body).json()
+    assert changed["status"] != "paused"  # 전체 정지 아님
+    assert client.put(url + "/limits", json=body).status_code == 409  # 버전 검사 유지
+    for did in g["approval"]["draft_ids"]:
+        client.post(f"/api/drafts/{did}/approve")
+    after = client.post(url + "/advance").json()
+    blocked = [s for s in after["steps"] if s["status"] == "blocked"]
+    if key == "track":
+        # 승인 확인(허용)은 진행되고, 추적 단계에서만 멈춘다
+        assert [s["kind"] for s in blocked] == ["track_refund"] and after["status"] == "on_hold"
+        assert next(s for s in after["steps"] if s["kind"] == "await_approval")["status"] == "done"
+    else:
+        # 이미 끝난 조회·검색·준비 단계는 다시 하지 않으므로 막힐 단계가 없다
+        assert blocked == [] and after["status"] == "waiting_external"
+    body.update(version=after["version"], **{key: True})
+    restored = client.put(url + "/limits", json=body).json()
+    resumed = client.post(url + "/advance").json()
+    assert resumed["status"] == "waiting_external", (restored["status"], resumed["status"])
+    assert not [s for s in resumed["steps"] if s["status"] == "blocked"]
+
+
+def test_revoked_permission_blocks_only_steps_that_need_it_from_the_start(client):
+    """처음부터 '요청서 준비'를 끄면 조회·검색은 하고 요청서는 만들지 않는다."""
+    case = _action_case(client)
+    g = client.post("/api/goals", json={"case_id": case["case_id"], "start_paused": True}).json()
+    url = "/api/goals/" + g["goal_id"]
+    body = dict(
+        version=g["version"],
+        confirmed=True,
+        read=True,
+        search=True,
+        prepare=False,
+        track=True,
+        notify=False,
+        retry=False,
+        until=None,
+    )
+    client.put(url + "/limits", json=body)
+    out = client.post(url + "/resume").json()
+    kinds = {s["kind"]: s["status"] for s in out["steps"]}
+    assert kinds["confirm_contract"] == "done" and kinds["search_evidence"] == "done"
+    assert kinds["prepare_request"] == "blocked" and out["status"] == "on_hold"
+    assert not out["approval"]["draft_ids"] and not _store().list_outbox()
 
 
 @pytest.mark.parametrize(
@@ -183,5 +221,7 @@ def test_pg_limits_survive_store_restart(new_pg_store, client):
     limits["track"] = False
     lc.set_limits(store, g["goal_id"], version, limits, now())
     restored = new_pg_store("limits-owner")
-    assert lc.advance(restored, g["goal_id"], now=now())["status"] == "paused"
+    out = lc.advance(restored, g["goal_id"], now=now())
+    assert out["limits"]["track"] is False  # 재시작 뒤에도 권한 설정 유지
+    assert all(s["status"] != "done" for s in out["steps"] if s["kind"] == "track_refund")
     assert lc.get_goal(new_pg_store("different-owner"), g["goal_id"]) is None

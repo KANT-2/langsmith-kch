@@ -34,7 +34,7 @@ export function GoalControls({g, update}: {g:Extended; update:(next:Goal)=>void}
         } catch { setMessage("저장하지 못했어요. 새로고침 후 다시 시도해 주세요."); }
         finally { setBusy(false); }
       }}>
-        <p className="cap mt-8">조회·검색·준비·추적 중 하나라도 끄면 전체 목표를 멈춰요. 설정을 복구한 뒤 직접 이어 가세요. 기존 승인과 다른 알림에는 적용되지 않아요.</p>
+        <p className="cap mt-8">끈 항목이 필요한 단계에서만 멈추고, 나머지 일은 계속해요. 다시 켜면 멈춘 단계부터 이어 가요. 종료일이 지나면 전체를 멈춰요. 이미 한 승인에는 적용되지 않아요.</p>
         {(Object.keys(labels) as (keyof typeof labels)[]).map(k=>
           <label key={k} style={{display:"flex",gap:8,minHeight:44,alignItems:"center"}}>
             <input type="checkbox" name={k} defaultChecked={g.limits?.[k]??true}/>{labels[k]}

@@ -713,6 +713,14 @@ def advance(
                 break
             if step["kind"] == "agent_review" and step["attempts"] >= 1:
                 continue  # 하위 에이전트 검토는 계획 버전마다 한 번만 (모델 비용)
+            denied = denied_permission(goal, step["kind"])
+            if denied:
+                step["status"] = "blocked"
+                step["error"] = (
+                    f"위임 범위에서 '{PERMISSION_LABEL[denied]}'을 꺼서 이 단계는 하지 않아요"
+                )
+                _log(goal, now, f"{step['title']}: {step['error']}", step=step["kind"])
+                break
             step["attempts"] += 1
             step["started_at"] = step["started_at"] or _iso(now)
             step["error"] = None
@@ -865,7 +873,11 @@ def set_limits(store, goal_id, version, limits, now):
             raise GoalError("stale", "최신 상태를 다시 확인해 주세요")
         g["limits"] = limits
         g["updated_at"] = _iso(now)
-        _log(g, now, "위임 범위를 변경했어요")
+        off = [PERMISSION_LABEL[k] for k in PERMISSION_LABEL if limits.get(k) is False]
+        _log(g, now, "위임 범위를 변경했어요" + (f" (끔: {', '.join(off)})" if off else ""))
+        if not off and g["status"] == "on_hold":
+            g["resume_requested"] = True  # 권한을 되돌리면 막혔던 단계부터 다시
+            g["last_signature"] = None
         if restricted(g, now) and g["status"] != "paused":
             g["paused_from"] = g["status"]
             g["status"] = "paused"
@@ -873,13 +885,40 @@ def set_limits(store, goal_id, version, limits, now):
         _save(store, g, current)
 
 
+# 단계 → 필요한 위임 권한. 권한 하나를 끄면 그 권한이 필요한 단계만 멈추고 나머지는 계속한다
+STEP_PERMISSION = {
+    "confirm_contract": "read",
+    "check_preferences": "read",
+    "search_evidence": "search",
+    "agent_review": "search",
+    "prepare_request": "prepare",
+    "prepare_follow_up": "prepare",
+    "track_refund": "track",
+    "verify_completion": "track",
+}
+PERMISSION_LABEL = {
+    "read": "계약 조회",
+    "search": "근거 검색",
+    "prepare": "요청서 준비",
+    "track": "추적",
+}
+
+
+def denied_permission(g, kind: str) -> str | None:
+    """이 단계에 필요한 권한을 사용자가 껐으면 그 권한 이름."""
+    need = STEP_PERMISSION.get(kind)
+    limits = g.get("limits") or {}
+    if need and limits.get(need, True) is False:
+        return need
+    return None
+
+
 def restricted(g, now):
+    """종료일이 지난 경우에만 목표 전체를 멈춘다 (권한별 차단은 단계 단위)."""
     from app.approval.store import KST
 
     limits = g.get("limits")
     if not limits:
         return False
-    until = limits["until"]
-    return not all(limits[k] for k in ("read", "search", "prepare", "track")) or bool(
-        until and now.astimezone(KST).date().isoformat() > until
-    )
+    until = limits.get("until")
+    return bool(until and now.astimezone(KST).date().isoformat() > until)
