@@ -63,6 +63,8 @@ class FakeSearcher:
         return {"results": [{"id": "a1", "text": "환불 원문", "document_id": "d1", "score": 1.0}]}
 
     def read(self, article_id, as_of=None):
+        if article_id == "invalid-source":
+            raise ValueError("article not found")
         return {"id": article_id, "text": "원문", "effective": True}
 
 
@@ -178,7 +180,8 @@ def test_main_agent_delegates_to_three_roles_with_allowlisted_tools():
     out = main_agent.run_main_agent(agent, "계약·결제와 근거·요청서를 확인해 주세요", budget=budget)
     assert out["failure"] is None and out["answer"] == "요약: 세 역할 결과를 모았어요."
     assert out["delegations"] == 3
-    assert [t["status"] for t in out["tools"]] == ["success"] * 8
+    assert [t["status"] for t in out["tools"]] == ["success"] * 3
+    assert {t["name"] for t in agent.required_read_audit if t["status"] == "success"} >= {"get_contract", "get_payments", "get_usage", "search_rules", "read_source"}
     # 모델에 열린 도구는 읽기 전용 허용목록 + task 뿐 (파일 쓰기·발송·결제 도구 없음)
     assert set(model.offered) <= set(READ_ONLY_TOOL_NAMES)
     assert "task" in model.offered
