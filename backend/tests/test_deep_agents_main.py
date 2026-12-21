@@ -181,7 +181,8 @@ def test_main_agent_delegates_to_three_roles_with_allowlisted_tools():
     assert out["failure"] is None and out["answer"] == "요약: 세 역할 결과를 모았어요."
     assert out["delegations"] == 3
     assert [t["status"] for t in out["tools"]] == ["success"] * 3
-    assert {t["name"] for t in agent.required_read_audit if t["status"] == "success"} >= {"get_contract", "get_payments", "get_usage", "search_rules", "read_source"}
+    verified = {t["name"] for t in agent.required_read_audit if t["status"] == "success"}
+    assert verified >= {"get_contract", "get_payments", "get_usage", "search_rules", "read_source"}
     # 모델에 열린 도구는 읽기 전용 허용목록 + task 뿐 (파일 쓰기·발송·결제 도구 없음)
     assert set(model.offered) <= set(READ_ONLY_TOOL_NAMES)
     assert "task" in model.offered
