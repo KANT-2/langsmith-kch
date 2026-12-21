@@ -76,16 +76,19 @@ def mark_sent(draft_id: str, store: Store, body: SentIn | None = None):
 
     모의 발송(approve)과 따로 기록한다. 실제 발송은 하지 않는다.
     """
-    d = store.get_draft(draft_id)
-    if d is None:
-        raise HTTPException(404, f"요청서 없음: {draft_id}")
-    if d.status in (DraftStatus.REJECTED, DraftStatus.INVALIDATED, DraftStatus.SUPERSEDED):
-        return JSONResponse(
-            {"error": d.status.value, "detail": "이미 끝난 요청서는 보냈어요로 기록할 수 없어요"},
-            status_code=409,
-        )
-    at = body.sent_at if body is not None and body.sent_at is not None else now()
     with store.lock:
+        d = store.get_draft(draft_id)
+        if d is None:
+            raise HTTPException(404, f"요청서 없음: {draft_id}")
+        if d.status in (DraftStatus.REJECTED, DraftStatus.INVALIDATED, DraftStatus.SUPERSEDED):
+            return JSONResponse(
+                {"error": d.status.value, "detail": "이미 끝난 요청서는 보냈어요로 기록할 수 없어요"},
+                status_code=409,
+            )
+        hit = store.get_doc(SENT_DOC, draft_id)
+        if hit is not None:
+            return {"draft_id": draft_id, "sent_at": hit[1]["sent_at"], "recorded": True}
+        at = body.sent_at if body is not None and body.sent_at is not None else now()
         store.put_doc(SENT_DOC, draft_id, {"draft_id": draft_id, "sent_at": at.isoformat()})
     return {"draft_id": draft_id, "sent_at": at.isoformat(), "recorded": True}
 
