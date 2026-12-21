@@ -245,5 +245,37 @@ class NoticeEffectObservationTests(unittest.TestCase):
         self.assertFalse(result["observed"]["observations"]["normal_decision_emitted"])
 
 
+class ProductionApprovalModeTests(unittest.TestCase):
+    """--production-approval: approval effects count; stub mode still refuses to pass on them."""
+
+    ZERO = NoticeEffectObservationTests.ZERO
+
+    def obs(self, policy, **extra):
+        o = {"decisions": ["ACTION"], "last_reasons": ["closure_with_remaining"],
+             "draft_counts": [2], "route_sets": [["business", "card_company"]], "outbox_ids": [],
+             "http_statuses": [202, 409], "sse_events": [], "used_approval": True,
+             "approval_policy": policy, "approve_statuses": [409],
+             "effects": dict(self.ZERO)}
+        o.update(extra)
+        return o
+
+    def test_stale_approval_observed_in_production_mode(self):
+        r = checks("EXEC-03", self.obs("production"))
+        self.assertFalse(r["observed"]["observations"]["approval_accepted"])
+        self.assertEqual(r["observed"]["observations"]["outbox_delta"], 0)
+        self.assertNotIn("approval: stub allow_incomplete=true (production false)", r["missing"])
+
+    def test_stub_mode_keeps_approval_guard(self):
+        r = checks("EXEC-03", self.obs("stub_allow_incomplete"))
+        self.assertEqual(r["status"], "blocked")
+        self.assertIn("approval: stub allow_incomplete=true (production false)", r["missing"])
+
+    def test_concurrent_unique_outbox_is_observed(self):
+        r = checks("EXEC-01", self.obs("production", approve_statuses=[200, 200, 200],
+                                       unique_outbox_for_draft=1,
+                                       effects={**self.ZERO, "outbox": 1}))
+        self.assertEqual(r["observed"]["observations"]["unique_outbox_count"], 1)
+
+
 if __name__ == "__main__":
     unittest.main()

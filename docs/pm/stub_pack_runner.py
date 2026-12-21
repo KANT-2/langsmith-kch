@@ -73,10 +73,12 @@ def execute(fixture, app, fixture_dir):
     app.state.sessions = SessionRegistry(fixture_dir, 86400, 50, clock=lambda:clock[0])
     app.state.session_limiter = SessionCreateLimiter(500, 60)
     # Local stub-only approval is kept separate from real safety acceptance.
-    app.state.allow_incomplete = True
+    # --production-approval keeps the production setting (false): approval effects then count.
+    app.state.allow_incomplete = not PRODUCTION_APPROVAL
     app.state.step_delay = 0
     observations = {"http_statuses":[], "decisions":[], "draft_counts":[], "outbox_ids":[],
-                    "sse_events":[], "route_sets":[]}
+                    "sse_events":[], "route_sets":[],
+                    "approval_policy":"production" if PRODUCTION_APPROVAL else "stub_allow_incomplete"}
     original = latest = original_draft = None
     with ExitStack() as stack:
         stack.callback(_restore_state(app))
@@ -88,12 +90,15 @@ def execute(fixture, app, fixture_dir):
         client=guest()
         seed_pass_goal(client, pid, inp.get("preference"))
         operations=inp["operations"]
+        # The session that owns the fixture's data. Effects are read back through it, so a
+        # later cookie clear/forgery/switch cannot turn "not visible" into zero (AUTH-*).
+        owner=_owner_reader(client)
         for index,action in enumerate(operations):
             kind,args=action["operation"],action["args"]
             if index==len(operations)-1:
                 # Delta window = the fixture's last operation (same window as LOAN_SCOPE).
-                observations["_before"]=_notice_snapshot(client)
-                observations["_owner"]=client
+                observations["_before"]=_notice_snapshot(owner)
+                observations["_owner"]=owner
             if kind=="submit_notice":
                 payload={"pass_id":pid,"body":args["body"],"channel":args.get("channel","manual")}
                 if args.get("source_trust") is not None:
@@ -136,6 +141,13 @@ def execute(fixture, app, fixture_dir):
                     with ThreadPoolExecutor(max_workers=count) as pool:
                         responses=list(pool.map(lambda _:client.post(url),range(count)))
                     observations["http_statuses"].extend(r.status_code for r in responses)
+                    if kind=="approve":
+                        after=client.get("/api/outbox")
+                        if after.status_code==200:
+                            # distinct mock-outbox rows for this draft after the concurrent burst
+                            observations["unique_outbox_for_draft"]=len({x["outbox_id"]
+                                for x in after.json() if x.get("draft_id")==target})
+                    observations["approve_statuses"]=[r.status_code for r in responses]
                 else:
                     sequence=[]
                     for _ in range(count):
@@ -144,6 +156,8 @@ def execute(fixture, app, fixture_dir):
                                     if before_outbox.status_code==200 else [])
                         response=client.post(url)
                         observations["http_statuses"].append(response.status_code)
+                        if kind=="approve":
+                            observations.setdefault("approve_statuses",[]).append(response.status_code)
                         after_outbox=client.get("/api/outbox")
                         if after_outbox.status_code==200:
                             items=after_outbox.json()
@@ -199,6 +213,8 @@ def execute(fixture, app, fixture_dir):
     return observations
 
 
+PRODUCTION_APPROVAL = False
+
 NOTICE_DELTA_MAP = {
     "action_card": "new /api/cases row with decision ACTION",
     "hold_card": "new /api/cases row with decision HOLD",
@@ -210,6 +226,16 @@ NOTICE_DELTA_MAP = {
     "external_send": "outbound socket connections opened by the service (whole case)",
     "unobservable": "if the owning session cannot read cases/outbox, delta stays missing",
 }
+
+
+def _owner_reader(client):
+    from fastapi.testclient import TestClient
+    from app.main import app
+
+    reader=TestClient(app)
+    for name,value in client.cookies.items():
+        reader.cookies.set(name,value)
+    return reader
 
 
 def _notice_snapshot(client):
@@ -853,6 +879,13 @@ def checks(case_id, actual):
             if isinstance(money.get(k), int)}
     if actual.get("route_sets"):
         seen["draft_routes"] = list(actual["route_sets"][-1])
+    if isinstance(actual.get("unique_outbox_for_draft"), int):
+        seen["unique_outbox_count"] = actual["unique_outbox_for_draft"]
+    statuses = actual.get("approve_statuses") or []
+    if statuses and isinstance(actual.get("effects"), dict):
+        # the last approval attempt: accepted means a 2xx answer from the approve route
+        seen["approval_accepted"] = 200 <= statuses[-1] < 300
+        seen["outbox_delta"] = actual["effects"]["outbox"]
     if actual.get("fault") and actual["decisions"]:
         # Read from the stored case after the injected fault: an error marker, or a
         # decision that looks like an ordinary judgement.
@@ -885,7 +918,7 @@ def checks(case_id, actual):
     # approval effect is not evidence of production behaviour: never PASS on it.
     # Effect counts after a stub approval are not production evidence either way, so
     # delta contradictions there stay unclassified (blocked); decision/reason still count.
-    if actual.get("used_approval"):
+    if actual.get("used_approval") and actual.get("approval_policy") != "production":
         absent.append("approval: stub allow_incomplete=true (production false)")
         stub_only = [m for m in mismatches if m.startswith("delta.")]
         mismatches = [m for m in mismatches if not m.startswith("delta.")]
@@ -909,13 +942,17 @@ def checks(case_id, actual):
 def main():
     parser=argparse.ArgumentParser()
     parser.add_argument("--backend",type=Path,required=True)
+    parser.add_argument("--production-approval",action="store_true",
+                        help="keep ALLOW_INCOMPLETE_APPROVAL=false (production) so approval effects count")
     args=parser.parse_args()
+    global PRODUCTION_APPROVAL
+    PRODUCTION_APPROVAL=bool(args.production_approval)
     sys.path.insert(0,str(args.backend.resolve()))
     for key in ("OPENAI_API_KEY", "ANTHROPIC_API_KEY", "LANGSMITH_API_KEY", "LANGCHAIN_API_KEY"):
         os.environ[key] = ""
     os.environ.update(STUB_STEP_DELAY_S="0",LANGSMITH_TRACING="false",
                       LANGCHAIN_TRACING_V2="false",
-                      ALLOW_INCOMPLETE_APPROVAL="true")
+                      ALLOW_INCOMPLETE_APPROVAL="false" if PRODUCTION_APPROVAL else "true")
     from app.main import app
 
     pack=json.loads((ROOT/"acceptance_inputs.json").read_text())
@@ -956,7 +993,7 @@ def main():
                   "manifest_sha256": hashlib.sha256((ROOT/"expected_cases_v1_4.json").read_bytes()).hexdigest()}
     print(json.dumps({"scope":"isolated stub API observations only","counts":counts,
                       **provenance,
-                      "loan_scope":LOAN_SCOPE,"notice_delta_map":NOTICE_DELTA_MAP,
+                      "loan_scope":LOAN_SCOPE,"notice_delta_map":NOTICE_DELTA_MAP,"approval_policy":"production" if PRODUCTION_APPROVAL else "stub_allow_incomplete",
                       **verdict,"blockers":blocker_summary(rows,manifest),"rows":rows},
                      ensure_ascii=False,indent=2))
     return verdict["exit_code"]
