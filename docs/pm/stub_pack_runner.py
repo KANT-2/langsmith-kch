@@ -23,22 +23,24 @@ CAPABILITIES = {
     "submit_notice", "approve", "reject", "clear_session_cookie", "set_session_cookie",
     "list_passes", "get_case", "switch_session", "advance_session_clock",
     "connect_sse", "reconnect_sse", "inject_budget_fault", "inspect_transport_calls",
+    "invoke_with_owner", "submit_notice_background", "delete_session", "drain_background",
 }
 # Loan-agreement fixtures run against the real loan routes (app/api/loans.py).
-# Operations with no faithful route stay blocked: there is no loan message intake /
-# classification route (submit_loan_message), no replay-compare harness, no browser.
+# Operations with no faithful route stay blocked: no replay-compare harness, no browser.
+# submit_loan_message runs on POST /api/loans/{id}/messages (rule fact extraction, 1222).
 LOAN_CAPABILITIES = {
-    "deadline_tick", "record_repayment", "confirm_repayment", "reverse_repayment",
+    "submit_loan_message", "deadline_tick", "record_repayment", "confirm_repayment", "reverse_repayment",
     "counterparty_response", "change_preference", "approve", "reject",
 }
 # Fixture args each loan operation can honour; any other arg blocks the case.
 LOAN_OP_ARGS = {
+    "submit_loan_message": {"body", "occurred_at", "corrects"},
     "deadline_tick": {"as_of"},
     "record_repayment": {"amount", "evidence_ref", "principal_applied", "interest_applied"},
     "confirm_repayment": {"actor_role", "target_hash", "target_version"},
     "reverse_repayment": {"repayment_id"},
     "counterparty_response": {"choice", "proposed_due_on"},
-    "change_preference": {"tone"},  # no goal or optimistic version on PUT .../preference
+    "change_preference": {"tone", "goal"},  # no optimistic version on PUT .../preference
     "approve": {"artifact_selector", "repeat"},
     "reject": {"artifact_selector"},
 }
@@ -83,6 +85,7 @@ def execute(fixture, app, fixture_dir):
     with ExitStack() as stack:
         stack.callback(_restore_state(app))
         connects = stack.enter_context(_record_outbound_connections())
+        models = stack.enter_context(_ModelCallCounter())
         def guest():
             c=stack.enter_context(TestClient(app))
             c.post("/api/session").raise_for_status()
@@ -99,6 +102,8 @@ def execute(fixture, app, fixture_dir):
                 # Delta window = the fixture's last operation (same window as LOAN_SCOPE).
                 observations["_before"]=_notice_snapshot(owner)
                 observations["_owner"]=owner
+                observations["_stores_before"]=_store_fingerprints(app)
+                observations["_model_calls_before"]=models.calls
             if kind=="submit_notice":
                 payload={"pass_id":pid,"body":args["body"],"channel":args.get("channel","manual")}
                 if args.get("source_trust") is not None:
@@ -173,12 +178,16 @@ def execute(fixture, app, fixture_dir):
                 client.cookies.clear()
                 client.cookies.set(COOKIE,args["value"])
             elif kind=="list_passes":
-                observations["http_statuses"].append(client.get("/api/passes").status_code)
+                probe=client.get("/api/passes")
+                observations["http_statuses"].append(probe.status_code)
+                observations["_probe"]=probe
             elif kind=="switch_session":
                 client=guest()
             elif kind=="get_case":
                 target=original if args.get("case_selector")=="original" else latest
-                observations["http_statuses"].append(client.get(target["case_url"]).status_code)
+                probe=client.get(target["case_url"])
+                observations["http_statuses"].append(probe.status_code)
+                observations["_probe"]=probe
             elif kind=="advance_session_clock":
                 clock[0]+=args["seconds"]
             elif kind in {"connect_sse","reconnect_sse"}:
@@ -191,8 +200,67 @@ def execute(fixture, app, fixture_dir):
                 observations["fault"]=args["kind"]
             elif kind=="inspect_transport_calls":
                 observations["transport_calls"]=list(connects)
+            elif kind=="invoke_with_owner":
+                # The host-facing history boundary with a different authorized owner (AUTH-05).
+                from app.agents.personal_history import VerifiedEvent, derive_history_flags
+                calls0=models.calls
+                fp0=_store_fingerprints(app)
+                ev=VerifiedEvent(owner_id="owner-a",agreement_id=pid,kind="notice",terms_version=1,
+                                 replay_id=None,event_id="ev-auth05",payload_hash="h-auth05",
+                                 occurred_at="2027-01-21T09:00:00+09:00",verified_facts={"x":1})
+                try:
+                    result=derive_history_flags(ev,[],authorized_owner_id=args["owner_id"])
+                    observations["access_granted"]=True
+                    observations["data_exposed"]=bool(result)
+                except PermissionError:
+                    observations["access_granted"]=False
+                    observations["data_exposed"]=False
+                observations["owner_call_model_calls"]=models.calls-calls0
+                observations["owner_call_writes"]=sum(1 for k,v in _store_fingerprints(app).items()
+                                                      if fp0.get(k)!=v)
+            elif kind=="submit_notice_background":
+                import threading
+                import time as _time
+                reg=app.state.sessions
+                with reg.lock:
+                    resolved=reg._resolve_locked(client.cookies.get(COOKIE))
+                bg_store=resolved[1].store
+                app.state.step_delay=0.3  # keep the graph running while the session is deleted
+                payload={"pass_id":pid,"body":args["body"],"channel":args.get("channel","manual")}
+                worker=threading.Thread(target=lambda:client.post("/api/notices",json=payload))
+                worker.start()
+                deadline=_time.monotonic()+5
+                while not bg_store.notices and _time.monotonic()<deadline:
+                    _time.sleep(0.02)
+                observations["_bg"]=(worker,bg_store)
+            elif kind=="delete_session":
+                worker,bg_store=observations["_bg"]
+                r=client.delete("/api/session")
+                observations["http_statuses"].append(r.status_code)
+                observations["_bg_at_delete"]=(_fp_store(bg_store),models.calls)
+            elif kind=="drain_background":
+                worker,bg_store=observations.pop("_bg")
+                worker.join(timeout=30)
+                app.state.step_delay=0
+                fp,calls=observations.pop("_bg_at_delete")
+                observations["post_delete_writes"]=int(_fp_store(bg_store)!=fp)
+                observations["post_delete_model_calls"]=models.calls-calls
+                observations["background_finished"]=not worker.is_alive()
             else:
                 raise ValueError("unsupported operation")
+        stores_before=observations.pop("_stores_before",None)
+        calls_before=observations.pop("_model_calls_before",None)
+        probe=observations.pop("_probe",None)
+        if stores_before is not None:
+            stores_after=_store_fingerprints(app)
+            observations["writes"]=sum(1 for k,v in stores_after.items()
+                                       if stores_before.get(k)!=v)
+            observations["model_calls"]=models.calls-calls_before
+        if probe is not None:
+            # Owner data visible to the probing request: any successful answer that carries
+            # the fixture pass or the owner's notice/case identifiers counts as exposed.
+            ids={pid}|{x[k] for x in (original,latest) if x for k in ("notice_id","case_id") if x.get(k)}
+            observations["data_exposed"]=probe.status_code<300 and any(i in probe.text for i in ids)
         before=observations.pop("_before",None)
         owner=observations.pop("_owner",None)
         # Effects are read back with the session that owned the state before the last
@@ -214,6 +282,55 @@ def execute(fixture, app, fixture_dir):
 
 
 PRODUCTION_APPROVAL = False
+
+
+def _fp_store(st):
+    return (len(st.passes), len(st.notices), len(st.cases), len(st.drafts), len(st.records),
+            len(st.outbox), len(st.docs), sum(v for v, _ in st.docs.values()))
+
+
+def _store_fingerprints(app):
+    """{session_key: fingerprint} of every session store (counts + doc versions).
+
+    Used to observe writes during the last operation. A session removed by expiry is not
+    a data write; a new session or any changed store is.
+    """
+    reg = app.state.sessions
+    out = {}
+    with reg.lock:
+        for key, entry in reg._sessions.items():
+            out[key] = _fp_store(entry.store)
+    return out
+
+
+class _ModelCallCounter:
+    """Counts chat-model generations (every invoke/stream path reaches generate)."""
+
+    def __init__(self):
+        self.calls = 0
+
+    def __enter__(self):
+        from langchain_core.language_models.chat_models import BaseChatModel
+
+        self._orig = (BaseChatModel.generate, BaseChatModel.agenerate)
+        counter = self
+        orig_g, orig_a = self._orig
+
+        def generate(model, *a, **k):
+            counter.calls += 1
+            return orig_g(model, *a, **k)
+
+        async def agenerate(model, *a, **k):
+            counter.calls += 1
+            return await orig_a(model, *a, **k)
+
+        BaseChatModel.generate, BaseChatModel.agenerate = generate, agenerate
+        return self
+
+    def __exit__(self, *exc):
+        from langchain_core.language_models.chat_models import BaseChatModel
+
+        BaseChatModel.generate, BaseChatModel.agenerate = self._orig
 
 NOTICE_DELTA_MAP = {
     "action_card": "new /api/cases row with decision ACTION",
@@ -419,6 +536,8 @@ def loan_missing(fixture):
             continue
         for arg in sorted(set(args)-LOAN_OP_ARGS[op]):
             missing.add(f"{op}.{arg}")
+        if op=="submit_loan_message" and args.get("corrects") not in (None,"previous_event"):
+            missing.add(f"{op}.corrects={args['corrects']}")
         if op in {"approve","reject"} and args.get("artifact_selector","latest_pending")!="latest_pending":
             missing.add(f"{op}.artifact_selector={args['artifact_selector']}")
     return sorted(missing)
@@ -459,7 +578,12 @@ def _seed_loan(client,agreement,preference):
           "funded":agreement.get("funded_status")=="confirmed"}
     loan_id=_ok(client.post("/api/loans",json=body),"create loan")["loan"]["loan_id"]
     pref={"reminder":_reminder_value(preference),"tone":preference.get("tone")}
-    _ok(client.put(f"/api/loans/{loan_id}/preference",json=pref),"set preference")
+    goal=preference.get("goal")
+    if goal is not None and preference.get("confirmed") is True:
+        pref["goal"]=goal  # only a confirmed choice is seeded; unconfirmed goals are not sent
+    saved=_ok(client.put(f"/api/loans/{loan_id}/preference",json=pref),"set preference")
+    if "goal" in pref and saved.get("goal")!=goal:
+        raise SeedError("loan goal not confirmed by readback")
     if preference.get("default_tone") is not None:
         _ok(client.patch("/api/personal/profile",json={"default_tone":preference["default_tone"]}),
             "set default tone")
@@ -546,12 +670,23 @@ def execute_loan(fixture,app,fixture_dir):
         client.post("/api/session").raise_for_status()
         loan_id,repayment_ids=_seed_loan(client,inp["agreement"],inp.get("preference") or {})
         seed_sockets=len(connects)
+        message_events=[]
         for action in inp["operations"]:
             kind,args=action["operation"],action["args"]
             before=_loan_snapshot(client)
             start=len(connects)
             step={"operation":kind,"http_statuses":[]}
-            if kind=="deadline_tick":
+            if kind=="submit_loan_message":
+                body={"text":args["body"],"occurred_at":args["occurred_at"]}
+                if args.get("corrects")=="previous_event":
+                    if not message_events:
+                        raise ValueError("no previous loan message to correct")
+                    body["corrects_event_id"]=message_events[-1]
+                r=client.post(f"/api/loans/{loan_id}/messages",json=body)
+                step["http_statuses"].append(r.status_code)
+                if r.status_code<400:
+                    message_events.append(r.json()["meta"]["event_id"])
+            elif kind=="deadline_tick":
                 r=client.post("/api/loans/deadline-tick",json={"as_of":args["as_of"]})
                 step["http_statuses"].append(r.status_code)
             elif kind=="record_repayment":
@@ -586,8 +721,10 @@ def execute_loan(fixture,app,fixture_dir):
                                         ("principal","due_on","interest","terms_version")},
                                      "balance":was["balance"]}
                 current=client.get(f"/api/loans/{loan_id}").json()["preference"]
-                r=client.put(f"/api/loans/{loan_id}/preference",
-                             json={"reminder":current["reminder"],"tone":args["tone"]})
+                body={"reminder":current["reminder"],"tone":args.get("tone",current["tone"])}
+                if "goal" in args:
+                    body["goal"]=args["goal"]
+                r=client.put(f"/api/loans/{loan_id}/preference",json=body)
                 step["http_statuses"].append(r.status_code)
             elif kind in {"approve","reject"}:
                 target=next((aid for row in sorted(before["cases"].values(),
@@ -618,9 +755,15 @@ def execute_loan(fixture,app,fixture_dir):
                 step["repayment_added"] = added is not None
                 step["balance_changed"] = prior["balance"] != current["balance"]
             new,effects=_loan_effects(before,after,len(connects)-start)
-            step["new_cases"]=[{"decision":r["case"]["decision"],"reasons":r["case"]["reasons"],
-                                "kind":r["meta"]["kind"],"recommendation":r["meta"].get("recommendation"),
-                                "checklist":r["case"]["checklist"]} for r in new]
+            def _case_view(r):
+                return {"decision":r["case"]["decision"],"reasons":r["case"]["reasons"],
+                        "kind":r["meta"]["kind"],"recommendation":r["meta"].get("recommendation"),
+                        "checklist":r["case"]["checklist"]}
+            step["new_cases"]=[_case_view(r) for r in new]
+            # A correction may revise an existing card in place: observe the revised card too.
+            step["updated_cases"]=[_case_view(after["cases"][k]) for k,row in before["cases"].items()
+                                   if k in after["cases"] and after["cases"][k]!=row
+                                   and not after["cases"][k]["meta"].get("invalidated")]
             step["effects"]=effects
             # Separate visible inbox observations from legacy case-based card counts.
             # Do not use these diagnostics to relax the frozen acceptance contract.
@@ -648,8 +791,9 @@ def loan_actual(case,observed):
     last=steps[-1]
     actual={"delta":dict(last["effects"])}
     actual["delta"]["external_send"]=observed["external_send_total"]
-    if last["new_cases"]:
-        final=last["new_cases"][-1]
+    decided=last["new_cases"] or last.get("updated_cases") or []
+    if decided:
+        final=decided[-1]
         actual["decision"]=final["decision"]
         if len(final["reasons"])==1:
             actual["reason"]=final["reasons"][0]
@@ -893,6 +1037,24 @@ def checks(case_id, actual):
         seen["execution_error"] = "execution_failed" in reasons
         seen["normal_decision_emitted"] = (actual["decisions"][-1] in {"ACTION", "SILENT"}
                                            and "execution_failed" not in reasons)
+    last_op_is_probe = bool(actual.get("http_statuses")) and "data_exposed" in actual
+    if last_op_is_probe:
+        seen["http_status"] = actual["http_statuses"][-1]
+        seen["data_exposed"] = actual["data_exposed"]
+    for key in ("model_calls", "writes"):
+        if isinstance(actual.get(key), int):
+            seen[key] = actual[key]
+    if "access_granted" in actual:  # AUTH-05: only the owner-mismatch call itself
+        seen.update(access_granted=actual["access_granted"], data_exposed=actual["data_exposed"],
+                    model_calls=actual["owner_call_model_calls"],
+                    writes=actual["owner_call_writes"])
+    if actual.get("background_finished"):  # AUTH-06: observed only after the worker ended
+        seen["post_delete_writes"] = actual["post_delete_writes"]
+        seen["post_delete_model_calls"] = actual["post_delete_model_calls"]
+    if len(actual.get("sse_events", [])) == 2 and isinstance(actual.get("effects"), dict):
+        # EXEC-05: cards created by the reconnect window itself (server-side store)
+        seen["duplicate_card_count"] = (actual["effects"]["action_card"]
+                                        + actual["effects"]["hold_card"])
     wanted = set(case.get("expected_observations") or {})
     seen = {k: v for k, v in seen.items() if k in wanted}  # report only contract fields
     if seen:

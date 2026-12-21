@@ -208,26 +208,41 @@ class InMemoryStore:
         return self.seen_hashes.get((pass_id, notice_hash))
 
     # --- 쓰기 (lock 안에서) ---
+    # 닫힌(삭제·만료된) 세션에는 쓰지 않는다 — Postgres 저장소 _write와 같은 규칙 (AUTH-06)
     def save_pass(self, p: Pass) -> None:
+        if self.closed:
+            return
         self.passes[p.pass_id] = p
 
     def save_case(self, case: Case) -> None:
+        if self.closed:
+            return
         self.cases[case.case_id] = case
 
     def save_draft(self, d: Draft) -> None:
+        if self.closed:
+            return
         self.drafts[d.draft_id] = d
 
     def add_outbox(self, item: OutboxItem) -> OutboxItem:
         """요청서 1건당 발송함 1건. 이미 있으면 기존 것을 돌려준다 (동시 승인 S06)."""
+        if self.closed:
+            return item
         return self.outbox.setdefault(item.draft_id, item)
 
     def set_run(self, case_id: str, status: RunStatus, detail: str = "") -> None:
+        if self.closed:
+            return
         self.runs[case_id] = (status, detail)
 
     def set_relevant_notice(self, pass_id: str, notice_id: str) -> None:
+        if self.closed:
+            return
         self.relevant_notice[pass_id] = notice_id
 
     def mark_seen(self, pass_id: str, notice_hash: str, case_id: str) -> None:
+        if self.closed:
+            return
         self.seen_hashes[(pass_id, notice_hash)] = case_id
 
     # --- 읽기 도우미 ---
@@ -269,6 +284,8 @@ class InMemoryStore:
         return case_id
 
     def record(self, kind: RecordKind, message: str, case_id: str | None = None) -> None:
+        if self.closed:
+            return
         self.records.append(
             Record(record_id=new_id("rec"), case_id=case_id, kind=kind, at=now(), message=message)
         )
@@ -278,6 +295,8 @@ class InMemoryStore:
             self.closed = True
 
     def emit(self, case_id: str, step: ProgressStep, detail: str = "") -> None:
+        if self.closed:
+            return
         self.events[case_id].append(
             ProgressEvent(step=step, case_id=case_id, at=now(), detail=detail)
         )

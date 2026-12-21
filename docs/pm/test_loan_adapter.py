@@ -29,11 +29,13 @@ def tick(cases, **effects):
 
 
 class LoanMissingTests(unittest.TestCase):
-    def test_message_intake_has_no_route(self):
-        self.assertEqual(loan_missing(FIXTURES["S10"]), ["submit_loan_message"])
+    def test_message_intake_runs_on_message_route(self):
+        # 1222: POST /api/loans/{id}/messages exists, so S10 is no longer blocked by the adapter
+        self.assertEqual(loan_missing(FIXTURES["S10"]), [])
 
     def test_unsupported_args_block(self):
-        self.assertIn("change_preference.goal", loan_missing(FIXTURES["QUALITY-03"]))
+        # goal is now honoured by PUT .../preference; an optimistic version still is not
+        self.assertNotIn("change_preference.goal", loan_missing(FIXTURES["QUALITY-03"]))
         self.assertIn("change_preference.version", loan_missing(FIXTURES["UI-02"]))
 
     def test_mapped_fixture_has_nothing_missing(self):

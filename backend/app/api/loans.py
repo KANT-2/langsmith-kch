@@ -49,6 +49,8 @@ class TermsIn(_In):
 class PreferenceIn(_In):
     reminder: Literal["d3", "d0", "off"] | None = None  # None = 미설정
     tone: Literal["warm", "plain", "coordinating"] | None = None
+    # 사용자가 직접 고른 목표. 보내지 않으면 기존 목표 유지, null이면 지움
+    goal: Literal["deadline_matters", "flexible"] | None = None
 
 
 class TickIn(_In):
@@ -62,6 +64,13 @@ class ResponseIn(_In):
     text: str | None = Field(default=None, max_length=500)  # 원문 (같으면 정확 중복)
     occurred_at: AwareDatetime | None = None
     corrects_event_id: str | None = None  # 앞 응답을 정정
+    replay_id: str | None = None
+
+
+class MessageIn(_In):
+    text: str = Field(min_length=1, max_length=500)  # 사용자가 고른 대화 문장
+    occurred_at: AwareDatetime | None = None
+    corrects_event_id: str | None = None  # 앞 대화를 정정
     replay_id: str | None = None
 
 
@@ -84,9 +93,9 @@ def _err(e: svc.LoanError) -> JSONResponse:
     return JSONResponse({"error": e.code, "detail": e.detail}, status_code=e.status)
 
 
-def _run(fn, *args):
+def _run(fn, *args, **kwargs):
     try:
-        return fn(*args)
+        return fn(*args, **kwargs)
     except svc.LoanError as e:
         return _err(e)
 
@@ -119,7 +128,8 @@ def update_terms(loan_id: str, body: TermsIn, store: Store):
 
 @router.put("/loans/{loan_id}/preference")
 def set_preference(loan_id: str, body: PreferenceIn, store: Store):
-    return _run(svc.set_preference, store, loan_id, body.reminder, body.tone)
+    extra = {"goal": body.goal} if "goal" in body.model_fields_set else {}
+    return _run(svc.set_preference, store, loan_id, body.reminder, body.tone, **extra)
 
 
 @router.post("/loans/deadline-tick")
@@ -132,6 +142,12 @@ def deadline_tick(body: TickIn, store: Store):
 def respond(loan_id: str, body: ResponseIn, store: Store):
     """상대 B의 응답 (모의). 예정·갚았다는 말·날짜 조정. 원장은 응답만으로 바뀌지 않는다."""
     return _run(svc.respond, store, loan_id, body.model_dump())
+
+
+@router.post("/loans/{loan_id}/messages")
+def submit_message(loan_id: str, body: MessageIn, store: Store):
+    """차용 대화 한 마디 (모의 입력). 상환일 변경 요청만 사실로 뽑고, 원장·이자는 바꾸지 않는다."""
+    return _run(svc.submit_message, store, loan_id, body.model_dump())
 
 
 @router.post("/loans/{loan_id}/repayments")

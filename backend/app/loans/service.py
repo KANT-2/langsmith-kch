@@ -48,7 +48,14 @@ from app.schemas.loan import (
     RepaymentStatus,
     ResponseChoice,
 )
-from app.schemas.personal import AgreementKind, AgreementRef, PersonalProfile, Preference, Tone
+from app.schemas.personal import (
+    AgreementKind,
+    AgreementRef,
+    Goal,
+    PersonalProfile,
+    Preference,
+    Tone,
+)
 
 OWNER = "me"  # 세션 하나 = 사용자 한 명. 요청 본문의 owner는 받지 않는다
 
@@ -167,13 +174,29 @@ def view(store, loan: LoanAgreement) -> dict:
 
 
 def _pref_view(p: Preference | None) -> dict:
-    if p is None or p.confirmed_at is None:
+    if p is None or p.confirmed_at is None or p.reminder_enabled is None:
         reminder = None  # 미설정
     elif p.reminder_enabled is True:
         reminder = f"d{p.reminder_days}"
     else:
         reminder = "off"
-    return {"reminder": reminder, "tone": p.tone if p else None, "version": p.version if p else 0}
+    return {
+        "reminder": reminder,
+        "tone": p.tone if p else None,
+        "goal": p.goal if p and p.confirmed_at else None,
+        "version": p.version if p else 0,
+    }
+
+
+_KEEP = object()
+
+
+def _goal_pref(store, loan_id: str) -> dict:
+    """사용자가 직접 고른(확인된) 약속 목표만 판단에 넘긴다. 추론한 목표는 없다."""
+    p = get_pref(store, loan_id)
+    if p is None or p.goal is None or p.confirmed_at is None:
+        return {}
+    return {"preference": {"goal": str(p.goal), "confirmed": True}}
 
 
 # ---------------- 쓰기 도우미 ----------------
@@ -345,21 +368,32 @@ def _jsonable(upd: dict) -> dict:
 
 
 # ---------------- 알림 설정 (D-3 · D0 · 끔 · 미설정) ----------------
-def set_preference(store, loan_id: str, reminder: str | None, tone: str | None) -> dict:
-    """reminder: 'd3' | 'd0' | 'off' | None(미설정). 기존 정책 그대로 (나경 12/18)."""
+def set_preference(
+    store, loan_id: str, reminder: str | None, tone: str | None, goal: Any = _KEEP
+) -> dict:
+    """reminder: 'd3' | 'd0' | 'off' | None(미설정). 기존 정책 그대로 (나경 12/18).
+
+    goal: 'deadline_matters' | 'flexible' | None(목표 지움). 넘기지 않으면 기존 목표 유지.
+    """
     if reminder not in ("d3", "d0", "off", None):
         raise LoanError(422, "invalid_preference", "알림은 d3·d0·off 중 하나예요")
+    if goal is not _KEEP and goal not in ("deadline_matters", "flexible", None):
+        raise LoanError(
+            422, "invalid_preference", "차용 목표는 deadline_matters·flexible 중 하나예요"
+        )
     with store.lock:
         get_loan(store, loan_id)
         old = get_pref(store, loan_id)
         at = now()
+        new_goal = (old.goal if old else None) if goal is _KEEP else (Goal(goal) if goal else None)
         pref = Preference(
             ref=AgreementRef(kind=AgreementKind.LOAN, ref_id=loan_id, owner_id=OWNER),
             version=(old.version + 1) if old else 1,
             reminder_enabled=None if reminder is None else reminder != "off",
             reminder_days=int(reminder[1]) if reminder in ("d3", "d0") else None,
             tone=Tone(tone) if tone else None,
-            confirmed_at=at if reminder is not None else None,
+            goal=new_goal,
+            confirmed_at=at if (reminder is not None or new_goal is not None) else None,
             updated_at=at,
         )
         store.put_doc(PREF, loan_id, _j(pref))
@@ -742,7 +776,9 @@ def respond(store, loan_id: str, req: dict) -> dict:
                 raise LoanError(404, "not_found", f"정정할 응답 없음: {corrects}")
             flags = {k: v for k, v in flags.items() if k != "older_than_latest"}
             flags["correction_verified"] = True
-        facts = _facts(loan, "loan_response", choice=str(choice), **flags)
+        facts = _facts(
+            loan, "loan_response", choice=str(choice), **flags, **_goal_pref(store, loan_id)
+        )
         plan = evaluate(facts)
         if not flags.get("exact_duplicate"):
             st["history"].append(ev.__dict__)
@@ -757,6 +793,109 @@ def respond(store, loan_id: str, req: dict) -> dict:
             store.put_doc(STATE, loan_id, st)
         row = _decide(store, loan, plan, "response", meta={"event_id": ev.event_id, "facts": facts})
     return row
+
+
+def submit_message(store, loan_id: str, req: dict) -> dict:
+    """차용 대화 한 마디 (LOAN_MESSAGE). 응답과 같은 기록·중복·정정 경로로 판단한다.
+
+    원문에서 뽑는 사실은 상환일 변경 요청과 제안 날짜뿐이다(app.loans.message).
+    원장은 바뀌지 않는다.
+    """
+    from app.loans.message import extract
+
+    with store.lock:
+        loan = get_loan(store, loan_id)
+        st = _state(store, loan_id)
+        occurred = req.get("occurred_at") or now()
+        if not isinstance(occurred, datetime):
+            occurred = datetime.fromisoformat(str(occurred))
+        facts_v = extract(req["text"], occurred)
+        digest = hashlib.sha256(req["text"].strip().encode()).hexdigest()
+        ev = VerifiedEvent(
+            owner_id=OWNER,
+            agreement_id=loan_id,
+            kind="loan_message",
+            terms_version=loan.terms_version,
+            replay_id=req.get("replay_id"),
+            event_id=f"msg-{digest[:16]}",
+            payload_hash=digest,
+            occurred_at=occurred.isoformat(),
+            verified_facts=facts_v
+            if facts_v["intent"] == "reschedule"
+            else {**facts_v, "text": digest[:16]},
+        )
+        history = [VerifiedEvent(**h) for h in st["history"]]
+        try:
+            flags = derive_history_flags(ev, history, authorized_owner_id=OWNER)
+        except ValueError as e:
+            raise LoanError(422, "invalid_event", str(e)) from None
+        corrects = req.get("corrects_event_id")
+        if corrects is not None:
+            if not any(h.event_id == corrects and h.kind == "loan_message" for h in history):
+                raise LoanError(404, "not_found", f"정정할 대화 없음: {corrects}")
+            flags = {k: v for k, v in flags.items() if k != "older_than_latest"}
+            flags["correction_verified"] = True
+        extra = {"reschedule_requested": True} if facts_v["intent"] == "reschedule" else {}
+        facts = _facts(loan, "loan_message", **extra, **flags, **_goal_pref(store, loan_id))
+        plan = evaluate(facts)
+        if not flags.get("exact_duplicate"):
+            st["history"].append(ev.__dict__)
+            store.put_doc(STATE, loan_id, st)
+        meta = {"event_id": ev.event_id, "extracted": facts_v, "facts": facts}
+        if corrects is not None:
+            updated = _update_corrected_case(store, loan, corrects, plan, meta)
+            if updated is not None:
+                return updated
+        row = _decide(store, loan, plan, "message", meta=meta)
+    return row
+
+
+def _update_corrected_case(store, loan: LoanAgreement, corrects: str, plan: Plan, meta: dict):
+    """정정: 앞 대화로 만든 카드를 새 내용으로 고친다(새 카드를 하나 더 만들지 않음).
+
+    그 카드의 대기 중 결과물만 무효로 하고, 이전 내용은 revisions에 남긴다.
+    같은 약속의 다른 카드(기한 알림 등)는 건드리지 않는다.
+    """
+    target = None
+    for cid, _, row in store.list_docs(CASE):
+        if (
+            row["case"]["loan_id"] == loan.loan_id
+            and row["meta"].get("event_id") == corrects
+            and not row["meta"].get("invalidated")
+        ):
+            target = (cid, row)
+    if target is None:
+        return None
+    cid, row = target
+    for aid in row["case"]["artifact_ids"]:
+        art = store.get_doc(ART, aid)
+        if art is not None:
+            _, body = art
+            if body["status"] == DraftStatus.PENDING_APPROVAL:
+                store.put_doc(ART, aid, {**body, "status": DraftStatus.INVALIDATED})
+    reason = LoanReasonCode(plan.reason)
+    revision = {k: row["case"][k] for k in ("decision", "reasons", "summary")}
+    case = {
+        **row["case"],
+        "decision": str(Decision(plan.decision)),
+        "reasons": [str(reason)],
+        "summary": SUMMARY.get(reason, row["case"]["summary"]),
+        "checklist": list(plan.checklist),
+        "artifact_ids": [],
+    }
+    new_meta = {
+        **row["meta"],
+        **meta,
+        "recommendation": plan.recommendation,
+        "options": list(plan.options),
+        "revisions": [*row["meta"].get("revisions", []), revision],
+    }
+    updated = {"case": case, "meta": new_meta}
+    store.put_doc(CASE, cid, updated)
+    store.record(
+        RecordKind.DECIDED, f"[차용 {plan.decision}] 정정 반영: {case['summary']}", case_id=cid
+    )
+    return updated
 
 
 def _paid_claim_pending(loan: LoanAgreement, st: dict) -> bool:
