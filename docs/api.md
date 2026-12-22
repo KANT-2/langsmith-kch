@@ -192,14 +192,23 @@ GET  /api/outbox · /api/records?case_id= · /api/passes
 - `PATCH`는 보낸 키만 깊게 합친다. `expected_version`은 필수이며 지금 `contract.version`과 다르면 409 `stale`(데이터는 바뀌지 않음). 성공하면 `contract.version`이 +1
 - 사용량 기록은 `contract.version`을 올리지 않는다(PR #49 선결제 기한 중복 키 `c{contract.version}` 보호)
 
-#### 문서 인식 intake
+#### 문서 인식 intake (OCR 보완 2026-12-22)
 
-| `POST /api/passes/intake/uploads` (multipart `file`) | 201 `{intake_id, status:"draft", filename, content_type, size_bytes, parser, draft, extracted, missing_fields, warnings, text_preview, created_at}` | 400 `empty_file`, 413 `file_too_large`, 415 `unsupported_file_type` |
-| `POST /api/passes/intake/{intake_id}/confirm` (본문 선택) | 201 `Pass` (이미 확정한 초안은 200 같은 `Pass`) | 404, 422 `missing_fields`(`errors`) |
+| `POST /api/passes/intake/uploads` (multipart `file`, 선택 `consent_external`) | 201 `{intake_id, status:"draft", filename, content_type, size_bytes, parser, draft, extracted, missing_fields, warnings, quality, quality_warnings, pages, page_count, page_source, clauses, field_evidence, field_meta, source_text_masked, privacy, ocr_status, ocr_engine, ocr_measured, ocr, edits, revisions, created_at}` | 400 `empty_file`, 413 `file_too_large`, 415 `unsupported_file_type`, 428 `external_ocr_consent_required`, 429 `ocr_budget_exceeded` |
+| `POST /api/passes/intake/{intake_id}/confirm` (본문 선택) | 201 `Pass` (이미 확정한 초안은 200 같은 `Pass`). 고친 필드는 `edits`/`revisions`에 기록 | 404, 422 `missing_fields`(`errors`) |
+| `GET /api/ocr/capability` | OCR 엔진 능력 보고서 (`parser`, `external`, `vision.status:"unverified"`, `paddleocr.installed`·`license`, `privacy`) — 실제 호출 없이 검증됨을 참으로 두지 않는다 | — |
+| `GET /api/ocr/usage` | 이 세션의 OCR 호출 한도·사용량 | — |
+| `GET /api/passes/{pass_id}/ocr-record` | `{has_record, ocr:{status, engine, measured, verified}, quality, page_count, pages[{page,text,width,height,lines[{text,bbox,confidence}]}], clauses[{…, bbox}], field_evidence, field_meta, edits, revisions, source_text_masked}` | 404 |
+| `GET /api/passes/{pass_id}/clauses` · `/clauses/verify` | 저장한 쪽·조항(+bbox)·원문 일치 검증 | 404 |
 
 - 업로드: JPG/JPEG/PNG/WEBP/PDF, 기본 10MB(`MAX_UPLOAD_BYTES`). 확장자·MIME·크기를 모두 검증하고 원본 파일은 저장하지 않는다
-- `passes/ocr.py`의 `DocumentParser`를 갈아 끼울 수 있다. `OPENAI_API_KEY`가 있으면 Vision 모델(`OPENAI_VISION_MODEL`), 없으면 규칙 기반 stub(`parser:"rule"`)이 업체명·상품명·횟수·금액·날짜·결제방식·할부·사용 횟수를 뽑는다. 모르는 값은 비워 두고 `missing_fields`에 표시
-- confirm 본문으로 추출 초안을 고쳐 보낼 수 있다: `{"contract": {"price": 1200000}, "payment": {…}, "draft": {…}}`
+- `passes/ocr.py`의 `DocumentParser`를 갈아 끼울 수 있다. `OCR_ENGINE=auto|openai_vision|paddleocr|rule`. `auto`는 키가 있으면 Vision(`OPENAI_VISION_MODEL`), 없으면 설치된 PaddleOCR, 그래도 없으면 규칙 stub(`parser:"rule"`)
+- **정직한 상태**: `ocr_status`는 `recognized`(실제 OCR/Vision 성공, `ocr_measured=true`) · `text_layer`(PDF 글자층, OCR 아님) · `stub_text` · `ocr_pending`(사진인데 실제 OCR 미실행) · `unavailable`(엔진 미설치) · `failed`. 규칙 stub은 사진을 읽은 척하지 않고 필드를 비운다
+- **촬영 이미지**: EXIF 방향 보정·긴 변 리사이즈(기본 2000px)·흐림 점수(라플라시안 분산)·잘림 의심을 `quality`에 남기고 재촬영 권장 시 경고를 붙인다
+- **좌표**: 쪽 `width/height`와 `lines[].bbox`, 조항 `bbox`, 필드 `field_evidence{page,char_start,char_end,bbox,confidence}`. 좌표가 없으면 null (지어내지 않음)
+- **불확실 표시**: `field_meta[path] = {present, uncertain, reason, confidence, source, page, bbox}` — `missing` · `low_confidence`(<0.75) · `unverified_not_ocr`(규칙/텍스트층) · `not_located_in_source`
+- **외부 전송 동의 게이트**: 외부 Vision 파서는 `consent_external=true`가 없으면 호출·비용 차감 없이 428. 마스킹된 원문·필드만 저장(주민번호·전화·계좌·카드·이메일, 전각/비분리 하이픈 포함)
+- confirm 본문으로 추출 초안을 고쳐 보낼 수 있다: `{"contract": {"price": 1200000}, "payment": {…}, "draft": {…}}`. 고친 이력은 `GET /api/passes/{id}/ocr-record`의 `edits`에 남는다 (`via: intake_confirm|pass_patch`)
 
 ### Personal 프로필·기억·선호 (02a)
 
