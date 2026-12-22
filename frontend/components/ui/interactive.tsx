@@ -210,6 +210,7 @@ export function Dropdown({
 }) {
   const [open, setOpen] = useState(false);
   const [up, setUp] = useState(false);
+  const [query, setQuery] = useState("");
   const root = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
   const listId = useId();
@@ -217,6 +218,9 @@ export function Dropdown({
   const current = options.find((o) => o.value === value) ?? options[0];
   // 설명이 하나도 없으면 한 줄형: 입력칸과 같은 높이로 맞춥니다.
   const single = options.every((o) => !o.description);
+  // 고를 게 많으면(9개 이상) 위에 찾기 칸을 둡니다.
+  const searchable = options.length > 8;
+  const shown = searchable && query.trim() ? options.filter((o) => `${o.label} ${o.description ?? ""}`.toLowerCase().includes(query.trim().toLowerCase())) : options;
 
   const close = (returnFocus: boolean) => {
     setOpen(false);
@@ -230,6 +234,7 @@ export function Dropdown({
       const below = window.innerHeight - r.bottom;
       setUp(below < 320 && r.top > below);
     }
+    setQuery("");
     setOpen((o) => !o);
   };
 
@@ -239,7 +244,7 @@ export function Dropdown({
       if (root.current && !root.current.contains(e.target as Node)) setOpen(false);
     };
     document.addEventListener("mousedown", onDoc);
-    root.current?.querySelector<HTMLButtonElement>("li [aria-selected=true]")?.focus();
+    (root.current?.querySelector<HTMLInputElement>(".dd-search input") ?? root.current?.querySelector<HTMLButtonElement>("li [aria-selected=true]"))?.focus();
     return () => document.removeEventListener("mousedown", onDoc);
   }, [open]);
 
@@ -297,9 +302,14 @@ export function Dropdown({
           </span>
           <Icon name="chevron-down" />
         </button>
+        {open && searchable && (
+          <div className="dd-search"><input type="search" aria-label={`${label} 찾기`} placeholder="찾기" value={query} onChange={(e) => setQuery(e.target.value)}
+            onKeyDown={(e) => { if (e.key === "ArrowDown") { e.preventDefault(); root.current?.querySelector<HTMLButtonElement>("li button")?.focus(); } }} /></div>
+        )}
         {open && (
           <ul role="listbox" id={listId} aria-labelledby={labelId}>
-            {options.map((o) => (
+            {shown.length === 0 && <li role="presentation" className="dd-empty">찾는 항목이 없어요.</li>}
+            {shown.map((o) => (
               <li key={o.value} role="presentation">
                 <button
                   type="button"
@@ -433,7 +443,7 @@ export function Sheet({
             {title}
           </h2>
           <div style={{ marginTop: 6 }}>{children}</div>
-          {footer && <div style={{ display: "flex", gap: 8, marginTop: 16 }}>{footer}</div>}
+          {footer && <div className="sheet-foot" style={{ display: "flex", gap: 8, marginTop: 16 }}>{footer}</div>}
         </div>
       </div>
     </>,

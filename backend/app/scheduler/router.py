@@ -14,7 +14,7 @@ from typing import Any
 from app.loans import service as loans
 from app.notifications import catalog as cat
 from app.notifications.store import NotificationRecord, notification_id_for
-from app.schemas import Decision, DraftStatus, EventEnvelope, EventKind, NoticeType
+from app.schemas import Decision, DraftStatus, EventEnvelope, EventKind, NoticeType, Route
 
 CONFIRM_TITLE = cat.title_for("N24")
 
@@ -165,6 +165,16 @@ def _pass_expiry_notification(store, ev: EventEnvelope) -> NotificationRecord | 
     )
 
 
+# N27 제목·본문에 쓰는 받는 곳 (제목 속 이름, 본문 속 이름 — None이면 가게 이름)
+_FOLLOWUP_RECIPIENT: dict[Route, tuple[str, str | None]] = {
+    Route.BUSINESS: ("가게", None),
+    Route.CARD_COMPANY: ("카드사", "카드사"),
+    Route.GUARANTOR: ("보증기관", "보증기관"),
+    Route.SUCCESSOR: ("승계 업체", "승계 업체"),
+    Route.CONSUMER_AGENCY: ("소비자원", "한국소비자원"),
+}
+
+
 def _prepay_followup_notification(store, ev: EventEnvelope) -> NotificationRecord | None:
     """PREPAY_FOLLOWUP(7일 미답변) → N27 (업체 답변·재확인)."""
     parts = ev.source_ref.split(":")
@@ -186,12 +196,16 @@ def _prepay_followup_notification(store, ev: EventEnvelope) -> NotificationRecor
     if case is None or store.successor_case(case.case_id) is not None:
         return None
     biz = f"{p.business.name} {p.business.branch or ''}".strip()
+    # 요청서마다 받는 곳이 달라요.
+    # 카드사 요청서까지 '가게'라고 하면 같은 알림이 두 번 뜬 것처럼 보여요.
+    who, where = _FOLLOWUP_RECIPIENT.get(draft.route, ("가게", None))
+    where = f"{where}에 보낸 {biz}" if where else f"{biz}에 보낸"
     return NotificationRecord(
         notification_id=f"ntf-N27-{ev.event_id}",
         code="N27",
         kind="confirm",
-        title="가게 답변이 아직 없어요",
-        body=f"{biz}에 보낸 요청서의 답변이 7일째 없어요({sent_on}). 다시 여쭤볼까요?",
+        title=f"{who} 답변이 아직 없어요",
+        body=f"{where} 요청서의 답변이 7일째 없어요({sent_on}). 다시 여쭤볼까요?",
         target={
             "type": "draft",
             "draft_id": draft_id,

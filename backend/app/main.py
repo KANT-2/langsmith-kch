@@ -20,18 +20,22 @@ from app.api import (
     memory,
     notices,
     notifications,
+    p0b,
     passes,
     personal,
     preferences,
     prepay,
     profile,
+    publicdata,
     push,
     refunds,
     session,
     stream,
+    v15,
     voice,
 )
-from app.auth import make_provider
+from app.auth import make_kakao_provider, make_provider
+from app.award import api as award_api
 from app.bizstatus import get_provider as make_status_provider
 from app.config import get_settings
 from app.connectors.google import make_workspace_provider
@@ -116,6 +120,7 @@ app.state.status_provider = make_status_provider()
 app.state.status_as_of = None  # 시연·시험용 고정 날짜 (YYYY-MM-DD). None이면 오늘(KST)
 # OAuth provider: Google 키가 있으면 Google, 없으면 로컬·테스트용 stub (app/auth/provider.py)
 app.state.oauth_provider = make_provider(settings)
+app.state.kakao_provider = make_kakao_provider(settings)
 # 문서 인식: OPENAI_API_KEY가 있으면 Vision, 없으면 규칙 추출 stub (app/passes/ocr.py)
 app.state.pass_parser = make_parser(settings)
 # 음성 STT·TTS: OPENAI_API_KEY가 있으면 OpenAI, 없으면 stub (app/voice/provider.py)
@@ -153,6 +158,10 @@ for r in (
     goals.router,
     law.router,
     connectors.router,
+    p0b.router,
+    publicdata.router,
+    award_api.router,
+    v15.router,
 ):
     app.include_router(r)
 
@@ -164,4 +173,59 @@ def health() -> dict:
         "openai_configured": bool(settings.openai_api_key),
         "langsmith_tracing": settings.langsmith_tracing,
         "scheduler_enabled": settings.scheduler_enabled,
+    }
+
+
+@app.get("/health/ready")
+def health_ready() -> dict:
+    """운영 준비 상태 (G05). 비밀값 없이 저장소·스케줄러·연동 설정 상태만 돌려준다."""
+    from datetime import UTC, datetime
+
+    from app.publicdata import service as publicdata_service
+
+    registry = app.state.sessions
+    pool = getattr(registry, "pool", None)
+    db: dict = {"kind": "postgres" if pool is not None else "memory"}
+    db_ok = True
+    if pool is not None:
+        try:
+            with pool.connection() as conn:
+                row = conn.execute("SELECT 1").fetchone()
+            db["ping"] = "ok" if row and row[0] == 1 else "unexpected"
+            db_ok = db["ping"] == "ok"
+        except Exception as e:  # noqa: BLE001
+            db["ping"] = "error"
+            db["error"] = type(e).__name__
+            db_ok = False
+    else:
+        db["ping"] = "skipped"
+        db["durable"] = False
+    pd_status = publicdata_service.get_status(settings)
+    ws = getattr(app.state, "workspace_provider", None)
+    return {
+        "status": "ok" if db_ok else "degraded",
+        "checks": {
+            "database": db,
+            "scheduler": {
+                "enabled": bool(settings.scheduler_enabled),
+                "runner_installed": getattr(app.state, "tick_runner", None) is not None,
+            },
+            "connectors": {
+                "google_mode": getattr(ws, "mode", "stub"),
+                "google_configured": bool(getattr(ws, "configured", True)),
+                "oauth_mode": getattr(getattr(app.state, "oauth_provider", None), "mode", None)
+                or type(getattr(app.state, "oauth_provider", None)).__name__,
+            },
+            "public_data": {
+                "connected": pd_status["connected"],
+                "connection_pending": pd_status["connection_pending"],
+            },
+            "config": {
+                "production_mode": bool(settings.production_mode),
+                "session_cookie_secure": bool(settings.session_cookie_secure),
+                "cors_origin_count": len(settings.cors_origins),
+                "approval_ttl_s": settings.approval_ttl_s,
+            },
+        },
+        "checked_at": datetime.now(UTC).isoformat(),
     }

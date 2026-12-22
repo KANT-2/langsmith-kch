@@ -57,6 +57,19 @@ _CASE_WORDS = ("사건", "요청서", "진행 중", "처리 현황", "어떻게 
 _PASS_WORDS = ("이용권", "수강권", "회원권", "남은 횟수", "몇 회", "만료", "횟수")
 _LOAN_WORDS = ("상환", "갚", "빌려", "차용", "기한")
 _BRIEF_WORDS = ("브리핑", "요약", "정리")
+_GOAL_WORDS = ("맡긴 일", "맡긴일", "목표", "어디까지 했", "어디까지 진행")
+_GOAL_STATUS_LABEL = {
+    "replan_needed": "계획을 다시 세우는 중",
+    "running": "진행 중",
+    "waiting_external": "상대 답변을 기다리는 중",
+    "waiting_approval": "승인을 기다리는 중",
+    "partial": "일부 받았어요",
+    "on_hold": "확인이 필요해요",
+    "retrying": "다시 확인하는 중",
+    "paused": "멈춰 있어요",
+    "completed": "완료됐어요",
+    "cancelled": "취소됐어요",
+}
 _DECISION_LABEL = {
     "ACTION": "조치가 필요해요",
     "HOLD": "확인이 더 필요해요",
@@ -65,9 +78,17 @@ _DECISION_LABEL = {
 
 
 class ChatBudgetExceeded(Exception):
-    def __init__(self, code: str, detail: str, budget: dict[str, int]) -> None:
+    def __init__(
+        self,
+        code: str,
+        detail: str,
+        budget: dict[str, int],
+        *,
+        window_start: datetime | None = None,
+    ) -> None:
         super().__init__(detail)
         self.code, self.detail, self.budget = code, detail, budget
+        self.window_start = window_start or kst_now()
 
 
 def estimate_tokens(text: str) -> int:
@@ -170,6 +191,50 @@ def _notification_rows(store, limit: int = 20) -> list[dict[str, Any]]:
     ]
 
 
+def _goal_rows(store, limit: int = 10) -> list[dict[str, Any]]:
+    """맡긴 일(사건 목표 + 차용 장기 목표)을 응답 계약 모양으로 읽는다. 읽기 전용."""
+    from app.tasks import lifecycle as lc
+    from app.tasks import loan_goal as lg
+
+    rows: list[dict[str, Any]] = []
+    for g in lc.list_goals(store)[:limit]:
+        v = lc.view(g)
+        prog = v.get("progress") or {}
+        rows.append(
+            {
+                "goal_id": str(v.get("goal_id") or g.get("goal_id")),
+                "source": "case_goal",
+                "title": str(v.get("title") or "맡긴 일"),
+                "status": str(v.get("status") or ""),
+                "progress_done": int(prog.get("done") or 0),
+                "progress_total": int(prog.get("total") or 0),
+                "current_step": prog.get("current"),
+                "next_check_on": v.get("next_check_on"),
+                "needs_approval": bool(v.get("needs_approval")),
+                "updated_at": v.get("updated_at"),
+            }
+        )
+    if len(rows) < limit:
+        for g in lg.list_all(store)[: limit - len(rows)]:
+            v = lg.view(g)
+            prog = v.get("progress") or {}
+            rows.append(
+                {
+                    "goal_id": str(v.get("goal_id")),
+                    "source": "loan_goal",
+                    "title": str(v.get("title") or "빌려준 돈 받기"),
+                    "status": str(v.get("status") or ""),
+                    "progress_done": int(prog.get("done") or 0),
+                    "progress_total": int(prog.get("total") or 0),
+                    "current_step": None,
+                    "next_check_on": None,
+                    "needs_approval": False,
+                    "updated_at": v.get("updated_at"),
+                }
+            )
+    return rows
+
+
 def _loan_rows(store) -> list[dict[str, Any]]:
     rows: list[dict[str, Any]] = []
     for loan in loans.list_loans(store):
@@ -220,6 +285,8 @@ def detect_intent(text: str) -> str:
         return "action_confirm"
     if _has_any(text, _NOTIFY_WORDS):
         return "notifications"
+    if _has_any(text, _GOAL_WORDS):
+        return "goals"
     if _has_any(text, _CASE_WORDS):
         return "cases"
     if _has_any(text, _PASS_WORDS):
@@ -279,6 +346,21 @@ def _notifications_reply(rows: list[dict[str, Any]]) -> str:
     ]
     for r in (unread or rows)[:3]:
         parts.append(f"{r['title']}.")
+    return " ".join(parts)
+
+
+def _goals_reply(rows: list[dict[str, Any]]) -> str:
+    if not rows:
+        return "아직 맡긴 일이 없어요."
+    parts = [f"맡긴 일은 {len(rows)}건이에요."]
+    for r in rows[:3]:
+        label = _GOAL_STATUS_LABEL.get(r["status"], r["status"] or "진행 중")
+        progress = ""
+        if r["progress_total"]:
+            progress = f" 진행 {r['progress_done']}/{r['progress_total']}."
+        parts.append(f"{r['title']} — {label}.{progress}")
+        if r["needs_approval"]:
+            parts.append("승인을 기다리는 단계가 있어요.")
     return " ".join(parts)
 
 
@@ -363,6 +445,7 @@ def run_chat(
             f"한 시간에 {room['requests_limit']}번까지 물어볼 수 있어요. "
             "잠시 뒤 다시 시도해 주세요",
             room,
+            window_start=used["window_start"],
         )
     msg_tokens = estimate_tokens(clean)
     if used["tokens"] + msg_tokens > room["tokens_limit"]:
@@ -370,6 +453,7 @@ def run_chat(
             "token_budget_exceeded",
             "이번 시간의 대화 토큰 한도를 넘었어요. 잠시 뒤 다시 시도해 주세요",
             room,
+            window_start=used["window_start"],
         )
 
     intent = detect_intent(clean)
@@ -377,6 +461,8 @@ def run_chat(
     data: dict[str, Any] = {}
     pending: dict[str, Any] | None = None
     blocked: dict[str, Any] | None = None
+    goals_out: list[dict[str, Any]] = []
+    briefing_out: dict[str, Any] | None = None
 
     if intent == "blocked_send":
         blocked = {
@@ -412,6 +498,12 @@ def run_chat(
         )
         data["notifications"] = rows
         reply = _notifications_reply(rows)
+    elif intent == "goals":
+        rows = _goal_rows(store)
+        tool_calls.append({"tool": "goals", "arguments": {}, "ok": True, "count": len(rows)})
+        data["goals"] = rows
+        goals_out = rows
+        reply = _goals_reply(rows)
     elif intent == "cases":
         rows = _case_rows(store, pass_id)
         tool_calls.append(
@@ -435,15 +527,30 @@ def run_chat(
         built = briefing.build_briefing(store, "today", "full", now_dt=moment)
         n_rows = _notification_rows(store)
         p_rows = _pass_rows(store, pass_id)
+        goal_rows = _goal_rows(store)
         tool_calls.append(
             {"tool": "notifications", "arguments": {}, "ok": True, "count": len(n_rows)}
         )
         tool_calls.append(
             {"tool": "passes", "arguments": {"pass_id": pass_id}, "ok": True, "count": len(p_rows)}
         )
+        briefing_out = {
+            "scope": built.get("scope", "today"),
+            "focus": built.get("focus", "full"),
+            "script": built["script"],
+            "item_count": int(built["item_count"]),
+            "items": list(built.get("items") or []),
+            "goal_count": len(goal_rows),
+        }
         data["notifications"] = n_rows
         data["passes"] = p_rows
-        data["briefing"] = {"script": built["script"], "item_count": built["item_count"]}
+        data["goals"] = goal_rows
+        data["briefing"] = {
+            "script": built["script"],
+            "item_count": built["item_count"],
+            "goal_count": len(goal_rows),
+        }
+        goals_out = goal_rows
         reply = built["script"]
     else:  # overview
         p_rows = _pass_rows(store, pass_id)
@@ -463,11 +570,14 @@ def run_chat(
     used["tokens"] += msg_tokens + reply_tokens
     _save_usage(store, used, moment)
     return {
+        "contract_version": "voice-chat-v1",
         "reply": reply,
         "intent": intent,
         "channel": channel,
         "tool_calls": tool_calls,
         "data": data,
+        "goals": goals_out,
+        "briefing": briefing_out,
         "pending_confirmation": pending,
         "blocked": blocked,
         "budget": _budget_view(used, settings),

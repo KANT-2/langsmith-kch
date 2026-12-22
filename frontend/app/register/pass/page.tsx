@@ -1,14 +1,19 @@
 "use client";
 // A2-3 이용권 직접 입력 → DONE. POST /api/passes (서버가 pass_id·사용 횟수 기본값을 만들어요).
-import { useRef, useState } from "react";
+import { useSearchParams } from "next/navigation";
+import { Suspense, useRef, useState } from "react";
 import { ProductShell } from "@/components/product-shell";
 import { PassFields, RegisterDone } from "@/components/td/pass-form";
-import { Guard, Hdr } from "@/components/td/ui";
+import { Lead } from "@/components/td/flow";
+import { PrepayChecklist, PrepayReview } from "@/components/prepay-checklist";
 import { ApiError, errorMessage, wave } from "@/lib/api";
 import { emptyForm, formErrors, toPayload } from "@/lib/pass-form";
 import type { Pass } from "@/lib/types";
 
-export default function NewPass() {
+export default function Page() { return <Suspense><NewPass /></Suspense>; }
+
+function NewPass() {
+  const before = useSearchParams().get("before") === "1";
   const [f, setF] = useState(emptyForm());
   const [show, setShow] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -27,12 +32,16 @@ export default function NewPass() {
     }
   }
   if (done) return <ProductShell current="/passes" back="/passes" title="등록 완료"><RegisterDone passId={done.pass_id} title={`${done.business.name} ${done.contract.product_name}`} /></ProductShell>;
+  if (before) return <ProductShell current="/passes" back="/register" title="계약 전 확인">
+    <Lead face="E13" title="결제하기 전에 물어보세요.">계약이 좋은지 나쁜지는 판단하지 않아요. 나중에 문제가 될 만한 질문만 챙겨요.</Lead>
+    <PrepayReview onNext={() => { window.history.pushState(null, "", "/register/pass"); window.scrollTo(0, 0); }} />
+  </ProductShell>;
   return <ProductShell current="/passes" back="/register" title="이용권 직접 입력"
     cta={<button type="button" className="btn pri" disabled={busy} onClick={save}>{busy ? "저장하고 있어요…" : "이용권 저장하기"}</button>}>
-    <Hdr face="E07" eyebrow="이용권 · 직접 입력" title={<>결제한 이용권을<br />적어 주세요</>} sub="적어 주신 그대로만 기억해요." sm />
+    <Lead title="결제한 이용권을 적어 주세요.">적어 주신 그대로만 기억해요. 카드 번호와 계좌 번호는 필요 없어요.</Lead>
     {error && <div className="td-err mt-12" role="alert">{error}</div>}
     {show && Object.keys(errors).length > 0 && <p className="help err mt-12" role="alert">빨갛게 표시한 칸을 채워 주세요.</p>}
     <PassFields f={f} set={setF} errors={errors} show={show} disabled={busy} />
-    <Guard icon="shield">카드 번호·계좌 번호는 적지 않아요. 결제 방식과 금액만 있으면 돼요.</Guard>
+    <div className="folds"><PrepayChecklist price={Number(f.price.replace(/\D/g, "")) || undefined} /></div>
   </ProductShell>;
 }

@@ -160,11 +160,47 @@ def get_artifact(store, artifact_id: str) -> LoanArtifact:
     return LoanArtifact.model_validate(hit[1])
 
 
+def repayment_progress(loan: LoanAgreement) -> dict[str, Any]:
+    """화면 계약용 서버 계산 상환 요약 (확인된 상환만 수령액으로 센다).
+
+    - confirmed_received_amount: 증빙 확인된 상환의 합계(원금+이자 배분 포함)
+    - confirmed_principal_paid: 그중 원금으로 들어간 합 (잔액 계산에 쓰는 값)
+    - pending_amount: 기록됐지만 아직 확인 전인 상환 합계 (잔액에 빼지 않음)
+    - balance: 원금 − confirmed_principal_paid. 원금을 모르면 None
+    - progress_pct: completed면 100. 그 외에는 원금과 확인된 원금 상환이 알려진 경우에만
+      floor(원금 상환 / 원금 * 100). 원금을 모르면 None (0으로 채우지 않음)
+    - next_check_on: 진행 중(active)이면 상환일(due_on), 끝났거나 멈춘 약속이면 None
+    """
+    bal = balance(loan)
+    confirmed = [r for r in loan.repayments if r.status is RepaymentStatus.CONFIRMED]
+    received = sum(r.amount for r in confirmed)
+    principal_paid = loan.confirmed_principal_paid()
+    pending = sum(r.amount for r in loan.repayments if r.status is RepaymentStatus.PENDING)
+    if loan.status is LoanStatus.COMPLETED:
+        pct: int | None = 100
+    elif loan.principal is not None and loan.principal > 0:
+        pct = min(100, (principal_paid * 100) // loan.principal)
+    else:
+        pct = None
+    return {
+        "principal": loan.principal,
+        "confirmed_received_amount": received,
+        "confirmed_principal_paid": principal_paid,
+        "pending_amount": pending,
+        "balance": bal,
+        "progress_pct": pct,
+        "next_check_on": (
+            loan.due_on.isoformat() if loan.status is LoanStatus.ACTIVE and loan.due_on else None
+        ),
+    }
+
+
 def view(store, loan: LoanAgreement) -> dict:
     pref = get_pref(store, loan.loan_id)
     return {
         "loan": _j(loan),
         "balance": balance(loan),
+        "repayment_progress": repayment_progress(loan),
         "repayment_snapshot": {
             "version": loan.repayment_version,
             "hash": snapshot_hash(loan),
@@ -818,6 +854,13 @@ def submit_message(store, loan_id: str, req: dict) -> dict:
 
     with store.lock:
         loan = get_loan(store, loan_id)
+        if req.get("matching_uncertain"):
+            # 어느 약속의 대화인지 매칭이 불확실: 원장·이력·초안은 바꾸지 않고 HOLD로 확인받는다.
+            facts = _facts(
+                loan, "loan_message", matching_uncertain=True, **_goal_pref(store, loan_id)
+            )
+            plan = evaluate(facts)
+            return _decide(store, loan, plan, "message", meta={"matching_uncertain": True})
         st = _state(store, loan_id)
         occurred = req.get("occurred_at") or now()
         if not isinstance(occurred, datetime):

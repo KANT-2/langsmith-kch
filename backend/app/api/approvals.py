@@ -1,7 +1,14 @@
 """요청서 조회 · 승인 · 거절 · 본문 수정.
 
 오류 응답 (본문 {"error", "draft", ...}):
-- 409 stale         버전이 바뀌어 무효. new_case_id / new_draft_id를 다시 불러온다
+- 409 stale         버전이 바뀌어 무효. new_case_id / new_draft_id를 다시 불러온다.
+                    reverify_issues에 바뀐 것(공지·계약·결제/이용 기록·목표·사건)을 문구로 준다.
+                    둘 다 null이면 이어받은 요청서가 없다: 같은 공지를 다시 보내면 새로 준비한다
+- 409 approval_expired  최종 검증(verified_at) 뒤 24시간(UTC 판정)이 지나 승인할 수 없다.
+                    본문 수정·빈칸 채우기는 만료 뒤에도 되지만 유효기간을 늘리지 않는다.
+                    자동 승인·자동 발송하지 않는다. expires_at(UTC)과 recover_url을 돌려준다.
+                    복구는 POST /api/drafts/{id}/reverify — 다시 검증한 뒤 새 승인 버전을 만든다
+- 409 approval_not_expired  아직 유효기간 안이라 복구할 필요가 없다 (expires_at UTC)
 - 409 rejected      이미 거절한 요청서를 승인하려 함
 - 409 already_sent  이미 모의 발송된 요청서를 거절하려 함
 - 409 not_editable  발송·거절된 요청서를 고치려 함
@@ -106,6 +113,18 @@ def approve(draft_id: str, store: Store, request: Request):
     """보내는 값 없음. 두 번 눌러도 같은 결과, 모의 발송함 1건."""
     return _call(
         service.approve,
+        store,
+        draft_id,
+        request.app.state.allow_incomplete,
+        getattr(request.app.state, "evidence", None),
+    )
+
+
+@router.post("/{draft_id}/reverify", response_model=Draft, status_code=201)
+def reverify(draft_id: str, store: Store, request: Request):
+    """승인 유효기간(24시간)이 지난 요청서를 최신 상태로 다시 검증해 새 승인 버전으로 (EXEC-04)."""
+    return _call(
+        service.reverify,
         store,
         draft_id,
         request.app.state.allow_incomplete,

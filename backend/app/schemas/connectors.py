@@ -28,6 +28,7 @@ class ConnectorStatus(Schema):
     token_masked: str | None = None  # 예: "ya29…9f2c" (원문 아님)
     has_refresh_token: bool = False
     needs_reauth: bool = False
+    reauth_reason: str | None = None
     capabilities: list[str] = Field(default_factory=list)
 
 
@@ -123,6 +124,7 @@ class MCPToolSpec(Schema):
     description: str = Field(default="", max_length=500)
     risk: MCPRisk | None = None
     annotations: MCPToolAnnotations | None = None
+    input_schema: dict[str, Any] | None = None  # MCP inputSchema (호출 인자 검증에만 사용)
 
 
 class MCPServerCreate(Schema):
@@ -132,6 +134,20 @@ class MCPServerCreate(Schema):
     tools: list[MCPToolSpec] = Field(default_factory=list, max_length=100)
     allowlist: list[str] | None = Field(default=None, max_length=100)
     auth_token: str | None = Field(default=None, max_length=4096)
+    protocol_version: str | None = Field(default=None, max_length=32)
+
+
+class MCPServerUpdate(Schema):
+    """MCP 서버 수정. 보낸 필드만 바꾼다. auth_token을 지우려면 clear_auth=true."""
+
+    name: str | None = Field(default=None, min_length=1, max_length=80)
+    url: str | None = Field(default=None, min_length=1, max_length=500)
+    transport: MCPTransport | None = None
+    tools: list[MCPToolSpec] | None = Field(default=None, max_length=100)
+    allowlist: list[str] | None = Field(default=None, max_length=100)
+    auth_token: str | None = Field(default=None, max_length=4096)
+    clear_auth: bool = False
+    protocol_version: str | None = Field(default=None, max_length=32)
 
 
 class MCPToolView(Schema):
@@ -141,6 +157,8 @@ class MCPToolView(Schema):
     read_only: bool
     allowed: bool
     reason: str | None = None
+    input_schema: dict[str, Any] | None = None
+    required_fields: list[str] = Field(default_factory=list)
 
 
 class MCPServerView(Schema):
@@ -151,7 +169,9 @@ class MCPServerView(Schema):
     tools: list[MCPToolView] = Field(default_factory=list)
     allowlist: list[str] = Field(default_factory=list)
     auth_masked: str | None = None
+    protocol_version: str | None = None
     created_at: AwareDatetime
+    updated_at: AwareDatetime | None = None
 
 
 class MCPServerList(Schema):
@@ -172,3 +192,4 @@ class MCPToolCallResult(Schema):
     content: list[dict[str, Any]] = Field(default_factory=list)
     provider: str
     elapsed_ms: int = Field(ge=0)
+    audit_id: str | None = None

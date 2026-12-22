@@ -40,6 +40,12 @@ from app.verify.money import summarize
 
 FOLLOWUP_DAYS = 7  # 요청서 발송 후 재확인까지
 LATER_SNOOZE_DAYS = 3  # '잘 모르겠어요 · 나중에' 다시 물어보기까지
+# A12·A13은 개별 행동 ID가 아니라 화면 묶음(화면 코드)이다.
+# A12 = '미수령 · 다음 행동' 화면(재요청·카드 문의·소비자 상담 단계를 한 화면에서 안내),
+# A13 = '카드 할부 항변 안내' 화면. 단계별 유일한 식별자는 RefundFollowUp.kind다.
+# (프로토타입 H9 → A12 화면 안의 H4 '다시 요청서 준비'·A13 버튼과 같은 묶음)
+FOLLOWUP_SCREEN_ACTION = "A12"
+FOLLOWUP_SCREEN_CARD_DEFENSE = "A13"
 
 
 @dataclass(frozen=True)
@@ -149,7 +155,7 @@ def follow_up_detail(p: Pass) -> tuple[list[RefundFollowUp], InstallmentDispute 
         RefundFollowUp(
             step=1,
             kind="re_request",
-            code="A12",
+            code=FOLLOWUP_SCREEN_ACTION,
             title="가게에 다시 요청",
             detail="지난 요청서를 날짜만 바꿔 다시 보내요",
             action="다시 요청서 준비",
@@ -158,7 +164,7 @@ def follow_up_detail(p: Pass) -> tuple[list[RefundFollowUp], InstallmentDispute 
         RefundFollowUp(
             step=2,
             kind="card_installment" if dispute is not None else "card_dispute",
-            code="A13" if dispute is not None else "A12",
+            code=FOLLOWUP_SCREEN_CARD_DEFENSE if dispute is not None else FOLLOWUP_SCREEN_ACTION,
             title="카드사 할부 항변" if dispute is not None else "카드사 결제 취소·분쟁 조정",
             detail=card_detail,
             action="카드사 할부 항변 보기" if dispute is not None else "카드사 문의 안내 보기",
@@ -167,7 +173,7 @@ def follow_up_detail(p: Pass) -> tuple[list[RefundFollowUp], InstallmentDispute 
         RefundFollowUp(
             step=3,
             kind="consumer_agency",
-            code="A12",
+            code=FOLLOWUP_SCREEN_ACTION,
             title="소비자 상담 안내",
             detail="1372 소비자상담센터",
             action="1372 안내 보기",

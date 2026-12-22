@@ -38,6 +38,18 @@
       "minimum": 0,
       "title": "Elapsed Ms",
       "type": "integer"
+    },
+    "audit_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Audit Id"
     }
   },
   "required": [

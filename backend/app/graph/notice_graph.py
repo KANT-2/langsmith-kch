@@ -264,6 +264,21 @@ def _common(st: State) -> dict[str, Any]:
     return {"classification": st["cls"], "supersedes_case_id": st.get("superseded")}
 
 
+def _seen(store, pass_id: str, h: str) -> bool:
+    """이미 처리한 공지인가 (S02).
+
+    그 사건의 요청서가 모두 무효이고 이어받은 사건도 없으면(목표 변경 등) 중복으로 보지 않는다.
+    같은 공지를 다시 받아 지금 목표·기록으로 새 요청서를 준비할 수 있게 한다.
+    """
+    case_id = store.seen_case(pass_id, h)
+    if case_id is None:
+        return False
+    case = store.get_case(case_id)
+    if case is None or not case.draft_ids or store.successor_case(case_id) is not None:
+        return True
+    return any(d.status is not DraftStatus.INVALIDATED for d in store.drafts_of(case))
+
+
 async def precheck(st: State, config: RunnableConfig) -> State:
     """AI 호출 없이 거르는 단계: 다른 지점, 같은 공지, 해결된 이용권, 다 쓴 이용권."""
     d, case_id, pass_id = _deps(config), st["case_id"], st["pass_id"]
@@ -276,7 +291,7 @@ async def precheck(st: State, config: RunnableConfig) -> State:
         branch = _branch_match(p, n)
         if branch is BranchMatch.OTHER:
             pre = (ReasonCode.OTHER_BRANCH, "내 지점 공지가 아니에요")
-        elif store.seen_case(pass_id, h) is not None:
+        elif _seen(store, pass_id, h):
             pre = (ReasonCode.DUPLICATE_NOTICE, "같은 공지를 다시 받았어요")
         elif p.is_settled():
             pre = (ReasonCode.ALREADY_RESOLVED, "이미 해결된 이용권이에요")
@@ -1114,6 +1129,11 @@ async def draft(st: State, config: RunnableConfig) -> State:
         if _not_current(store, st):
             return _finish(d, st, Decision.SILENT, [NEWER[0]], NEWER[1], **common)
         snap = snapshot.take(store, pass_id, notice_id)
+        # 판단에 실제로 쓴 목표를 적는다. 처리하는 사이 목표가 바뀌었으면 승인 때 무효가 된다
+        context = snapshot.verification_context(store, planned).model_copy(
+            update={"goal": st.get("confirmed_goal")}
+        )
+        verified_at = now()
         draft_ids = []
         for w in res.output.drafts:
             missing = list(w.missing_info)
@@ -1132,7 +1152,9 @@ async def draft(st: State, config: RunnableConfig) -> State:
                 missing_info=blocking,
                 optional_info=optional,
                 snapshot=snap,
-                created_at=now(),
+                verified_context=context,
+                verified_at=verified_at,
+                created_at=verified_at,
             )
             store.save_draft(dr)
             draft_ids.append(dr.draft_id)

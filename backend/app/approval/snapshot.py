@@ -3,9 +3,12 @@
 import hashlib
 import json
 
-from app.schemas import Notice, Pass, VersionSnapshot
+from app.schemas import Case, DraftVerification, Notice, Pass, VersionSnapshot
 
 from .store import InMemoryStore
+
+# 이용권의 확인된 목표가 저장되는 문서 종류 (app/personal/service.py PASS_PREF)
+PASS_PREF_DOC = "pass_pref"
 
 
 def _sha(obj: object) -> str:
@@ -21,6 +24,24 @@ def notice_hash(n: Notice) -> str:
 def pass_hash(p: Pass) -> str:
     """결제·이용·해결 기록이 바뀌면 달라진다."""
     return _sha(p.model_dump(mode="json", include={"payment", "usage", "resolutions"}))
+
+
+def case_hash(case: Case) -> str:
+    """사건 판단 내용의 해시. 요청서 버전 목록(draft_ids)과 생성 시각은 빼고 비교한다."""
+    return _sha(case.model_dump(mode="json", exclude={"draft_ids", "created_at"}))
+
+
+def verification_context(store: InMemoryStore, case: Case) -> DraftVerification:
+    """지금 시점의 확인된 목표·선호 버전·사건 내용 (승인·수정·복구 때 비교, EXEC-04)."""
+    hit = store.get_doc(PASS_PREF_DOC, case.pass_id)
+    pref = hit[1] if hit else {}
+    confirmed = pref.get("confirmed_at")
+    return DraftVerification(
+        goal=pref.get("goal") if confirmed else None,  # 판단 노드와 같은 기준 (personal_step)
+        goal_confirmed_at=confirmed if isinstance(confirmed, str) else None,
+        preference_version=hit[0] if hit else 0,
+        case_hash=case_hash(case),
+    )
 
 
 def take(store: InMemoryStore, pass_id: str, notice_id: str) -> VersionSnapshot:

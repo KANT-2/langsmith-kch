@@ -1,7 +1,50 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$defs": {
+    "VoiceBriefingItem": {
+      "additionalProperties": false,
+      "description": "브리핑 대본을 만든 근거 항목 하나 (알림·이용권 만료·차용 기한).",
+      "properties": {
+        "kind": {
+          "enum": [
+            "notification",
+            "pass_expiry",
+            "loan_due"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "title": {
+          "title": "Title",
+          "type": "string"
+        },
+        "detail": {
+          "default": "",
+          "title": "Detail",
+          "type": "string"
+        },
+        "when": {
+          "default": "",
+          "title": "When",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "title"
+      ],
+      "title": "VoiceBriefingItem",
+      "type": "object"
+    }
+  },
   "additionalProperties": false,
   "properties": {
+    "contract_version": {
+      "const": "voice-briefing-v1",
+      "default": "voice-briefing-v1",
+      "title": "Contract Version",
+      "type": "string"
+    },
     "scope": {
       "enum": [
         "today",
@@ -60,6 +103,19 @@
       "default": 0,
       "minimum": 0,
       "title": "Item Count",
+      "type": "integer"
+    },
+    "items": {
+      "items": {
+        "$ref": "#/$defs/VoiceBriefingItem"
+      },
+      "title": "Items",
+      "type": "array"
+    },
+    "goal_count": {
+      "default": 0,
+      "minimum": 0,
+      "title": "Goal Count",
       "type": "integer"
     },
     "generated_at": {

@@ -1,0 +1,125 @@
+{
+  "tag": "yr-live-dev",
+  "git_sha": "38ff47e51b432add1fcb011d7eea533d11f25971",
+  "run_at": "2026-12-22T02:17:55+00:00",
+  "split": "dev",
+  "n_questions": 25,
+  "configs": {
+    "bm25": {
+      "status": "measured",
+      "index": "bm25 index",
+      "hit@1": 0.35,
+      "hit@3": 0.7,
+      "hit@5": 0.7,
+      "mrr@5": 0.5167,
+      "citation_match@3": 0.95,
+      "no_evidence_wrong_return_rate": 0.75,
+      "latency_ms_p50": 0.35,
+      "latency_ms_p95": 0.5,
+      "n_scored": 20,
+      "embedding_tokens_index": 0,
+      "embedding_tokens_total": 0,
+      "estimated_cost_usd": 0.0,
+      "misses": [
+        "RQ-P08",
+        "RQ-P16",
+        "RQ-L01",
+        "RQ-L08",
+        "RQ-L09",
+        "RQ-L14"
+      ]
+    },
+    "dense_small": {
+      "status": "measured",
+      "index": "text-embedding-3-small index",
+      "hit@1": 0.5,
+      "hit@3": 0.8,
+      "hit@5": 0.8,
+      "mrr@5": 0.6167,
+      "citation_match@3": 0.95,
+      "no_evidence_wrong_return_rate": 1.0,
+      "latency_ms_p50": 628.85,
+      "latency_ms_p95": 782.09,
+      "n_scored": 20,
+      "embedding_tokens_index": 19430,
+      "embedding_tokens_total": 20277,
+      "estimated_cost_usd": 0.000406,
+      "misses": [
+        "RQ-P08",
+        "RQ-L01",
+        "RQ-L02",
+        "RQ-L09"
+      ]
+    },
+    "dense_large": {
+      "status": "measured",
+      "index": "text-embedding-3-large index",
+      "hit@1": 0.45,
+      "hit@3": 0.6,
+      "hit@5": 0.75,
+      "mrr@5": 0.5517,
+      "citation_match@3": 0.85,
+      "no_evidence_wrong_return_rate": 1.0,
+      "latency_ms_p50": 640.11,
+      "latency_ms_p95": 1459.5,
+      "n_scored": 20,
+      "embedding_tokens_index": 19430,
+      "embedding_tokens_total": 20277,
+      "estimated_cost_usd": 0.002636,
+      "misses": [
+        "RQ-P16",
+        "RQ-L02",
+        "RQ-L03",
+        "RQ-L09",
+        "RQ-L16"
+      ]
+    },
+    "hybrid_small": {
+      "status": "measured",
+      "index": "text-embedding-3-small index",
+      "hit@1": 0.4,
+      "hit@3": 0.65,
+      "hit@5": 0.65,
+      "mrr@5": 0.5167,
+      "citation_match@3": 0.9,
+      "no_evidence_wrong_return_rate": 1.0,
+      "latency_ms_p50": 394.51,
+      "latency_ms_p95": 530.52,
+      "n_scored": 20,
+      "embedding_tokens_index": 19430,
+      "embedding_tokens_total": 20277,
+      "estimated_cost_usd": 0.000406,
+      "misses": [
+        "RQ-P08",
+        "RQ-P16",
+        "RQ-L01",
+        "RQ-L02",
+        "RQ-L08",
+        "RQ-L09",
+        "RQ-L14"
+      ]
+    },
+    "hybrid_large": {
+      "status": "measured",
+      "index": "text-embedding-3-large index",
+      "hit@1": 0.4,
+      "hit@3": 0.6,
+      "hit@5": 0.8,
+      "mrr@5": 0.5283,
+      "citation_match@3": 0.85,
+      "no_evidence_wrong_return_rate": 1.0,
+      "latency_ms_p50": 254.03,
+      "latency_ms_p95": 323.61,
+      "n_scored": 20,
+      "embedding_tokens_index": 19430,
+      "embedding_tokens_total": 20277,
+      "estimated_cost_usd": 0.002636,
+      "misses": [
+        "RQ-P16",
+        "RQ-L01",
+        "RQ-L09",
+        "RQ-L14"
+      ]
+    }
+  }
+}

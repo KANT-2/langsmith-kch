@@ -11,6 +11,7 @@ from typing import Any
 
 from app.approval.store import new_id, now
 from app.connectors.google import WorkspaceError
+from app.p0b import ocr_guard
 from app.passes import ocr
 from app.passes import registration as reg
 
@@ -34,8 +35,31 @@ def import_file(
     )
     # Wave 1과 같은 검증: 확장자·MIME·크기. 실패하면 ocr.UploadRejected(400/413/415)
     filename, content_type = ocr.validate_upload(filename, content_type, data, max_bytes)
+    meta = ocr.parser_meta(parser)
+    if meta["external"]:
+        # Drive 가져오기는 업로드 화면의 외부 전송 동의 게이트를 거치지 않는다 → 외부 호출 금지
+        raise WorkspaceError(
+            "Drive 파일은 업로드 화면에서 외부 전송에 동의한 뒤 읽어 주세요",
+            428,
+            "external_ocr_consent_required",
+        )
     parsed = parser.parse(data, content_type, filename)
-    draft = parsed.fields
+    parsed_pages = getattr(parsed, "pages", None) or []
+    parsed_status = getattr(parsed, "ocr_status", None) or (
+        ocr.OCR_STUB_TEXT if (parsed.text or "").strip() else ocr.OCR_PENDING
+    )
+    parsed_measured = bool(getattr(parsed, "measured", False))
+    parsed_engine = getattr(parsed, "engine", None) or meta["engine"]
+    source, draft = ocr_guard.build_source_record(
+        text=parsed.text,
+        draft=parsed.fields,
+        parser=parsed.parser,
+        pages=parsed_pages,
+        ocr_status=parsed_status,
+        engine=parsed_engine,
+        measured=parsed_measured,
+        model=getattr(parsed, "model", None),
+    )
     intake: dict[str, Any] = {
         "intake_id": new_id("intake"),
         "status": "draft",
@@ -44,14 +68,40 @@ def import_file(
         "size_bytes": len(data),
         "parser": parsed.parser,
         "draft": draft,
+        "original_draft": draft,
         "extracted": draft,
         "missing_fields": ocr.missing_fields(draft),
         "warnings": parsed.warnings,
-        "text_preview": parsed.text[:2000],
+        "quality_warnings": [],
+        "quality": None,
+        "text_preview": (source["source_text_masked"] or "")[:2000],
+        "pages": source["pages"],
+        "page_count": source["page_count"],
+        "page_source": source["page_source"],
+        "clauses": source["clauses"],
+        "field_evidence": source["field_evidence"],
+        "field_meta": source["field_meta"],
+        "source_text_masked": source["source_text_masked"],
+        "source_text_sha256": source["source_text_sha256"],
+        "privacy": source["privacy"],
+        "ocr_status": source["ocr"]["status"],
+        "ocr_engine": source["ocr"]["engine"],
+        "ocr_measured": source["ocr"]["measured"],
+        "ocr_model": source["ocr"]["model"],
+        "ocr_meta": source["ocr"],
+        "edits": [],
+        "revisions": [],
         "created_at": now().isoformat(),
         "source": "drive",
         "drive_file_id": file_id,
         "pass_id": pass_id,
     }
-    reg.save_intake(store, intake)
+    reg.save_intake(store, ocr_guard.intake_record_to_disk_safe(intake))
+    # B: Drive에서 가져온 자료도 같은 증빙 구조로 등록·후보 연결한다
+    try:
+        from app.v15 import evidence_links
+
+        evidence_links.register_from_intake(store, intake, source="drive")
+    except Exception:  # noqa: BLE001 — 증빙 등록 실패가 가져오기를 막지 않는다
+        pass
     return intake

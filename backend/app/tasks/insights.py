@@ -95,10 +95,19 @@ def cross_priorities(store, today: date) -> list[dict]:
             {
                 "kind": "pass_goal",
                 "id": g["goal_id"],
+                "title": g.get("title") or "선결제 이용권 환불 끝까지 챙기기",
+                "href": f"/goals/{g['goal_id']}",
+                "action_label": {
+                    "waiting_approval": "요청서 검토하고 승인하기",
+                    "on_hold": "확인할 정보 확인하기",
+                    "paused": "다시 이어 가기",
+                    "partial": "남은 환불 확인하기",
+                }.get(g["status"], "맡긴 일 확인하기"),
                 "status": g["status"],
                 "due": g.get("next_check_on"),
                 "amount": amount,
                 "needs_approval": g["status"] == "waiting_approval",
+                "needs_user_confirmation": g["status"] in ("waiting_approval", "on_hold"),
                 "deadline_matters": False,
             }
         )
@@ -110,10 +119,17 @@ def cross_priorities(store, today: date) -> list[dict]:
             {
                 "kind": "loan_goal",
                 "id": g["goal_id"],
+                "title": g.get("title") or "빌려준 돈 끝까지 받기",
+                "href": f"/loans/{g['loan_id']}" if g.get("loan_id") else None,
+                "action_label": {
+                    "on_hold": "약속 조건 확인하기",
+                    "partial": "상환 기록 확인하기",
+                }.get(g["status"], "맡긴 일 확인하기"),
                 "status": g["status"],
                 "due": g.get("next_check_on"),
                 "amount": obs.get("balance"),
                 "needs_approval": False,
+                "needs_user_confirmation": g["status"] == "on_hold",
                 "deadline_matters": obs.get("goal") == "deadline_matters",
             }
         )
@@ -124,16 +140,21 @@ def cross_priorities(store, today: date) -> list[dict]:
             and store.successor_case(c.case_id) is None
         ):
             p = store.get_pass(c.pass_id)
+            needs_approval = any(d.status.value == "pending_approval" for d in store.drafts_of(c))
             items.append(
                 {
                     "kind": "case",
                     "id": c.case_id,
+                    "title": c.summary,
+                    "href": f"/cases/{c.case_id}",
+                    "action_label": (
+                        "요청서 검토하고 승인하기" if needs_approval else "확인 결과 보기"
+                    ),
                     "status": "action_open",
                     "due": None,
                     "amount": summarize(p).unused_value if p is not None else None,
-                    "needs_approval": any(
-                        d.status.value == "pending_approval" for d in store.drafts_of(c)
-                    ),
+                    "needs_approval": needs_approval,
+                    "needs_user_confirmation": needs_approval,
                     "deadline_matters": False,
                 }
             )

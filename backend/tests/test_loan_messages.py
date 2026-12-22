@@ -104,6 +104,25 @@ def test_confirmed_goal_drives_recommendation_and_is_kept_when_omitted(client):
     assert row2["meta"]["recommendation"] is None  # 목표 없음 → 추천을 지어내지 않음
 
 
+def test_uncertain_match_holds_agreement_unconfirmed_without_ledger_change(client):
+    """S15-B3b: 메시지가 어느 약속의 것인지 매칭이 불확실하면 HOLD agreement_unconfirmed."""
+    loan = _loan(client)
+    before = client.get(f"/api/loans/{loan['loan_id']}").json()
+    r = client.post(
+        f"/api/loans/{loan['loan_id']}/messages",
+        json={"text": "2월 25일로 바꿔 줘.", "occurred_at": AT, "matching_uncertain": True},
+    )
+    assert r.status_code == 200, r.text
+    row = r.json()
+    assert row["case"]["decision"] == "HOLD"
+    assert row["case"]["reasons"] == ["agreement_unconfirmed"]
+    assert row["case"]["artifact_ids"] == [] and row["case"]["checklist"]
+    assert row["meta"]["matching_uncertain"] is True
+    after = client.get(f"/api/loans/{loan['loan_id']}").json()
+    assert after["loan"] == before["loan"] and after["balance"] == before["balance"]
+    assert client.get("/api/loan-outbox").json() == []
+
+
 def test_invalid_goal_is_rejected(client):
     loan = _loan(client)
     r = client.put(f"/api/loans/{loan['loan_id']}/preference", json={"goal": "continue_using"})

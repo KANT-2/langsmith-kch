@@ -1,0 +1,347 @@
+{
+ "scope": "browser verification (stub backend, no keys, no external send)",
+ "widths": [
+  {
+   "width": 390,
+   "checks": {
+    "home_overflow_free": {
+     "ok": true,
+     "detail": ""
+    },
+    "notice_accepted": {
+     "ok": true,
+     "detail": "202"
+    },
+    "lab_pairs_rendered": {
+     "ok": true,
+     "detail": "pair cards=2"
+    },
+    "lab_pairs_expected": {
+     "ok": true,
+     "detail": ""
+    },
+    "lab_impact_empty_state": {
+     "ok": true,
+     "detail": ""
+    },
+    "lab_overflow_free": {
+     "ok": true,
+     "detail": ""
+    },
+    "lab_evidence_revalidate": {
+     "ok": true,
+     "detail": ""
+    },
+    "case_recovery_non_additive": {
+     "ok": true,
+     "detail": ""
+    },
+    "case_dispute_step": {
+     "ok": true,
+     "detail": ""
+    },
+    "case_overflow_free": {
+     "ok": true,
+     "detail": ""
+    },
+    "goal_tools_rendered": {
+     "ok": true,
+     "detail": ""
+    },
+    "goal_export_markdown": {
+     "ok": true,
+     "detail": ""
+    },
+    "goal_giveup_saved": {
+     "ok": true,
+     "detail": ""
+    },
+    "goal_giveup_proposed": {
+     "ok": true,
+     "detail": ""
+    },
+    "goal_giveup_declined_continues": {
+     "ok": true,
+     "detail": "waiting_approval"
+    },
+    "goal_overflow_free": {
+     "ok": true,
+     "detail": ""
+    },
+    "pass_clauses_page_info": {
+     "ok": true,
+     "detail": ""
+    },
+    "pass_overflow_free": {
+     "ok": true,
+     "detail": ""
+    },
+    "loan_created": {
+     "ok": true,
+     "detail": "201"
+    },
+    "loan_relation_tone": {
+     "ok": true,
+     "detail": ""
+    },
+    "loan_overflow_free": {
+     "ok": true,
+     "detail": ""
+    },
+    "settings_recommendation_toggle": {
+     "ok": true,
+     "detail": ""
+    },
+    "settings_overflow_free": {
+     "ok": true,
+     "detail": ""
+    },
+    "records_approval_bundles": {
+     "ok": true,
+     "detail": ""
+    },
+    "records_overflow_free": {
+     "ok": true,
+     "detail": ""
+    },
+    "prepay_checklist": {
+     "ok": true,
+     "detail": ""
+    },
+    "register_pass_overflow_free": {
+     "ok": true,
+     "detail": ""
+    }
+   },
+   "errors": []
+  },
+  {
+   "width": 320,
+   "checks": {
+    "home_overflow_free": {
+     "ok": true,
+     "detail": ""
+    },
+    "notice_accepted": {
+     "ok": true,
+     "detail": "202"
+    },
+    "lab_pairs_rendered": {
+     "ok": true,
+     "detail": "pair cards=2"
+    },
+    "lab_pairs_expected": {
+     "ok": true,
+     "detail": ""
+    },
+    "lab_impact_empty_state": {
+     "ok": true,
+     "detail": ""
+    },
+    "lab_overflow_free": {
+     "ok": true,
+     "detail": ""
+    },
+    "lab_evidence_revalidate": {
+     "ok": true,
+     "detail": ""
+    },
+    "case_recovery_non_additive": {
+     "ok": true,
+     "detail": ""
+    },
+    "case_dispute_step": {
+     "ok": true,
+     "detail": ""
+    },
+    "case_overflow_free": {
+     "ok": true,
+     "detail": ""
+    },
+    "goal_tools_rendered": {
+     "ok": true,
+     "detail": ""
+    },
+    "goal_export_markdown": {
+     "ok": true,
+     "detail": ""
+    },
+    "goal_giveup_saved": {
+     "ok": true,
+     "detail": ""
+    },
+    "goal_giveup_proposed": {
+     "ok": true,
+     "detail": ""
+    },
+    "goal_giveup_declined_continues": {
+     "ok": true,
+     "detail": "waiting_approval"
+    },
+    "goal_overflow_free": {
+     "ok": true,
+     "detail": ""
+    },
+    "pass_clauses_page_info": {
+     "ok": true,
+     "detail": ""
+    },
+    "pass_overflow_free": {
+     "ok": true,
+     "detail": ""
+    },
+    "loan_created": {
+     "ok": true,
+     "detail": "201"
+    },
+    "loan_relation_tone": {
+     "ok": true,
+     "detail": ""
+    },
+    "loan_overflow_free": {
+     "ok": true,
+     "detail": ""
+    },
+    "settings_recommendation_toggle": {
+     "ok": true,
+     "detail": ""
+    },
+    "settings_overflow_free": {
+     "ok": true,
+     "detail": ""
+    },
+    "records_approval_bundles": {
+     "ok": true,
+     "detail": ""
+    },
+    "records_overflow_free": {
+     "ok": true,
+     "detail": ""
+    },
+    "prepay_checklist": {
+     "ok": true,
+     "detail": ""
+    },
+    "register_pass_overflow_free": {
+     "ok": true,
+     "detail": ""
+    }
+   },
+   "errors": []
+  },
+  {
+   "width": 1280,
+   "checks": {
+    "home_overflow_free": {
+     "ok": true,
+     "detail": ""
+    },
+    "notice_accepted": {
+     "ok": true,
+     "detail": "202"
+    },
+    "lab_pairs_rendered": {
+     "ok": true,
+     "detail": "pair cards=2"
+    },
+    "lab_pairs_expected": {
+     "ok": true,
+     "detail": ""
+    },
+    "lab_impact_empty_state": {
+     "ok": true,
+     "detail": ""
+    },
+    "lab_overflow_free": {
+     "ok": true,
+     "detail": ""
+    },
+    "lab_evidence_revalidate": {
+     "ok": true,
+     "detail": ""
+    },
+    "case_recovery_non_additive": {
+     "ok": true,
+     "detail": ""
+    },
+    "case_dispute_step": {
+     "ok": true,
+     "detail": ""
+    },
+    "case_overflow_free": {
+     "ok": true,
+     "detail": ""
+    },
+    "goal_tools_rendered": {
+     "ok": true,
+     "detail": ""
+    },
+    "goal_export_markdown": {
+     "ok": true,
+     "detail": ""
+    },
+    "goal_giveup_saved": {
+     "ok": true,
+     "detail": ""
+    },
+    "goal_giveup_proposed": {
+     "ok": true,
+     "detail": ""
+    },
+    "goal_giveup_declined_continues": {
+     "ok": true,
+     "detail": "waiting_approval"
+    },
+    "goal_overflow_free": {
+     "ok": true,
+     "detail": ""
+    },
+    "pass_clauses_page_info": {
+     "ok": true,
+     "detail": ""
+    },
+    "pass_overflow_free": {
+     "ok": true,
+     "detail": ""
+    },
+    "loan_created": {
+     "ok": true,
+     "detail": "201"
+    },
+    "loan_relation_tone": {
+     "ok": true,
+     "detail": ""
+    },
+    "loan_overflow_free": {
+     "ok": true,
+     "detail": ""
+    },
+    "settings_recommendation_toggle": {
+     "ok": true,
+     "detail": ""
+    },
+    "settings_overflow_free": {
+     "ok": true,
+     "detail": ""
+    },
+    "records_approval_bundles": {
+     "ok": true,
+     "detail": ""
+    },
+    "records_overflow_free": {
+     "ok": true,
+     "detail": ""
+    },
+    "prepay_checklist": {
+     "ok": true,
+     "detail": ""
+    },
+    "register_pass_overflow_free": {
+     "ok": true,
+     "detail": ""
+    }
+   },
+   "errors": []
+  }
+ ]
+}

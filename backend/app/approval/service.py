@@ -4,6 +4,12 @@
   다시 대조해(verifier, 오늘 기준) 통과하지 못하면 409 incomplete
   (allow_incomplete=True면 허용: 가짜 파이프라인으로 화면 만들 때만). 스냅샷을 다시 만들어 비교
   → 다르면 무효(S03). 같으면 모의 발송함 1건 (실제 발송 없음)
+- 승인 유효기간 24시간 (EXEC-04, PM 확정): 최종 검증 시점(verified_at)부터 24시간.
+  본문 수정·빈칸 채우기는 검증이 아니므로 유효기간을 늘리지 않는다 (만료 뒤에도 고칠 수는 있음).
+  서버 판정은 UTC, 화면 표시는 KST. 지나면 409 approval_expired (자동 승인·자동 발송 없음,
+  세션 유효기간과 별개). 복구(POST /api/drafts/{id}/reverify)는 최신 계약·금액·근거·목표·사건
+  버전을 다시 검증하고 새 요청서 버전(새 승인 토큰)을 만든다. 이전 토큰은 다시 승인되지 않는다
+- 확인된 목표가 바뀌면 그 목표로 만든 대기 중 요청서는 무효. 알림 날짜·말투만 바뀌면 그대로 둔다
 - 이미 모의 발송된 요청서를 다시 승인하면 같은 결과를 돌려준다 (두 번 눌러도 1건)
 - 거절: 발송 0건 (S07)
 - 본문 수정: 대기 중일 때만. 문구 검사를 통과하면 새 요청서, 옛 것은 superseded.
@@ -12,11 +18,12 @@
 - 승인 때 빈칸을 다시 나누고 채운 값도 다시 검사한다. 선택 빈칸은 승인을 막지 않는다
 """
 
-from collections.abc import Iterable
-from datetime import date, datetime
+from collections.abc import Callable, Iterable
+from datetime import UTC, date, datetime, timedelta
 from typing import Protocol
 from zoneinfo import ZoneInfo
 
+from app.config import get_settings
 from app.passes.cooldown import record_case_reject_decline
 from app.schemas import (
     Case,
@@ -33,12 +40,60 @@ from app.verify.citations import CONTRACT_SOURCE_PREFIX, ContractCorpus, validat
 from app.verify.wording import find_banned_words
 
 from . import snapshot
-from .body_check import edited_body_issues
+from .body_check import edited_body_issues, money_issues
 from .info import InfoKind, check_value, classify_info, split_missing
 from .store import InMemoryStore, KeepWrites, new_id, now
 
 MAX_BODY = 5000
 KST = ZoneInfo("Asia/Seoul")
+
+# 시험·평가 실행기용 승인 시계 (UTC aware). None이면 실제 UTC 시각
+_clock: Callable[[], datetime] | None = None
+
+
+def set_approval_clock(clock: Callable[[], datetime] | None) -> None:
+    """승인 유효기간 판정 시계를 바꿔 끼운다 (평가 실행기 advance_approval_clock)."""
+    global _clock
+    _clock = clock
+
+
+def now_utc() -> datetime:
+    """서버 판정 시각. 승인 유효기간은 UTC 기준으로 본다 (화면 표시는 KST)."""
+    return _clock().astimezone(UTC) if _clock is not None else datetime.now(UTC)
+
+
+def approval_ttl() -> timedelta:
+    return timedelta(seconds=int(get_settings().approval_ttl_s))
+
+
+def _verified_at(d: Draft) -> datetime:
+    return d.verified_at or d.created_at
+
+
+def approval_expires_at(d: Draft) -> datetime:
+    """최종 검증 시점(verified_at) + 24시간. UTC aware."""
+    return _verified_at(d).astimezone(UTC) + approval_ttl()
+
+
+def approval_expired(d: Draft, at: datetime | None = None) -> bool:
+    return (at or now_utc()) >= approval_expires_at(d)
+
+
+def _utc_iso(dt: datetime) -> str:
+    return dt.astimezone(UTC).isoformat().replace("+00:00", "Z")
+
+
+def _expired_error(d: Draft) -> "DraftError":
+    at = now_utc()
+    expires = approval_expires_at(d)
+    return DraftError(
+        "approval_expired",
+        d,
+        expires_at=_utc_iso(expires),
+        server_time_utc=_utc_iso(at),
+        ttl_seconds=int(approval_ttl().total_seconds()),
+        recover_url=f"/api/drafts/{d.draft_id}/reverify",
+    )
 
 
 def _today_kst() -> date:
@@ -76,6 +131,31 @@ def _case(store: InMemoryStore, d: Draft) -> Case:
     return case
 
 
+def _changes(store: InMemoryStore, d: Draft) -> list[str]:
+    """마지막 검증 뒤에 바뀐 것 (화면에 보일 문구). 비면 그대로 쓸 수 있다.
+
+    - 공지·계약·결제·이용 기록: snapshot 비교
+    - 확인된 목표·사건 판단: verified_context 비교. 목표를 다시 확인한 시각이나 선호 버전은
+      알림 날짜·말투만 바꿔도 달라지므로 보지 않는다
+    """
+    case = _case(store, d)
+    old, cur = d.snapshot, snapshot.take(store, case.pass_id, case.notice_id)
+    out: list[str] = []
+    if (old.notice_hash, old.latest_notice_id) != (cur.notice_hash, cur.latest_notice_id):
+        out.append("새 공지나 정정이 들어왔어요")
+    if old.contract_version != cur.contract_version:
+        out.append("계약 내용이 바뀌었어요")
+    if old.pass_hash != cur.pass_hash:
+        out.append("결제·이용 기록이 바뀌었어요")
+    if d.verified_context is not None:
+        context = snapshot.verification_context(store, case)
+        if d.verified_context.goal != context.goal:
+            out.append("확인된 목표가 바뀌었어요")
+        if d.verified_context.case_hash != context.case_hash:
+            out.append("사건 판단 내용이 바뀌었어요")
+    return out
+
+
 def _stale(store: InMemoryStore, d: Draft) -> StaleDraft:
     nxt_case = store.successor_case(d.case_id)
     nxt_draft = store.successor_draft(d.draft_id)
@@ -84,6 +164,7 @@ def _stale(store: InMemoryStore, d: Draft) -> StaleDraft:
         d,
         new_case_id=nxt_case.case_id if nxt_case else None,
         new_draft_id=nxt_draft.draft_id if nxt_draft else None,
+        reverify_issues=_changes(store, d),
     )
 
 
@@ -91,15 +172,23 @@ def _check_fresh(store: InMemoryStore, d: Draft) -> None:
     """대기 중 요청서가 아직 최신인지. 아니면 무효로 바꾸고 StaleDraft."""
     if d.status in (DraftStatus.INVALIDATED, DraftStatus.SUPERSEDED):
         raise _stale(store, d)
-    case = _case(store, d)
-    current = snapshot.take(store, case.pass_id, case.notice_id)
-    if current != d.snapshot:
-        d.status = DraftStatus.INVALIDATED
-        store.save_draft(d)
-        store.record(
-            RecordKind.INVALIDATED, f"{d.draft_id}: 승인 직전 확인에서 내용이 바뀜", d.case_id
-        )
+    if changes := _changes(store, d):
+        _invalidate(store, d, f"확인에서 내용이 바뀜 ({', '.join(changes)})")
         raise _stale(store, d)
+
+
+def _invalidate(store: InMemoryStore, d: Draft, why: str) -> None:
+    d.status = DraftStatus.INVALIDATED
+    store.save_draft(d)
+    store.record(RecordKind.INVALIDATED, f"{d.draft_id}: {why}", d.case_id)
+
+
+def invalidate_changed_goal(store: InMemoryStore, pass_id: str) -> None:
+    """확인된 목표를 저장한 바로 뒤에: 옛 목표로 검증한 대기 중 요청서를 무효로 한다."""
+    for d in store.pending_drafts_for_pass(pass_id):
+        goal = snapshot.verification_context(store, _case(store, d)).goal
+        if d.verified_context is not None and d.verified_context.goal != goal:
+            _invalidate(store, d, "확인된 목표가 바뀜")
 
 
 def _citation_issues(
@@ -201,6 +290,7 @@ def fill_info(store: InMemoryStore, draft_id: str, items: list[tuple[str, str]])
                 "status": DraftStatus.PENDING_APPROVAL,
                 "origin": DraftOrigin.USER_EDIT,
                 "supersedes_draft_id": d.draft_id,
+                "verified_at": _verified_at(d),  # 검증이 아니므로 24시간을 새로 주지 않는다
                 "created_at": now(),
             },
             deep=True,
@@ -231,8 +321,13 @@ def approve(
             return d
         if d.status == DraftStatus.REJECTED:
             raise DraftError("rejected", d)
+        if d.status in (DraftStatus.INVALIDATED, DraftStatus.SUPERSEDED):
+            raise _stale(store, d)
         if store.running_for_pass(_case(store, d).pass_id):
             raise DraftError("busy", d, retry_after_s=2)
+        # 승인 유효기간 24시간: 지나면 자동 승인·자동 발송 없이 409 approval_expired
+        if approval_expired(d):
+            raise _expired_error(d)
         _check_fresh(store, d)
         if not allow_incomplete:
             issues = _citation_issues(store, d, verifier)
@@ -243,7 +338,7 @@ def approve(
                 for p in d.provided_info
                 if (why := _provided_issue(p.label, p.value))
             ]
-            # 고친 본문은 원래 본문의 검증된 금액을 그대로 담아야 한다 (UI-08)
+            # 고친 본문은 원래 본문의 검증된 금액·사실을 그대로 담아야 한다 (UI-08)
             info_issues += edited_body_issues(store, d)
             if issues or blocking or info_issues:
                 raise DraftError(
@@ -262,6 +357,78 @@ def approve(
         store.save_draft(d)
         store.record(RecordKind.MOCK_SENT, f"{d.draft_id} 모의 발송함에 저장", d.case_id)
         return d
+
+
+def reverify(
+    store: InMemoryStore,
+    draft_id: str,
+    allow_incomplete: bool = False,
+    verifier: CitationVerifier | None = None,
+) -> Draft:
+    """승인 만료(24시간) 뒤 복구: 최신 상태를 다시 검증하고 새 승인 버전을 만든다 (EXEC-04).
+
+    - 계약·금액·목표·사건: 마지막 검증 때와 지금 값을 비교 (_changes, 다르면 무효 → 409 stale)
+    - 근거·필수 빈칸·채운 값·고친 본문·금액: approve와 같은 규칙으로 다시 검사
+      (실패 → 409 incomplete)
+    - 통과하면 새 draft_id(새 승인 토큰)와 새 created_at(새 24시간)을 가진 요청서 버전을 만들고,
+      이전 요청서는 superseded로 둔다. 자동 승인·자동 발송은 하지 않는다
+    """
+    with store.lock:
+        d = _get(store, draft_id)
+        if d.status == DraftStatus.MOCK_SENT:
+            raise DraftError("already_sent", d)
+        if d.status == DraftStatus.REJECTED:
+            raise DraftError("rejected", d)
+        if d.status in (DraftStatus.INVALIDATED, DraftStatus.SUPERSEDED):
+            raise _stale(store, d)
+        if store.running_for_pass(_case(store, d).pass_id):
+            raise DraftError("busy", d, retry_after_s=2)
+        at = now_utc()
+        expires = approval_expires_at(d)
+        if at < expires:
+            raise DraftError(
+                "approval_not_expired",
+                d,
+                expires_at=_utc_iso(expires),
+                server_time_utc=_utc_iso(at),
+                ttl_seconds=int(approval_ttl().total_seconds()),
+            )
+        _check_fresh(store, d)
+        if not allow_incomplete:
+            issues = _citation_issues(store, d, verifier)
+            blocking, _ = split_missing(d.missing_info)
+            info_issues = [
+                f"{p.label}: {why}"
+                for p in d.provided_info
+                if (why := _provided_issue(p.label, p.value))
+            ]
+            info_issues += edited_body_issues(store, d)
+            info_issues += money_issues(store, d)
+            if issues or blocking or info_issues:
+                raise DraftError(
+                    "incomplete",
+                    d,
+                    missing_info=blocking,
+                    citation_issues=issues,
+                    info_issues=info_issues,
+                )
+        case = _case(store, d)
+        verified = at.astimezone(KST)
+        new = d.model_copy(
+            update={
+                "draft_id": new_id("draft"),
+                "status": DraftStatus.PENDING_APPROVAL,
+                # origin은 그대로: 고친 본문은 재검증 뒤에도 원래 본문과 대조한다 (body_check)
+                "supersedes_draft_id": d.draft_id,
+                "snapshot": snapshot.take(store, case.pass_id, case.notice_id),
+                "verified_context": snapshot.verification_context(store, case),
+                "verified_at": verified,
+                "created_at": verified,
+            },
+            deep=True,
+        )
+        _replace(store, d, new, "승인 만료 뒤 재검증 새 버전")
+        return new
 
 
 def reject(store: InMemoryStore, draft_id: str, at: datetime | None = None) -> Draft:
@@ -302,6 +469,7 @@ def edit(store: InMemoryStore, draft_id: str, body: str) -> Draft:
                 "status": DraftStatus.PENDING_APPROVAL,
                 "origin": DraftOrigin.USER_EDIT,
                 "supersedes_draft_id": d.draft_id,
+                "verified_at": _verified_at(d),  # 검증이 아니므로 24시간을 새로 주지 않는다
                 "created_at": now(),
             },
             deep=True,

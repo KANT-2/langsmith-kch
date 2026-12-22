@@ -1,0 +1,66 @@
+{
+  "note": "합성(가짜) 한글 계약서 샘플이다. 실제 사용자 계약서가 아니며, OCR 정확도 하네스의 기준값(gold)으로만 쓴다. 실제 OCR 성능 수치로 주장하지 않는다.",
+  "synthetic": true,
+  "version": 1,
+  "samples": [
+    {
+      "sample_id": "ko-syn-01",
+      "title": "A필라테스 연남점 20회 이용권 (카드 할부)",
+      "synthetic": true,
+      "text": "--- 1쪽 ---\n이용권 계약서\n업체명: A필라테스 연남점\n사업자등록번호: 123-45-67890\n상품명: 20회 이용권\n총 횟수: 20회\n계약 금액: 1,000,000원\n계약일: 2026-12-01\n결제방식: 카드 할부\n결제 금액: 1,000,000원\n결제일: 2026-12-01\n할부 개월: 3개월\n납부 횟수: 1회\n다음 청구일: 2027-01-01\n사용 횟수: 2회\n제8조 (환불) 회원이 운영 종료를 요청하면 남은 이용료를 14일 이내에 환급한다.\n제9조 (위약금) 위약금은 총 이용료의 10%로 한다.\n--- 페이지 2 ---\n제10조 (개인정보) 담당자 연락처 010-1234-5678\n",
+      "gold_fields": {
+        "business.name": "A필라테스",
+        "business.branch": "연남점",
+        "business.biz_reg_no": "123-45-67890",
+        "contract.product_name": "20회 이용권",
+        "contract.total_sessions": 20,
+        "contract.price": 1000000,
+        "contract.signed_on": "2026-12-01",
+        "payment.method": "card_installment",
+        "payment.amount": 1000000,
+        "payment.paid_on": "2026-12-01",
+        "payment.installment.months": 3,
+        "payment.installment.paid_count": 1,
+        "payment.installment.next_billing_on": "2027-01-01",
+        "usage.used_sessions": 2
+      }
+    },
+    {
+      "sample_id": "ko-syn-02",
+      "title": "B요가 10회 수강권 (계좌이체, 결제 금액만 기재)",
+      "synthetic": true,
+      "text": "업체명: B요가 망원점\n상품명: 10회 수강권\n총 횟수: 10회\n계약일: 2026-11-15\n결제방식: 계좌이체\n결제 금액: 500,000원\n결제일: 2026-11-15\n사용 횟수: 0회\n제3조 (환불) 이용 개시 전에는 전액 환불한다.\n",
+      "gold_fields": {
+        "business.name": "B요가",
+        "business.branch": "망원점",
+        "contract.product_name": "10회 수강권",
+        "contract.total_sessions": 10,
+        "contract.price": 500000,
+        "contract.signed_on": "2026-11-15",
+        "payment.method": "bank_transfer",
+        "payment.amount": 500000,
+        "payment.paid_on": "2026-11-15",
+        "usage.used_sessions": 0
+      }
+    },
+    {
+      "sample_id": "ko-syn-03",
+      "title": "C스터디 회원권 (현금, 다중 조항)",
+      "synthetic": true,
+      "text": "업체명: C스터디 신림점\n사업자등록번호: 234-56-78901\n상품명: 30회 회원권\n총 횟수: 30회\n계약 금액: 1,500,000원\n계약일: 2026-10-02\n결제방식: 현금\n결제 금액: 1,500,000원\n결제일: 2026-10-02\n사용 횟수: 4회\n제1조 (목적) 본 계약은 회원권 이용에 관한 사항을 정한다.\n제2조 (이용) 회원은 지정된 강좌를 30회까지 이용할 수 있다.\n제5조 (환불) 중도 해지 시 남은 횟수를 기준으로 환불한다.\n",
+      "gold_fields": {
+        "business.name": "C스터디",
+        "business.branch": "신림점",
+        "business.biz_reg_no": "234-56-78901",
+        "contract.product_name": "30회 회원권",
+        "contract.total_sessions": 30,
+        "contract.price": 1500000,
+        "contract.signed_on": "2026-10-02",
+        "payment.method": "cash",
+        "payment.amount": 1500000,
+        "payment.paid_on": "2026-10-02",
+        "usage.used_sessions": 4
+      }
+    }
+  ]
+}

@@ -6,7 +6,8 @@ import { ProductShell } from "@/components/product-shell";
 import { Dropdown } from "@/components/ui";
 import { TdIcon } from "@/components/td/icon";
 import { Failed, Loading, useAction, useServer } from "@/components/td/state";
-import { Chip, Face, Guard, Hdr } from "@/components/td/ui";
+import { Lead, State } from "@/components/td/flow";
+import { Chip, Guard } from "@/components/td/ui";
 import { api, ApiError, errorMessage, wave, type Memory } from "@/lib/api";
 import { MEMORY_KINDS, kindLabel, scopeLabel, shortDate, splitMemories } from "@/lib/memory";
 import type { Pass } from "@/lib/types";
@@ -63,39 +64,38 @@ export default function MemoryPage() {
     <button type="button" className="ib" aria-label={`${m.content} 지우기`} disabled={!!busy} onClick={() => remove(m)}><TdIcon name="trash" /></button>
   </div>;
 
-  return <ProductShell current="/" back="/" title="기억하는 것">
-    <Hdr face="E20" eyebrow="기억" title="제가 기억하고 있는 것" sub="확인한 기억만 알림을 고를 때 써요. 틀린 건 지워 주세요." />
+  return <ProductShell current="/" back="/settings" title="기억하는 것">
+    <Lead title="제가 기억하고 있는 것">직접 확인한 기억만 판단에 써요. 틀린 건 지워 주세요.</Lead>
     {msg && <Guard icon="check">{msg}</Guard>}
     {fail && <div className="td-err mt-12" role="alert">{fail}</div>}
     {error ? <Failed message={error} onRetry={reload} /> : !data ? <Loading>기억을 불러오고 있어요.</Loading> : (() => {
       const { active, pending } = splitMemories(data.items);
       return <>
-        {!data.items.length ? <div className="state"><Face k="E10" /><h2>아직 기억하는 게 없어요</h2><p>이용 목표나 말투를 알려 주시면 알림을 고를 때 참고할게요.</p></div> : <>
-          <p className="cap" style={{ fontWeight: 700, margin: "20px 4px 8px" }}>판단에 쓰는 기억 {active.length}개</p>
+        {!data.items.length ? <State face="E16" title="아직 기억하는 게 없어요">이용 목표나 말투를 알려 주시면 알림을 고를 때 참고할게요.</State> : <>
+          <h2 className="lbl-s">판단에 쓰는 기억 {active.length}개</h2>
           {active.length ? <div className="set">{active.map((m) => row(m, data.passes))}</div>
             : <p className="td-empty">아직 확인한 기억이 없어요. 확인한 기억이 생기기 전에는 기본 규칙으로만 판단해요.</p>}
           {pending.length > 0 && <>
-            <p className="cap" style={{ fontWeight: 700, margin: "20px 4px 8px" }}>확인 전 기억 {pending.length}개</p>
+            <h2 className="lbl-s">확인 전 기억 {pending.length}개</h2>
             <div className="set">{pending.map((m) => row(m, data.passes))}</div>
           </>}
         </>}
 
-        <p className="cap" style={{ fontWeight: 700, margin: "24px 4px 8px" }}>새로 기억할 것</p>
-        <div className="card tight">
+        <h2 className="lbl-s">새로 기억할 것</h2>
+        <div>
           <div className="sj td-dd"><Dropdown label="어디에 쓸까요?" value={scope} disabled={!!busy} onChange={setScope}
             options={[{ value: "global", label: "전체 약속" }, ...data.passes.map((p) => ({ value: p.pass_id, label: `${p.business.name}${p.business.branch ? ` ${p.business.branch}` : ""}` }))]} /></div>
           <div className="field mt-12"><label>종류</label><div className="seg" role="group" aria-label="기억 종류">
             {MEMORY_KINDS.map((k) => <button key={k.value} type="button" aria-pressed={kind === k.value} disabled={!!busy} onClick={() => setKind(k.value)}>{k.label}</button>)}</div></div>
           <div className="field mt-12"><label htmlFor="mem-content">내용</label>
             <input id="mem-content" className="inp" maxLength={200} value={content} disabled={!!busy} placeholder="예: A필라테스 남은 수업은 환불받고 싶어요" onChange={(e) => setContent(e.target.value)} /></div>
-          <div className="row mt-12" style={{ gap: 10, alignItems: "center" }}>
+          <div className="tgl mt-8"><span className="t"><b id="mem-now">맞는 내용이에요</b><span>{confirmNow ? "맞는 내용이라 바로 판단에 써요" : "확인 전으로 두고 판단에는 아직 안 써요"}</span></span>
             <button type="button" role="switch" className="switch" aria-checked={confirmNow} aria-labelledby="mem-now" disabled={!!busy} onClick={() => setConfirmNow((v) => !v)} />
-            <span id="mem-now" className="sub">{confirmNow ? "맞는 내용이라 바로 판단에 써요" : "확인 전으로 두고 판단에는 아직 안 써요"}</span>
           </div>
-          <button type="button" className="btn pri sm mt-12" disabled={!!busy || !content.trim()} onClick={add}>{busy === "add" ? "기억하는 중…" : "기억해 두기"}</button>
+          <button type="button" className="btn pri mt-12" disabled={!!busy || !content.trim()} onClick={add}>{busy === "add" ? "기억하는 중…" : "기억해 두기"}</button>
         </div>
       </>;
     })()}
-    <Guard>기억은 이 세션 안에서만 써요. 다른 곳에 보내지 않고, 요청서 본문에도 넣지 않아요.</Guard>
+    <p className="help mt-16">기억은 다른 곳에 보내지 않고, 요청서 본문에도 넣지 않아요.</p>
   </ProductShell>;
 }

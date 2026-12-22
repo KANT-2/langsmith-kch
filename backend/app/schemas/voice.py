@@ -16,6 +16,53 @@ Scope = Literal["today", "week"]
 Focus = Literal["full", "notifications"]
 ResponseFormat = Literal["json", "audio"]
 BlockedReason = Literal["external_send_blocked", "payment_blocked"]
+GoalStatus = Literal[
+    "replan_needed",
+    "running",
+    "waiting_external",
+    "waiting_approval",
+    "partial",
+    "on_hold",
+    "retrying",
+    "paused",
+    "completed",
+    "cancelled",
+]
+
+
+class VoiceBriefingItem(Schema):
+    """브리핑 대본을 만든 근거 항목 하나 (알림·이용권 만료·차용 기한)."""
+
+    kind: Literal["notification", "pass_expiry", "loan_due"]
+    title: str
+    detail: str = ""
+    when: str = ""
+
+
+class ChatBriefingSummary(Schema):
+    """채팅·음성 질의로 브리핑을 요청했을 때의 응답 요약 (오디오는 /api/voice/briefing)."""
+
+    scope: Scope = "today"
+    focus: Focus = "full"
+    script: str
+    item_count: int = Field(default=0, ge=0)
+    items: list[VoiceBriefingItem] = Field(default_factory=list)
+    goal_count: int = Field(default=0, ge=0)
+
+
+class VoiceGoalSummary(Schema):
+    """음성/채팅으로 '맡긴 일(목표)'을 조회할 때 돌려주는 요약 계약."""
+
+    goal_id: str
+    source: Literal["case_goal", "loan_goal"]
+    title: str
+    status: str
+    progress_done: int = Field(default=0, ge=0)
+    progress_total: int = Field(default=0, ge=0)
+    current_step: str | None = None
+    next_check_on: str | None = None
+    needs_approval: bool = False
+    updated_at: str | None = None
 
 
 class VoiceTranscription(Schema):
@@ -45,6 +92,7 @@ class VoiceBriefingRequest(Schema):
 
 
 class VoiceBriefingResponse(Schema):
+    contract_version: Literal["voice-briefing-v1"] = "voice-briefing-v1"
     scope: Scope
     focus: Focus
     script: str
@@ -53,6 +101,8 @@ class VoiceBriefingResponse(Schema):
     audio_base64: str | None = None
     audio_size_bytes: int = Field(default=0, ge=0)
     item_count: int = Field(default=0, ge=0)
+    items: list[VoiceBriefingItem] = Field(default_factory=list)
+    goal_count: int = Field(default=0, ge=0)
     generated_at: AwareDatetime
     warning: str | None = None
 
@@ -100,11 +150,21 @@ class ChatBudget(Schema):
 
 
 class AgentChatResponse(Schema):
+    """음성·채팅 질의 1건의 응답 계약.
+
+    - 읽기 의도(passes·cases·notifications·loans·goals·briefing·overview)만 도구를 부른다
+    - 변경은 ``pending_confirmation`` 카드, 외부 발송·결제는 ``blocked``
+    - 서버는 턴 상태를 저장하지 않는다(``stateless``) — 끊기면 같은 요청을 다시 보내면 된다
+    """
+
+    contract_version: Literal["voice-chat-v1"] = "voice-chat-v1"
     reply: str
     intent: str
     channel: Channel = "text"
     tool_calls: list[AgentToolCall] = Field(default_factory=list)
     data: dict[str, Any] = Field(default_factory=dict)
+    goals: list[VoiceGoalSummary] = Field(default_factory=list)
+    briefing: ChatBriefingSummary | None = None
     pending_confirmation: PendingConfirmation | None = None
     blocked: BlockedAction | None = None
     budget: ChatBudget

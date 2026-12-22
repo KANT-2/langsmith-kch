@@ -1,0 +1,75 @@
+name: RC5 browser evidence
+on: pull_request
+permissions:
+  contents: read
+jobs:
+  browser:
+    if: github.head_ref == 'feat/v15-rc5-ui' && github.event.pull_request.number == 115
+    runs-on: ubuntu-24.04
+    timeout-minutes: 24
+    env:
+      CORS_ORIGINS: '["http://127.0.0.1:13106","http://127.0.0.1:13107"]'
+      NEXT_PUBLIC_API_URL: http://127.0.0.1:18106
+      # 5 widths × 3 independent sessions plus approval/keyboard/RC4 fixtures.
+      # Only the disposable loopback test server receives this override.
+      SESSION_CREATE_LIMIT: "80"
+      CLOCK_FILE: /tmp/rc5-clock
+      AXE: /tmp/browser/node_modules/axe-core/axe.min.js
+      NODE_PATH: /tmp/browser/node_modules
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          ref: 70ca7b4bda050b10652a54b9535a0e3e7a324a72
+          path: baseline
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: false
+      - run: |
+          cd frontend
+          npm ci
+          npm test
+          npm run build
+          npm install --prefix /tmp/browser --ignore-scripts playwright@1.56.1 axe-core@4.10.3
+          /tmp/browser/node_modules/.bin/playwright install --with-deps chromium
+      - run: |
+          cd backend
+          uv sync --frozen
+          uv run --no-sync pytest -q tests/test_voice_{adapters_v2,local_provider,streaming,api,personalization,quality,hardening,local_metrics}.py
+          .venv/bin/python ../frontend/e2e/approval_clock_server.py 18106 &
+          server_pid=$!
+          trap 'kill "$server_pid" 2>/dev/null || true' EXIT
+          cd ../frontend
+          npm run start -- --hostname 127.0.0.1 --port 13106 &
+          for url in http://127.0.0.1:18106/ http://127.0.0.1:13106/; do
+            curl --retry 15 --retry-connrefused --retry-delay 2 -sS "$url" -o /dev/null
+          done
+          set -o pipefail
+          failures=0
+          for suite in access fields deep approval tour; do
+            export OUT=/tmp/rc5-shots/$suite
+            mkdir -p "$OUT"
+            echo 0 > "$CLOCK_FILE"
+            timeout 480 node "e2e/ux-$suite.mjs" | tee "$OUT/summary.txt" || failures=1
+          done
+          echo 0 > "$CLOCK_FILE"
+          OUT=/tmp/rc5-shots/voice node e2e/rc5-voice.mjs || failures=1
+          cd ../baseline/frontend
+          npm ci
+          npm run build
+          npm run start -- --hostname 127.0.0.1 --port 13107 &
+          curl --retry 12 --retry-connrefused --retry-delay 2 -sS http://127.0.0.1:13107/ -o /dev/null
+          UI_URL=http://127.0.0.1:13107 WIDTHS=390 OUT=/tmp/rc5-shots/before node e2e/ux-tour.mjs || failures=1
+          exit "$failures"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: rc5-ui
+          path: /tmp/rc5-shots
+          retention-days: 5

@@ -1,0 +1,42 @@
+{
+ "320": {
+  "states": 55,
+  "captured": 55,
+  "failed": 0,
+  "overflow": [],
+  "unnamed": [],
+  "console_issues": [],
+  "broken": 0,
+  "note": "pass-review는 첫 실행에서 서버 500(deadline-impact)으로 실패 → 서버 수정 후 같은 상태만 다시 실행해 통과"
+ },
+ "390": {
+  "states": 55,
+  "captured": 55,
+  "failed": 0,
+  "overflow": [],
+  "unnamed": [],
+  "console_issues": [],
+  "broken": 0,
+  "note": "pass-review는 첫 실행에서 서버 500(deadline-impact)으로 실패 → 서버 수정 후 같은 상태만 다시 실행해 통과"
+ },
+ "768": {
+  "states": 55,
+  "captured": 55,
+  "failed": 0,
+  "overflow": [],
+  "unnamed": [],
+  "console_issues": [],
+  "broken": 0,
+  "note": "pass-review는 첫 실행에서 서버 500(deadline-impact)으로 실패 → 서버 수정 후 같은 상태만 다시 실행해 통과"
+ },
+ "1280": {
+  "states": 55,
+  "captured": 55,
+  "failed": 0,
+  "overflow": [],
+  "unnamed": [],
+  "console_issues": [],
+  "broken": 0,
+  "note": "pass-review는 첫 실행에서 서버 500(deadline-impact)으로 실패 → 서버 수정 후 같은 상태만 다시 실행해 통과"
+ }
+}

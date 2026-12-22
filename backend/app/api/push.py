@@ -44,6 +44,23 @@ def get_vapid_public_key(request: Request):
     }
 
 
+@router.get("/status")
+def push_status(request: Request, store: Store):
+    """발송 설정·구독 상태. 알림 권한은 브라우저가 갖고 화면이 Notification.permission을 본다."""
+    settings = getattr(request.app.state, "settings", None)
+    cfg = push_mod.vapid_config(settings)
+    expired = nstore.cleanup_expired_subscriptions(store)
+    subs = nstore.list_push_subscriptions(store)
+    return {
+        "configured": cfg.configured,
+        "public_key": cfg.public_key,
+        "subject": cfg.subject,
+        "subscription_count": len(subs),
+        "expired_pruned": expired,
+        "service_worker": "/sw.js",
+    }
+
+
 @router.post("/subscriptions", response_model=PushSubscription, status_code=201)
 def subscribe(body: PushSubscriptionIn, store: Store, response: Response):
     """브라우저 구독을 저장한다. 같은 endpoint는 한 건으로 갱신한다 (201 새로 / 200 갱신)."""
@@ -69,17 +86,21 @@ def subscribe(body: PushSubscriptionIn, store: Store, response: Response):
 
 @router.get("/subscriptions")
 def list_subscriptions(store: Store):
+    # 만료된 구독은 목록에서도 정리한다
+    nstore.cleanup_expired_subscriptions(store)
     subs = nstore.list_push_subscriptions(store)
     return {
+        "count": len(subs),
         "items": [
             {
                 "subscription_id": s["subscription_id"],
                 "endpoint": s["endpoint"],
+                "expiration_time": s.get("expiration_time"),
                 "created_at": s["created_at"],
                 "updated_at": s["updated_at"],
             }
             for s in subs
-        ]
+        ],
     }
 
 

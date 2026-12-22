@@ -57,17 +57,17 @@
   --sh-2: 0 2px 4px rgba(16, 46, 26, 0.05), 0 10px 24px rgba(16, 46, 26, 0.08);
   --sh-3: 0 20px 48px rgba(10, 38, 22, 0.18);
   /* 모서리 */
-  --r-xs: 8px;
-  --r-sm: 12px;
-  --r-md: 16px;
-  --r-lg: 20px;
-  --r-xl: 28px;
+  --r-xs: 6px;
+  --r-sm: 8px;
+  --r-md: 10px;
+  --r-lg: 12px;
+  --r-xl: 16px;
   /* 여백 (4px 그리드) */
   --g: 20px; /* 화면 좌우 거터 */
-  --sp: 20px; /* 카드 안쪽 */
+  --sp: 16px; /* 카드 안쪽 */
   --gap: 12px; /* 카드 사이 */
   --section-gap: 28px; /* 섹션 사이 */
-  --btn-h: 56px; /* 주 버튼 높이 */
+  --btn-h: 52px; /* 주 버튼 높이 */
   /* 움직임 */
   --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
   --spring: cubic-bezier(0.34, 1.56, 0.64, 1);
@@ -78,7 +78,7 @@
   --surface-2: var(--bg);
   --brand: var(--forest-700);
   --brand-tint: var(--mint-100);
-  --tabbar-h: 64px; /* 모바일 하단 탭 높이 */
+  --tabbar-h: 68px; /* 모바일 하단 탭 높이 */
   --brand-strong: var(--forest-800); /* 주 버튼 hover */
   --on-brand: #ffffff;
   --ink: #151f18;
@@ -106,7 +106,7 @@
   --space-7: 28px;
   --space-8: 32px;
   --space-10: 44px;
-  /* radius (v1.2 2~12px → v1.5 6~28px) */
+  /* radius (UX 개편 12/22: 과한 둥근 모서리를 줄여 6~16px) */
   --radius-xs: 6px;
   --radius-sm: var(--r-xs);
   --radius-md: var(--r-sm);

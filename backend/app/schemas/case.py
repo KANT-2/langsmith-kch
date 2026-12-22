@@ -33,6 +33,23 @@ class VersionSnapshot(Schema):
     pass_hash: str
 
 
+class DraftVerification(Schema):
+    """요청서를 마지막으로 검증할 때 본 맥락 (승인 만료 뒤 복구 재검증, EXEC-04).
+
+    계약·금액·사건 버전은 snapshot이, 확인된 목표와 사건 내용은 이 값이 맡는다.
+    승인·수정·복구할 때 지금 값과 다르면 요청서를 무효로 한다.
+    - goal: 이용권의 확인된 목표 (확인하지 않은 목표는 None). 바뀌면 무효
+    - goal_confirmed_at / preference_version: 기록용. 알림 날짜·말투만 바꿔도 달라지므로
+      비교하지 않는다
+    - case_hash: 사건 판단 내용(판정·이유·금액·경로·추천 등)의 해시
+    """
+
+    goal: str | None = None
+    goal_confirmed_at: str | None = None
+    preference_version: int = 0
+    case_hash: str
+
+
 class DraftStatus(StrEnum):
     PENDING_APPROVAL = "pending_approval"
     APPROVED = "approved"  # 승인됨, 모의 발송 직전
@@ -43,7 +60,7 @@ class DraftStatus(StrEnum):
 
 
 class DraftOrigin(StrEnum):
-    WRITER = "writer"  # 요청서 작성 AI가 만듦
+    WRITER = "writer"  # 요청서 작성 AI·서버가 만듦 (다시 요청서 포함)
     USER_EDIT = "user_edit"  # 사용자가 본문을 고침 (다시 검사를 통과한 것)
 
 
@@ -80,6 +97,10 @@ class Draft(Schema):
     origin: DraftOrigin = DraftOrigin.WRITER
     supersedes_draft_id: str | None = None  # 고쳐 쓴 경우 원래 요청서
     snapshot: VersionSnapshot
+    verified_context: DraftVerification | None = None  # 마지막 검증 때의 목표·사건 내용
+    # 마지막 검증 시각. 승인 유효기간 24시간의 기준이다. 본문 수정·빈칸 채우기로는 바뀌지 않고
+    # 재검증(reverify)만 새로 찍는다. 없으면(예전 자료) created_at으로 본다
+    verified_at: datetime | None = None
     created_at: datetime
 
 

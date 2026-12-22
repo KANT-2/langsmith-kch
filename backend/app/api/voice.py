@@ -11,12 +11,13 @@
 - 음성 인식·음성 브리핑(TTS)은 세션마다 한 시간에 VOICE_MAX_REQUESTS_PER_HOUR번 → 넘으면 429
 """
 
+import asyncio
 import base64
 from datetime import datetime
 from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, File, HTTPException, Request, UploadFile
-from fastapi.responses import JSONResponse, Response
+from fastapi.responses import JSONResponse, Response, StreamingResponse
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.approval.store import VersionConflict, now
@@ -29,8 +30,10 @@ from app.schemas import (
     VoiceTranscription,
 )
 from app.usage.service_budget import ServiceBudgetExceeded
-from app.voice import assistant, audio, briefing
+from app.voice import assistant, audio, briefing, streaming
 from app.voice import preferences as prefs
+from app.voice.capabilities import voice_capabilities
+from app.voice.errors import retry_after_from_window, voice_error
 from app.voice.provider import make_voice_provider
 
 from .deps import Store
@@ -61,21 +64,16 @@ def _not_configured(provider: Any, settings: Any) -> JSONResponse | None:
         ready = provider.available()
         if not all(ready.values()):
             missing = [k for k, ok in ready.items() if not ok]
-            return JSONResponse(
-                {
-                    "error": "voice_local_unavailable",
-                    "detail": "로컬 음성 모델이 설치되지 않았어요. "
-                    "브라우저 음성이나 글로 이용해 주세요",
-                    "missing": missing,
-                },
+            return voice_error(
+                "voice_local_unavailable",
+                "로컬 음성 모델이 설치되지 않았어요. 브라우저 음성이나 글로 이용해 주세요",
                 status_code=503,
+                extra={"missing": missing},
             )
     if getattr(provider, "name", "") == "stub" and _is_production(settings):
-        return JSONResponse(
-            {
-                "error": "voice_not_configured",
-                "detail": "음성 기능이 아직 설정되지 않았어요. 글로 입력해 주세요",
-            },
+        return voice_error(
+            "voice_not_configured",
+            "음성 기능이 아직 설정되지 않았어요. 글로 입력해 주세요",
             status_code=503,
         )
     return None
@@ -96,15 +94,12 @@ def _take_voice_budget(store, settings: Any, moment: datetime) -> JSONResponse |
                 pass
         budget = {"requests_used": used, "requests_limit": limit}
         if used + 1 > limit:
-            return JSONResponse(
-                {
-                    "error": "voice_budget_exceeded",
-                    "detail": (
-                        f"음성은 한 시간에 {limit}번까지 쓸 수 있어요. 잠시 뒤 다시 해 주세요"
-                    ),
-                    "budget": budget,
-                },
+            return voice_error(
+                "voice_budget_exceeded",
+                f"음성은 한 시간에 {limit}번까지 쓸 수 있어요. 잠시 뒤 다시 해 주세요",
                 status_code=429,
+                retry_after_s=retry_after_from_window(moment, start),
+                extra={"budget": budget},
             )
         store.put_doc(
             KIND_VOICE_USAGE,
@@ -116,6 +111,12 @@ def _take_voice_budget(store, settings: Any, moment: datetime) -> JSONResponse |
             },
         )
     return None
+
+
+@router.get("/voice/capabilities")
+def get_voice_capabilities(request: Request):
+    """provider·어댑터 후보·브라우저 fallback 순서·VAD·오류 계약. 비밀 값은 넣지 않는다."""
+    return voice_capabilities(_provider(request), get_settings())
 
 
 @router.post("/voice/transcribe", response_model=VoiceTranscription)
@@ -131,7 +132,7 @@ async def transcribe(request: Request, store: Store, file: Annotated[UploadFile,
             file.filename, file.content_type, data, max_bytes
         )
     except audio.AudioRejected as e:
-        return JSONResponse({"error": e.code, "detail": e.detail}, status_code=e.status)
+        return voice_error(e.code, e.detail, status_code=e.status, stage="upload")
     provider = _provider(request)
     blocked = _not_configured(provider, settings) or _take_voice_budget(store, settings, now())
     if blocked is not None:
@@ -141,9 +142,7 @@ async def transcribe(request: Request, store: Store, file: Annotated[UploadFile,
     except ServiceBudgetExceeded:
         raise  # 서비스 전체 한도는 502가 아니라 429 (main.py 핸들러)
     except Exception:  # noqa: BLE001 — VoiceProviderError 포함 provider 오류는 502
-        return JSONResponse(
-            {"error": "stt_failed", "detail": "음성을 글자로 바꾸지 못했어요"}, status_code=502
-        )
+        return voice_error("stt_failed", "음성을 글자로 바꾸지 못했어요", status_code=502)
     return VoiceTranscription(
         transcript=result.transcript,
         duration_s=round(float(result.duration_s), 2),
@@ -162,30 +161,31 @@ def voice_briefing(request: Request, store: Store, body: VoiceBriefingRequest | 
     """오늘/이번 주 브리핑 또는 알림 요약 대본을 만들고 TTS로 읽어 준다."""
     body = body or VoiceBriefingRequest()
     if body.response_format == "audio" and not body.include_audio:
-        return JSONResponse(
-            {
-                "error": "audio_disabled",
-                "detail": "오디오를 받으려면 include_audio가 true여야 해요",
-            },
-            status_code=422,
+        return voice_error(
+            "audio_disabled", "오디오를 받으려면 include_audio가 true여야 해요", status_code=422
         )
     settings = get_settings()
     try:
         voice_id = prefs.resolve_voice(body.voice, store, settings)
         instructions = prefs.style_instructions(body.style)
     except ValueError as e:
-        return JSONResponse(
-            {"error": str(e), "detail": "고를 수 있는 목소리·말하기 방식이 아니에요"},
+        return voice_error(
+            str(e),
+            "고를 수 있는 목소리·말하기 방식이 아니에요",
             status_code=422,
+            stage="request",
         )
     privacy = body.privacy or prefs.current(store, settings)[1]["privacy"]
     if body.script is not None:
         script = body.script.strip()
         item_count = 0
+        items: list[dict] = []
     else:
         built = briefing.build_briefing(store, body.scope, body.focus, privacy=privacy)
         script = built["script"]
         item_count = int(built["item_count"])
+        items = list(built.get("items") or [])
+    goal_count = len(assistant._goal_rows(store))
     provider = _provider(request)
     speech = None
     if body.include_audio:
@@ -198,9 +198,7 @@ def voice_briefing(request: Request, store: Store, body: VoiceBriefingRequest | 
         except ServiceBudgetExceeded:
             raise
         except Exception:  # noqa: BLE001 — VoiceProviderError 포함
-            return JSONResponse(
-                {"error": "tts_failed", "detail": "음성을 만들지 못했어요"}, status_code=502
-            )
+            return voice_error("tts_failed", "음성을 만들지 못했어요", status_code=502)
     if body.response_format == "audio":
         assert speech is not None  # 위에서 막았다
         return Response(
@@ -223,6 +221,8 @@ def voice_briefing(request: Request, store: Store, body: VoiceBriefingRequest | 
         ),
         audio_size_bytes=len(speech.audio) if speech is not None else 0,
         item_count=item_count,
+        items=items,
+        goal_count=goal_count,
         generated_at=now(),
         warning=speech.warning if speech is not None else None,
     )
@@ -241,13 +241,17 @@ def agent_chat(store: Store, body: AgentChatRequest):
             settings=settings,
         )
     except assistant.ChatBudgetExceeded as e:
-        return JSONResponse(
-            {"error": e.code, "detail": e.detail, "budget": e.budget}, status_code=429
+        return voice_error(
+            e.code,
+            e.detail,
+            status_code=429,
+            retry_after_s=retry_after_from_window(now(), e.window_start),
+            extra={"budget": e.budget},
         )
     except LookupError as e:
         raise HTTPException(404, str(e)) from e
     except ValueError as e:
-        return JSONResponse({"error": "invalid_message", "detail": str(e)}, status_code=422)
+        return voice_error("invalid_message", str(e), status_code=422)
 
 
 # ── 음성 3단계: 목소리 개인화 (V3-03~07) ─────────────────────────────
@@ -277,8 +281,8 @@ def patch_voice_preferences(body: VoicePrefsIn, store: Store):
     """목록에 있는 목소리만 저장. 버전이 다르면 409 stale(최신 값 포함)."""
     settings = get_settings()
     if body.voice is not None and body.voice not in prefs.VOICE_IDS:
-        return JSONResponse(
-            {"error": "unknown_voice", "detail": "고를 수 있는 목소리가 아니에요"}, status_code=422
+        return voice_error(
+            "unknown_voice", "고를 수 있는 목소리가 아니에요", status_code=422, stage="request"
         )
     try:
         with store.lock:
@@ -317,9 +321,7 @@ def voice_preview(body: VoicePreviewIn, request: Request, store: Store):
         voice_id = prefs.resolve_voice(body.voice, store, settings)
         instructions = prefs.style_instructions(body.style or "bright")
     except ValueError as e:
-        return JSONResponse(
-            {"error": str(e), "detail": "고를 수 있는 값이 아니에요"}, status_code=422
-        )
+        return voice_error(str(e), "고를 수 있는 값이 아니에요", status_code=422, stage="request")
     provider = _provider(request)
     blocked = _not_configured(provider, settings) or _take_voice_budget(store, settings, now())
     if blocked is not None:
@@ -331,9 +333,7 @@ def voice_preview(body: VoicePreviewIn, request: Request, store: Store):
     except ServiceBudgetExceeded:
         raise
     except Exception:  # noqa: BLE001
-        return JSONResponse(
-            {"error": "tts_failed", "detail": "음성을 만들지 못했어요"}, status_code=502
-        )
+        return voice_error("tts_failed", "음성을 만들지 못했어요", status_code=502)
     return {
         "voice": voice_id,
         "script": prefs.PREVIEW_SCRIPT,
@@ -410,3 +410,193 @@ def voice_proactive_ack(notification_id: str, store: Store):
     with store.lock:
         prefs.mark_spoken(store, notification_id[:80])
     return {"ok": True}
+
+
+# ── 부분 음성 인식 (F03/F04) — 로컬 STT(faster-whisper)일 때만 ─────────────
+
+KIND_PARTIAL_USAGE = "voice_partial_usage"
+DOC_PARTIAL_USAGE = "hourly"
+
+
+def _partial_budget(store, settings: Any, moment: datetime) -> JSONResponse | None:
+    limit = int(getattr(settings, "voice_max_requests_per_hour", 60)) * 4
+    with store.lock:
+        hit = store.get_doc(KIND_PARTIAL_USAGE, DOC_PARTIAL_USAGE)
+        start, used = moment, 0
+        if hit is not None:
+            try:
+                prev = datetime.fromisoformat(str(hit[1].get("window_start")))
+                if prev.tzinfo is not None and 0 <= (moment - prev).total_seconds() < 3600:
+                    start, used = prev, int(hit[1].get("requests", 0))
+            except (TypeError, ValueError):
+                pass
+        budget = {"requests_used": used, "requests_limit": limit}
+        if used + 1 > limit:
+            return voice_error(
+                "voice_budget_exceeded",
+                f"음성은 한 시간에 {limit}번까지 쓸 수 있어요. 잠시 뒤 다시 해 주세요",
+                status_code=429,
+                retry_after_s=retry_after_from_window(moment, start),
+                extra={"budget": budget},
+            )
+        store.put_doc(
+            KIND_PARTIAL_USAGE,
+            DOC_PARTIAL_USAGE,
+            {
+                "window_start": start.isoformat(),
+                "requests": used + 1,
+                "updated_at": moment.isoformat(),
+            },
+        )
+    return None
+
+
+@router.post("/voice/transcribe/partial")
+async def transcribe_partial(request: Request, store: Store, file: Annotated[UploadFile, File()]):
+    """발화 중 짧은 wav(최근 몇 초)를 받아 부분 전사 텍스트를 돌려준다.
+
+    유료 OpenAI 호출을 늘리지 않기 위해 **로컬 provider(faster-whisper)** 일 때만 동작한다.
+    stub·openai는 422 partial_unsupported → 화면은 부분 인식 없이 기존대로 발화 끝에 전사한다.
+    """
+    settings = get_settings()
+    provider = _provider(request)
+    if getattr(provider, "name", "") != "local":
+        return voice_error(
+            "partial_unsupported",
+            "부분 인식은 로컬 음성 인식에서만 지원해요",
+            status_code=422,
+            stage="provider",
+            recover=["browser_voice", "text"],
+        )
+    max_bytes = min(
+        int(getattr(settings, "voice_max_upload_bytes", 10 * 1024 * 1024)), 2 * 1024 * 1024
+    )
+    data = await file.read(max_bytes + 1)
+    try:
+        filename, content_type, family = audio.validate_upload(
+            file.filename, file.content_type, data, max_bytes
+        )
+    except audio.AudioRejected as e:
+        return voice_error(e.code, e.detail, status_code=e.status, stage="upload")
+    if family != "wav":
+        return voice_error(
+            "audio_format_mismatch",
+            "부분 인식은 wav(PCM16)만 받아요",
+            status_code=415,
+            stage="upload",
+        )
+    blocked = _not_configured(provider, settings) or _partial_budget(store, settings, now())
+    if blocked is not None:
+        return blocked
+    try:
+        result = provider.transcribe(data, content_type, filename, family="wav", language="ko")
+    except ServiceBudgetExceeded:
+        raise
+    except Exception:  # noqa: BLE001
+        return voice_error("stt_failed", "음성을 글자로 바꾸지 못했어요", status_code=502)
+    return {
+        "transcript": result.transcript,
+        "provider": result.provider,
+        "final": False,
+        "duration_s": round(float(result.duration_s), 2),
+    }
+
+
+# ── 음성 5단계: 스트리밍 응답 + 문장별 음성 청크 (F04 · V5-08) ──────────────
+
+
+class ChatStreamIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    message: str = Field(min_length=1, max_length=2000)
+    channel: Literal["text", "voice"] = "voice"
+    pass_id: str | None = Field(default=None, max_length=120)
+
+
+async def _stream_sse(job: streaming.StreamJob, after: int = 0):
+    """작업 큐에서 새 이벤트를 읽어 SSE로 내보낸다. 끝나고 남은 것까지 보낸 뒤 닫는다."""
+    sent = max(0, after)
+    waited = 0.0
+    while True:
+        with job.cond:
+            pending = job.events[sent:]
+            done = job.done
+        for ev in pending:
+            yield streaming.sse_line(ev)
+            sent += 1
+        if done and not pending:
+            return
+        if waited >= streaming.STREAM_TTL_S:
+            return
+        await asyncio.sleep(0.02)
+        waited += 0.02
+
+
+@router.post("/agent/chat/stream")
+def agent_chat_stream(body: ChatStreamIn, request: Request, store: Store):
+    """음성·채팅 응답을 문장 델타(text)와 문장별 합성 음성(audio) 청크로 스트리밍한다.
+
+    서버 음성(openai·local)을 쓸 때는 음성 호출 한도를 한 번 차감하고, 응답 문장은 최대 6개만
+    합성한다. stub이면 audio 이벤트 없이 text만 보낸다(화면이 브라우저 음성으로 대체).
+    """
+    settings = get_settings()
+    provider = _provider(request)
+    if getattr(provider, "name", "") in ("openai", "local"):
+        blocked = _not_configured(provider, settings) or _take_voice_budget(store, settings, now())
+        if blocked is not None:
+            return blocked
+    try:
+        job = streaming.start_stream(
+            store,
+            provider,
+            settings,
+            message=body.message,
+            channel=body.channel,
+            pass_id=body.pass_id,
+        )
+    except ValueError as e:
+        return voice_error("invalid_message", str(e), status_code=422)
+    headers = {
+        "Cache-Control": "no-cache",
+        "X-Accel-Buffering": "no",
+        "X-Voice-Stream-Id": job.stream_id,
+    }
+    return StreamingResponse(
+        _stream_sse(job), media_type="text/event-stream; charset=utf-8", headers=headers
+    )
+
+
+@router.get("/agent/chat/stream/{stream_id}")
+def agent_chat_stream_resume(stream_id: str, request: Request, store: Store, after: int = 0):
+    """끊긴 스트림을 이어받는다. 같은 세션 소유자만, after(이미 받은 이벤트 수) 다음부터."""
+    job = streaming.HUB.get(stream_id, streaming.owner_of(store))
+    if job is None:
+        return voice_error(
+            "stream_not_found",
+            "이어받을 음성 응답을 찾지 못했어요. 만료됐거나 다른 세션이에요",
+            status_code=404,
+        )
+    if store.closed:
+        return voice_error("session_closed", "세션이 끝나 더 이어받을 수 없어요", status_code=401)
+    headers = {
+        "Cache-Control": "no-cache",
+        "X-Accel-Buffering": "no",
+        "X-Voice-Stream-Id": stream_id,
+    }
+    return StreamingResponse(
+        _stream_sse(job, after=max(0, after)),
+        media_type="text/event-stream; charset=utf-8",
+        headers=headers,
+    )
+
+
+@router.post("/agent/chat/stream/{stream_id}/cancel")
+def agent_chat_stream_cancel(stream_id: str, request: Request, store: Store):
+    """중단(Barge-in). 남은 문장의 TTS 합성을 멈추게 한다. 화면은 이미 받은 청크도 버린다."""
+    fresh = streaming.HUB.cancel(stream_id, streaming.owner_of(store))
+    if fresh is None:
+        return voice_error(
+            "stream_not_found",
+            "멈출 음성 응답을 찾지 못했어요. 이미 끝났거나 다른 세션이에요",
+            status_code=404,
+        )
+    return {"ok": True, "stream_id": stream_id, "cancelled": True, "already": not fresh}

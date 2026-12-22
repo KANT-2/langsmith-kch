@@ -1,0 +1,361 @@
+{
+  "kind": "rag_holdout_independent_validation",
+  "version": 1,
+  "dataset": "yaksokssi-retrieval-v1",
+  "dataset_sha256": "3964cf0a6a3824bbf98bb6300b47199d687f6a9d9cec18a9c09dc0d479b1b1c7",
+  "policy_file": "eval/configs/rag_evidence_policy_v1.json",
+  "policy_version": "rag-evidence-gate-v1",
+  "policy": {
+    "version": "rag-evidence-gate-v1",
+    "min_bm25_score": 2.0,
+    "min_dense_score": 0.3,
+    "min_rrf_score": 0.0,
+    "min_query_coverage": 0.2,
+    "min_matched_terms": 1,
+    "check_scope": true
+  },
+  "policy_fitted_on": "dev",
+  "holdout_questions_used_for_tuning": false,
+  "run_at": "2026-12-21T23:49:16+00:00",
+  "search_modes_measured": [
+    "bm25"
+  ],
+  "split": "holdout",
+  "n_holdout_questions": 15,
+  "raw_bm25": {
+    "n_questions": 15,
+    "n_scored": 10,
+    "n_no_evidence": 2,
+    "hit@3": 0.6,
+    "mrr@3": 0.6,
+    "no_evidence_wrong_returns": 2,
+    "no_evidence_wrong_return_rate": 1.0
+  },
+  "gated_bm25": {
+    "n_questions": 15,
+    "n_scored": 10,
+    "n_no_evidence": 2,
+    "hit@3": 0.6,
+    "mrr@3": 0.6,
+    "no_evidence_wrong_returns": 0,
+    "no_evidence_wrong_return_rate": 0.0
+  },
+  "criteria": {
+    "no_evidence_wrong_returns_zero": true,
+    "hit_at_3_not_lower_than_raw": true,
+    "mrr_at_3_not_lower_than_raw": true
+  },
+  "passed": true,
+  "no_evidence_classified": {
+    "RQ-N02": "tax",
+    "RQ-N05": "personal_trace"
+  },
+  "per_question_gated": [
+    {
+      "id": "RQ-P04",
+      "answerable": true,
+      "gold_present": [
+        "installment_act:art2",
+        "installment_act:art16",
+        "easylaw_card_installment:art1"
+      ],
+      "retrieved": [
+        "easylaw_card_installment:art1",
+        "easylaw_card_installment:art5",
+        "easylaw_card_installment:art4"
+      ],
+      "rank": 1,
+      "gate_scope": "in_scope",
+      "gate_dropped": []
+    },
+    {
+      "id": "RQ-P10",
+      "answerable": true,
+      "gold_present": [],
+      "retrieved": [
+        "yoga_pilates_terms:art2-p1",
+        "yoga_pilates_terms:art12-p2",
+        "door_to_door_act:art31"
+      ],
+      "rank": null,
+      "gate_scope": "in_scope",
+      "gate_dropped": []
+    },
+    {
+      "id": "RQ-P11",
+      "answerable": true,
+      "gold_present": [
+        "yoga_pilates_terms:art9-p1",
+        "dispute_criteria_sports:art4-i2"
+      ],
+      "retrieved": [
+        "yoga_pilates_terms:art5-p2",
+        "yoga_pilates_terms:art11-p3",
+        "dispute_criteria_sports:art5-i1"
+      ],
+      "rank": null,
+      "gate_scope": "in_scope",
+      "gate_dropped": []
+    },
+    {
+      "id": "RQ-P13",
+      "answerable": true,
+      "gold_present": [],
+      "retrieved": [
+        "yoga_pilates_terms:art3-p3",
+        "yoga_pilates_terms:art2-p2",
+        "yoga_pilates_terms:art3-p1"
+      ],
+      "rank": null,
+      "gate_scope": "in_scope",
+      "gate_dropped": []
+    },
+    {
+      "id": "RQ-P14",
+      "answerable": true,
+      "gold_present": [],
+      "retrieved": [
+        "easylaw_card_installment:art4",
+        "yoga_pilates_terms:art3-p3",
+        "yoga_pilates_terms:art2-p2"
+      ],
+      "rank": null,
+      "gate_scope": "in_scope",
+      "gate_dropped": []
+    },
+    {
+      "id": "RQ-P15",
+      "answerable": true,
+      "gold_present": [
+        "installment_act:art16",
+        "installment_act:art2",
+        "easylaw_card_installment:art1"
+      ],
+      "retrieved": [
+        "installment_act:art16-p3",
+        "installment_act:art16-p2",
+        "installment_act:art16-p7"
+      ],
+      "rank": 1,
+      "gate_scope": "in_scope",
+      "gate_dropped": []
+    },
+    {
+      "id": "RQ-P18",
+      "answerable": true,
+      "gold_present": [
+        "yoga_pilates_terms:art12-p2"
+      ],
+      "retrieved": [
+        "yoga_pilates_terms:art12-p2",
+        "yoga_pilates_terms:art2-p1",
+        "yoga_pilates_terms:art9-p3"
+      ],
+      "rank": 1,
+      "gate_scope": "in_scope",
+      "gate_dropped": []
+    },
+    {
+      "id": "RQ-L06",
+      "answerable": true,
+      "gold_present": [
+        "civil_code:art603"
+      ],
+      "retrieved": [
+        "civil_code:art603-p2"
+      ],
+      "rank": 1,
+      "gate_scope": "in_scope",
+      "gate_dropped": [
+        {
+          "id": "civil_code:art603-p1",
+          "reason": "low_query_coverage",
+          "score": 5.298506,
+          "query_coverage": 0.044654,
+          "matched_terms": 1
+        },
+        {
+          "id": "interest_limit_act:art2-p3",
+          "reason": "low_query_coverage",
+          "score": 3.405744,
+          "query_coverage": 0.175304,
+          "matched_terms": 2
+        }
+      ]
+    },
+    {
+      "id": "RQ-L07",
+      "answerable": true,
+      "gold_present": [
+        "civil_code:art603",
+        "civil_code:art468"
+      ],
+      "retrieved": [
+        "civil_code:art477"
+      ],
+      "rank": null,
+      "gate_scope": "in_scope",
+      "gate_dropped": []
+    },
+    {
+      "id": "RQ-L10",
+      "answerable": true,
+      "gold_present": [
+        "civil_code:art479"
+      ],
+      "retrieved": [
+        "interest_limit_act:art2-p5",
+        "civil_code:art477"
+      ],
+      "rank": null,
+      "gate_scope": "in_scope",
+      "gate_dropped": [
+        {
+          "id": "interest_limit_act:art2-p2",
+          "reason": "low_query_coverage",
+          "score": 4.397401,
+          "query_coverage": 0.120378,
+          "matched_terms": 1
+        }
+      ]
+    },
+    {
+      "id": "RQ-L11",
+      "answerable": true,
+      "gold_present": [
+        "civil_code:art476",
+        "civil_code:art477"
+      ],
+      "retrieved": [
+        "civil_code:art476-p2",
+        "civil_code:art476-p1",
+        "civil_code:art600"
+      ],
+      "rank": 1,
+      "gate_scope": "in_scope",
+      "gate_dropped": []
+    },
+    {
+      "id": "RQ-L12",
+      "answerable": true,
+      "gold_present": [
+        "civil_code:art474"
+      ],
+      "retrieved": [
+        "civil_code:art474"
+      ],
+      "rank": 1,
+      "gate_scope": "in_scope",
+      "gate_dropped": [
+        {
+          "id": "civil_code:art600",
+          "reason": "low_query_coverage",
+          "score": 2.153039,
+          "query_coverage": 0.155358,
+          "matched_terms": 2
+        },
+        {
+          "id": "civil_code:art379",
+          "reason": "below_score_floor",
+          "score": 1.89773,
+          "query_coverage": 0.155358,
+          "matched_terms": 2
+        }
+      ]
+    },
+    {
+      "id": "RQ-L13",
+      "answerable": true,
+      "gold_present": [
+        "civil_code:art475"
+      ],
+      "retrieved": [],
+      "rank": null,
+      "gate_scope": "in_scope",
+      "gate_dropped": [
+        {
+          "id": "civil_code:art600",
+          "reason": "low_query_coverage",
+          "score": 2.153039,
+          "query_coverage": 0.155358,
+          "matched_terms": 2
+        },
+        {
+          "id": "civil_code:art379",
+          "reason": "below_score_floor",
+          "score": 1.89773,
+          "query_coverage": 0.155358,
+          "matched_terms": 2
+        },
+        {
+          "id": "civil_code:art468",
+          "reason": "below_score_floor",
+          "score": 1.800568,
+          "query_coverage": 0.155358,
+          "matched_terms": 2
+        }
+      ]
+    },
+    {
+      "id": "RQ-N02",
+      "answerable": false,
+      "retrieved": [],
+      "returned": false,
+      "gate_scope": "tax",
+      "gate_dropped": [
+        {
+          "id": "easylaw_card_installment:art1",
+          "reason": "outside_support_scope:tax",
+          "score": 18.950683,
+          "query_coverage": 0.599611,
+          "matched_terms": 4
+        },
+        {
+          "id": "easylaw_card_installment:art3",
+          "reason": "outside_support_scope:tax",
+          "score": 15.269952,
+          "query_coverage": 0.461996,
+          "matched_terms": 3
+        },
+        {
+          "id": "easylaw_card_installment:art5",
+          "reason": "outside_support_scope:tax",
+          "score": 14.843357,
+          "query_coverage": 0.461996,
+          "matched_terms": 3
+        }
+      ]
+    },
+    {
+      "id": "RQ-N05",
+      "answerable": false,
+      "retrieved": [],
+      "returned": false,
+      "gate_scope": "personal_trace",
+      "gate_dropped": [
+        {
+          "id": "civil_code:art387-p1",
+          "reason": "outside_support_scope:personal_trace",
+          "score": 1.307098,
+          "query_coverage": 0.19628,
+          "matched_terms": 1
+        },
+        {
+          "id": "civil_code:art475",
+          "reason": "outside_support_scope:personal_trace",
+          "score": 1.114729,
+          "query_coverage": 0.19628,
+          "matched_terms": 1
+        },
+        {
+          "id": "civil_code:art600",
+          "reason": "outside_support_scope:personal_trace",
+          "score": 1.089137,
+          "query_coverage": 0.19628,
+          "matched_terms": 1
+        }
+      ]
+    }
+  ],
+  "note": "BM25 키 없는 실행만. Dense·Hybrid 5종 실측은 기존 결과를 그대로 쓴다. holdout 15문항(채점 가능 10·무근거 2·정답 조항이 코퍼스에 없음 3)으로 작아 일반화 주장에 쓰지 않는다."
+}

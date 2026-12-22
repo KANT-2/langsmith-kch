@@ -1,8 +1,12 @@
 import type { Case, Draft, OutboxItem, Pass, Record as ProcessingRecord } from "./types.ts";
+import type { PlaceSearch } from "./places.ts";
+import type { PushStatusResponse, PushSubscriptionApi, PushSubscriptionJson } from "./push.ts";
 
 export const API_BASE = (process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000").replace(/\/$/, "");
 export type Failure = { error?: string; detail?: unknown; current_version?: number; latest?: unknown; draft?: Draft; new_case_id?: string | null;
-  new_draft_id?: string | null; missing_info?: string[]; retry_after_s?: number; words?: string[]; info_issues?: string[] };
+  new_draft_id?: string | null; missing_info?: string[]; retry_after_s?: number; words?: string[]; info_issues?: string[];
+  /** 409 stale일 때 마지막 확인 뒤에 바뀐 것 (#106). 화면에 그대로 보여 줘요. */
+  reverify_issues?: string[]; citation_issues?: string[]; expires_at?: string };
 export class ApiError extends Error {
   status: number;
   data: Failure;
@@ -56,6 +60,8 @@ export async function getCase(id: string, signal?: AbortSignal): Promise<Case | 
 export const api = {
   passes: (signal?: AbortSignal) => request<Pass[]>("/api/passes", { signal }),
   records: (signal?: AbortSignal) => request<ProcessingRecord[]>("/api/records", { signal }),
+  /** 승인 기간(24시간)이 지난 요청서를 지금 자료로 다시 확인해 새 요청서로 받아요. */
+  reverify: (id: string) => request<Draft>(`/api/drafts/${encodeURIComponent(id)}/reverify`, { method: "POST" }),
   outbox: (signal?: AbortSignal) => request<OutboxItem[]>("/api/outbox", { signal }),
   drafts: (id: string, signal?: AbortSignal) => request<Draft[]>(`/api/cases/${encodeURIComponent(id)}/drafts`, { signal }),
   draft: (id: string) => request<Draft>(`/api/drafts/${encodeURIComponent(id)}`),
@@ -68,7 +74,8 @@ export const api = {
 };
 // v1.5 화면용 (알림함 G3 · 빌려준 돈 S10–S15 · 이름 O1). 응답 모양은 backend/app/api 의 각 파일 그대로.
 export type Notification = { notification_id: string; code: string; kind: "action" | "confirm" | "info"; title: string; body: string;
-  target: NotificationTarget; created_at: string; read: boolean };
+  target: NotificationTarget; created_at: string; read: boolean;
+  priority?: string | null; classification?: "risk" | "general" | null; action_label?: string; route?: string | null };
 export type NotificationTarget = { type: "case"; case_id: string; pass_id: string } | { type: "loan"; loan_id: string; case_id: string }
   | { type: "refund"; case_id: string; pass_id: string; expected_refund_on?: string } | { type: "pass"; pass_id: string } | { type: string; [key: string]: unknown };
 export type Loan = { loan_id: string; role: "lender" | "borrower"; counterparty_ref: string; principal: number | null; due_on: string | null;
@@ -77,7 +84,8 @@ export type Loan = { loan_id: string; role: "lender" | "borrower"; counterparty_
 export type LoanCase = { case: { case_id: string; decision: "ACTION" | "HOLD" | "SILENT"; reasons: string[]; summary: string; checklist: string[]; created_at: string; artifact_ids?: string[] }; meta: { kind: string; invalidated: boolean; event_id?: string; recommendation?: string | null; extracted?: { intent: string; proposed_due_on?: string } } };
 export type LoanArtifact = { artifact_id: string; case_id: string; kind: string; title: string; body: string; status: string; version: number };
 export type LoanView = { loan: Loan; balance: number | null; repayment_snapshot: { version: number; hash: string };
-  preference: { reminder: "d3" | "d0" | "off" | null; tone: string | null; goal?: "deadline_matters" | "flexible" | null; version: number }; cases?: LoanCase[] };
+  preference: { reminder: "d3" | "d0" | "off" | null; tone: string | null; goal?: "deadline_matters" | "flexible" | null; version: number }; cases?: LoanCase[];
+  repayment_progress?: { principal: number | null; confirmed_received_amount: number; confirmed_principal_paid: number; pending_amount: number; balance: number | null; progress_pct: number | null; next_check_on: string | null } };
 export type Profile = { display_name: string | null; profile_version: number };
 export const v15 = {
   cases: (signal?: AbortSignal) => request<Case[]>("/api/cases", { signal }),
@@ -89,6 +97,10 @@ export const v15 = {
     request<LoanView>("/api/loans", { method: "POST", body: JSON.stringify(body) }),
   repay: (id: string, body: { amount: number; on: string; evidence_ref: string }) =>
     request<LoanView>(`/api/loans/${encodeURIComponent(id)}/repayments`, { method: "POST", body: JSON.stringify(body) }),
+  // 양측 확인: 화면이 본 상환 버전·해시를 그대로 보내요. 다르면 서버가 확인으로 세지 않아요 (S13).
+  confirmLoan: (id: string, actor_role: "owner" | "counterparty", snap: { version: number; hash: string }) =>
+    request<LoanView & { case?: LoanCase }>(`/api/loans/${encodeURIComponent(id)}/confirmations`, { method: "POST", body: JSON.stringify({ actor_role, target_version: snap.version, target_hash: snap.hash }) }),
+  revokeRepayment: (id: string, repayment_id: string) => request<LoanView>(`/api/loans/${encodeURIComponent(id)}/repayments/${encodeURIComponent(repayment_id)}/revoke`, { method: "POST" }),
   // expected_version: 화면이 읽은 선호 버전. 그새 다른 화면이 바꿨으면 409 version_conflict (UI-02)
   preference: (id: string, reminder: "d3" | "d0" | "off", tone?: string | null, expected_version?: number) =>
     request<LoanView["preference"]>(`/api/loans/${encodeURIComponent(id)}/preference`, { method: "PUT", body: JSON.stringify({ reminder, ...(tone ? { tone } : {}), ...(expected_version !== undefined ? { expected_version } : {}) }) }),
@@ -109,12 +121,13 @@ export function errorMessage(error: unknown): string {
   if (error.status === 403) return "이 자료를 볼 권한이 없어요. 홈에서 다시 시작해 주세요.";
   const messages: { [key: string]: string } = {
     invalid_body: "요청서 본문을 1~5,000자로 입력해 주세요.",
-    stale: "공지나 요청서가 바뀌었어요. 최신 내용을 확인해 주세요.",
-    busy: "새 공지를 확인하고 있어요. 잠시 후 다시 시도해 주세요.",
+    stale: "내용이 바뀌었어요. 최신 내용을 확인해 주세요.",
+    busy: "처리 중이에요. 새 소식 확인이 끝나면 다시 시도해 주세요.",
     incomplete: "확인할 자료가 남아 있어 저장할 수 없어요.",
-    rejected: "이미 거절한 요청서예요.", already_sent: "이미 모의 발송함에 저장된 요청서예요.",
-    not_editable: "이 요청서는 수정할 수 없어요.", banned_words: "요청서 문구를 다시 확인해 주세요.",
+    rejected: "이미 거절한 요청서예요.", already_sent: "이미 모의 보낸 편지함에 저장된 요청서예요.",
+    not_editable: "이 요청서는 수정할 수 없어요.", banned_words: "쓸 수 없는 문구가 있어요. 요청서 문구를 다시 확인해 주세요.",
     invalid_terms: "금액·날짜를 다시 확인해 주세요.", invalid_repayment: "받은 금액과 날짜, 증빙 위치를 확인해 주세요.",
+    already_revoked: "이미 취소한 기록이에요.", nothing_to_confirm: "확인할 상환 기록이 아직 없어요.", overpaid: "남은 금액보다 많아요. 금액을 다시 확인해 주세요.",
     not_active: "진행 중인 약속에만 기록할 수 있어요.", invalid_name: "이름은 1~20자로 적어 주세요.",
     // v1.5 Wave 1~4 화면 (기억·설정·환불 확인·등록·대화)
     invalid_quiet_hours: "조용한 시간을 확인해 주세요. 시작과 끝은 같을 수 없어요.",
@@ -124,7 +137,7 @@ export function errorMessage(error: unknown): string {
     already_resolved: "이미 다 받았다고 기록한 약속이에요.", superseded: "정정 공지로 새 사건이 생겼어요. 최신 사건에서 확인해 주세요.",
     already_answered: "이미 답한 확인이에요.", invalid_route: "이 사건에 없는 요청 경로예요.",
     not_due: "아직 예정일이 지나지 않았어요. 예정일이 지나면 여쭤볼게요.", no_refund_plan: "환불 예정일을 먼저 적어 주세요.",
-    invalid_amount: "받은 금액이 남은 금액보다 클 수 없어요.", no_sent_draft: "모의 발송함에 저장한 요청서가 없어요.",
+    invalid_amount: "받은 금액이 남은 금액보다 클 수 없어요.", no_sent_draft: "모의 보낸 편지함에 저장한 요청서가 없어요. 준비된 요청서를 먼저 확인하고 보내 주세요.",
     pending_draft: "다시 준비한 요청서가 이미 있어요. 사건 화면에서 확인해 주세요.",
     pass_exists: "같은 이용권이 이미 있어요.", invalid_pass: "이용권 정보를 다시 확인해 주세요.",
     missing_fields: "비어 있거나 잘못된 항목을 채워 주세요.", invalid_usage: "사용 횟수를 다시 확인해 주세요.",
@@ -168,11 +181,41 @@ export type RefundCheck = { case_id: string; pass_id: string; expected_refund_on
   checked_event_id: string | null; checked_at: string | null; responded_at: string | null; next_steps: string[]; next_steps_detail: RefundStep[];
   installment_dispute: { months: number; paid_count: number; remaining_count: number; remaining_amount: number | null; next_billing_on: string | null } | null;
   // #68 계약: expected_refund_amount=최초 예상액(새 예정일에도 유지) · received_amount=누적 수령액 · remaining_amount=최초−누적
-  expected_refund_amount: number | null; received_amount: number | null; remaining_amount: number | null; snooze_until: string | null; history: RefundHistory[] };
+  expected_refund_amount: number | null; received_amount: number | null; remaining_amount: number | null; snooze_until: string | null; history: RefundHistory[];
+  /** UI API 계약 V15 §1.1.1: 서버가 계산한 진행률·다음 확인일. 모르면 null */
+  progress_pct?: number | null; next_check_on?: string | null };
 export type RefundReply = "received" | "partial" | "not_received" | "later";
 export type PassDraft = { business?: { name?: string; branch?: string | null }; contract?: { product_name?: string; total_sessions?: number | null; price?: number | null; signed_on?: string; expires_on?: string | null };
   payment?: { method?: Pass["payment"]["method"]; amount?: number; paid_on?: string; installment?: { months: number; paid_count: number; next_billing_on?: string | null } | null }; usage?: { used_sessions?: number | null } };
-export type Intake = { intake_id: string; status: string; filename: string; parser: string; draft: PassDraft; missing_fields: string[]; warnings: string[]; text_preview: string };
+export type IntakePageLine = { text: string; bbox: number[] | null; confidence?: number | null; char_start?: number | null; char_end?: number | null };
+export type IntakePage = { page: number; text: string; source?: string; ocr_status?: string | null; engine?: string | null;
+  width?: number | null; height?: number | null; lines?: IntakePageLine[] };
+export type IntakeFieldMeta = { present: boolean; uncertain: boolean; reason: string | null; confidence: number | null; source: string;
+  page: number | null; char_start: number | null; char_end: number | null; bbox: number[] | null };
+export type IntakeFieldEvidence = { field: string; value: unknown; page: number; char_start: number; char_end: number; matched_text: string;
+  bbox: number[] | null; page_width: number | null; page_height: number | null; confidence: number | null };
+export type IntakeQuality = { status?: string; applied?: string[]; exif_rotated?: boolean; resized?: boolean; blur_score?: number; is_blurry?: boolean;
+  possibly_cropped?: boolean; retake_recommended?: boolean; warnings?: string[]; processed_size?: number[]; note?: string };
+export type Intake = { intake_id: string; status: string; filename: string; parser: string; draft: PassDraft; missing_fields: string[]; warnings: string[]; text_preview: string;
+  pages?: IntakePage[]; page_count?: number | null; page_source?: string; clauses?: { clause_id: string; title: string; text: string; page: number | null; page_known: boolean; bbox?: number[] | null }[];
+  source_text_masked?: string | null; privacy?: { masked: number; kinds?: string[]; source_stored?: boolean } | null;
+  ocr?: { charged: boolean; day_limit: number; month_limit: number; external?: boolean; consent_external?: boolean; engine?: string; model?: string | null; status?: string; measured?: boolean; real_ocr?: boolean } | null;
+  ocr_status?: string | null; ocr_engine?: string | null; ocr_measured?: boolean; quality?: IntakeQuality | null; quality_warnings?: string[];
+  field_meta?: { [path: string]: IntakeFieldMeta } | null; field_evidence?: IntakeFieldEvidence[] | null; editable?: boolean };
+export type OcrCapability = { ocr_engine_setting: string; parser: string; engine: string; external: boolean; paid: boolean; model: string | null;
+  vision: { model: string; key_configured: boolean; status: string; verified: boolean; live_call: boolean; note: string };
+  paddleocr: { installed: boolean; license: string; lang: string; solution: string; external: boolean };
+  rule_stub: { available: boolean; is_real_ocr: boolean; note: string }; consent_required_for_external: boolean;
+  privacy: { external_payload: string; consent_gate: boolean; mask_before_store: boolean; store_original_file: boolean };
+  limits: { daily: number; monthly: number; cost_per_call_usd: number } };
+export type OcrRecord = { pass_id: string; has_record: boolean; page_count: number | null; page_source: string; pages: IntakePage[];
+  clauses: { clause_id: string; title: string; text: string; page: number | null; page_known: boolean; bbox?: number[] | null }[];
+  field_evidence: IntakeFieldEvidence[]; field_meta: { [path: string]: IntakeFieldMeta }; quality: IntakeQuality | null;
+  ocr: { status?: string; engine?: string; measured?: boolean; verified?: boolean; model?: string | null } | null;
+  edits: { field: string; before: unknown; after: unknown; at?: string; via?: string }[]; revisions: { at: string; via?: string; edits: { field: string; before: unknown; after: unknown }[] }[];
+  source_text_masked?: string | null; privacy?: Record<string, unknown> };
+export type OcrStatusSource = { parser?: string; ocr_status?: string | null; ocr_engine?: string | null; ocr_measured?: boolean; ocr?: { status?: string; measured?: boolean; engine?: string; external?: boolean } | null };
+/** OCR 상태·불확실 필드 도우미는 lib/ocr-compare.ts 에서 내보낸다. */
 export type PendingConfirmation = { confirmation_id: string; action: string; summary: string; requires_confirmation: boolean; status: string; expires_at: string };
 export type AgentReply = { reply: string; intent: string; pending_confirmation: PendingConfirmation | null; blocked: { reason: string; detail: string } | null;
   budget: { requests_used: number; requests_limit: number } };
@@ -183,14 +226,15 @@ export type GoalStep = { step_id: string; kind: string; title: string; status: "
 export type Goal = { goal_id: string; kind: string; title: string; pass_id: string; case_ids: string[]; status: string; plan_version: number; steps: GoalStep[];
   replan_reasons: { at: string; version: number; reason: string }[]; approval: { draft_ids: string[]; plan_version: number | null; approved_draft_ids: string[] };
   next_check_on: string | null; planner: { kind: string; model_calls: number }; created_at: string; updated_at: string; completed_at: string | null;
-  history: { at: string; message: string; step?: string }[]; progress: { done: number; total: number; current: string | null }; needs_approval: boolean; version?: number };
+  history: { at: string; message: string; step?: string }[]; progress: { done: number; total: number; current: string | null }; needs_approval: boolean; version?: number; needs_user_confirmation?: boolean;
+  next_action?: { kind: "approve_draft" | "resolve_blocker" | "resume"; label: string; href: string; step_id?: string } | null; plan_history?: { version: number; steps: [string, string][] }[] };
 export type VoiceOption = { voice_id: string; label: string; description: string };
 export type VoicePrefs = { voice: string; proactive_voice: boolean; privacy: "summary" | "full"; version: number; voices: VoiceOption[]; styles: string[] };
 export type VoicePrefsPatch = Partial<Pick<VoicePrefs, "voice" | "proactive_voice" | "privacy">>;
 export type VoicePreview = { voice: string; script: string; provider: string; audio_content_type: string | null; audio_base64: string | null; warning: string | null };
 export type ProactiveVoice = { item: { notification_id: string; script: string; style: string; expression: string; privacy: "summary" | "full"; voice: string } | null; reason: string | null };
 export type Me = { authenticated: boolean; user: { email: string | null; name: string | null; provider: string } | null };
-export type ConnectorStatus = { connectors: { provider: string; connected: boolean; scopes: string[]; connected_at: string | null; needs_reauth: boolean; capabilities: string[] }[]; oauth_mode: string; mcp_servers: number };
+export type ConnectorStatus = { connectors: { provider: string; connected: boolean; scopes: string[]; connected_at: string | null; needs_reauth: boolean; reauth_reason?: string | null; capabilities: string[] }[]; oauth_mode: string; mcp_servers: number };
 export type WeeklyBriefing = { week_start: string; week_end: string; summary: string;
   counts: { deadlines: number; refunds_in_progress: number; refunds_partial: number; refunds_not_received: number; resolved: number };
   deadlines: { type: string; title: string; date: string; pass_id?: string | null }[] };
@@ -215,10 +259,16 @@ export const wave = {
   answerRefund: (caseId: string, response: RefundReply, received_amount?: number, client_request_id?: string) =>
     request<{ status: string; remaining_amount: number | null }>(`/api/cases/${enc(caseId)}/refund-check`, send("POST", { response, ...(received_amount ? { received_amount } : {}), ...(client_request_id ? { client_request_id } : {}) })),
   reRequest: (caseId: string) => request<Draft>(`/api/cases/${enc(caseId)}/re-request`, send("POST")),
+  // 이용 기록. 누적 횟수를 그대로 보내서 두 번 눌러도 한 번만 더해져요.
+  recordUsage: (id: string, used_sessions: number, on: string) => request<Pass>(`/api/passes/${enc(id)}/usage`, send("POST", { used_sessions, on })),
+  passPreference: (id: string, signal?: AbortSignal) => request<{ version: number; goal: "continue_using" | "want_to_end" | null }>(`/api/passes/${enc(id)}/preference`, { signal }),
+  savePassGoal: (id: string, goal: "continue_using" | "want_to_end", expected_version: number) => request<{ version: number }>(`/api/passes/${enc(id)}/preference`, send("PUT", { goal, expected_version, confirmed_at: new Date().toISOString() })),
   pass: (id: string, signal?: AbortSignal) => request<Pass>(`/api/passes/${enc(id)}`, { signal }),
   createPass: (body: PassDraft) => request<Pass>("/api/passes", send("POST", body)),
   patchPass: (id: string, body: PassDraft, expected_version: number) => request<Pass>(`/api/passes/${enc(id)}`, send("PATCH", { ...body, expected_version })),
-  upload: (file: File) => { const form = new FormData(); form.append("file", file); return request<Intake>("/api/passes/intake/uploads", { method: "POST", body: form }); },
+  upload: (file: File, opts: { consentExternal?: boolean } = {}) => { const form = new FormData(); form.append("file", file);
+    if (opts.consentExternal) form.append("consent_external", "true");
+    return request<Intake>("/api/passes/intake/uploads", { method: "POST", body: form }); },
   confirmIntake: (id: string, body: PassDraft) => request<Pass>(`/api/passes/intake/${enc(id)}/confirm`, send("POST", body)),
   chat: (message: string, channel: "text" | "voice" = "text") => request<AgentReply>("/api/agent/chat", send("POST", { message, channel })),
   voiceBriefing: () => request<VoiceBriefing>("/api/voice/briefing", send("POST", { scope: "today", focus: "full", include_audio: true, response_format: "json" })),
@@ -226,6 +276,8 @@ export const wave = {
   speak: (script: string) => request<VoiceBriefing>("/api/voice/briefing", send("POST", { script: script.slice(0, 4000), include_audio: true, response_format: "json" })),
   transcribe: (audio: Blob, filename: string) => { const form = new FormData(); form.append("file", audio, filename);
     return request<VoiceTranscription>("/api/voice/transcribe", { method: "POST", body: form }); },
+  transcribePartial: (audio: Blob, filename: string) => { const form = new FormData(); form.append("file", audio, filename);
+    return request<{ transcript: string; provider: string; final: boolean; duration_s: number }>("/api/voice/transcribe/partial", { method: "POST", body: form }); },
   // 맡긴 일 (작업 위임·지속 추적·재계획). 진행 상태는 서버 단계 상태 그대로예요.
   goals: (signal?: AbortSignal) => request<Goal[]>("/api/goals", { signal }),
   goal: (id: string, signal?: AbortSignal) => request<Goal>(`/api/goals/${enc(id)}`, { signal }),
@@ -243,6 +295,186 @@ export const wave = {
   connectors: (signal?: AbortSignal) => request<ConnectorStatus>("/api/connectors/status", { signal }),
   lawStatus: (signal?: AbortSignal) => request<{ configured: boolean; priority_laws: string[]; corpus_laws: string[] }>("/api/law/status", { signal }),
   disconnect: (provider: string) => request<{ disconnected: boolean }>(`/api/connectors/${enc(provider)}`, send("DELETE")),
+  // 웹 푸시(G04): 구독 상태·구독/해제 (실제 권한은 브라우저가 가지고 있어요)
+  pushStatus: (signal?: AbortSignal) => request<PushStatusResponse>("/api/push/status", { signal }),
+  pushSubscriptions: (signal?: AbortSignal) => request<{ count: number; items: PushSubscriptionApi[] }>("/api/push/subscriptions", { signal }),
+  pushSubscribe: (body: PushSubscriptionJson) => request<PushSubscriptionApi>("/api/push/subscriptions", send("POST", body)),
+  pushUnsubscribe: (id: string) => request<{ deleted: boolean }>(`/api/push/subscriptions/${enc(id)}`, send("DELETE")),
+  // 카카오 로컬 장소 검색: 화면에 보여 주기만 해요. 결과를 저장하면 카카오 운영정책 위반이에요.
+  places: (query: string, signal?: AbortSignal) => request<PlaceSearch>(`/api/public-data/local/search?query=${enc(query)}&size=5`, { signal }),
   weekly: (signal?: AbortSignal) => request<WeeklyBriefing>("/api/briefings/weekly", { signal }),
 };
+// 파일 내려받기(세션 쿠키 포함). 서버가 오류 JSON을 주면 ApiError로 바꿔요.
+export async function downloadFromApi(path: string, filename: string) {
+  await ensureSession();
+  const res = await fetch(`${API_BASE}${path}`, { credentials: "include", cache: "no-store" });
+  if (!res.ok) {
+    const data = await res.json().catch(() => ({}));
+    throw new ApiError(res.status, data);
+  }
+  const blob = await res.blob();
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url; a.download = filename; document.body.appendChild(a); a.click(); a.remove();
+  URL.revokeObjectURL(url);
+}
+
+// P0-B 고도화(판단 비교 실험실·성과 실측·근거 재검증·OCR 보완·예방·경로 비교·목표 도구).
+// 응답 모양은 backend/app/api/p0b.py 와 각 모듈 그대로예요. 표시만 하고 저장은 서버가 해요.
+export type DecisionSide = { decision: "ACTION" | "HOLD" | "SILENT"; reason: string; route: string | null; goal: string | null; goal_confirmed: boolean };
+export type DecisionPair = { pair_id: string; description: string; only_changed: string[]; same_input: boolean; same_evidence: boolean;
+  evidence_hash: string; left: DecisionSide; right: DecisionSide; outcome_differs: boolean; matches_expected: boolean };
+export type DecisionPairs = { fixture_version: number; notice_type: string; notice: string; read_only: boolean;
+  side_effects: { outbox: number; notifications: number; records: number }; pairs: DecisionPair[] };
+export type ImpactSummary = { mode: string; generated_at: string; has_data: boolean; empty_state: boolean; message: string;
+  samples: { total: number; sample_counts: { manual: number; assisted: number }; by_arm: Record<string, unknown> };
+  ai_observed: { has_data: boolean; tasks_tracked: number; tasks_completed: number; steps_done: number; tool_calls: number; tool_success: number; tool_failures: number; replans: number; drafts_prepared: number; mock_outbox_items: number; source: string };
+  work_reduction: { available: boolean; reason: string; sample_counts: { manual: number; assisted: number } };
+  claimed_savings: unknown; note: string };
+export type EvidenceStatus = { as_of: string; refs: number; findings: number; open_findings: number; last_run_on: string | null; next_due_on: string | null; interval_days: number; due: boolean; auto_applied: boolean; note: string };
+export type RecoveryRoute = { route: string; label: string; in_case: boolean; available: boolean; resolved: boolean; filed: boolean; excluded_reason: string | null;
+  amount: number | null; known: boolean; value_kind: string; remaining_sessions?: number; reason: string | null; basis: string; time_cost: { minutes: number; time_cost_krw: number } };
+export type RecoveryComparison = { case_id: string; pass_id: string; decision: string; routes: RecoveryRoute[]; sum_allowed: boolean; sum_note: string;
+  time_cost: { hourly_value_krw: number; recommendation: string; best_route: string | null; max_known_amount: number | null; message: string; user_choice_remains: boolean } };
+export type DisputeRoute = { route: string; title: string; available: boolean; already_filed: boolean; unavailable_reason: string | null; basis: string[];
+  steps: { step: number; title: string; detail: string }[]; contacts: { name: string; number: string }[]; required_docs: string[]; note?: string };
+export type DisputeRoutes = { case_id: string; pass_id: string; settled: boolean; decision: string; routes: DisputeRoute[] };
+export type GiveUpCriteria = { goal_id: string; version: number; criteria: { deadline?: string | null; max_follow_ups?: number | null; stop_below_amount?: number | null; no_response_days?: number | null } | null;
+  give_up: { triggered?: boolean; status?: string; reasons?: { code: string; message?: string }[] } | null; status: string };
+export type ApprovalBundle = { bundle_id: string; kind: string; goal_id: string | null; case_id: string | null; counts: { total: number; ready: number; blocked: number };
+  drafts: { draft_id: string; case_id: string; route: string; title: string; status: string; missing_info: string[]; ready: boolean }[];
+  approve_individually_only: boolean; review_note: string };
+export const p0b = {
+  capability: (signal?: AbortSignal) => request<OcrCapability>("/api/ocr/capability", { signal }),
+  ocrRecord: (passId: string, signal?: AbortSignal) => request<OcrRecord>(`/api/passes/${enc(passId)}/ocr-record`, { signal }),
+  pairs: (signal?: AbortSignal) => request<DecisionPairs>("/api/decision-lab/pairs", { signal }),
+  impact: (signal?: AbortSignal) => request<ImpactSummary>("/api/impact/summary", { signal }),
+  evidenceStatus: (signal?: AbortSignal) => request<EvidenceStatus>("/api/evidence/status", { signal }),
+  evidenceRevalidations: (signal?: AbortSignal) => request<{ items: Record<string, unknown>[]; total: number }>("/api/evidence/revalidations", { signal }),
+  evidenceRevalidate: () => request<{ ran: boolean; new_findings: number; checked: number }>("/api/evidence/revalidate", send("POST", { force: true })),
+  evidenceSync: () => request<{ added: number; refs: number }>("/api/evidence/references/sync", send("POST")),
+  clauses: (passId: string, signal?: AbortSignal) => request<{ pass_id: string; page_count: number | null; page_source: string; clauses: { clause_id: string; title: string; text: string; page: number | null; page_known: boolean }[] }>(`/api/passes/${enc(passId)}/clauses`, { signal }),
+  clauseVerify: (passId: string, signal?: AbortSignal) => request<{ pass_id: string; clauses: { clause_id: string; title: string; text: string; page: number | null; page_known: boolean; quote_verified: boolean | null }[] }>(`/api/passes/${enc(passId)}/clauses/verify`, { signal }),
+  usagePace: (passId: string, signal?: AbortSignal) => request<{ pass_id: string; status: string; message: string; reason?: string; basis?: string; method?: string | null }>(`/api/passes/${enc(passId)}/usage-pace`, { signal }),
+  versions: (passId: string, signal?: AbortSignal) => request<{ pass_id: string; current_version: number; versions: { version: number; saved_at?: string }[] }>(`/api/passes/${enc(passId)}/versions`, { signal }),
+  compareVersions: (passId: string, from: number, to: number, signal?: AbortSignal) => request<Record<string, unknown>>(`/api/passes/${enc(passId)}/versions/compare?from=${from}&to=${to}`, { signal }),
+  recoveryComparison: (caseId: string, signal?: AbortSignal) => request<RecoveryComparison>(`/api/cases/${enc(caseId)}/recovery-comparison`, { signal }),
+  disputeRoutes: (caseId: string, signal?: AbortSignal) => request<DisputeRoutes>(`/api/cases/${enc(caseId)}/dispute-routes`, { signal }),
+  prepayChecklist: (params: { business_name?: string; biz_reg_no?: string; price?: number; months?: number; method?: string } = {}, signal?: AbortSignal) => {
+    const q = new URLSearchParams();
+    for (const [k, v] of Object.entries(params)) if (v !== undefined && v !== "" && v !== null) q.set(k, String(v));
+    const tail = q.toString();
+    return request<{ business_name: string | null; count: number; items: { id: string; required: boolean; question: string; why: string }[]; note: string; biz_status?: Record<string, unknown> | null }>(`/api/prepay/checklist${tail ? `?${tail}` : ""}`, { signal });
+  },
+  loanRelation: (loanId: string, signal?: AbortSignal) => request<{ loan_id: string; relation: string | null; relation_known: boolean; label: string | null; updated_at: string | null }>(`/api/loans/${enc(loanId)}/relation`, { signal }),
+  setLoanRelation: (loanId: string, relation: string) => request<{ loan_id: string; relation: string | null; relation_known: boolean; label: string | null; updated_at: string | null }>(`/api/loans/${enc(loanId)}/relation`, send("PUT", { relation })),
+  tonePreview: (loanId: string, tone?: string, signal?: AbortSignal) => request<{ relation: string; relation_known: boolean; relation_label: string | null; tone_used: string; rule: string; guidance: string; draft_lines: string[]; sent: boolean; note: string }>(`/api/loans/${enc(loanId)}/tone-preview${tone ? `?tone=${enc(tone)}` : ""}`, { signal }),
+  recommendationSetting: (signal?: AbortSignal) => request<{ enabled: boolean; explicit: boolean; updated_at: string | null }>("/api/recommendations/setting", { signal }),
+  setRecommendationEnabled: (enabled: boolean) => request<{ enabled: boolean; explicit: boolean; updated_at: string | null }>("/api/recommendations/setting", send("PUT", { enabled })),
+  approvalBundles: (signal?: AbortSignal) => request<{ bundles: ApprovalBundle[]; total: number; approve_individually_only: boolean }>("/api/approval-bundles", { signal }),
+  calendarDraft: (goalId: string, signal?: AbortSignal) => request<{ draft_only: boolean; written_to_calendar: boolean; date: string; title: string; description: string }>(`/api/goals/${enc(goalId)}/calendar-draft`, { signal }),
+  giveUpCriteria: (goalId: string, signal?: AbortSignal) => request<GiveUpCriteria>(`/api/goals/${enc(goalId)}/give-up-criteria`, { signal }),
+  setGiveUpCriteria: (goalId: string, body: { version: number; confirmed: boolean; deadline?: string | null; max_follow_ups?: number | null; stop_below_amount?: number | null; no_response_days?: number | null }) => request<GiveUpCriteria>(`/api/goals/${enc(goalId)}/give-up-criteria`, send("PUT", body)),
+  evaluateGiveUp: (goalId: string) => request<{ triggered: boolean; reasons: { code: string; message?: string }[] }>(`/api/goals/${enc(goalId)}/give-up/evaluate`, send("POST", {})),
+  confirmGiveUp: (goalId: string, accept: boolean, version?: number) => request<Goal>(`/api/goals/${enc(goalId)}/give-up/confirm`, send("POST", { accept, ...(version !== undefined ? { version } : {}) })),
+};
+
+// 수상 전략 핵심 흐름(P0-02~07 · 조건부 18~20). 응답 모양은 backend/app/award/api.py 와 각 모듈 그대로예요.
+export type LegalBasis = { source_id: string; title: string; kind?: string; article_id: string; article: string; heading: string; quote: string;
+  source_version: string | null; effective_from: string | null; effective_until: string | null; as_of: string; status: string;
+  in_force_at_as_of: boolean; verified: boolean; verify_error?: string | null; why?: string };
+export type ClauseRef = { clause_id: string; title: string; quote: string; page: number | null; page_known: boolean };
+export type ContractTopic = { topic: string; label: string; contract_found: boolean; contract_clauses: ClauseRef[];
+  basis: LegalBasis[]; basis_not_in_force: LegalBasis[]; assessment: string; uncertainty: string[] };
+export type UnfavorableCondition = { flag_id: string; pattern_id: string; topic: string; clause_id: string; clause_title: string;
+  quote: string; matched_text: string; reason: string; level: string; label: string; basis: LegalBasis[]; basis_not_in_force: LegalBasis[]; uncertainty: string };
+export type InstallmentDefense = { precheck: string; claimable: boolean | null; title: string; facts: Record<string, unknown>;
+  basis: LegalBasis[]; basis_not_in_force: LegalBasis[]; uncertainty: string[]; needs_more_info: string[]; assertion: string };
+export type ContractReview = { pass_id: string; as_of: string; business: { name: string; branch: string | null; product_name: string };
+  contract_version: number; clause_count: number; topics: ContractTopic[]; unfavorable_conditions: UnfavorableCondition[]; missing_topics: string[];
+  installment_defense: InstallmentDefense;
+  dispute_paths: { available: boolean; case_id?: string; note: string; routes: { route: string; title: string; available: boolean; unavailable_reason: string | null; basis?: string[] }[] };
+  legal_sources: { source_id: string; title: string; version: string | null; effective_from: string | null }[];
+  needs_more_info: string[]; disclaimer: string };
+export type DeadlineItem = { kind: string; label: string; date: string | null; status: string; days_left: number | null; is_explicit: boolean;
+  basis: { type: string; clause_id: string | null; clause_title: string | null; quote: string | null; derivation: string | null };
+  action: string; reason?: string; case_id?: string };
+export type Deadlines = { pass_id: string; as_of: string; business: { name: string; branch: string | null }; product_name: string;
+  deadlines: DeadlineItem[]; confirmed_count: number; unconfirmed_count: number; note: string };
+export type DeadlineImpact = { pass_id: string; as_of: string; change: { field: string; before: string | null; after: string | null; saved: boolean };
+  deadlines: { kind: string; label: string; before_date: string | null; after_date: string | null; changed: boolean }[];
+  goals: { goal_id: string; status: string; next_check_on: string | null; affected: boolean; note: string }[];
+  drafts: { draft_id: string; case_id: string; route: string; status: string; needs_reapproval: boolean; note: string }[];
+  notifications: { stored: { notification_id: string; code: string | null; title: string | null }[]; payment_reminder_schedule_before: { offset_days: number; on: string; code: string }[];
+    payment_reminder_schedule_after: { offset_days: number; on: string; code: string }[]; note: string }; note: string };
+export type PortfolioPass = { pass_id: string; business: { name: string; branch: string | null }; product_name: string; price: number | null;
+  total_sessions: number | null; used_sessions: number | null; remaining_sessions: number | null; expires_on: string | null; days_left: number | null;
+  unused_value: number | null; remaining_installment_principal: number | null; next_billing_on: string | null;
+  usage_pace: { status: string; message?: string; projected_unused_sessions?: number | null; projected_unused_value?: number | null };
+  confirmed_goal: { goal: string; confirmed_at: string } | null; priority: { rank: number; kind: string; why: string[] } | null; why: string[];
+  conflicts: { type: string; pass_id?: string; pass_ids?: string[]; message: string }[];
+  alternatives: { kind: string; label: string; contract_clause_found: boolean; suggested: boolean; note: string; estimated_value?: number | null; estimate_note?: string }[];
+  expiry_urgency: string; recommended_order: number; first_to_watch: boolean };
+export type PassPortfolio = { as_of: string; pass_count: number; priority_engine: string; reused_priorities: { rank: number; kind: string; id: string; why: string[] }[];
+  passes: PortfolioPass[]; conflicts: { type: string; message: string; pass_id?: string; pass_ids?: string[] }[];
+  calendar: { source: string; real_google_calendar: boolean; stub_is_not_real: boolean; events_checked: number; note: string };
+  ics_drafts: { pass_id: string; kind: string; label: string; date: string; title: string; uid: string; draft_only: boolean; written_to_calendar: boolean; ics: string; ics_sha256: string }[];
+  calendar_write: boolean; note: string };
+export type GmailLink = { link_id: string; thread_id: string; pass_id: string | null; case_id: string | null; goal_id: string | null; status: string;
+  message_ids: string[]; created_at: string; updated_at: string; last_reply_at: string | null; last_status: string; reply_count?: number; reply_status?: string;
+  last_reply?: { reply_id: string; message_id: string; classification: string; received_at: string; summary: string } | null };
+export type GmailReply = { reply_id: string; message_id: string; thread_id: string; link_id: string; case_id: string | null; goal_id: string | null; pass_id: string | null;
+  sender: string | null; subject: string | null; body_excerpt: string; received_at: string; recorded_at: string;
+  extracted: { amounts: { value: number; raw: string }[]; dates: { date: string; raw: string }[]; conditions: { kind: string; text: string }[] };
+  comparison: { baseline_amount: number | null; baseline_amount_source: string | null; baseline_expected_refund_on: string | null; amount_difference: number | null; date_changed: boolean; amount_match?: string | null };
+  classification: string; signals: string[]; suggested_h9_response: string | null; suggested_action: string; applied_to_refund_check: boolean; auto_sent: boolean; prepared_draft_id: string | null };
+export type FeedbackItem = { feedback_id: string; target_kind: string; target_id: string | null; recommendation_key: string | null; action: string; reason: string | null;
+  edited_fields: unknown; pass_id: string | null; case_id: string | null; goal_id: string | null; created_at: string; applied_for_personalization: boolean };
+export type PersonalizationSetting = { enabled: boolean; explicit: boolean; updated_at: string | null; scope: string; note: string };
+export type Suppressed = { enabled: boolean; items: { recommendation_key: string; count: number; last_at: string | null; actions: string[]; source: string; reasons?: string[] }[]; note: string };
+export type PersonalizationSummary = { setting: PersonalizationSetting; feedback_count: number; suppressed: Suppressed;
+  memories: { total: number; confirmed: number; note: string }; facts_unchanged: boolean; note: string };
+export type RecommendationItem = { key: string; kind: string; label: string; basis: string | null; pass_id: string;
+  suppressed: boolean; shown: boolean; suppressed_reason: string | null };
+export type ResultReport = { title: string; report_kind: string; month: string; generated_at: string; data_as_of: string; disclaimer: string;
+  summary: { label: string; value: string }[];
+  managed_contracts: { pass_id: string; business: string; product_name: string; price: number | null; used_sessions: number | null; total_sessions: number | null; remaining_sessions: number | null; unused_value: number | null; expires_on: string | null; settled: boolean }[];
+  resolved_contracts: { pass_id: string; business: string; product_name: string }[];
+  confirmed_received: { total: number; this_month: number; definition: string; items: { case_id: string; pass_id: string; where: string | null; received_total: number; received_this_month: number; last_responded_at: string | null; status: string; source: string }[]; unmeasured: { pass_id: string; note: string }[] };
+  remaining_unrecovered: { total: number; definition: string; items: { case_id: string; pass_id: string; where: string | null; remaining_amount: number; expected_refund_amount: number | null; received_amount: number; status: string; expected_refund_on: string }[] };
+  confirmed_repayments?: { total: number; this_month: number }; loan_receivables?: { total: number };
+  expected_unconfirmed: { case_id: string; pass_id: string; unused_value: number | null; note: string }[];
+  potential_prevention: { title: string; monetary_value: null; counted_in_money_totals: boolean; items: { label: string; count: number }[]; note: string };
+  ai_work: { tasks_tracked: number; tasks_completed: number; steps_done: number; tool_calls: number; tool_success: number; tool_failures: number; replans: number; drafts_prepared: number; mock_outbox_items: number; model_calls: number; decisions: Record<string, number>; notifications_created: number; records: number };
+  approval_history: { at: string | null; kind: string; message: string }[]; data_sources: string[]; privacy: { masked: boolean; mask_count: number } };
+export type ConditionalScope = { policy: string; count: number; note: string; statuses: Record<string, string>;
+  items: { id: string; key: string; title: string; status: string; implemented: boolean; mode: string; summary: string; in_scope: string[]; out_of_scope: string[];
+    guarantees: Record<string, unknown>; roadmap_note: string }[] };
+export type TransferReview = { item_id: string; pass_id: string; as_of: string; mode: string; read_only: boolean; other_user_data_access: boolean; write_actions: string[];
+  transfer_clause_found: boolean; transfer_clauses: ClauseRef[]; remaining_sessions: number | null; expires_on: string | null;
+  transfer_apply_deadline: DeadlineItem | null; checklist: { id: string; question: string; answer_from_record: boolean | null; evidence: string | null; note: string | null }[]; disclaimer: string };
+export const award = {
+  contractReview: (passId: string, asOf?: string, signal?: AbortSignal) => request<ContractReview>(`/api/award/passes/${enc(passId)}/contract-review${asOf ? `?as_of=${enc(asOf)}` : ""}`, { signal }),
+  deadlines: (passId: string, asOf?: string, signal?: AbortSignal) => request<Deadlines>(`/api/award/passes/${enc(passId)}/deadlines${asOf ? `?as_of=${enc(asOf)}` : ""}`, { signal }),
+  deadlineImpact: (passId: string, newExpiresOn: string, signal?: AbortSignal) => request<DeadlineImpact>(`/api/award/passes/${enc(passId)}/deadline-impact?new_expires_on=${enc(newExpiresOn)}`, { signal }),
+  portfolio: (signal?: AbortSignal) => request<PassPortfolio>("/api/award/pass-portfolio", { signal }),
+  gmailLinks: (signal?: AbortSignal) => request<{ links: GmailLink[]; total: number }>("/api/award/gmail/links", { signal }),
+  linkGmail: (body: { thread_id: string; goal_id?: string; case_id?: string; pass_id?: string }) => request<GmailLink>("/api/award/gmail/links", send("POST", body)),
+  recordReply: (body: { message_id: string; thread_id: string; body: string; sender?: string }) => request<GmailReply & { duplicate?: boolean }>("/api/award/gmail/replies", send("POST", body)),
+  gmailReplies: (params: { link_id?: string; thread_id?: string } = {}, signal?: AbortSignal) => { const q = new URLSearchParams(); for (const [k, v] of Object.entries(params)) if (v) q.set(k, v); const tail = q.toString(); return request<{ replies: GmailReply[]; total: number }>(`/api/award/gmail/replies${tail ? `?${tail}` : ""}`, { signal }); },
+  prepareReplyRequest: (replyId: string) => request<{ reply_id: string; case_id: string; draft_id: string; draft_status: string; auto_sent: boolean; note: string }>(`/api/award/gmail/replies/${enc(replyId)}/prepare-request`, send("POST")),
+  feedbackList: (signal?: AbortSignal) => request<{ items: FeedbackItem[]; total: number; setting: PersonalizationSetting; note: string }>("/api/award/feedback", { signal }),
+  feedback: (body: { target_kind: string; target_id?: string; recommendation_key?: string; action: string; reason?: string; edited_fields?: string[] | Record<string, unknown>; pass_id?: string; case_id?: string; goal_id?: string }) => request<FeedbackItem>("/api/award/feedback", send("POST", body)),
+  personalization: (passId?: string, signal?: AbortSignal) => request<PersonalizationSummary>(`/api/award/personalization${passId ? `?pass_id=${enc(passId)}` : ""}`, { signal }),
+  setPersonalization: (enabled: boolean) => request<PersonalizationSetting>("/api/award/personalization", send("PUT", { enabled })),
+  recommendations: (passId: string, signal?: AbortSignal) => request<{ pass_id: string; items: RecommendationItem[]; shown: RecommendationItem[]; suppressed: RecommendationItem[]; facts_unchanged: boolean; note: string }>(`/api/award/passes/${enc(passId)}/recommendations`, { signal }),
+  resultReport: (month?: string, signal?: AbortSignal) => request<ResultReport>(`/api/award/result-report${month ? `?month=${enc(month)}` : ""}`, { signal }),
+  conditionalScope: (signal?: AbortSignal) => request<ConditionalScope>("/api/award/conditional-scope", { signal }),
+  transferReview: (passId: string, signal?: AbortSignal) => request<TransferReview>(`/api/award/passes/${enc(passId)}/transfer-review`, { signal }),
+};
+
 export const loginUrl = `${API_BASE}/api/auth/google/login`;
+export const kakaoLoginUrl = `${API_BASE}/api/auth/kakao/login`;
+/** 로그인 버튼 상태. true면 누를 때 실제 회사 로그인으로 가요. false면 데모(준비 중 안내). */
+export type AuthProviders = { google: boolean; kakao: boolean; stub: boolean };
+export const authProviders = (signal?: AbortSignal) => request<AuthProviders>("/api/auth/providers", { signal });

@@ -16,6 +16,7 @@ MCP 클라이언트:
 """
 
 import secrets
+from datetime import UTC, datetime
 
 from fastapi import APIRouter, Query, Request
 from fastapi.responses import JSONResponse, RedirectResponse
@@ -32,6 +33,7 @@ from app.connectors.google import (
     CAPABILITY_SCOPES,
     WorkspaceError,
     make_workspace_provider,
+    validate_redirect_uri,
 )
 from app.passes import ocr
 from app.schemas import (
@@ -44,6 +46,7 @@ from app.schemas import (
     GmailSyncResponse,
     MCPServerCreate,
     MCPServerList,
+    MCPServerUpdate,
     MCPServerView,
     MCPToolCallRequest,
     MCPToolCallResult,
@@ -55,6 +58,18 @@ router = APIRouter(prefix="/api", tags=["connectors"])
 
 STATE_COOKIE = "kch_connector_state"
 PROVIDERS = ("google",)
+AUDIT_KIND = "connector_audit"
+
+
+def _audit(store, action: str, *, provider: str, ok: bool, detail: dict | None = None) -> None:
+    """연결 해제·재인증·토큰 철회처럼 권한과 관련된 사건을 세션 저장소에 남긴다 (토큰 원문 없음)."""
+    at = datetime.now(UTC).isoformat()
+    rec = {"action": action, "provider": provider, "ok": bool(ok), "at": at}
+    if detail:
+        rec.update(detail)
+    doc_id = f"{at}|{action}|{provider}|{secrets.token_hex(3)}"
+    with store.lock:
+        store.put_doc(AUDIT_KIND, doc_id, rec)
 
 
 def _err(status: int, code: str, detail: str, **extra):
@@ -67,7 +82,12 @@ def _base_url(request: Request) -> str:
 
 
 def _callback_url(request: Request) -> str:
-    return f"{_base_url(request)}/api/connectors/google/callback"
+    """OAuth redirect_uri. APP_BASE_URL로 고정하고 운영에서는 https·같은 origin인지 검증한다."""
+    s = get_settings()
+    url = f"{_base_url(request)}/api/connectors/google/callback"
+    return validate_redirect_uri(
+        url, production=bool(s.production_mode), app_base_url=s.app_base_url
+    )
 
 
 def _workspace(request: Request):
@@ -118,14 +138,33 @@ def _access_token(request: Request, store):
         )
     if tokens.expires_soon(bundle):
         if not bundle.refresh_token:
-            return ws, None, _err(409, "reauth_required", "연결이 만료됐어요. 다시 연결해 주세요")
-        try:
-            fresh = ws.refresh(bundle.refresh_token)
-        except (WorkspaceError, NotImplementedError):
+            tokens.mark_reauth(store, "google", "no_refresh_token")
             return (
                 ws,
                 None,
-                _err(409, "reauth_required", "연결을 갱신하지 못했어요. 다시 연결해 주세요"),
+                _err(
+                    409,
+                    "reauth_required",
+                    "연결이 만료됐어요. 다시 연결해 주세요",
+                    reconnect_url="/api/connectors/google/connect",
+                ),
+            )
+        try:
+            fresh = ws.refresh(bundle.refresh_token)
+        except (WorkspaceError, NotImplementedError) as e:
+            reason = getattr(e, "code", "refresh_failed")
+            tokens.mark_reauth(store, "google", reason)
+            _audit(store, "reauth_required", provider="google", ok=False, detail={"reason": reason})
+            return (
+                ws,
+                None,
+                _err(
+                    409,
+                    "reauth_required",
+                    "연결을 갱신하지 못했어요. 다시 연결해 주세요",
+                    reason=reason,
+                    reconnect_url="/api/connectors/google/connect",
+                ),
             )
         fresh.connected_at = bundle.connected_at or fresh.connected_at
         tokens.save_token(store, "google", fresh, key)
@@ -148,6 +187,7 @@ def connectors_status(request: Request, store: Store):
                 token_masked=st.get("token_masked"),
                 has_refresh_token=bool(st.get("has_refresh_token")),
                 needs_reauth=bool(st.get("needs_reauth")),
+                reauth_reason=st.get("reauth_reason"),
                 capabilities=list(CAPABILITIES) if connected else [],
             )
         ],
@@ -172,7 +212,11 @@ def google_connect(
     state = secrets.token_urlsafe(24)
     verifier, challenge = new_pkce_pair()
     scopes = (CAPABILITY_SCOPES[capability],) if capability else None
-    url = ws.authorization_url(state, _callback_url(request), challenge, scopes=scopes)
+    try:
+        callback = _callback_url(request)
+    except WorkspaceError as e:
+        return _err(e.status, e.code, str(e))
+    url = ws.authorization_url(state, callback, challenge, scopes=scopes)
     response = RedirectResponse(url, status_code=302)
     _set_state_cookie(response, f"{state}.{verifier}")
     return response
@@ -201,10 +245,15 @@ def google_callback(request: Request, store: Store):
     if not getattr(ws, "configured", True):
         return _err(503, "oauth_not_configured", "Google 연결 설정이 아직 없어요")
     try:
-        bundle = ws.exchange_code(code, _callback_url(request), verifier)
+        callback = _callback_url(request)
+    except WorkspaceError as e:
+        return _err(e.status, e.code, str(e))
+    try:
+        bundle = ws.exchange_code(code, callback, verifier)
     except WorkspaceError as e:
         return _err(e.status, e.code, str(e))
     tokens.save_token(store, "google", bundle, tokens.connector_key(settings))
+    _audit(store, "connected", provider="google", ok=True, detail={"mode": ws.mode})
     target = settings.connector_success_redirect or f"{_base_url(request)}/api/connectors/status"
     response = RedirectResponse(target, status_code=302)
     _clear_state_cookie(response)
@@ -212,12 +261,39 @@ def google_callback(request: Request, store: Store):
 
 
 @router.delete("/connectors/{provider}")
-def disconnect(provider: str, store: Store):
+def disconnect(provider: str, request: Request, store: Store):
+    """연결 해제. provider 권한 철회(revoke)를 먼저 시도하고 결과와 무관하게 로컬 토큰을 지운다."""
     if provider not in PROVIDERS:
         return _err(404, "unknown_provider", f"지원하지 않는 연결이에요: {provider}")
+    settings = get_settings()
+    ws = _workspace(request)
+    revoked = False
+    try:
+        key = tokens.connector_key(settings)
+        bundle = tokens.load_token(store, provider, key)
+    except tokens.ConnectorKeyMissing:
+        bundle = None
+    if bundle is not None:
+        token = bundle.refresh_token or bundle.access_token
+        try:
+            revoked = bool(ws.revoke(token))
+        except Exception:  # revoke 실패가 로컬 연결 해제를 막지 않는다
+            revoked = False
     if not tokens.delete_token(store, provider):
         return _err(404, "not_connected", "연결되어 있지 않아요")
+    _audit(store, "disconnected", provider=provider, ok=True, detail={"revoked": revoked})
     return {"provider": provider, "disconnected": True}
+
+
+@router.get("/connectors/audit")
+def connector_audit(store: Store):
+    """연결·재인증·연결 해제 기록 (세션별, 토큰 원문 없음)."""
+    with store.lock:
+        rows = store.list_docs(AUDIT_KIND)
+    items = sorted(
+        (dict(body) for _d, _v, body in rows), key=lambda b: b.get("at", ""), reverse=True
+    )
+    return {"items": items[:50]}
 
 
 @router.post("/connectors/gmail/sync", response_model=GmailSyncResponse)
@@ -341,6 +417,7 @@ def mcp_create(body: MCPServerCreate, store: Store):
             auth_token=body.auth_token,
             key_material=tokens.connector_key(settings),
             max_servers=settings.mcp_max_servers,
+            protocol_version=body.protocol_version,
         )
     except mcp.MCPError as e:
         return _err(e.status, e.code, e.detail, **e.extra)
@@ -349,6 +426,27 @@ def mcp_create(body: MCPServerCreate, store: Store):
 @router.get("/connectors/mcp/servers", response_model=MCPServerList)
 def mcp_list(store: Store):
     return MCPServerList(servers=mcp.list_servers(store))
+
+
+@router.patch("/connectors/mcp/servers/{server_id}", response_model=MCPServerView)
+def mcp_update(server_id: str, body: MCPServerUpdate, store: Store):
+    settings = get_settings()
+    try:
+        return mcp.update_server(
+            store,
+            server_id,
+            changes=body.model_dump(exclude_unset=True),
+            key_material=tokens.connector_key(settings),
+            max_servers=settings.mcp_max_servers,
+        )
+    except mcp.MCPError as e:
+        return _err(e.status, e.code, e.detail, **e.extra)
+
+
+@router.get("/connectors/mcp/audit")
+def mcp_audit(store: Store, limit: int = Query(default=50, ge=1, le=200)):
+    """MCP 실제 호출·차단 기록 (세션별 최신순). 인자 원문은 남기지 않고 해시·크기만 둔다."""
+    return {"items": mcp.list_audit(store, limit=limit)}
 
 
 @router.delete("/connectors/mcp/servers/{server_id}")

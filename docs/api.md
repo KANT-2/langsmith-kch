@@ -85,14 +85,20 @@ GET  /api/outbox · /api/records?case_id= · /api/passes
 
 | 요청 | 성공 | 실패 |
 |---|---|---|
-| `POST /api/drafts/{id}/approve` (보내는 값 없음) | 200 Draft `status: "mock_sent"`. 다시 눌러도 200 같은 결과, 모의 발송함 1건 | 409 `stale`, `rejected`, `busy`, `incomplete` |
+| `POST /api/drafts/{id}/approve` (보내는 값 없음) | 200 Draft `status: "mock_sent"`. 다시 눌러도 200 같은 결과, 모의 발송함 1건 | 409 `stale`, `rejected`, `busy`, `incomplete`, `approval_expired` |
+| `POST /api/drafts/{id}/reverify` (보내는 값 없음) | 201 **새** Draft (`pending_approval`, 새 `draft_id`·`verified_at`). 옛 것은 `superseded`. 자동 승인은 하지 않음 | 409 `approval_not_expired`(`expires_at`), `stale`, `incomplete`, `rejected`, `already_sent`, `busy` |
 | `POST /api/drafts/{id}/reject` | 200 Draft `status: "rejected"` | 409 `already_sent`, 409 `stale` |
 | `PUT /api/drafts/{id}` `{"body": "…"}` | 201 **새** Draft (`origin: "user_edit"`, `supersedes_draft_id`). 옛 것은 `superseded`. 빈칸(`missing_info`)은 그대로 남음 | 422 `banned_words`(`words`), 422 `invalid_body`, 409 `not_editable`, `stale`, `busy` |
 | `POST /api/drafts/{id}/info` `{"items": [{"label": "카드 승인번호", "value": "12345678"}]}` | 201 **새** Draft. 채운 빈칸은 `missing_info`에서 빠지고 `provided_info`에 들어감. 옛 것은 `superseded` | 422 `invalid_info`(`errors: [{label, reason}]`, 하나라도 틀리면 아무것도 안 바뀜), 409 `not_editable`, `stale`, `busy` |
 
 실패 본문: `{ "error": "<코드>", "draft": {…지금 상태}, "new_case_id": …, "new_draft_id": … }`
 
-- **`stale`**: 승인 직전에 다시 확인해 보니 공지·계약·결제·이용 기록이 바뀌어 무효. `new_case_id`(정정 사건)나 `new_draft_id`(고친 요청서)를 다시 불러옵니다. 둘 다 `null`이면(예: 결제·이용 기록만 바뀜) 사건 목록을 새로 고치고 안내만 보여 줍니다
+- **`stale`**: 다시 확인해 보니 공지·계약·결제·이용 기록·확인된 목표·사건 판단 중 하나가 바뀌어 무효. `new_case_id`(정정 사건)나 `new_draft_id`(고친 요청서)를 다시 불러옵니다. 둘 다 `null`이면(예: 목표나 결제·이용 기록만 바뀜) 사건 목록을 새로 고치고 안내를 보여 줍니다
+  - `reverify_issues`: 바뀐 것을 화면 문구로 줍니다. 예: `["확인된 목표가 바뀌었어요"]`. 이미 바뀐 새 버전이 있어서 무효면 `[]`일 수 있습니다
+  - 한 사건의 요청서가 모두 무효이고 이어받은 사건이 없으면, 같은 공지를 다시 보낼 때 중복으로 보지 않고 지금 목표·기록으로 새 사건과 요청서를 만듭니다. 한 건이라도 보냈거나 거절했으면 그대로 중복입니다
+- **`approval_expired`**: 마지막 검증(`verified_at`)부터 24시간이 지남. `expires_at`·`server_time_utc`(UTC, `Z`), `ttl_seconds`, `recover_url`(`/api/drafts/{id}/reverify`)을 줍니다. 요청서는 `pending_approval` 그대로이고 발송은 0건입니다. 화면은 만료 안내와 재검증 버튼을 보여 주고, 재검증이 201이면 **새 `draft_id`로** 다시 승인받습니다
+  - 만료 시각은 Draft의 `verified_at` + 24시간입니다(`verified_at`이 `null`이면 `created_at`). 본문 수정·빈칸 채우기로 새 Draft가 생겨도 `verified_at`은 그대로라 유효기간이 늘지 않습니다. 만료 뒤에도 빈칸을 채우고 고칠 수는 있습니다
+  - 이용권 목표(`PUT /api/passes/{id}/preference`의 `goal`)를 바꾸면 그 이용권의 대기 중 요청서는 바로 `invalidated`가 됩니다. 알림 날짜·말투·조용한 시간만 바꾸거나 같은 목표를 다시 저장하면 그대로입니다
 - **`busy`**: 같은 이용권의 새 공지를 처리하는 중. 그 사건의 SSE가 `case.done`이 되거나 `retry_after_s`(2초) 뒤 다시 시도합니다. 처리 결과에 따라 이 요청서가 `stale`이 될 수 있습니다
 - **`incomplete`**: 근거 인용이 없거나, 승인 직전 원문 대조를 통과하지 못했거나(`citation_issues`), 승인을 막는 빈칸(`missing_info`)이 남았거나, 채운 값이 다시 검사에서 틀림(`info_issues`). `missing_info`를 화면에 보여 줍니다
 - **빈칸 세 가지** (나누기는 서버 `app/approval/info.py`, AI가 아님):
@@ -192,14 +198,23 @@ GET  /api/outbox · /api/records?case_id= · /api/passes
 - `PATCH`는 보낸 키만 깊게 합친다. `expected_version`은 필수이며 지금 `contract.version`과 다르면 409 `stale`(데이터는 바뀌지 않음). 성공하면 `contract.version`이 +1
 - 사용량 기록은 `contract.version`을 올리지 않는다(PR #49 선결제 기한 중복 키 `c{contract.version}` 보호)
 
-#### 문서 인식 intake
+#### 문서 인식 intake (OCR 보완 2026-12-22)
 
-| `POST /api/passes/intake/uploads` (multipart `file`) | 201 `{intake_id, status:"draft", filename, content_type, size_bytes, parser, draft, extracted, missing_fields, warnings, text_preview, created_at}` | 400 `empty_file`, 413 `file_too_large`, 415 `unsupported_file_type` |
-| `POST /api/passes/intake/{intake_id}/confirm` (본문 선택) | 201 `Pass` (이미 확정한 초안은 200 같은 `Pass`) | 404, 422 `missing_fields`(`errors`) |
+| `POST /api/passes/intake/uploads` (multipart `file`, 선택 `consent_external`) | 201 `{intake_id, status:"draft", filename, content_type, size_bytes, parser, draft, extracted, missing_fields, warnings, quality, quality_warnings, pages, page_count, page_source, clauses, field_evidence, field_meta, source_text_masked, privacy, ocr_status, ocr_engine, ocr_measured, ocr, edits, revisions, created_at}` | 400 `empty_file`, 413 `file_too_large`, 415 `unsupported_file_type`, 428 `external_ocr_consent_required`, 429 `ocr_budget_exceeded` |
+| `POST /api/passes/intake/{intake_id}/confirm` (본문 선택) | 201 `Pass` (이미 확정한 초안은 200 같은 `Pass`). 고친 필드는 `edits`/`revisions`에 기록 | 404, 422 `missing_fields`(`errors`) |
+| `GET /api/ocr/capability` | OCR 엔진 능력 보고서 (`parser`, `external`, `vision.status:"unverified"`, `paddleocr.installed`·`license`, `privacy`) — 실제 호출 없이 검증됨을 참으로 두지 않는다 | — |
+| `GET /api/ocr/usage` | 이 세션의 OCR 호출 한도·사용량 | — |
+| `GET /api/passes/{pass_id}/ocr-record` | `{has_record, ocr:{status, engine, measured, verified}, quality, page_count, pages[{page,text,width,height,lines[{text,bbox,confidence}]}], clauses[{…, bbox}], field_evidence, field_meta, edits, revisions, source_text_masked}` | 404 |
+| `GET /api/passes/{pass_id}/clauses` · `/clauses/verify` | 저장한 쪽·조항(+bbox)·원문 일치 검증 | 404 |
 
 - 업로드: JPG/JPEG/PNG/WEBP/PDF, 기본 10MB(`MAX_UPLOAD_BYTES`). 확장자·MIME·크기를 모두 검증하고 원본 파일은 저장하지 않는다
-- `passes/ocr.py`의 `DocumentParser`를 갈아 끼울 수 있다. `OPENAI_API_KEY`가 있으면 Vision 모델(`OPENAI_VISION_MODEL`), 없으면 규칙 기반 stub(`parser:"rule"`)이 업체명·상품명·횟수·금액·날짜·결제방식·할부·사용 횟수를 뽑는다. 모르는 값은 비워 두고 `missing_fields`에 표시
-- confirm 본문으로 추출 초안을 고쳐 보낼 수 있다: `{"contract": {"price": 1200000}, "payment": {…}, "draft": {…}}`
+- `passes/ocr.py`의 `DocumentParser`를 갈아 끼울 수 있다. `OCR_ENGINE=auto|openai_vision|paddleocr|rule`. `auto`는 키가 있으면 Vision(`OPENAI_VISION_MODEL`), 없으면 설치된 PaddleOCR, 그래도 없으면 규칙 stub(`parser:"rule"`)
+- **정직한 상태**: `ocr_status`는 `recognized`(실제 OCR/Vision 성공, `ocr_measured=true`) · `text_layer`(PDF 글자층, OCR 아님) · `stub_text` · `ocr_pending`(사진인데 실제 OCR 미실행) · `unavailable`(엔진 미설치) · `failed`. 규칙 stub은 사진을 읽은 척하지 않고 필드를 비운다
+- **촬영 이미지**: EXIF 방향 보정·긴 변 리사이즈(기본 2000px)·흐림 점수(라플라시안 분산)·잘림 의심을 `quality`에 남기고 재촬영 권장 시 경고를 붙인다
+- **좌표**: 쪽 `width/height`와 `lines[].bbox`, 조항 `bbox`, 필드 `field_evidence{page,char_start,char_end,bbox,confidence}`. 좌표가 없으면 null (지어내지 않음)
+- **불확실 표시**: `field_meta[path] = {present, uncertain, reason, confidence, source, page, bbox}` — `missing` · `low_confidence`(<0.75) · `unverified_not_ocr`(규칙/텍스트층) · `not_located_in_source`
+- **외부 전송 동의 게이트**: 외부 Vision 파서는 `consent_external=true`가 없으면 호출·비용 차감 없이 428. 마스킹된 원문·필드만 저장(주민번호·전화·계좌·카드·이메일, 전각/비분리 하이픈 포함)
+- confirm 본문으로 추출 초안을 고쳐 보낼 수 있다: `{"contract": {"price": 1200000}, "payment": {…}, "draft": {…}}`. 고친 이력은 `GET /api/passes/{id}/ocr-record`의 `edits`에 남는다 (`via: intake_confirm|pass_patch`)
 
 ### Personal 프로필·기억·선호 (02a)
 
@@ -356,12 +371,12 @@ dispatch 규칙 (`app/notifications/policy.py`):
 | `POST /api/passes/refund-checks` `{"as_of"?: ISO8601, "replay_id"?: str}` | 200 `{as_of, count, events[], checks[{case_id, round, event_id}]}` | 예정일이 지나고 입금 확인이 없는 건(WAITING, 또는 `later` 유예 종료)에 `prepay_refund_check` 이벤트 생성. 정정·대체된 사건은 자동 제외하고 대기 중 확인을 새 사건으로 옮기거나 `superseded`로 접는다. 같은 키는 한 번만 |
 | `GET /api/passes/refund-checks` | 200 `{seen[], checks[]}` | 점검 키와 확인 문서 목록 |
 | `POST /api/cases/{case_id}/refund-check` `{"response": "received"\|"partial"\|"not_received"\|"later", "received_amount"?: int, "at"?: ISO8601}` | 200 `{case_id, pass_id, expected_refund_on, route, response, status, settles_all, silent_after, next_steps[], next_steps_detail[], installment_dispute, expected_refund_amount, received_amount, remaining_amount, snooze_until, responded_at, notifications[], catalog_codes[]}` | 아래 4분기 |
-| `POST /api/cases/{case_id}/re-request` | 201 새 `Draft` (`pending_approval`, `supersedes_draft_id`=보낸 초안) | 보낸 요청서가 없으면 409 `no_sent_draft`, 이미 다시 준비한 초안이 있으면 409 `pending_draft`(`draft_id`), 해결·대체 409 |
+| `POST /api/cases/{case_id}/re-request` | 201 새 `Draft` (`pending_approval`, `supersedes_draft_id`=보낸 초안) | 보낸 요청서가 없으면 409 `no_sent_draft` — 첫 요청서가 승인 전이면 `pending_draft_id`·`next_action{type:approve_draft}`(승인·발송 안내), 초안이 없으면 `next_action{type:prepare_draft}`. 이미 다시 준비한 초안이 있으면 409 `pending_draft`(`draft_id`), 해결·대체 409 |
 
 H9 4분기:
 - **`received`** (네, 다 받았어요): `REFUND_RECEIVED`·`settles_all=true` 해결 기록, `status: "resolved"`·`silent_after: true`, `N30` 알림. 같은 이용권의 옛 N20·N28은 알림함에서 빠지고 이후 공지는 SILENT(`already_resolved`). 다시 눌러도 같은 결과
 - **`partial`** (일부만 받았어요, `received_amount` 필수): `settles_all=false`, `remaining_amount`=계약 기준 금액−받은 금액, `N29` 알림. 이용권은 해결되지 않고 N20은 남는다. 남은 금액에 새 예정일을 등록해 계속 챙길 수 있고, 이후 다 받으면 `received_amount`는 누적 합계·N30
-- **`not_received`** (아직 못 받았어요): `status: "follow_up"`, A12 후속 조치 `next_steps`(문자열 3단계) + `next_steps_detail`(구조화: `re_request` A12 · `card_installment` A13 · `consumer_agency` A12) + `installment_dispute`(남은 할부 회차·금액·다음 청구일) 저장. 새 예정일 재등록 허용. 같은 응답을 다시 보내면 `responded_at`을 덮어쓰지 않는다
+- **`not_received`** (아직 못 받았어요): `status: "follow_up"`, A12 후속 조치 `next_steps`(문자열 3단계) + `next_steps_detail`(구조화: `re_request` A12 · `card_installment` A13 · `consumer_agency` A12). **`code`(A12/A13)는 화면 묶음 코드**다(A12=미수령·다음 행동 화면, A13=카드 할부 항변 화면). 단계별 고유 식별자는 `kind`다. + `installment_dispute`(남은 할부 회차·금액·다음 청구일) 저장. 새 예정일 재등록 허용. 같은 응답을 다시 보내면 `responded_at`을 덮어쓰지 않는다
 - **`later`** (잘 모르겠어요 · 나중에): `status: "snoozed"`, `snooze_until`=응답일+3일. N28은 숨고 그날(당일 포함) tick이 새 라운드 키(`…|r1`)로 다시 묻는다
 - 계약 기준 금액보다 큰 `partial` 금액은 422 `invalid_amount`
 - 정정·대체된 사건의 옛 N28·N20은 알림함에서 즉시 빠진다. 정정 사건에 환불 경로가 있으면 확인 문서를 새 사건으로 옮기고, 없으면 `superseded`로 접는다
@@ -380,4 +395,245 @@ rules_researcher · request_writer)를 실행한다 (`app/graph/notice_graph.py`
 
 - `OPENAI_API_KEY`가 있고 `DEEP_AGENT_NOTICE_REVIEW=true`(기본)일 때만 돈다. 키가 없으면 처리 기록에 "실행하지 않았어요"만 남긴다
 - 낮추기만 한다: 실패·예산 초과·빈 응답 → 요청서 없이 HOLD(`execution_failed`). 성공해도 판정·금액·인용은 바꾸지 않는다
+- 검토 1회 한도: 모델+도구 호출 48번 · 토큰 60,000 · 90초 (`main_agent.review_budget`). Personal 판단의 기본 한도(12번 · 20,000 · 90초)는 그대로다
 - 결과는 세션 문서 `deep_review`(case_id)에 위임 수·도구 호출·요약으로 남고, LangSmith 추적 메타데이터 `deep_agents`가 붙는다
+
+## v1.5 잔여 — 음성 스트리밍(F04) · 수행 기록 PDF(E04) (2026-12-22, `feat/v15-voice-and-pdf`)
+
+### 음성 스트리밍 (`backend/app/voice/streaming.py`)
+
+| 엔드포인트 | 요청 | 응답 |
+|---|---|---|
+| `POST /api/agent/chat/stream` | `{message, channel?: "voice"\|"text", pass_id?}` | `text/event-stream` — `start`(stream_id·provider·tts) → 문장별 `text {index,text,final}` → 문장별 `audio {index,content_type,provider,audio_base64,duration_s}` → `done {reply,intent,tool_calls,data,goals,briefing,pending_confirmation,blocked,budget,privacy,privacy_applied,chunks,audio_chunks,tts_failed,tts,truncated,cancelled}`. 예산 초과 등은 `error {code,detail,retryable,retry_after_s,budget}` 이벤트. 헤더 `X-Voice-Stream-Id` |
+| `GET /api/agent/chat/stream/{stream_id}?after=N` | 같은 세션 소유자만 | N번 다음 이벤트부터 SSE로 이어 보냄. 없음/다른 세션 404 `stream_not_found` |
+| `POST /api/agent/chat/stream/{stream_id}/cancel` | 같은 세션 소유자만 | `{ok,stream_id,cancelled,already}` — 남은 문장의 TTS 합성 중단. 없음/다른 세션 404 |
+| `POST /api/voice/transcribe/partial` | multipart wav(≤2MB) | 로컬 provider일 때만 `200 {transcript,provider,final:false,duration_s}`. stub·openai 422 `partial_unsupported`, wav 아님 415, 실패 502 `stt_failed` |
+
+- 한도: 응답 600자, 문장 청크 최대 6개(문장마다 `provider.synthesize` 1회), 대화 예산(`assistant.run_chat`)과 음성 시간당 한도(서버 음성 provider일 때 1회) 그대로. stub provider는 `audio` 이벤트 없이 `text`만 보낸다.
+- 지원 세션(openai·local)이 아닌 stub·오디오 실패 턴은 화면이 브라우저 음성으로 대체한다. `privacy=summary`면 `text`·`reply`에서 금액→"금액", 이름→"고객님", 연락처는 마스킹한다.
+- 능동 음성·스트리밍도 `/api/voice/capabilities`에 `streaming`·`vad.silero`·`limits.stream_*`로 노출된다.
+
+### 수행 기록 PDF
+
+| 엔드포인트 | 요청 | 응답 |
+|---|---|---|
+| `GET /api/goals/{goal_id}/export?format=pdf` | 세션 쿠키 | `200 application/pdf`(`Content-Disposition: attachment; filename="ttedon-record-{goal_id}.pdf"`, `Cache-Control: no-store`) · 404 `goal_not_found` · 500 `pdf_font_missing` / `pdf_generation_failed` |
+
+- 생성: `backend/app/reports/pdf.py` (fpdf2 + 번들 `backend/app/reports/fonts/NanumGothic-Regular.ttf`, OFL). `format=json|markdown|html`는 기존 그대로이며 `document` 구조화 데이터가 추가됐다.
+- 내용: 요약 · 사건 정보 · 금액·날짜 · 진행 단계 · 근거 · 승인 이력 · 처리 기록 · 타임라인 · 포기 기준(있을 때). 페이지 머리글·`n/총쪽` 번호 반복, 빈 기록은 "기록이 없어요", 개인정보는 `ocr_guard.mask_deep`로 마스킹된 값만 그린다.
+
+## G01~G05 외부 연동·운영 API (12/22 최종)
+
+| 요청 | 성공 | 실패 / 규칙 |
+|---|---|---|
+| `GET /api/connectors/audit` | 200 `{items:[{action, provider, ok, at, revoked?, reason?}]}` | 연결·재인증 요구·연결 해제(권한 철회 결과) 기록. 토큰 원문 없음 |
+| `DELETE /api/connectors/{provider}` | 200 `{provider, disconnected:true}` | provider 권한 철회(`revoke`)를 먼저 시도하고 결과와 무관하게 로컬 토큰 삭제. 응답 모양은 기존과 같음 |
+| `PATCH /api/connectors/mcp/servers/{id}` | 200 `MCPServerView` | 보낸 필드만 수정(이름·url·transport·tools·allowlist·auth_token·clear_auth·protocol_version). 없는 서버 404, 주소·허용목록·스키마 오류 422, `updated_at` 갱신 |
+| `GET /api/connectors/mcp/audit?limit=50` | 200 `{items:[{audit_id, server_id, tool, ok, is_error, error_code, provider, elapsed_ms, at, args_bytes, args_sha256}]}` | 성공·차단·인자 오류 모든 tools/call 시도. 인자 원문 없음 |
+| `POST /api/connectors/mcp/{id}/call` | 200 `MCPToolCallResult`(+`audit_id`) | `input_schema` 인자 위반 422 `invalid_arguments`, 없는 프로토콜 422/502 `unsupported_protocol_version`, 일시적 네트워크 실패 1회 재시도 |
+| `GET /api/public-data/status` | 200 `{sources:[{source, source_name, provider, configured, status:"connected"\|"connection_pending", mode, required_env, missing_env, cache_ttl_s, rate_limit_per_min, timeout_s, attribution, license, docs_url, note}], connected[], connection_pending[], external_pending[], cache, checked_at, policy}` | 키가 없으면 연결 대기. 가짜 응답으로 완료하지 않음 |
+| `GET /api/public-data/consumer-disputes?query=&page=&per_page=` | 200 `{source:"consumer_agency", query, items[{receipt_date, region, item, claim_reason, result, sales_type, raw}], returned, total_count, page, per_page, query_filtered_client_side, provenance}` | 키·URL 없음 409 `connection_pending`, 응답 이상 502 `bad_response`, 401/403 502 `upstream_auth_failed`, 429 429 `upstream_rate_limited`, 호출 한도 429 `rate_limited`(+`Retry-After`) |
+| `GET /api/public-data/local/search?query=&size=&page=&x=&y=&radius=&category_group_code=` | 200 `{source:"kakao_local", query, items[{place_id, name, category, category_group_code, phone, address, road_address, place_url, x, y, distance}], total_count, pageable_count, is_end, page, size, provenance}` | 키 없음 409 `connection_pending`, 좌표 짝·반경 오류 422 `invalid_query`, 카카오 사용량 소진 429 `upstream_rate_limited`, 카카오맵 사용 설정 꺼짐 502 `upstream_auth_failed`. 결과는 캐시·저장하지 않음(카카오 운영정책) |
+| `POST /api/public-data/bizstatus/lookup` `{biz_reg_no}` | 200 `{source:"nts", biz_reg_no, lookup:{...StatusLookup}, provenance}` | 키 없음 409 `connection_pending`, 번호 오류 422 `invalid_biz_reg_no` |
+| `GET /api/public-data/audit?limit=50` | 200 `{items:[{audit_id, source, action, ok, code, cached, query_sha256, elapsed_ms, at}]}` | 세션별 호출 감사 기록 |
+| `GET /api/push/status` | 200 `{configured, public_key, subject, subscription_count, expired_pruned, service_worker}` | 만료 구독을 정리하고 현재 상태를 돌려준다 |
+| `GET /health/ready` | 200 `{status:"ok"\|"degraded", checks:{database, scheduler, connectors, public_data, config}, checked_at}` | 비밀값 없음. DB ping 실패면 degraded |
+
+- `POST /api/bizstatus/scan` 응답에 `provider_source`·`live_lookup` 추가(가짜 명부면 `"fake"`·`false`).
+- `GET /api/connectors/status`의 Google 항목에 `reauth_reason` 추가(`needs_reauth`일 때 이유).
+- MCP 도구 응답에 `input_schema`·`required_fields`, 서버 응답에 `protocol_version`·`updated_at` 추가.
+
+## 수상 전략 핵심 흐름 — P0-02~07 · 조건부 18~20 (2026-12-22, `feat/v15-award-20-flows`)
+
+기존 엔진(공지 그래프·우선순위 `tasks.insights.cross_priorities`·이용 속도 `p0b.prevention`·환불 확인 H9·목표 `tasks.lifecycle`·승인 `approval.service`·수행 기록 PDF `app/reports/pdf.py`)을 다시 만들지 않고 연결한 API예요. 모든 경로는 세션 저장소 안에서만 동작하고 외부 발송·결제·금액 이동이 없어요. 라우터: `backend/app/award/api.py`, 모듈: `backend/app/award/`.
+
+### P0-02 놓친 권리·불리한 계약 조건 발견
+
+`GET /api/award/passes/{pass_id}/contract-review?as_of=YYYY-MM-DD` (읽기 전용, 404 `pass_not_found`)
+
+- 응답: `{pass_id, as_of, contract_version, clause_count, topics[], unfavorable_conditions[], missing_topics[], installment_defense, dispute_paths, legal_sources[], needs_more_info[], disclaimer}`
+- `topics[]`: 환불·양도·휴회·연장·자동결제·해지 조항을 계약서(또는 OCR로 보존한 `pass_clauses`) 키워드로 추출 → `contract_clauses[]`(조항 quote·쪽)와 기준일 현재 시행 중인 법령·표준약관·분쟁해결기준 `basis[]`(시행 전·종료·폐지 조문은 `basis_not_in_force[]`로 분리, 근거로 쓰지 않음)을 나란히 비교. 모든 인용은 `verify.citations.validate_citations`로 원문 대조(`verified`).
+- `unfavorable_conditions[]`: 패턴에 걸린 '불리할 수 있는 조건' — `level:"check"`, `reason`, `basis[]`, `uncertainty` (위법·무효 단정 아님).
+- `installment_defense`: 카드 할부 남은 회차·할부가격·20만 원 기준(시행령) 사실 + `precheck`(`possible_if_service_not_provided` · `below_threshold` · `no_remaining_installment` · `not_card_installment`), `claimable: null`(단정 안 함), 근거(할부거래법 제16조·시행령 제11조·찾기쉬운생활법령), `uncertainty[]`, `needs_more_info[]`, `assertion`.
+- `dispute_paths`: 기존 `GET /api/cases/{id}/dispute-routes`(`p0b.recovery.dispute_routes`) 재사용 요약. 사건이 없으면 `available:false`.
+
+### P0-03 실행 가능한 마지막 날짜
+
+`GET /api/award/passes/{pass_id}/deadlines?as_of=YYYY-MM-DD`
+
+- 응답: `{pass_id, as_of, deadlines[], confirmed_count, unconfirmed_count, note}`
+- `deadlines[]` 종류: `pass_expiry` · `refund_request` · `refund_followup` · `pause_apply` · `transfer_apply` · `extension_apply` · `cancellation` · `auto_debit_cancel`.
+- 각 항목: `{kind, label, date|null, status, days_left, is_explicit, basis{type, clause_id, clause_title, quote, derivation}, action, reason?}`
+  - `status`: `unconfirmed`(만료일 없음·조항 없음·기한 미명시·다른 기준 날짜) · `passed` · `today` · `due_soon`(≤7일) · `upcoming` · `done`/`partial`(환불 확인 기록 기준)
+  - 계약서에 명시된 날짜(절대 날짜·만료일 기준 N일/주/개월 전·월일)만 계산하고, 명시되지 않았거나 기준이 결제일 등 다른 날짜면 추측하지 않고 `미확인`. 환불 후속 확인일은 `refund_check`의 사용자 기록 예정일만 씀.
+
+`GET /api/award/passes/{pass_id}/deadline-impact?new_expires_on=YYYY-MM-DD` (미리보기, 저장 없음)
+
+- 응답: `{change{before, after, saved:false}, deadlines[](before/after/changed), goals[](next_check_on 영향), drafts[](대기 요청서 needs_reapproval), notifications{stored, payment_reminder_schedule_before[], payment_reminder_schedule_after[]}, events[], note}`
+- 만료일이 바뀌면 파생 기한·알림 예정일(7·3·0일 전 기본, 사용자 알림 설정 반영)·대기 요청서 재확인(계약 버전 상승 시 승인 409 stale 가능)을 미리 보여 줌. 실제 변경은 기존 `PATCH /api/passes/{id}`.
+
+### P0-04 여러 이용권 통합 최적화
+
+`GET /api/award/pass-portfolio?as_of=YYYY-MM-DD&days=30`
+
+- 우선순위는 **기존 N05 엔진**(`tasks.insights.cross_priorities`)을 그대로 호출(`priority_engine`, `reused_priorities[]`), 이용 속도는 `p0b.prevention.predict_pace`(실측 로그 3일 이상일 때만 계산).
+- 응답: `{as_of, pass_count, priority_engine, reused_priorities[], passes[], conflicts[], calendar, ics_drafts[], calendar_write:false, note}`
+- `passes[]`: 잔여 횟수·기간·이용 속도·`confirmed_goal`·`priority`·`why[]`·`conflicts[]`(pace_shortfall·expired_with_remaining·expiry_day_event)·`alternatives[]`(휴회·연장·환불 — 계약서 조항이 있을 때만 제안)·`recommended_order`·`first_to_watch`
+- `conflicts[]`: 이용권 만료일이 7일 내 겹침(`expiry_collision`), 소진 곤란(`pace_shortfall`), 만료일 캘린더 일정(`expiry_day_event` — 실제 Google Calendar일 때만)
+- `calendar.source`: `google_calendar`(실제 연결) · `stub_not_real`(시험 대역 — 충돌 판단에 쓰지 않음) · `not_connected` · `reauth_required` · `error` — **실제 연동과 ICS 초안을 구분**
+- `ics_drafts[]`: `draft_only:true`, `written_to_calendar:false` (기존 `goal_tools.build_ics` 재사용). 캘린더 쓰기 없음.
+
+### P0-05 실제 답변 기반 후속 관리
+
+| 요청 | 성공 | 실패 |
+|---|---|---|
+| `POST /api/award/gmail/links` `{thread_id, case_id?/goal_id?/pass_id?}` | 201 새 연결 · 200 같은 대상 중복(`duplicate:true`) | 422 `invalid_thread`·`link_target_required`, 404 `case_not_found`·`goal_not_found`·`pass_not_found`, 409 `thread_already_linked` |
+| `GET /api/award/gmail/links` | 200 `{links[](reply_status·last_reply 포함), total}` | — |
+| `GET /api/award/gmail/threads/{thread_id}` | 200 `{status, reply_count, replies[]}` (답변 없으면 `no_reply`) | 404 `thread_not_linked` |
+| `POST /api/award/gmail/replies` `{message_id, thread_id, body, sender?, subject?, received_at?}` | 201 분석 결과 · 200 같은 message_id 중복(`duplicate:true`) | 404 `thread_not_linked`, 409 `link_stale`(정정으로 대체된 사건, `new_case_id`), 409 `reauth_required`(Google 연결 만료), 413 `body_too_large`, 422 |
+| `GET /api/award/gmail/replies?link_id=&thread_id=` | 200 `{replies[], total}` | — |
+| `POST /api/award/gmail/replies/{reply_id}/prepare-request` | 201 `{draft_id, draft_status:"pending_approval", auto_sent:false}` (기존 `prepare_re_request` 재사용) | 404 `reply_not_found`, 409 `pending_draft`·`not_needed`(수락 답변)·`no_sent_draft`·`no_case` |
+
+- 분석: `extracted{amounts[], dates[], conditions[]}`(만 원·천 원·콤마 금액, 날짜, 위약금·수수료·양도만 등 조건) → `comparison{baseline_amount(환불 확인 남은 금액 또는 단순 환산), baseline_expected_refund_on, amount_difference, date_changed}` → `classification`: `accepted` · `partial_accept` · `rejected` · `deadline_changed` · `needs_review`.
+- **자동 반영 없음**: `applied_to_refund_check:false`, `auto_sent:false`, `suggested_h9_response`/`suggested_action`은 제안만. 본문은 `ocr_guard.mask_pii`로 마스킹해 저장. 다른 세션 데이터·다른 스레드는 404/409.
+
+### P0-06 결과 기반 개인화 개선
+
+| 요청 | 성공 | 실패 |
+|---|---|---|
+| `POST /api/award/feedback` `{target_kind, target_id?, recommendation_key?, action: accepted\|rejected\|edited, reason?, edited_fields?, pass_id?, case_id?, goal_id?}` | 201 `{feedback_id, applied_for_personalization, ...}` | 422 `invalid_target`·`invalid_action`·`invalid_key`·`target_required`·`edited_fields_required`, 404 대상 없음 |
+| `GET /api/award/feedback` | 200 `{items[], total, setting, note}` | — |
+| `GET /api/award/personalization?pass_id=` | 200 `{setting, feedback_count, suppressed{items[]}, memories{total, confirmed}, facts_unchanged:true, note}` | 404 |
+| `PUT /api/award/personalization` `{enabled: boolean}` | 200 설정 (엄격한 bool — 문자열 422) | 422 `invalid_setting` |
+| `GET /api/award/passes/{pass_id}/recommendations` | 200 `{items[], shown[], suppressed[], facts_unchanged:true}` | 404 |
+
+- 거절·수정 피드백 + 거절된 요청서(`Draft.status=rejected`)로 같은 추천 키(`route:card_company`, `topic:refund`, `deadline:refund_request` 등)를 `suppressed`로 표시하고 `shown:false`로 내림. 개인화를 끄면 `suppressed`가 비고 새 피드백은 `applied_for_personalization:false`.
+- **사실 판단 불변**: 피드백은 추천 문구·순서에만 적용. 사건 `decision`·`money`·`routes`·`reasons`는 바꾸지 않음(테스트로 고정). 기억 수정·삭제는 기존 `/api/memories` 그대로. 모델 재학습 없음.
+
+### P0-07 돈을 지킨 결과 리포트 (월간 · PDF)
+
+`GET /api/award/result-report?month=YYYY-MM&format=json|pdf` (month 생략 시 이번 달 KST)
+
+- 200 `application/pdf`(`Content-Disposition: attachment; filename="ttedon-result-report-YYYYMM.pdf"`, `Cache-Control: no-store`) · 422 `invalid_month`·`invalid_format` · 500 `pdf_font_missing`·`pdf_generation_failed`(빈 PDF로 대체하지 않음)
+- 생성기: **#95의 `app/reports/pdf.py`(fpdf2 + 번들 NanumGothic, `ReportPdf` 상속) 재사용**. `app/award/result_report.py`.
+- 데이터 분리(절대 합산·혼동 금지):
+  - `confirmed_received`: 사용자가 H9 환불 확인에 응답해 확인된 실제 수령액(누적·이번 달·회차별, 근거 `H9 환불 확인 응답(사용자 확인)`). 금액 기록 없는 '받았어요'는 `unmeasured[]`로 따로.
+  - `remaining_unrecovered`: 환불 확인 기록의 남은 미회수액 합계.
+  - `potential_prevention`: 위험 알림·요청서 초안·환불 확인 등 건수만. `monetary_value:null`, `counted_in_money_totals:false`, "금액으로 환산하지 않아요".
+  - `expected_unconfirmed`: 환불 확인 전 단순 환산액 — 합계에서 제외.
+  - `confirmed_repayments`: 차용 약속의 증빙 확인(`CONFIRMED`) 상환액만 별도 합계(환불 수령액과 합치지 않음), `loan_receivables`: 빌려준 돈(lender) 진행 중 약속의 확인 기준 잔액.
+  - `managed_contracts` / `resolved_contracts`, `ai_work`(저장 기록에서 센 목표·단계·도구 실행·재계획·요청서·모의 발송함·모델 호출 수), `approval_history`(승인·거절·무효·수정·모의 발송·재계획·중단·완료), `data_sources`, `privacy`(마스킹).
+
+### 조건부 18~20 범위 분리
+
+`GET /api/award/conditional-scope` · `GET /api/award/passes/{pass_id}/transfer-review?as_of=`
+
+- 18 중고 양수 안전 검토: `status:"read_only_review_available"`, `mode:"read_only"` — 내 이용권의 양도 조항·남은 횟수·만료일·양도 신청 기한만 읽기 전용 체크리스트. 거래 연결·타인 정보 열람·계약 변경·대금 이동 없음(`write_actions:[]`, `other_user_data_access:false`).
+- 19 주변 시세 비교: `status:"not_implemented_until_real_data"`, `implemented:false`, `guarantees.synthetic_prices:false` — 실데이터 출처·라이선스 확보 전 미구현, 임의 시세 없음.
+- 20 가족 간 이용권 관리: `status:"blocked_until_consent_policy"`, `implemented:false`, `guarantees.other_user_data_access:false` — 동의·권한·개인정보 분리 정책 전 차단.
+- 상세 범위: `docs/award/P0_18_20_SCOPE.md`
+
+## v1.5 최종 고도화 — B~H 백엔드 (2026-12-22, `feat/v15-backend-bcdefgh`)
+
+모든 경로는 세션 저장소 안에서만 동작한다(다른 세션 404/빈 목록). 외부 발송·결제·금전 이동 없음.
+구현: `backend/app/v15/*`, 라우터: `backend/app/api/v15.py`, 월간 PDF: `backend/app/reports/monthly_pdf.py`.
+
+### B. 증빙 자동 연결 (`app/v15/evidence_links.py`)
+
+| 엔드포인트 | 요청 | 응답 |
+|---|---|---|
+| `POST /api/evidence-items` | `{intake_id?}` 또는 `{kind?, identifiers?, filename?, text?, source?}` | 201 증빙 + 후보 연결. 같은 내용(논리 키: 종류+업체명+계약일+금액)이면 `duplicate:true` |
+| `GET /api/evidence-items?pass_id=` | — | `{items, count}` (근거 `basis`·`confidence`·`conflicts`·`candidates`·`history` 포함) |
+| `GET /api/evidence-items/{id}` | — | 증빙 1건 (404 `evidence_not_found`) |
+| `POST /api/evidence-items/{id}/confirm` | `{pass_id?, case_id?}` | 대기 연결 확정 또는 이용권 지정 연결 (`linked_by:"user"`) |
+| `POST /api/evidence-items/{id}/relink` | `{pass_id, case_id?}` | 다른 이용권으로 수정 연결 (404 `pass_not_found`) |
+| `POST /api/evidence-items/{id}/unlink` | — | 해제 (`status:"unlinked"`, 이력 보존) |
+| `GET /api/passes/{id}/evidence` | — | `{items, count, linked_count, pending_confirmation_count, conflict_count, recheck}` |
+| `GET /api/passes/{id}/evidence-recheck` | — | 증빙 변경으로 다시 검증할 `drafts`·`goals`·`refund_checks`·`events` |
+
+- 영수증·계약서 업로드(`POST /api/passes/intake/uploads`)와 Drive 가져오기(`POST /api/connectors/drive/import`)는 원본 저장 없이 같은 증빙 구조로 자동 등록된다. 새 이용권이 확정되면 연결되지 않은 증빙을 자동으로 다시 평가한다.
+- 상태: `linked`(신뢰도 ≥ 0.75, 충돌 없음) · `needs_confirmation`(후보 있음, 신뢰도 낮음·동점·충돌) · `unmatched` · `unlinked`.
+- 충돌: 금액·계약일·총 횟수·사용 횟수·사업자번호. 증빙 변경 시 관련 대기 요청서·맡긴 일·환불 확인을 `evidence_recheck`에 표시한다(자동 승인·자동 무효화 없음).
+- 다중 페이지 유료 OCR: 실제로 읽은 쪽 수만큼 한도 차감(남은 한도보다 많으면 429 `ocr_budget_exceeded`, 저장 없음).
+
+### C. 계약 기반 예방 관리 (`app/v15/contract_ops.py`)
+
+| 엔드포인트 | 요청 | 응답 |
+|---|---|---|
+| `POST /api/prepay/contract-review` | `{text?|clauses?, business_name?, price?, method?, months?, paid_count?, signed_on?, expires_on?, as_of?}` | 201 체결 전 검토(`flow:"pre_contract"`, 저장 doc `contract_review`) · 422 `empty_contract` |
+| `GET /api/passes/{id}/prevention-plan?as_of=&grounds=` | — | 등록 이용권 관리(`flow:"registered_pass"`): `clauses`, `clauses_by_category`, `unfavorable_clauses`, `deadlines`, `upcoming_deadlines`, `risks`, `legal_basis`, `installment_defense`, `pace` |
+| `POST /api/passes/{id}/prevention-plan/recompute` | `{as_of?, notify?, grounds?}` | 바뀐 경우만 재계산 `{changed, changed_fields, notifications, ...plan}`. 알림은 notification_id로 중복 방지 |
+
+- 마감일은 계약의 실제 날짜(만료일·다음 청구일)와 조항의 "N일 전"이 모두 있을 때만 계산한다. 날짜가 없으면 `date:null, computed:false, reason`으로 남긴다.
+- 법령 연결은 `data/sources` 코퍼스를 기준일(`as_of`) 시행 판본으로 대조한다(시행 전·폐지 판본은 `in_force:false`, 근거로 쓰지 않음). 자동결제 조항은 근거 자료가 없어 연결하지 않는다고 밝힌다.
+- 할부 항변: 카드 할부·20만 원 이상·남은 할부금·법정 사유(제16조 제1항 각 호)를 모두 확인해야 `eligible:"confirmed"`. 사유를 모르면 `needs_info`.
+
+### D. 여러 이용권 + 개인 일정 통합 (`app/v15/portfolio.py`)
+
+| 엔드포인트 | 요청 | 응답 |
+|---|---|---|
+| `POST /api/portfolio` | `{as_of?, calendar_events?: [{title,start,end}], availability?: [{weekday, slots, confirmed}], save?}` | `{items(우선순위), recommendations, hidden_recommendations, confirmed_patterns, calendar{events_read, written_to_calendar:false}, changed, changed_fields}` |
+| `GET /api/portfolio` | — | 저장된 마지막 계산(없으면 일정 입력 없이 계산) |
+
+- 만료 위험 우선순위 → 확인된 가용 시간·Calendar 일정과 비교한 소진 가능성(`feasibility`), 마감일과 겹치는 개인 일정(`schedule_conflicts`), 대안 4종(`pause`·`extension`·`transfer`·`refund`) 비교. 외부 Calendar에 일정을 쓰지 않는다.
+
+### E. 상대방 답변 기반 후속 관리 (`app/v15/replies.py`)
+
+| 엔드포인트 | 요청 | 응답 |
+|---|---|---|
+| `POST /api/replies/threads` | `{thread_id, case_id?|pass_id?|goal_id?}` | 스레드↔사건 연결(409 `thread_already_linked`) |
+| `GET /api/replies/threads/{thread_id}` | — | 연결 정보(404 `thread_not_linked`) |
+| `POST /api/replies` | `{message_id, thread_id?, case_id?, sender?, authentication_results?, text, source_trust?:"user_confirmed"}` | 답변 평가: `classification`(no_reply·full_accept·partial_accept·rejection·deadline_change·unclear), `extracted`, `comparison`, `trusted`, `status`, `warnings`. 같은 `message_id`는 `duplicate:true` |
+| `GET /api/replies?case_id=` · `GET /api/replies/{message_id}` | — | 목록·단건 |
+| `POST /api/replies/{message_id}/confirm` | `{confirm, amount?, new_date?}` | 사용자 확인 뒤에만 반영. 일부 지급 약속은 `reply_settlement`(기준 금액 유지), 기한 변경은 H9 예정일 변경. 출처 미확인 409 `untrusted_source` |
+| `POST /api/cases/{id}/followup-request` | — | 남은 금액 기준 후속 요청서를 **승인 대기 초안**으로만 준비(`outbox_written:false`) |
+| `GET /api/cases/{id}/settlement` | — | 재계획 기준: `target_amount`·`received_amount`·`remaining_amount`·`promised_amount` |
+| `GET /api/replies/connector-status` | — | Google 토큰 만료·철회 시 `needs_reauth:true` + `reconnect_url:"/api/connectors/google/connect"` |
+
+### F. 사용자 피드백 개인화 (`app/v15/feedback.py`)
+
+| 엔드포인트 | 요청 | 응답 |
+|---|---|---|
+| `POST /api/recommendations/feedback` | `{recommendation_id, pass_id, kind?, action: accepted|rejected|edited, edited_value?, note?}` | 이력 저장. 거절 1회 7일 → 2회 연속 30일 → 3회 이상 조건 변경까지 숨김 |
+| `GET /api/recommendations/feedback` · `/{id}` | — | 요약·단건 |
+| `GET /api/personalization` · `PUT /api/personalization` | `{enabled}` | 개인화 중단·복구(중단 시 기억·선호를 추천에 쓰지 않음) |
+
+- 기억 수정·삭제는 기존 `/api/memories` 그대로이며 삭제 즉시 빠진다. 피드백·수정값을 기억으로 자동 학습하지 않는다. 현재 확인된 사실(해결 기록)이 과거 확인 선호보다 먼저다.
+
+### G. 월간 돈 약속 리포트 (`app/v15/monthly_report.py`, `app/reports/monthly_pdf.py`)
+
+| 엔드포인트 | 요청 | 응답 |
+|---|---|---|
+| `POST /api/reports/monthly/generate` | `{month?: "YYYY-MM", as_of?}` | 201 월간 리포트(저장 doc `monthly_report:{month}`) · 422 `invalid_month` |
+| `GET /api/reports/monthly` | — | `{items:[{month, totals, generated_at, as_of}], count}` |
+| `GET /api/reports/monthly/{month}` | — | 저장된 리포트(없으면 만들어 저장) |
+| `GET /api/reports/monthly/{month}/pdf` | — | `200 application/pdf` (`ttedon-monthly-{month}.pdf`, `Cache-Control: no-store`) |
+
+- `totals`는 `{expected, actual, prevented_potential}`로 **합산하지 않는다**. `actual`은 사용자가 확인한 입금(H9 부분·완료 이력, 증빙 확인 차용 상환)만 중복 없이, `expected`는 아직 받지 못한 기준 금액, `prevented_potential`은 예방 관리 알림이 있었던 만료 위험 이용권의 추정 금액(`confirmed:false`).
+
+### H. 중고 이용권 양수 검토 (`app/v15/transfer_review.py`)
+
+| 엔드포인트 | 요청 | 응답 |
+|---|---|---|
+| `POST /api/transfer-reviews` | `{pass_id? | payload{...}, seller_name?, seller_is_contract_member?, business_consent_confirmed?, as_of?}` | 201 읽기 전용 검토(`read_only:true`, `actions_performed:[]`): `transferability`, `remaining`, `transfer_fee`, `business_status`, `contract_succession`, `additional_checks`, `warnings`, `roadmap` |
+| `GET /api/transfer-reviews` · `/{id}` | — | 목록·단건 |
+
+- 양도·결제·송금·계약 변경을 하지 않는다. 사업자 상태는 기존 `bizstatus` 조회기(가짜 명부/국세청)를 쓴다. 시세 비교·가족 관리는 로드맵(`available:false`).
+
+## RC3 단일화 — #101 `/api/award/*` 호환 별칭과 canonical `/api/*`(v15) (2026-12-22)
+
+`#101`(`app/award/*`)과 `#104`(B~H, `app/v15/*`)에 겹치던 판단·저장 로직을 **`app/v15/` 단일 규칙**으로 합치고 `/api/award/*`는 호환 어댑터로 남겼다. 응답 모양·기존 테스트는 그대로다(자세한 계약 비교표는 `docs/pm/UI_API_CONTRACT_V15.md` §16).
+
+| 영역 | canonical (`app/v15/*` 저장 문서) | 호환 별칭 (`app/award/*` 어댑터) |
+|---|---|---|
+| 계약 검토·불리 표시 | `contract_ops.analyze_clauses` | `GET /api/award/passes/{id}/contract-review` (`contract_terms.py`) |
+| 행동 기한 | `contract_ops.action_deadlines` | `GET /api/award/passes/{id}/deadlines`·`/deadline-impact` (`deadlines.py`) |
+| 포트폴리오 | `portfolio.analyze` (`portfolio_state`) | `GET /api/award/pass-portfolio` (`portfolio.py`) |
+| 답변 후속 | `replies.*` (`gmail_thread_link`·`counterparty_reply`·`reply_settlement`) | `/api/award/gmail/*` (`replies.py`) |
+| 피드백·개인화 | `feedback.*` (`recommendation_feedback`·`personalization_setting`) | `/api/award/feedback`·`/personalization`·`/passes/{id}/recommendations` (`feedback.py`) |
+| 월간 리포트 | `monthly_report.*` (`monthly_report`) | `GET /api/award/result-report` (`result_report.py`) |
+| 양수 검토 | `transfer_review.review` (`transfer_review`) | `GET /api/award/passes/{id}/transfer-review` (`scope.py`) |
+
+- 더 이상 쓰지 않는 #101 단독 저장 문서: `award_feedback`·`award_personalization`·`award_gmail_link`·`award_gmail_reply`.
+- 회귀: `backend/tests/test_v15_unification_rc3.py` (같은 저장소·집계 1회·초안 1건·알림 미생성 확인).
+- 승인 만료·재검증은 `#106` 계약(`Draft.verified_at`, 409 `approval_expired`, `POST /api/drafts/{id}/reverify`, 409 `stale`의 `reverify_issues`)을 따른다.

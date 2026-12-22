@@ -129,6 +129,11 @@ def send_notification(
         "results": [],
     }
     subs = nstore.list_push_subscriptions(store)
+    at = at or now()
+    expired = nstore.cleanup_expired_subscriptions(store, now_epoch_s=at.timestamp())
+    base["pruned_expired"] = expired
+    if expired:
+        subs = nstore.list_push_subscriptions(store)
     if not subs:
         return {**base, "fallback": "in_app", "reason": "no_subscription"}
     vapid = vapid_config(settings)
@@ -139,13 +144,21 @@ def send_notification(
     sent = failed = 0
     results = []
     for sub in subs:
+        attempts = 0
         try:
             check_push_endpoint(str(sub.get("endpoint", "")))
         except PushEndpointRejected as e:
             # 정책 이전에 저장된 구독이라도 내부 주소로는 보내지 않는다
             res = {"ok": False, "status_code": None, "error": f"endpoint_rejected:{e}"}
         else:
-            res = transport.send(sub, payload, vapid)
+            # 일시적 실패(네트워크·5xx)는 한 번만 다시 보낸다. 404/410은 바로 정리한다
+            for _attempt in range(2):
+                res = transport.send(sub, payload, vapid)
+                attempts += 1
+                status_code = res.get("status_code")
+                retryable = not res.get("ok") and (status_code is None or int(status_code) >= 500)
+                if not retryable:
+                    break
         ok = bool(res.get("ok"))
         results.append(
             {
@@ -153,6 +166,7 @@ def send_notification(
                 "ok": ok,
                 "status_code": res.get("status_code"),
                 "error": res.get("error"),
+                "attempts": attempts,
             }
         )
         if ok:
@@ -161,7 +175,6 @@ def send_notification(
             failed += 1
             if res.get("status_code") in (404, 410):
                 nstore.delete_push_subscription(store, str(sub.get("subscription_id")))
-    at = at or now()
     day = at.astimezone(KST).date()
     with store.lock:
         store.put_doc(

@@ -1,0 +1,130 @@
+{
+  "tag": "yr-live-all",
+  "git_sha": "38ff47e51b432add1fcb011d7eea533d11f25971",
+  "run_at": "2026-12-22T02:16:03+00:00",
+  "split": "all",
+  "n_questions": 40,
+  "configs": {
+    "bm25": {
+      "status": "measured",
+      "index": "bm25 index",
+      "hit@1": 0.4333,
+      "hit@3": 0.6667,
+      "hit@5": 0.7,
+      "mrr@5": 0.5528,
+      "citation_match@3": 0.9667,
+      "no_evidence_wrong_return_rate": 0.8333,
+      "latency_ms_p50": 0.35,
+      "latency_ms_p95": 0.5,
+      "n_scored": 30,
+      "embedding_tokens_index": 0,
+      "embedding_tokens_total": 0,
+      "estimated_cost_usd": 0.0,
+      "misses": [
+        "RQ-P08",
+        "RQ-P16",
+        "RQ-L01",
+        "RQ-L07",
+        "RQ-L08",
+        "RQ-L09",
+        "RQ-L10",
+        "RQ-L13",
+        "RQ-L14"
+      ]
+    },
+    "dense_small": {
+      "status": "measured",
+      "index": "text-embedding-3-small index",
+      "hit@1": 0.4333,
+      "hit@3": 0.7333,
+      "hit@5": 0.8333,
+      "mrr@5": 0.5661,
+      "citation_match@3": 0.9333,
+      "no_evidence_wrong_return_rate": 1.0,
+      "latency_ms_p50": 633.2,
+      "latency_ms_p95": 951.26,
+      "n_scored": 30,
+      "embedding_tokens_index": 19430,
+      "embedding_tokens_total": 20807,
+      "estimated_cost_usd": 0.000416,
+      "misses": [
+        "RQ-P08",
+        "RQ-P11",
+        "RQ-L01",
+        "RQ-L02",
+        "RQ-L09"
+      ]
+    },
+    "dense_large": {
+      "status": "measured",
+      "index": "text-embedding-3-large index",
+      "hit@1": 0.5,
+      "hit@3": 0.6333,
+      "hit@5": 0.8333,
+      "mrr@5": 0.6006,
+      "citation_match@3": 0.8667,
+      "no_evidence_wrong_return_rate": 1.0,
+      "latency_ms_p50": 373.73,
+      "latency_ms_p95": 512.65,
+      "n_scored": 30,
+      "embedding_tokens_index": 19430,
+      "embedding_tokens_total": 20807,
+      "estimated_cost_usd": 0.002705,
+      "misses": [
+        "RQ-P16",
+        "RQ-L02",
+        "RQ-L03",
+        "RQ-L09",
+        "RQ-L16"
+      ]
+    },
+    "hybrid_small": {
+      "status": "measured",
+      "index": "text-embedding-3-small index",
+      "hit@1": 0.3667,
+      "hit@3": 0.6667,
+      "hit@5": 0.7667,
+      "mrr@5": 0.5217,
+      "citation_match@3": 0.9,
+      "no_evidence_wrong_return_rate": 1.0,
+      "latency_ms_p50": 593.7,
+      "latency_ms_p95": 793.78,
+      "n_scored": 30,
+      "embedding_tokens_index": 19430,
+      "embedding_tokens_total": 20807,
+      "estimated_cost_usd": 0.000416,
+      "misses": [
+        "RQ-P08",
+        "RQ-P16",
+        "RQ-L01",
+        "RQ-L02",
+        "RQ-L08",
+        "RQ-L09",
+        "RQ-L14"
+      ]
+    },
+    "hybrid_large": {
+      "status": "measured",
+      "index": "text-embedding-3-large index",
+      "hit@1": 0.4333,
+      "hit@3": 0.6667,
+      "hit@5": 0.8333,
+      "mrr@5": 0.5717,
+      "citation_match@3": 0.9,
+      "no_evidence_wrong_return_rate": 1.0,
+      "latency_ms_p50": 279.18,
+      "latency_ms_p95": 441.45,
+      "n_scored": 30,
+      "embedding_tokens_index": 19430,
+      "embedding_tokens_total": 20807,
+      "estimated_cost_usd": 0.002705,
+      "misses": [
+        "RQ-P16",
+        "RQ-L01",
+        "RQ-L09",
+        "RQ-L10",
+        "RQ-L14"
+      ]
+    }
+  }
+}

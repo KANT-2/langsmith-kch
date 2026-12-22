@@ -29,5 +29,5 @@ export function lawLine(s: LawStatus | null): string {
   if (s == null) return "상태를 불러오지 못했어요";
   return s.configured
     ? "국가법령정보 API로 최신 조문·시행일을 확인해요. 실패하면 확인해 둔 법령 사본을 쓰고 그렇다고 표시해요"
-    : `API 키가 없어 확인해 둔 법령 사본 ${s.corpus_laws.length}개만 써요`;
+    : `확인해 둔 법령 사본 ${s.corpus_laws.length}개를 써요 · 실시간 조회는 준비 중`;
 }

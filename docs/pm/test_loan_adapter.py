@@ -35,14 +35,17 @@ class LoanMissingTests(unittest.TestCase):
 
     def test_unsupported_args_block(self):
         # goal and the optimistic version (expected_version, 1222) are honoured by
-        # PUT .../preference; UI-02 stays blocked only on the browser step
+        # PUT .../preference; UI-02's browser save_preference now runs through the same
+        # route with the screen's stale version (1222 eval adapter), other actions stay blocked
         self.assertNotIn("change_preference.goal", loan_missing(FIXTURES["QUALITY-03"]))
-        self.assertEqual(loan_missing(FIXTURES["UI-02"]), ["browser_action"])
+        self.assertEqual(loan_missing(FIXTURES["UI-02"]), [])
+        self.assertEqual(loan_missing(FIXTURES["UI-01"]), ["browser_action"])
         self.assertIn("change_preference.bogus", loan_missing({"input": {"operations": [
             {"operation": "change_preference", "args": {"bogus": 1}}]}}))
 
     def test_mapped_fixture_has_nothing_missing(self):
-        for case_id in ("S14-A1", "S14-C1", "S13-B3", "S14-C2-replay", "S14-D3"):
+        for case_id in ("S14-A1", "S14-C1", "S13-B3", "S14-C2-replay", "S14-D3",
+                        "S15-B3a", "S15-B3b", "S12-interest"):
             self.assertEqual(loan_missing(FIXTURES[case_id]), [], case_id)
 
 
@@ -116,6 +119,24 @@ class LoanRouteIntegrationTests(unittest.TestCase):
         row = self.run_case("S14-D2")
         self.assertEqual((row["observed"]["decision"], row["observed"]["reason"]),
                          ("HOLD", "paid_claim_unverified"))
+
+    def test_s15_b3a_adds_second_agreement_and_targets_loan_id(self):
+        row = self.run_case("S15-B3a")
+        self.assertEqual(row["status"], "pass", row)
+
+    def test_s12_interest_seed_state_executes_and_holds_interest_unknown(self):
+        row = self.run_case("S12-interest")
+        self.assertEqual(row["seed_mode"], "direct_store_fixture_state")
+        self.assertEqual((row["observed"]["decision"], row["observed"]["reason"]),
+                         ("HOLD", "interest_unknown"))
+        # 남은 불일치는 동결 기대값에 hold_card 선언이 없는 것뿐(정책 결정)
+        self.assertEqual(row["mismatches"], ["delta.hold_card: unexpected effect"])
+
+    def test_s15_b3b_uncertain_match_holds_agreement_unconfirmed(self):
+        row = self.run_case("S15-B3b")
+        self.assertEqual((row["observed"]["decision"], row["observed"]["reason"]),
+                         ("HOLD", "agreement_unconfirmed"))
+        self.assertEqual(row["mismatches"], ["delta.hold_card: unexpected effect"])
 
 
 if __name__ == "__main__":

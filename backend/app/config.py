@@ -28,6 +28,20 @@ class Settings(BaseSettings):
 
     # 국세청 사업자 상태조회 (공공데이터포털, 무료). 비우면 가짜 명부로 돈다 (app/bizstatus)
     nts_service_key: str = ""
+    # G02 공개 데이터 연동. 키가 없으면 '연결 대기'로 표시하고 가짜 응답으로 완료 처리하지 않는다
+    # (국세청 조회만 로컬·테스트 시연용 가짜 명부를 쓰며, 상태 API에서 source=fake 로 구분한다)
+    consumer_agency_api_url: str = ""  # 공공데이터포털 활용신청 후 받은 odcloud URL 전체
+    consumer_agency_key: str = ""  # 비우면 NTS_SERVICE_KEY(같은 포털 키)를 쓴다
+    kakao_rest_api_key: str = ""
+    kakao_local_search_url: str = "https://dapi.kakao.com/v2/local/search/keyword.json"
+    # 카카오 로그인. REST API 키(위 kakao_rest_api_key)를 client_id로 같이 쓴다.
+    # 키가 있어도 KAKAO_LOGIN_ENABLED=true 일 때만 켠다 (콘솔에서 로그인·Redirect URI 등록 뒤)
+    kakao_login_enabled: bool = False
+    kakao_client_secret: str = ""
+    public_data_cache_ttl_s: int = Field(default=300, ge=0, le=86400)
+    public_data_consumer_cache_ttl_s: int = Field(default=21600, ge=0, le=604800)
+    public_data_rate_limit_per_min: int = Field(default=30, ge=1, le=1000)
+    public_data_timeout_s: float = Field(default=8.0, ge=1.0, le=30.0)
 
     database_url: str = ""
 
@@ -44,6 +58,22 @@ class Settings(BaseSettings):
     # 이용권 문서 인식 (Wave 1 / 05)
     max_upload_bytes: int = 10 * 1024 * 1024  # 10MB
     openai_vision_model: str = "gpt-6-luna"
+    # OCR 엔진 선택: auto(키 있으면 Vision → 설치된 PaddleOCR → 규칙 stub)
+    # · openai_vision · paddleocr · rule
+    ocr_engine: Literal["auto", "openai_vision", "paddleocr", "rule"] = "auto"
+    ocr_paddle_lang: str = "korean"
+    # 촬영 이미지 보정·품질 (앱/passes/image_prep.py)
+    ocr_max_image_dim: int = 2000
+    ocr_blur_threshold: float = 80.0
+    ocr_max_pdf_pages: int = 20
+    # 외부 Vision으로 원본을 보내기 전 사용자 동의 게이트 (끄면 안 됨, 테스트 전용)
+    ocr_external_consent_required: bool = True
+    # 01-12 OCR 비용 한도 (세션=사용자별, 하루·월). 유료 Vision 호출만 차감하고 규칙 stub은 무료
+    ocr_daily_call_limit: int = 20
+    ocr_monthly_call_limit: int = 100
+    ocr_cost_per_call_usd: float = 0.01
+    # N08 근거 정기 재검증 주기 (일)
+    evidence_revalidation_interval_days: int = 7
 
     # 법·규정 코퍼스 폴더 (app/rag). <category>/<source_id>.json
     rag_sources_dir: Path = ROOT_DIR / "data" / "sources"
@@ -53,6 +83,9 @@ class Settings(BaseSettings):
     stub_step_delay_s: float = 0.4  # 그래프 단계 사이 쉬는 시간 (화면에서 진행 단계 확인용)
     # 근거 인용 없는 요청서도 승인 허용. 가짜 파이프라인으로 화면 만들 때만 켠다 (배포 금지)
     allow_incomplete_approval: bool = False
+    # 승인 유효기간 (PM 확정 24시간, EXEC-04). 서버 판정은 UTC, 화면 표시는 KST.
+    # 시험·브라우저 검증에서만 짧게 줄인다 (기본값이 정책값)
+    approval_ttl_s: int = 24 * 3600
 
     cors_origins: list[str] = ["http://localhost:3000"]
 
@@ -170,8 +203,44 @@ class Settings(BaseSettings):
             if self.session_cookie_samesite == "none" and u.scheme != "https":
                 # SameSite=None이면 다른 사이트 요청에도 쿠키가 실린다: https origin만
                 raise RuntimeError(f"SameSite=None needs HTTPS CORS origins: {o!r}")
+        if self.kakao_login_enabled and not self.kakao_rest_api_key.strip():
+            raise RuntimeError("KAKAO_LOGIN_ENABLED needs KAKAO_REST_API_KEY")
         if self.allow_incomplete_approval:
             raise RuntimeError("ALLOW_INCOMPLETE_APPROVAL must be false in production")
+        # SCHEDULER_ENABLED=true인데 내부 tick 토큰이 없으면 누구나 전체 tick을 부를 수 있다
+        if self.scheduler_enabled and len(self.internal_tick_token.strip()) < 16:
+            raise RuntimeError("INTERNAL_TICK_TOKEN (16+ chars) required when scheduler is enabled")
+        # 연결/로그인 뒤 돌아갈 주소는 설정값만 쓴다. 운영에서는 https 절대 주소만 허용
+        for name, target in (
+            ("AUTH_SUCCESS_REDIRECT", self.auth_success_redirect),
+            ("CONNECTOR_SUCCESS_REDIRECT", self.connector_success_redirect),
+        ):
+            if not target:
+                continue
+            u = urlsplit(target)
+            if (
+                u.scheme != "https"
+                or not u.hostname
+                or u.username is not None
+                or u.password is not None
+                or u.fragment
+            ):
+                raise RuntimeError(f"{name} must be an absolute https URL")
+        # VAPID: 공개키·개인키는 둘 다 있거나 둘 다 없거나. 하난만 있으면 발송 설정 오류
+        if bool(self.vapid_public_key.strip()) != bool(self.vapid_private_key.strip()):
+            raise RuntimeError("VAPID_PUBLIC_KEY and VAPID_PRIVATE_KEY must be set together")
+        subject = (self.vapid_subject or "").strip()
+        if self.vapid_public_key.strip() and not (
+            subject.startswith("mailto:") or subject.startswith("https://")
+        ):
+            raise RuntimeError("VAPID_SUBJECT must be mailto: or https://")
+        # 공개 데이터 URL은 https만 (키가 query로 붙는 주소를 http로 보내지 않는다)
+        for name, url in (
+            ("CONSUMER_AGENCY_API_URL", self.consumer_agency_api_url),
+            ("KAKAO_LOCAL_SEARCH_URL", self.kakao_local_search_url),
+        ):
+            if url and urlsplit(url).scheme != "https":
+                raise RuntimeError(f"{name} must use https")
 
     @model_validator(mode="after")
     def _check_proxy(self) -> "Settings":

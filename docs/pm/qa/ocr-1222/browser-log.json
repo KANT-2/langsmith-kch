@@ -1,0 +1,108 @@
+{
+  "scope": "contract OCR flow (stub backend without keys)",
+  "widths": [
+    {
+      "width": 390,
+      "errors": [],
+      "checks": {
+        "camera_input_capture_environment": true,
+        "gallery_input_has_no_capture": true,
+        "camera_accept_image": true,
+        "no_external_consent_checkbox_without_key": true,
+        "capability_note_honest_rule_stub": true,
+        "preview_shown": true,
+        "image_upload_honest_ocr_pending": true,
+        "image_upload_no_fake_fields": true,
+        "image_upload_compare_visible": true,
+        "mobile_tabs_shown": true,
+        "mobile_fields_tab_first": true,
+        "mobile_source_tab_switches": true,
+        "pdf_status_honest_text_layer": true,
+        "pdf_page_count_chip": true,
+        "pii_masked_in_source": true,
+        "clauses_rendered_with_page": true,
+        "uncertain_list_present": true,
+        "uncertain_badge_present": true,
+        "field_focus_highlights_source": true,
+        "bbox_map_present": true,
+        "bbox_active_box": true,
+        "registration_done_ai_manage_start": true,
+        "pass_detail_active": true,
+        "ocr_record_honest_status": true,
+        "edit_history_shown": true,
+        "clauses_bbox_shown": true,
+        "source_text_shown_in_pass": true,
+        "n01_registration_notification": true,
+        "api_ocr_record_measured_false": true,
+        "api_ocr_record_pages_lines_bbox": true,
+        "api_clause_bbox": true,
+        "api_field_evidence": true,
+        "api_edits_recorded": true,
+        "no_horizontal_overflow": true
+      },
+      "pass_id": "pass-590f165cc7"
+    },
+    {
+      "width": 1280,
+      "errors": [],
+      "checks": {
+        "camera_input_capture_environment": true,
+        "gallery_input_has_no_capture": true,
+        "camera_accept_image": true,
+        "no_external_consent_checkbox_without_key": true,
+        "capability_note_honest_rule_stub": true,
+        "preview_shown": true,
+        "image_upload_honest_ocr_pending": true,
+        "image_upload_no_fake_fields": true,
+        "image_upload_compare_visible": true,
+        "desktop_two_columns": true,
+        "pdf_status_honest_text_layer": true,
+        "pdf_page_count_chip": true,
+        "pii_masked_in_source": true,
+        "clauses_rendered_with_page": true,
+        "uncertain_list_present": true,
+        "uncertain_badge_present": true,
+        "field_focus_highlights_source": true,
+        "bbox_map_present": true,
+        "bbox_active_box": true,
+        "registration_done_ai_manage_start": true,
+        "pass_detail_active": true,
+        "ocr_record_honest_status": true,
+        "edit_history_shown": true,
+        "clauses_bbox_shown": true,
+        "source_text_shown_in_pass": true,
+        "n01_registration_notification": true,
+        "api_ocr_record_measured_false": true,
+        "api_ocr_record_pages_lines_bbox": true,
+        "api_clause_bbox": true,
+        "api_field_evidence": true,
+        "api_edits_recorded": true,
+        "no_horizontal_overflow": true
+      },
+      "pass_id": "pass-5f3b74781d"
+    }
+  ],
+  "external_consent_gate": {
+    "consent_checkbox_shown": true,
+    "upload_disabled_before_consent": true,
+    "notice_mentions_external_ai": true,
+    "errors": [],
+    "upload_enabled_after_consent": true
+  },
+  "summary": [
+    {
+      "width": 390,
+      "checks": 34,
+      "failed": [],
+      "console_or_page_errors": 0,
+      "errors": []
+    },
+    {
+      "width": 1280,
+      "checks": 32,
+      "failed": [],
+      "console_or_page_errors": 0,
+      "errors": []
+    }
+  ]
+}
