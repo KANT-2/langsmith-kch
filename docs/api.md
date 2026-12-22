@@ -22,6 +22,7 @@ FIXTURES_DIR=$PWD/tests/fixtures ALLOW_INCOMPLETE_APPROVAL=true uv run uvicorn a
 POST   /api/session  → 201 {"created": true,  "expires_in_s": 86400}  새 세션 (예제 이용권으로 시작)
                      → 200 {"created": false, ...}                    쿠키가 살아 있으면 이어 씀
 DELETE /api/session  → 204  내 세션 데이터 삭제 + 쿠키 삭제
+DELETE /api/account  → 200  로그인한 계정·연결된 모든 데이터 삭제 + 쿠키 삭제 (되돌릴 수 없음, 게스트는 401)
 ```
 
 - 쿠키 `kch_session`은 HttpOnly라 화면 코드에서 읽을 수 없습니다. **모든 fetch에 `credentials: "include"`**, SSE는 `new EventSource(url, { withCredentials: true })`
@@ -181,6 +182,7 @@ GET  /api/outbox · /api/records?case_id= · /api/passes
 | `GET /api/auth/google/callback` | 302 + `kch_session` 쿠키 | `state` 확인 → 코드 교환 → 계정 연결. 게스트 데이터를 계정 기준 세션으로 승계하고 `/api/me`(또는 `AUTH_SUCCESS_REDIRECT`)로 보낸다. `state` 불일치 400 `invalid_state`, provider 오류 502 `oauth_failed` |
 | `POST /api/auth/logout` | 200 `{"logged_out": true}` | 쿠키를 끊는다. 로그인 사용자의 데이터는 계정에 남아 다음 로그인에서 이어진다. 게스트 세션은 삭제 |
 | `GET /api/me` | 200 | `{"authenticated", "user": {user_id,email,name,provider,created_at}|null, "user_id", "email", "name"}`. 게스트도 세션 쿠키가 있으면 200(authenticated=false), 쿠키가 없으면 401 |
+| `DELETE /api/account` | 200 `{"deleted": true, "user_id", "sessions", "oauth_accounts", "revoke_attempted", "tokens_revoked"}` | 로그인한 본인 계정과 연결된 모든 데이터를 실제로 삭제한다(되돌릴 수 없음). 저장된 Google 연결 토큰은 권한 철회(`revoke`)를 먼저 시도하고 성공 여부와 무관하게 본인 소유 세션 전체(`sessions` ON DELETE CASCADE: 이용권·공지·사건·요청서·발송함·기록·문서·기억·연결 토큰)·로그인 토큰 전부·`oauth_accounts`·`users`를 지운 뒤 쿠키를 지운다. 게스트(미로그인)는 401 `login_required` → `DELETE /api/session`을 쓴다. 다른 사용자의 데이터는 건드리지 않는다. 메모리·Postgres 같은 규칙 |
 
 - 미로그인 게스트 쿠키(`kch_session`) 흐름은 기존과 100% 같다
 - `users`·`oauth_accounts`·`sessions.user_id`는 `DATABASE_URL`이 있으면 Postgres에 남는다. 같은 OAuth 신원은 같은 `user_id`·같은 기준 세션으로 이어진다

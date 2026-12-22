@@ -136,11 +136,14 @@ export default function Settings() {
 
     <section aria-labelledby="g-priv"><h2 className="grp" id="g-priv">개인정보</h2>
       <RowLink href="/memory" title="기억하는 것" sub="내가 확인한 기억만 판단에 써요" />
+      <RowLink href="/privacy" title="개인정보처리방침" sub="어떤 정보를 어떻게 다루고 지우는지" />
+      <RowLink href="/terms" title="서비스 이용약관" sub="서비스 범위와 하지 않는 일" />
     </section>
 
     <section aria-labelledby="g-out"><h2 className="grp" id="g-out">계정</h2>
       <RowLink onClick={() => setLeave("logout")} title={data.me?.authenticated ? "로그아웃" : "나가기"} sub={data.me?.authenticated ? "기록은 계정에 그대로 남아요" : "지금까지의 기록을 지우고 처음 화면으로 가요"} />
       <RowLink onClick={() => setLeave("reset")} title={<span className="danger">내 데이터 모두 지우기</span>} sub="지우기 전에 한 번 더 여쭤봐요" />
+      {data.me?.authenticated && <RowLink onClick={() => setLeave("delete-account")} title={<span className="danger">계정 삭제</span>} sub="계정과 연결된 모든 기록·로그인 연결을 서버에서 지워요" />}
     </section>
     <LeaveSheet kind={leave} me={data.me} onClose={() => setLeave(null)} />
 

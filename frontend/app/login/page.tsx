@@ -59,6 +59,12 @@ export default function Login() {
           <Link className="btn text lg-guest" href="/">로그인 없이 둘러보기</Link>
           <p className="lg-legal">로그인할 때는 이름과 이메일만 받아요.<br />로그인하지 않으면 24시간 뒤 기록이 사라져요.</p>
         </div>}
+
+        <p className="lg-legal-links">
+          <Link href="/privacy">개인정보처리방침</Link>
+          <span aria-hidden="true">·</span>
+          <Link href="/terms">서비스 이용약관</Link>
+        </p>
       </main>
     </div>
 
