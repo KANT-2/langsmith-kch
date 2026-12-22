@@ -174,9 +174,35 @@ export type RefundCheck = { case_id: string; pass_id: string; expected_refund_on
 export type RefundReply = "received" | "partial" | "not_received" | "later";
 export type PassDraft = { business?: { name?: string; branch?: string | null }; contract?: { product_name?: string; total_sessions?: number | null; price?: number | null; signed_on?: string; expires_on?: string | null };
   payment?: { method?: Pass["payment"]["method"]; amount?: number; paid_on?: string; installment?: { months: number; paid_count: number; next_billing_on?: string | null } | null }; usage?: { used_sessions?: number | null } };
+export type IntakePageLine = { text: string; bbox: number[] | null; confidence?: number | null; char_start?: number | null; char_end?: number | null };
+export type IntakePage = { page: number; text: string; source?: string; ocr_status?: string | null; engine?: string | null;
+  width?: number | null; height?: number | null; lines?: IntakePageLine[] };
+export type IntakeFieldMeta = { present: boolean; uncertain: boolean; reason: string | null; confidence: number | null; source: string;
+  page: number | null; char_start: number | null; char_end: number | null; bbox: number[] | null };
+export type IntakeFieldEvidence = { field: string; value: unknown; page: number; char_start: number; char_end: number; matched_text: string;
+  bbox: number[] | null; page_width: number | null; page_height: number | null; confidence: number | null };
+export type IntakeQuality = { status?: string; applied?: string[]; exif_rotated?: boolean; resized?: boolean; blur_score?: number; is_blurry?: boolean;
+  possibly_cropped?: boolean; retake_recommended?: boolean; warnings?: string[]; processed_size?: number[]; note?: string };
 export type Intake = { intake_id: string; status: string; filename: string; parser: string; draft: PassDraft; missing_fields: string[]; warnings: string[]; text_preview: string;
-  pages?: { page: number; text: string }[]; page_count?: number | null; page_source?: string; clauses?: { clause_id: string; title: string; text: string; page: number | null; page_known: boolean }[];
-  source_text_masked?: string | null; privacy?: { masked: number; kinds?: string[] } | null; ocr?: { charged: boolean; day_limit: number; month_limit: number } | null };
+  pages?: IntakePage[]; page_count?: number | null; page_source?: string; clauses?: { clause_id: string; title: string; text: string; page: number | null; page_known: boolean; bbox?: number[] | null }[];
+  source_text_masked?: string | null; privacy?: { masked: number; kinds?: string[]; source_stored?: boolean } | null;
+  ocr?: { charged: boolean; day_limit: number; month_limit: number; external?: boolean; consent_external?: boolean; engine?: string; model?: string | null; status?: string; measured?: boolean; real_ocr?: boolean } | null;
+  ocr_status?: string | null; ocr_engine?: string | null; ocr_measured?: boolean; quality?: IntakeQuality | null; quality_warnings?: string[];
+  field_meta?: { [path: string]: IntakeFieldMeta } | null; field_evidence?: IntakeFieldEvidence[] | null; editable?: boolean };
+export type OcrCapability = { ocr_engine_setting: string; parser: string; engine: string; external: boolean; paid: boolean; model: string | null;
+  vision: { model: string; key_configured: boolean; status: string; verified: boolean; live_call: boolean; note: string };
+  paddleocr: { installed: boolean; license: string; lang: string; solution: string; external: boolean };
+  rule_stub: { available: boolean; is_real_ocr: boolean; note: string }; consent_required_for_external: boolean;
+  privacy: { external_payload: string; consent_gate: boolean; mask_before_store: boolean; store_original_file: boolean };
+  limits: { daily: number; monthly: number; cost_per_call_usd: number } };
+export type OcrRecord = { pass_id: string; has_record: boolean; page_count: number | null; page_source: string; pages: IntakePage[];
+  clauses: { clause_id: string; title: string; text: string; page: number | null; page_known: boolean; bbox?: number[] | null }[];
+  field_evidence: IntakeFieldEvidence[]; field_meta: { [path: string]: IntakeFieldMeta }; quality: IntakeQuality | null;
+  ocr: { status?: string; engine?: string; measured?: boolean; verified?: boolean; model?: string | null } | null;
+  edits: { field: string; before: unknown; after: unknown; at?: string; via?: string }[]; revisions: { at: string; via?: string; edits: { field: string; before: unknown; after: unknown }[] }[];
+  source_text_masked?: string | null; privacy?: Record<string, unknown> };
+export type OcrStatusSource = { parser?: string; ocr_status?: string | null; ocr_engine?: string | null; ocr_measured?: boolean; ocr?: { status?: string; measured?: boolean; engine?: string; external?: boolean } | null };
+/** OCR 상태·불확실 필드 도우미는 lib/ocr-compare.ts 에서 내보낸다. */
 export type PendingConfirmation = { confirmation_id: string; action: string; summary: string; requires_confirmation: boolean; status: string; expires_at: string };
 export type AgentReply = { reply: string; intent: string; pending_confirmation: PendingConfirmation | null; blocked: { reason: string; detail: string } | null;
   budget: { requests_used: number; requests_limit: number } };
@@ -222,7 +248,9 @@ export const wave = {
   pass: (id: string, signal?: AbortSignal) => request<Pass>(`/api/passes/${enc(id)}`, { signal }),
   createPass: (body: PassDraft) => request<Pass>("/api/passes", send("POST", body)),
   patchPass: (id: string, body: PassDraft, expected_version: number) => request<Pass>(`/api/passes/${enc(id)}`, send("PATCH", { ...body, expected_version })),
-  upload: (file: File) => { const form = new FormData(); form.append("file", file); return request<Intake>("/api/passes/intake/uploads", { method: "POST", body: form }); },
+  upload: (file: File, opts: { consentExternal?: boolean } = {}) => { const form = new FormData(); form.append("file", file);
+    if (opts.consentExternal) form.append("consent_external", "true");
+    return request<Intake>("/api/passes/intake/uploads", { method: "POST", body: form }); },
   confirmIntake: (id: string, body: PassDraft) => request<Pass>(`/api/passes/intake/${enc(id)}/confirm`, send("POST", body)),
   chat: (message: string, channel: "text" | "voice" = "text") => request<AgentReply>("/api/agent/chat", send("POST", { message, channel })),
   voiceBriefing: () => request<VoiceBriefing>("/api/voice/briefing", send("POST", { scope: "today", focus: "full", include_audio: true, response_format: "json" })),
@@ -297,6 +325,8 @@ export type ApprovalBundle = { bundle_id: string; kind: string; goal_id: string 
   drafts: { draft_id: string; case_id: string; route: string; title: string; status: string; missing_info: string[]; ready: boolean }[];
   approve_individually_only: boolean; review_note: string };
 export const p0b = {
+  capability: (signal?: AbortSignal) => request<OcrCapability>("/api/ocr/capability", { signal }),
+  ocrRecord: (passId: string, signal?: AbortSignal) => request<OcrRecord>(`/api/passes/${enc(passId)}/ocr-record`, { signal }),
   pairs: (signal?: AbortSignal) => request<DecisionPairs>("/api/decision-lab/pairs", { signal }),
   impact: (signal?: AbortSignal) => request<ImpactSummary>("/api/impact/summary", { signal }),
   evidenceStatus: (signal?: AbortSignal) => request<EvidenceStatus>("/api/evidence/status", { signal }),

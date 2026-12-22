@@ -325,11 +325,14 @@ def test_drive_files_and_import_into_intake(client):
     assert saved["business"]["name"] == "A필라테스"
     assert saved["contract"]["total_sessions"] == 40
 
-    # 특정 파일 지정
+    # 특정 파일 지정: 사진(PNG)은 규칙 stub이 실제 OCR 성공으로 처리하지 않는다
+    # (정직하게 ocr_pending)
     receipt = client.post("/api/connectors/drive/import", json={"file_id": "drv-receipt-c"})
     assert receipt.status_code == 201, receipt.text
-    assert receipt.json()["draft"]["business"]["name"] == "C요가"
     assert receipt.json()["content_type"] == "image/png"
+    assert receipt.json()["ocr_status"] == "ocr_pending" and receipt.json()["ocr_measured"] is False
+    assert receipt.json()["draft"] == {}
+    assert any("실제 OCR 엔진이 실행되지 않아" in w for w in receipt.json()["warnings"])
 
     missing = client.post("/api/connectors/drive/import", json={"file_id": "drv-nope"})
     assert missing.status_code == 404 and missing.json()["error"] == "file_not_found"

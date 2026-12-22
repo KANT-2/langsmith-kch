@@ -54,6 +54,16 @@ class Settings(BaseSettings):
     # 이용권 문서 인식 (Wave 1 / 05)
     max_upload_bytes: int = 10 * 1024 * 1024  # 10MB
     openai_vision_model: str = "gpt-6-luna"
+    # OCR 엔진 선택: auto(키 있으면 Vision → 설치된 PaddleOCR → 규칙 stub)
+    # · openai_vision · paddleocr · rule
+    ocr_engine: Literal["auto", "openai_vision", "paddleocr", "rule"] = "auto"
+    ocr_paddle_lang: str = "korean"
+    # 촬영 이미지 보정·품질 (앱/passes/image_prep.py)
+    ocr_max_image_dim: int = 2000
+    ocr_blur_threshold: float = 80.0
+    ocr_max_pdf_pages: int = 20
+    # 외부 Vision으로 원본을 보내기 전 사용자 동의 게이트 (끄면 안 됨, 테스트 전용)
+    ocr_external_consent_required: bool = True
     # 01-12 OCR 비용 한도 (세션=사용자별, 하루·월). 유료 Vision 호출만 차감하고 규칙 stub은 무료
     ocr_daily_call_limit: int = 20
     ocr_monthly_call_limit: int = 100
