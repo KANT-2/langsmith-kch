@@ -34,7 +34,13 @@ def traced(name, case_id, trace, fn, config):
 
     with tracing_context(enabled=True):
         with ls_trace(name, inputs={"case_id": case_id}) as run:
-            out = fn(config)
+            try:
+                out = fn(config)
+            except Exception as exc:
+                # The failed run still exists in LangSmith: keep its id on the error so the
+                # row is reported (and verified as a failed run) instead of silently dropped.
+                exc.langsmith_run_id = str(run.id)
+                raise
             return out, str(run.id)
 
 
