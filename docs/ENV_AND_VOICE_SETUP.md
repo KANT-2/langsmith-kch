@@ -399,7 +399,7 @@ if (-not (Test-Path -LiteralPath $Example)) {
 | 실측대기 | **`VOICE_LOCAL_DEVICE=cuda`(GPU float16)** | CPU int8만 실측 | NVIDIA CUDA+torch PC에서 `voice_local_check.py` |
 | 미연결 | **Silero VAD 게이트는 WAV만** | 12-22 후속으로 `/api/voice/transcribe` stt 앞 게이트 배선 완료(`VOICE_VAD_GATE=auto`). 브라우저 녹음 webm·ogg·mp4·mp3는 그대로 통과(whisper `vad_filter=True`) | 시간이 되면 변환(av) 후 게이트 적용 검토 |
 | 미연결 | **OpenVoice V2 실제 변환** | `OpenVoiceAdapter`·동의 게이트 구현(Mock 테스트만), API·Provider·Streaming 호출부 없음 | 직접 녹음/라이선스 기준 음성 + `.consent.json` + `checkpoints_v2/converter` 확보 후 후처리 경로 연결 |
-| BLOCKED | **음성 대화 GPT-6 Luna 실제 호출·LangSmith Run ID** | 12-22 후속으로 경로 배선 완료(`VOICE_LLM_ENABLED=auto`). 가짜 runnable로 정책·컨텍스트·history·반복 방지·V5-13·폴백 전수 테스트(새 테스트 33건+) | 유료 `OPENAI_API_KEY` 확보 후 LIVE 실행 명령으로 Run ID 기록(보고서 §5) |
+| BLOCKED | **음성 대화 GPT-6 Luna 실제 호출·LangSmith Run ID** | 12-22 후속으로 경로 배선 완료(`VOICE_LLM_ENABLED=auto`). 가짜 runnable로 정책·컨텍스트·history·반복 방지·V5-13·폴백 전수 테스트(신규 53건(이 중 Luna 26건)) | 유료 `OPENAI_API_KEY` 확보 후 LIVE 실행 명령으로 Run ID 기록(보고서 §5) |
 | 미연결 | `MELO_CACHE_DIR`(MeloTTS 캐시 위치) | 스크립트가 지정하지만 MeloTTS는 HF 캐시(`HF_HOME`/`HUGGINGFACE_HUB_CACHE`)를 씀 | 오프라인 재사용이 필요하면 `HF_HOME` 고정으로 안내(코드 변경 아님) |
 | 미연결 | `ANTHROPIC_API_KEY` | 제품 코드는 OpenAI만 사용(스크립트 정리 목록·허용목록에만 이름) | 필요 없음(템플릿에 `미연결` 표기) |
 | 미연결 | `LANGCHAIN_*` SDK 별칭 | 코드는 `LANGSMITH_*`만 읽음 | SDK가 직접 읽는 이름이 필요하면 같은 값으로(주석 예시) |
