@@ -3,9 +3,13 @@
 1. gpt-6-luna는 temperature=0을 400으로 거절한다 → 제품이 보내는 요청에 넣지 않는다
 2. 교차 검토 한도(18번·20,000)가 세 역할의 정상 호출보다 작았다 → 전용 한도
 3. draft_request의 경로 이름이 도구 설명에 없어 모델이 지어내면 검토 전체가 죽었다
+4. 답변 길이 512에 약관 보고가 끊겨 메인이 같은 역할을 다시 불렀고, 위임 3번을 다 썼다
+5. 공지에 없는 연도를 모델이 지어냈다 (12월 15일 → 1212-12-15)
 """
 
+import asyncio
 import json
+from datetime import date
 
 import pytest
 from langchain_core.messages import AIMessage
@@ -150,3 +154,66 @@ def test_draft_request_tells_the_model_the_valid_routes():
     assert tool.invoke({"route": "card_company"})["route"] == "card_company"
     with pytest.raises(ValueError):
         tool.invoke({"route": "card"})
+
+
+def test_repeated_role_still_leaves_room_for_the_writer():
+    """12/22 두 번째 실제 실행: 끊긴 약관 보고 때문에 rules_researcher를 두 번 불렀다."""
+    responses = _live_like_review()
+    again = [
+        _task("rules_researcher", "t2b"),
+        _calls("g", ("search_rules", {"query": "할부 지급거절"})),
+        _ai("근거 재확인"),
+    ]
+    agent = main_agent.build_main_agent(
+        RecordingModel(responses=responses[:8] + again + responses[8:]),
+        _store(),
+        "pass-a",
+        searcher=FakeSearcher(),
+    )
+    out = main_agent.run_main_agent(agent, "검토해 주세요")
+    assert out["failure"] is None and out["delegations"] == 4
+
+
+def test_review_output_limit_reaches_the_request_and_personal_keeps_512():
+    from app.agents.personal_budget import bounded_model
+
+    model = main_agent.make_main_model(KEY, MODEL)
+    review = bounded_model(model, main_agent.review_budget())
+    assert review.max_tokens == main_agent.REVIEW_MAX_OUTPUT_TOKENS == 2048
+    assert bounded_model(model, ExecutionBudget()).max_tokens == 512
+
+
+def test_review_reserves_the_larger_output_before_sending():
+    small, large = ExecutionBudget(max_calls=48, max_tokens=60_000), main_agent.review_budget()
+    peaks = []
+    for budget in (small, large):
+        seen, reserve = [], budget.reserve
+        budget.reserve = lambda n=0, r=reserve, s=seen: (s.append(n), r(n))[1]
+        assert _run(budget)[0]["failure"] is None
+        peaks.append(seen[0])
+    assert peaks[1] - peaks[0] == 2048 - 512
+
+
+@pytest.mark.parametrize(
+    ("body", "answered", "expected"),
+    [
+        ("12월 15일부로 운영을 종료합니다.", date(1212, 12, 15), None),
+        ("12월 15일부로 운영을 종료합니다.", date(2024, 12, 15), None),
+        ("2026년 12월 15일부로 운영을 종료합니다.", date(2026, 12, 15), date(2026, 12, 15)),
+        ("26.12.15부로 운영을 종료합니다.", date(2026, 12, 15), date(2026, 12, 15)),
+        ("2026년 12월 20일 접수 후 1월 5일 운영을 종료합니다.", date(2027, 1, 5), date(2027, 1, 5)),
+    ],
+)
+def test_ai_classifier_drops_years_the_notice_does_not_state(body, answered, expected):
+    class Model:
+        async def ainvoke(self, *_args, **_kwargs):
+            return {
+                "notice_type": "closure",
+                "effective_on": answered,
+                "is_official": True,
+                "evidence_quote": "운영을 종료합니다.",
+            }
+
+    cls, by = asyncio.run(classify.LLMClassifier(Model())(body))
+    assert by == classify.ClassifiedBy.AI
+    assert cls.effective_on == expected

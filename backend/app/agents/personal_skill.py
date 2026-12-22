@@ -103,7 +103,7 @@ def _final_request_meter(budget, reservation, schema_tokens):
     """
     from langchain_core.callbacks import BaseCallbackHandler
 
-    from .personal_budget import token_upper_bound, tool_schema_upper_bound
+    from .personal_budget import output_limit, token_upper_bound, tool_schema_upper_bound
 
     class PersonalRequestMeter(BaseCallbackHandler):
         raise_error = True  # a refused reservation must stop the request
@@ -123,7 +123,8 @@ def _final_request_meter(budget, reservation, schema_tokens):
             params = kwargs.get("invocation_params") or {}
             tools = params.get("tools") or params.get("functions") or []
             sent_tools = tool_schema_upper_bound(tools) if tools else 0
-            ceiling = token_upper_bound(messages[0]) + max(schema_tokens, sent_tools) + 512
+            ceiling = token_upper_bound(messages[0]) + max(schema_tokens, sent_tools)
+            ceiling += output_limit(budget)
             budget.extend(reservation, ceiling)
 
         def on_llm_start(self, serialized, prompts, **kwargs):
@@ -170,10 +171,12 @@ def budget_middleware(budget):
         if request.system_message is not None:
             messages.insert(0, request.system_message)
         from .personal_budget import bounded_model as limit_model
-        from .personal_budget import token_upper_bound, tool_schema_upper_bound
+        from .personal_budget import output_limit, token_upper_bound, tool_schema_upper_bound
 
         schema_tokens = tool_schema_upper_bound(request.tools)
-        reservation = budget.reserve(token_upper_bound(messages) + schema_tokens + 512)
+        reservation = budget.reserve(
+            token_upper_bound(messages) + schema_tokens + output_limit(budget)
+        )
         meter = _final_request_meter(budget, reservation, schema_tokens)
         bounded = _with_meter(limit_model(model, budget), meter)
         try:

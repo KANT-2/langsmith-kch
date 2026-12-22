@@ -413,6 +413,24 @@ def quote_in_body(quote: str, body: str) -> bool:
     return bool(q) and q in _squash(body)
 
 
+_BODY_YEAR = re.compile(r"(?<!\d)(20\d{2})\s*[년.\-/]")
+
+
+def drop_guessed_dates(cls: NoticeClassification, body: str) -> NoticeClassification:
+    """공지에 없는 연도를 모델이 지어낸 날짜는 버린다 ('12월 15일' → 1212-12-15, 12/22 실제 실행).
+
+    규칙 분류처럼 연도를 추측하지 않는다. 해를 넘기는 기간이 있어 적힌 연도의 다음 해까지는 둔다.
+    """
+    years = {int(y) for y in _BODY_YEAR.findall(body)} | {d.year for d in explicit_dates(body)}
+
+    def keep(value: date | None) -> date | None:
+        return value if value and any(0 <= value.year - y <= 1 for y in years) else None
+
+    return cls.model_copy(
+        update={"effective_on": keep(cls.effective_on), "ends_on": keep(cls.ends_on)}
+    )
+
+
 class LLMClassifier:
     """runnable: 메시지 목록 → NoticeClassification(또는 dict). 테스트는 가짜 runnable."""
 
@@ -430,7 +448,7 @@ class LLMClassifier:
                 raise ValueError("근거 문장이 공지 원문에 없음")
             if not quote_supports(cls):
                 raise ValueError("근거 문장에 분류 종류의 낱말이 없음")
-            return cls, ClassifiedBy.AI
+            return drop_guessed_dates(cls, body), ClassifiedBy.AI
         except Exception as e:  # 모델 오류·형식 오류·근거 불일치 → 규칙으로 (판단은 멈추지 않음)
             log.warning("AI 분류 실패, 규칙으로 대체: %s", type(e).__name__)
             return classify_rules(body), ClassifiedBy.RULES_FALLBACK

@@ -27,17 +27,26 @@ from .tracing import trace_config
 # Personal 기본값(12번·20,000)은 그대로다. 넘으면 지금처럼 HOLD(execution_failed).
 REVIEW_MAX_CALLS = 48
 REVIEW_MAX_TOKENS = 60_000
+# 512(기본값)는 생각 토큰까지 포함한 길이라 약관 보고가 중간에 끊겼고, 메인이 같은 역할을 다시
+# 불러 위임 3번을 다 썼다 (12/22 실제 실행). 위임은 역할마다 1번 + 되묻기 2번까지 준다.
+REVIEW_MAX_OUTPUT_TOKENS = 2048
+REVIEW_MAX_DELEGATIONS = 5
 
 
 def review_budget() -> ExecutionBudget:
     """메인 + 하위 3역할 교차 검토 1회의 예산. 시간 상한(90초)은 기본값을 쓴다."""
-    return ExecutionBudget(max_calls=REVIEW_MAX_CALLS, max_tokens=REVIEW_MAX_TOKENS)
+    return ExecutionBudget(
+        max_calls=REVIEW_MAX_CALLS,
+        max_tokens=REVIEW_MAX_TOKENS,
+        max_output_tokens=REVIEW_MAX_OUTPUT_TOKENS,
+    )
 
 
 MAIN_PROMPT = (
     "You are the main agent for a Korean prepaid-pass assistant. Read only verified server "
     "facts through your tools, delegate to the three subagents (contract_checker, "
     "rules_researcher, request_writer) with the task tool, and summarize their findings. "
+    "Delegate to every subagent once; ask one again only if its result is unusable. "
     "Never send, submit, approve, pay or write anything; the host owns approval and sending. "
     "Never invent amounts, dates, clauses or decisions."
 )
@@ -67,12 +76,13 @@ ROLE_PROMPTS: dict[str, str] = {
         "You only read the verified contract, payment, usage, preference, profile and "
         "confirmed-memory facts with your tools. Report exact values you read; if a value "
         "is missing, say it is unknown. Call each tool at most once, all in one turn. "
-        "Never decide, write or send anything."
+        "Keep the report under 10 short lines. Never decide, write or send anything."
     ),
     "rules_researcher": (
         "You only search and read legal/standard-term sources with search_rules and "
         "read_source. Search at most twice, then read the few most relevant articles in "
-        "one turn. Quote source text verbatim with its article id. Never invent a "
+        "one turn. Quote only the key sentence of each article, verbatim, with its article "
+        "id, and keep the report under 10 short lines. Never invent a "
         "citation and never send or write anything."
     ),
     "request_writer": (
@@ -143,7 +153,7 @@ def build_main_agent(
     searcher: Any = None,
     case_id: str | None = None,
     budget: ExecutionBudget | None = None,
-    max_delegations: int = 3,
+    max_delegations: int = REVIEW_MAX_DELEGATIONS,
     tools: list | None = None,
     settings: Any = None,
 ):
