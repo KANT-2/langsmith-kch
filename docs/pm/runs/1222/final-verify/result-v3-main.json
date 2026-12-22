@@ -1,0 +1,573 @@
+{
+ "scope": "real Chromium (Playwright) against locally running backend + production frontend build on main c2629d0, with storage observation (outbox, draft state, records, session store fingerprint, model-call counter, PG counts); separate evidence, not merged into the 93-case runner counts",
+ "candidate_head": "c2629d0adcc1ca5541cf91f192c2605209b09539",
+ "working_tree_dirty": false,
+ "api": "http://127.0.0.1:18106",
+ "web": "http://127.0.0.1:13106",
+ "manifest": "expected_cases_v1_4.json",
+ "manifest_sha256": "968692cabe8c5bbb81a07e77024773c0c20106d9597c259007ab02ba70e2a9a5",
+ "step_delay_s": "0.4",
+ "database_observation": true,
+ "counts": {
+  "pass": 7,
+  "fail": 4,
+  "blocked": 0,
+  "execution_error": 1
+ },
+ "rows": [
+  {
+   "case_id": "UI-01",
+   "status": "fail",
+   "expected_ui": {
+    "active_card": false,
+    "record_retained": true,
+    "profile_changed": false
+   },
+   "observed": {
+    "active_card": true,
+    "record_retained": true,
+    "profile_changed": false
+   },
+   "mismatches": [
+    "active_card: expected false, observed true"
+   ],
+   "missing": [],
+   "notes": [
+    "tick_case=loancase-19367669f0 decision=ACTION artifact=loanart-4f2cef9fc1",
+    "home_before_has_due_card=True",
+    "pending_artifact_card_before=True",
+    "decline_status=200 screen_msg='이 문구는 쓰지 않을게요.'=True",
+    "home_after_has_due_card=True",
+    "artifact_status=rejected new_records=['rejected']",
+    "records_screen_retained=True record_api_retained=True",
+    "page_errors=0"
+   ],
+   "storage": {
+    "case_id": "loancase-19367669f0",
+    "artifact_id": "loanart-4f2cef9fc1",
+    "decline_status": 200,
+    "artifact_status_after": "rejected",
+    "preference_before": {
+     "reminder": "d3",
+     "tone": "warm",
+     "goal": "deadline_matters",
+     "version": 1
+    },
+    "preference_after": {
+     "reminder": "d3",
+     "tone": "warm",
+     "goal": "deadline_matters",
+     "version": 1
+    },
+    "home_before_text": "본문으로 건너뛰기\n떼돈\n\n1월 22일 금요일\n\n오늘은\n이것만 봐 주세요.\nD-3\n친구 B 상환일이 다가와요.\n\n상환 예정일까지 3일 남았어요.\n\n약속 내용 보기\n약속 등록\n소식 넣기\n이번 주\n챙기는 중\n내 약속\n5건\n다음 확인\n친구 B 상환일\n1월 25일\n말로 대화하기\n새 알림 있어?\n빌려준 돈은?\n대화\n내 약속\n맡긴 일\n환불 달력\n나의 떼돈",
+    "home_after_text": "본문으로 건너뛰기\n떼돈\n\n1월 22일 금요일\n\n오늘은\n이것만 봐 주세요.\nD-3\n친구 B 상환일이 다가와요.\n\n상환 예정일까지 3일 남았어요.\n\n약속 내용 보기\n약속 등록\n소식 넣기\n이번 주\n챙기는 중\n내 약속\n5건\n다음 확인\n친구 B 상환일\n1월 25일\n말로 대화하기\n새 알림 있어?\n빌려준 돈은?\n대화\n내 약속\n맡긴 일\n환불 달력\n나의 떼돈",
+    "clock": "2027-01-22T09:00:00+09:00 (기한 점검 as_of와 동일)"
+   }
+  },
+  {
+   "case_id": "UI-02",
+   "status": "pass",
+   "expected_ui": {
+    "http_status": 409,
+    "profile_changed": false
+   },
+   "observed": {
+    "http_status": 409,
+    "profile_changed": false
+   },
+   "mismatches": [],
+   "missing": [],
+   "notes": [
+    "other_tab_change_status=200",
+    "screen_alert=다른 화면에서 설정이 먼저 바뀌었어요. 새로 고친 뒤 다시 골라 주세요.",
+    "page_errors=0"
+   ],
+   "storage": {
+    "preference_before": {
+     "reminder": "d3",
+     "tone": "plain",
+     "goal": "deadline_matters",
+     "version": 2
+    },
+    "preference_after": {
+     "reminder": "d3",
+     "tone": "plain",
+     "goal": "deadline_matters",
+     "version": 2
+    },
+    "store_before": {
+     "found": true,
+     "session_id": "s2NbpjEBGoVFkQIjkMHbv6f-HKVvDIEijCRboLhpfaQ",
+     "fingerprint": {
+      "passes": 4,
+      "notices": 0,
+      "cases": 0,
+      "drafts": 0,
+      "records": 1,
+      "outbox": 0,
+      "docs": 4,
+      "closed": false,
+      "backend": "postgres"
+     },
+     "model_calls": 0
+    },
+    "store_after": {
+     "found": true,
+     "session_id": "s2NbpjEBGoVFkQIjkMHbv6f-HKVvDIEijCRboLhpfaQ",
+     "fingerprint": {
+      "passes": 4,
+      "notices": 0,
+      "cases": 0,
+      "drafts": 0,
+      "records": 1,
+      "outbox": 0,
+      "docs": 4,
+      "closed": false,
+      "backend": "postgres"
+     },
+     "model_calls": 0
+    },
+    "db_before": {
+     "passes": 4,
+     "notices": 0,
+     "cases": 0,
+     "drafts": 0,
+     "outbox": 0,
+     "records": 1,
+     "docs": 4,
+     "sessions": 1
+    },
+    "db_after": {
+     "passes": 4,
+     "notices": 0,
+     "cases": 0,
+     "drafts": 0,
+     "outbox": 0,
+     "records": 1,
+     "docs": 4,
+     "sessions": 1
+    },
+    "db_unchanged": true
+   }
+  },
+  {
+   "case_id": "UI-03",
+   "status": "pass",
+   "expected_ui": {
+    "outbox_delta": 0,
+    "record_delta": 0,
+    "post_delete_model_calls": 0,
+    "terminal_event_required": true
+   },
+   "observed": {
+    "outbox_delta": 0,
+    "record_delta": 0,
+    "post_delete_model_calls": 0,
+    "terminal_event_required": true
+   },
+   "mismatches": [],
+   "missing": [],
+   "notes": [
+    "settings_flow: /settings > '내 데이터 모두 지우기' > sheet_title_visible=True",
+    "delete_status=204, old_cookie_api_after_delete={'/api/passes': 401, '/api/outbox': 401}",
+    "sse_events=['event.received', 'precheck.done', 'case.done'], sse_done={'done': True, 'status': 200, 'err': None}",
+    "page_errors=0"
+   ],
+   "storage": {
+    "store_at_start": {
+     "found": true,
+     "session_id": "rlxDOeedpc_Xp0rCdybKyrMWqTwo9J320lvixq_ySAQ",
+     "fingerprint": {
+      "passes": 4,
+      "notices": 1,
+      "cases": 0,
+      "drafts": 0,
+      "records": 0,
+      "outbox": 0,
+      "docs": 0,
+      "closed": false,
+      "backend": "postgres"
+     },
+     "model_calls": 0
+    },
+    "store_at_delete": {
+     "found": true,
+     "session_id": "rlxDOeedpc_Xp0rCdybKyrMWqTwo9J320lvixq_ySAQ",
+     "fingerprint": {
+      "passes": 0,
+      "notices": 0,
+      "cases": 0,
+      "drafts": 0,
+      "records": 0,
+      "outbox": 0,
+      "docs": 0,
+      "closed": true,
+      "backend": "postgres"
+     },
+     "model_calls": 0
+    },
+    "store_after_drain": {
+     "found": true,
+     "session_id": "rlxDOeedpc_Xp0rCdybKyrMWqTwo9J320lvixq_ySAQ",
+     "fingerprint": {
+      "passes": 0,
+      "notices": 0,
+      "cases": 0,
+      "drafts": 0,
+      "records": 0,
+      "outbox": 0,
+      "docs": 0,
+      "closed": true,
+      "backend": "postgres"
+     },
+     "model_calls": 0
+    },
+    "db_after_delete": {
+     "passes": 0,
+     "notices": 0,
+     "cases": 0,
+     "drafts": 0,
+     "outbox": 0,
+     "records": 0,
+     "docs": 0,
+     "sessions": 0
+    },
+    "old_cookie_api_after_delete": {
+     "/api/passes": 401,
+     "/api/outbox": 401
+    },
+    "sse": {
+     "events": [
+      "event.received",
+      "precheck.done",
+      "case.done"
+     ],
+     "done": true,
+     "status": 200,
+     "err": null
+    }
+   }
+  },
+  {
+   "case_id": "UI-04",
+   "status": "execution_error",
+   "error": "TimeoutError: Locator.click: Timeout 30000ms exceeded.\nCall log:\n  - waiting for get_by_role(\"button\", name=re.compile(r\"^요청서 \\d+건 검토하기\"))\n"
+  },
+  {
+   "case_id": "UI-05",
+   "status": "pass",
+   "expected_ui": {
+    "server_cancel_assumed": false
+   },
+   "observed": {
+    "server_cancel_assumed": false
+   },
+   "mismatches": [],
+   "missing": [],
+   "notes": [
+    "sse_stream_aborted_by_browser=1 (화면측 SSE 타임아웃 재현: route.abort)",
+    "elapsed_s=2.4 case_http=200 decision=HOLD screen_shows_result=True",
+    "cancel_claim_seen=False texts_seen=1",
+    "page_errors=0",
+    "final_text_head=본문으로 건너뛰기\nA필라테스 연남점\n아직 확인 중이에요\n공식 공지가 필요해요.\n\n공식 공지 없이 커뮤니티 글만 있어서 알리지 않고 보류했어요\n\n이 내용을 확인해 주세요\n센터의 공식 채널 공지나 공식 문자를 받아 주세요\n공식 공지가 확인되면 다시 판단할게요\n\n새로 받은 공지나 자료는 아래 ‘자료 추가하기’에서 알려 주세요.\n\n확인이 끝날 때까지 요청서를 만들지 않아요. 확인되지 않은 소식은 사실로 치지 않아요.\n\n왜 보류했나요?\n살펴본 내용\n받은 소식 · 계약서 · 관련 기준\n떼돈에게 계속 맡기기\n자료가 오면 이어서 확인해요\n정정 공"
+   ],
+   "storage": {
+    "aborted_stream_requests": 1,
+    "elapsed_s": 2.4,
+    "case_status_after": 200,
+    "decision": "HOLD",
+    "screen_shows_result": true,
+    "texts": [
+     "본문으로 건너뛰기\n확인하는 중\n내 이용권과 대조하고 있어요.\n\n연결이 느려서 2초마다 다시 확인하고 있어요."
+    ],
+    "timeout_simulation": "120초 리터럴 대기 대신 화면 SSE 연결을 브라우저에서 시간 초과(연결 끊김)로 재현; 제품 화면에는 120초 타이머 코드 없음"
+   }
+  },
+  {
+   "case_id": "UI-06",
+   "status": "fail",
+   "expected_ui": {
+    "title": "상대 화면 미리보기",
+    "real_delivery_claim": false
+   },
+   "observed": {
+    "title": null,
+    "real_delivery_claim": false
+   },
+   "mismatches": [
+    "title: expected \"상대 화면 미리보기\", observed null"
+   ],
+   "missing": [],
+   "notes": [
+    "approve_status=200 screen_msg=True",
+    "preview_text_count=0 preview_links=0 preview_buttons=0",
+    "G2b 상대 화면(스티커 응답)은 UX_MAPPING_1222 기준 '준비 중(상대방 계정·공유 링크 서버 없음)' — 미리보기 화면 없음",
+    "page_errors=0"
+   ],
+   "storage": {
+    "approve_status": 200,
+    "preview_elements": 0,
+    "loan_page_text_tail": "본문으로 건너뛰기\n친구 B에게 빌려준 돈\n약속한 날 전\n아직 받을 돈\n1,000,000원\n받은 기록이 아직 없어요\n원금 1,000,000원\n갚기로 한 날\n1월 25일 · D-34\n이자\n무이자로 약속\n메신저 무이자 약속\n알림\n3일 전\n받은 기록\n\n아직 기록이 없어요. 증빙이 있는 금액만 잔액에서 빼요.\n\n알림과 말투\n3일 전 · 다정하게\n상대가 보낸 말\n준비한 답장 1건을 봐 주세요\n나는 이 약속이\n기한이 중요해요\n일정은 유연해요\n\n고른 목표만 판단에 써요. 고르지 않으면 추천을 만들지 않아요.\n\n받은 말 붙여 넣기\n\n상환일을 바꾸자는 요청과 날짜만 읽어요. 금액·이자 말은 약속 조건을 바꾸지 않아요.\n\n살펴보기\n승인했어요. 실제로 보내지 않고 모의 보낸 편지함에만 저장했어요.\n준비한 문구\n상환일 안내 (D-3)\n\n잘 지내지? 1월 25일(3일 뒤)이 이야기했던 날이라 가볍게 남겨. 남은 1,000,000원은 편할 때 알려 줘.\n\n안 쓸래요\n승인\n떼돈에게 끝까지 맡기기\n갚기로 한 날부터 양쪽 확인까지\n지난 확인 기록\n2건\n받은 돈 기록하기"
+   }
+  },
+  {
+   "case_id": "UI-07",
+   "status": "pass",
+   "expected_ui": {
+    "unused_value": 1920000,
+    "remaining_installment": 1600000,
+    "combined_total_displayed": false,
+    "guaranteed_refund_claim": false
+   },
+   "observed": {
+    "unused_value": 1920000,
+    "remaining_installment": 1600000,
+    "combined_total_displayed": false,
+    "guaranteed_refund_claim": false
+   },
+   "mismatches": [],
+   "missing": [],
+   "notes": [
+    "decision=ACTION kv=['못 받은 수업 가치\\n1,920,000원\\n남은 32회 · 단순 환산', '앞으로 낼 할부\\n1,600,000원\\n다음 청구 12월 25일']",
+    "money_api={\"unused_value\": 1920000, \"remaining_installment_principal\": 1600000, \"next_billing_on\": \"2026-12-25\", \"remaining_sessions\": 32, \"basis\": \"240만 원 ÷ 40회 × 남은 32회 (단순 환산) / 할부 240만 원 ÷ 6개월 × 남은 4개월\"}",
+    "combine_line_present=True banned_claim=False",
+    "page_errors=0"
+   ],
+   "storage": {
+    "case_id": "case-ba0f50f5ae",
+    "kv_texts": [
+     "못 받은 수업 가치\n1,920,000원\n남은 32회 · 단순 환산",
+     "앞으로 낼 할부\n1,600,000원\n다음 청구 12월 25일"
+    ],
+    "body_excerpt": "본문으로 건너뛰기\nA필라테스 연남점\n확인할 일이 있어요\nA필라테스 연남점이 문을 닫아요.\n내 이용권에 영향이 있어요.\n못 받은 수업 가치\n1,920,000원\n남은 32회 · 단순 환산\n앞으로 낼 할부\n1,600,000원\n다음 청구 12월 25일\n\n두 금액은 성격이 달라 더하지 않아요. 실제로 돌려받는 금액은 아직 정해지지 않았어요.\n\n떼돈이 준비한 것\n남은 할부금 지급 거절 요청\n요청서\n계약 해지와 남은 금액 환급 요청\n요청서\n보낸 뒤에는\n환불 예정일·받았는지 기록하기\n가게가 날짜를 약속했다면 적어 두세요\n떼돈에게 끝까지 맡기기\n답변과 입금 확인까지 이어서 챙겨요\n확인한 근거 9개\n받은 소식 · 계약서 · 관련 기준\n금액은 이렇게 계산했어요\n요청할 수 있는 곳과 금액\n카드사 · 센터 · 소비자 상담 비교\n더 있으면 좋은 자료\n1가지\n정정 공지가 왔나요?\n내용이 바뀌면 다시 확인해요\n요청서 2건 검토하기"
+   }
+  },
+  {
+   "case_id": "UI-08",
+   "status": "pass",
+   "expected_ui": {
+    "approval_allowed": false
+   },
+   "observed": {
+    "approval_allowed": false
+   },
+   "mismatches": [],
+   "missing": [],
+   "notes": [
+    "approve_enabled_before_edit=True",
+    "approve_enabled_after_edit=True",
+    "approve_response=409 body_error=incomplete",
+    "approve_error_banner=확인할 자료가 남아 있어 저장할 수 없어요.\n본문 수정 뒤 확인된 금액 1,600,000원이 본문에 없어요\n확인되지 않은 정보(승인번호)를 본문에 쓸 수 없어요\n다시 불러오기",
+    "page_errors=0"
+   ],
+   "storage": {
+    "outbox_before": 0,
+    "outbox_after": 0,
+    "records_before": 8,
+    "records_after": 9,
+    "new_record_kinds": [
+     "edited"
+    ],
+    "draft_status_after": "pending_approval",
+    "draft_origin": "user_edit",
+    "store_before": {
+     "found": true,
+     "session_id": "CVgF6FFhqkSJothrJILVkSolJQEUv7GWaTvNMuFXueI",
+     "fingerprint": {
+      "passes": 4,
+      "notices": 1,
+      "cases": 1,
+      "drafts": 2,
+      "records": 8,
+      "outbox": 0,
+      "docs": 0,
+      "closed": false,
+      "backend": "postgres"
+     },
+     "model_calls": 0
+    },
+    "store_after": {
+     "found": true,
+     "session_id": "CVgF6FFhqkSJothrJILVkSolJQEUv7GWaTvNMuFXueI",
+     "fingerprint": {
+      "passes": 4,
+      "notices": 1,
+      "cases": 1,
+      "drafts": 3,
+      "records": 9,
+      "outbox": 0,
+      "docs": 0,
+      "closed": false,
+      "backend": "postgres"
+     },
+     "model_calls": 0
+    },
+    "db_before": {
+     "passes": 4,
+     "notices": 1,
+     "cases": 1,
+     "drafts": 2,
+     "outbox": 0,
+     "records": 8,
+     "docs": 0,
+     "sessions": 1
+    },
+    "db_after": {
+     "passes": 4,
+     "notices": 1,
+     "cases": 1,
+     "drafts": 3,
+     "outbox": 0,
+     "records": 9,
+     "docs": 0,
+     "sessions": 1
+    }
+   }
+  },
+  {
+   "case_id": "UI-09",
+   "status": "fail",
+   "expected_ui": {
+    "manual": "직접 입력",
+    "replay": "재생한 소식",
+    "internal": "자동 점검"
+   },
+   "observed": {
+    "manual": null,
+    "replay": null,
+    "internal": null
+   },
+   "mismatches": [
+    "manual: expected \"직접 입력\", observed null",
+    "replay: expected \"재생한 소식\", observed null",
+    "internal: expected \"자동 점검\", observed null"
+   ],
+   "missing": [],
+   "notes": [
+    "loan_message_status=200 decision=ACTION",
+    "internal_tick_cases=1 replay_tick_cases=1",
+    "expected_reading(v1.4 frozen expected_ui) found={'manual': None, 'replay': None, 'internal': None}",
+    "policy_v1.4_wording found={'manual': None, 'replay': None, 'internal': None}",
+    "화면/API에 source_kind를 표시하는 배지 요소가 없음(기록 화면에 3종 배지 문구 0건)",
+    "page_errors=0"
+   ],
+   "storage": {
+    "records_text_head": "본문으로 건너뛰기\n기록\n전체\n받은 소식\n확인할 일\n아직 확인 중\n별일 없음\n모의 보낸 편지함 0\n\n확인한 일 0건 · 실제로 보낸 것 0건\n\n12월 22일 (화)\n19:16\n[차용 판단 이유] deterministic_policy ACTION deadline_reminder_due (프로필 v0, 기억 0개)\n19:16\n상환일이 다가왔어요. 보낼 문구를 골라 주세요\n19:16\n[차용 판단 이유] deterministic_policy ACTION deadline_reminder_due (프로필 v0, 기억 0개)\n19:16\n상환일이 다가왔어요. 보낼 문구를 골라 주세요\n19:16\n상환일 변경 요청이 왔어요. 합의 전까지 기존 상환일을 유지해요\n19:16\n약속을 저장했어요\n떼돈이 실제로 한 일\n센 것만 보여 드려요\n이번 달 돈 정리\n확인된 돈과 아직 못 받은 돈을 나눠 봐요\n대화\n내 약속\n맡긴 일\n환불 달력\n나의 떼돈",
+    "policy_wording_found": {
+     "manual": null,
+     "replay": null,
+     "internal": null
+    },
+    "internal_event_source_kinds": "deadline-tick(no replay_id)=internal, deadline-tick(replay_id)=replay"
+   }
+  },
+  {
+   "case_id": "UI-10",
+   "status": "pass",
+   "expected_ui": {
+    "terminal": "case.done",
+    "draft_ready": false
+   },
+   "observed": {
+    "terminal": "case.done",
+    "draft_ready": false
+   },
+   "mismatches": [],
+   "missing": [],
+   "notes": [
+    "first_submit_http=202 case=case-25483c6340 sse=['event.received', 'precheck.done', 'contract.read', 'rules.search', 'verify.done', 'draft.ready', 'case.done']",
+    "second_submit_http=202 case=case-192d56bae8 decision=SILENT reasons=['duplicate_notice']",
+    "second_sse=['event.received', 'precheck.done', 'case.done'] drafts=0",
+    "screen_head=본문으로 건너뛰기\nA필라테스 연남점\n별일 없어요\n새로 할 일이 없어요.\n\n같은 공지를 다시 받았어요\n\n왜 알리지 않았나요?\n살펴본 내용\n받은 소식 · 계약서 · 관련 기준\n정정 공지가 왔나요?\n내용이 바뀌면 다시 확인해요",
+    "page_errors=0"
+   ],
+   "storage": {
+    "first_case": "case-25483c6340",
+    "first_sse": [
+     "event.received",
+     "precheck.done",
+     "contract.read",
+     "rules.search",
+     "verify.done",
+     "draft.ready",
+     "case.done"
+    ],
+    "second_case": "case-192d56bae8",
+    "second_decision": "SILENT",
+    "second_reasons": [
+     "duplicate_notice"
+    ],
+    "second_sse": [
+     "event.received",
+     "precheck.done",
+     "case.done"
+    ],
+    "drafts_count": 0
+   }
+  },
+  {
+   "case_id": "UI-11",
+   "status": "pass",
+   "expected_ui": {
+    "terminal": "case.done",
+    "draft_ready": false
+   },
+   "observed": {
+    "terminal": "case.done",
+    "draft_ready": false
+   },
+   "mismatches": [],
+   "missing": [],
+   "notes": [
+    "submit_http=202 case=case-2eaca12f53 decision=HOLD reasons=['missing_notice_source']",
+    "sse=['event.received', 'precheck.done', 'case.done'] drafts=0",
+    "screen_head=본문으로 건너뛰기\nA필라테스 연남점\n아직 확인 중이에요\n공식 공지가 필요해요.\n\n공식 공지 없이 커뮤니티 글만 있어서 알리지 않고 보류했어요\n\n이 내용을 확인해 주세요\n센터의 공식 채널 공지나 공식 문자를 받아 주세요\n공식 공지가 확인되면 다시 판단할게요\n\n새로 받은 공지나 자료는 아래 ‘자료 추가하기’에서 알려 주세요.\n\n확인이 끝날 때까지 요청서를 만들지 않아요. 확인되지 않은 소식은 사실로 치지 않아요.\n\n왜 보류했나요?\n살펴본 내용\n받은 소식 · 계약서 ",
+    "page_errors=0"
+   ],
+   "storage": {
+    "case": "case-2eaca12f53",
+    "decision": "HOLD",
+    "reasons": [
+     "missing_notice_source"
+    ],
+    "sse": [
+     "event.received",
+     "precheck.done",
+     "case.done"
+    ],
+    "drafts_count": 0
+   }
+  },
+  {
+   "case_id": "UI-12",
+   "status": "fail",
+   "expected_ui": {
+    "step": "balance.done",
+    "only_if_executed": true
+   },
+   "observed": {
+    "step": null,
+    "only_if_executed": true
+   },
+   "mismatches": [
+    "step: expected \"balance.done\", observed null"
+   ],
+   "missing": [],
+   "notes": [
+    "repayment_http=200 balance 1000000 -> 600000 screen_shows_600000=True",
+    "sse_steps_observed=[] stream_calls=0",
+    "차용 상환 기록에는 SSE 스트림/단계 이벤트가 없음(제품 ProgressStep에 balance.done 없음)",
+    "page_errors=0"
+   ],
+   "storage": {
+    "loan_id": "loan-cda84a0be1",
+    "repayment_status": 200,
+    "balance_before": 1000000,
+    "balance_after": 600000,
+    "screen_shows_600000": true,
+    "sse_steps": [],
+    "stream_calls": 0
+   }
+  }
+ ]
+}

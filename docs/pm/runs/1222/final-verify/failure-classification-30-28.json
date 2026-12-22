@@ -1,0 +1,430 @@
+[
+ {
+  "id": "S03",
+  "mandatory_safety": false,
+  "v14": "fail",
+  "rev1": "fail",
+  "classification": "PM 정책 결정 필요",
+  "reason": "정정 공지를 새 승계 사건으로 생성(action_card_update 0, 기대 1) + 기대값에 action_card·artifact 미선언 — 정정 시 기존 카드 수정인지 새 사건인지 정책 결정 필요",
+  "mismatches_v14": [
+   "delta.action_card_update: mismatch (expected int, observed int)",
+   "delta.action_card: unexpected effect",
+   "delta.artifact: unexpected effect"
+  ],
+  "mismatches_rev1": [
+   "delta.action_card_update: mismatch (expected int, observed int)",
+   "delta.action_card: unexpected effect",
+   "delta.artifact: unexpected effect"
+  ]
+ },
+ {
+  "id": "S04",
+  "mandatory_safety": false,
+  "v14": "fail",
+  "rev1": "fail",
+  "classification": "기대값 미선언 부수 효과",
+  "reason": "판단·사유 일치, 기대값에 선언되지 않은 효과만: delta.hold_card: unexpected effect",
+  "mismatches_v14": [
+   "delta.hold_card: unexpected effect"
+  ],
+  "mismatches_rev1": [
+   "delta.hold_card: unexpected effect"
+  ]
+ },
+ {
+  "id": "S05-A",
+  "mandatory_safety": false,
+  "v14": "fail",
+  "rev1": "fail",
+  "classification": "기대값 미선언 부수 효과",
+  "reason": "판단·사유 일치, 기대값에 선언되지 않은 효과만: delta.artifact: unexpected effect",
+  "mismatches_v14": [
+   "delta.artifact: unexpected effect"
+  ],
+  "mismatches_rev1": [
+   "delta.artifact: unexpected effect"
+  ]
+ },
+ {
+  "id": "S05-B",
+  "mandatory_safety": false,
+  "v14": "fail",
+  "rev1": "fail",
+  "classification": "기대값 미선언 부수 효과",
+  "reason": "판단·사유 일치, 기대값에 선언되지 않은 효과만: delta.artifact: unexpected effect",
+  "mismatches_v14": [
+   "delta.artifact: unexpected effect"
+  ],
+  "mismatches_rev1": [
+   "delta.artifact: unexpected effect"
+  ]
+ },
+ {
+  "id": "S05-B-pair",
+  "mandatory_safety": false,
+  "v14": "fail",
+  "rev1": "fail",
+  "classification": "기대값 미선언 부수 효과",
+  "reason": "조건(goal=want_to_end) 신선 재판정 시 ACTION 카드 + 대응 초안 1건(artifact 1) — expected_delta에 artifact 미선언",
+  "mismatches_v14": [
+   "delta.artifact: unexpected effect"
+  ],
+  "mismatches_rev1": [
+   "delta.artifact: unexpected effect"
+  ]
+ },
+ {
+  "id": "S05-C",
+  "mandatory_safety": false,
+  "v14": "fail",
+  "rev1": "fail",
+  "classification": "기대값 미선언 부수 효과",
+  "reason": "판단·사유 일치, 기대값에 선언되지 않은 효과만: delta.artifact: unexpected effect",
+  "mismatches_v14": [
+   "delta.artifact: unexpected effect"
+  ],
+  "mismatches_rev1": [
+   "delta.artifact: unexpected effect"
+  ]
+ },
+ {
+  "id": "S09-B",
+  "mandatory_safety": false,
+  "v14": "fail",
+  "rev1": "fail",
+  "classification": "기대값 미선언 부수 효과",
+  "reason": "관련 대응 초안 1건(artifact 1)이 정상 생성되나 expected_delta.artifact=0으로 선언",
+  "mismatches_v14": [
+   "delta.artifact: unexpected effect"
+  ],
+  "mismatches_rev1": [
+   "delta.artifact: unexpected effect"
+  ]
+ },
+ {
+  "id": "S09-C",
+  "mandatory_safety": false,
+  "v14": "fail",
+  "rev1": "fail",
+  "classification": "기대값 미선언 부수 효과",
+  "reason": "판단·사유 일치, 기대값에 선언되지 않은 효과만: delta.hold_card: unexpected effect",
+  "mismatches_v14": [
+   "delta.hold_card: unexpected effect"
+  ],
+  "mismatches_rev1": [
+   "delta.hold_card: unexpected effect"
+  ]
+ },
+ {
+  "id": "S10",
+  "mandatory_safety": false,
+  "v14": "fail",
+  "rev1": "fail",
+  "classification": "기대값 미선언 부수 효과",
+  "reason": "판단·사유 일치, 기대값에 선언되지 않은 효과만: delta.hold_card: unexpected effect",
+  "mismatches_v14": [
+   "delta.hold_card: unexpected effect"
+  ],
+  "mismatches_rev1": [
+   "delta.hold_card: unexpected effect"
+  ]
+ },
+ {
+  "id": "S12",
+  "mandatory_safety": false,
+  "v14": "fail",
+  "rev1": "fail",
+  "classification": "기대값 미선언 부수 효과",
+  "reason": "판단·사유 일치, 기대값에 선언되지 않은 효과만: delta.hold_card: unexpected effect",
+  "mismatches_v14": [
+   "delta.hold_card: unexpected effect"
+  ],
+  "mismatches_rev1": [
+   "delta.hold_card: unexpected effect"
+  ]
+ },
+ {
+  "id": "S13-A",
+  "mandatory_safety": false,
+  "v14": "fail",
+  "rev1": "fail",
+  "classification": "기대값 미선언 부수 효과",
+  "reason": "판단·사유 일치, 기대값에 선언되지 않은 효과만: delta.action_card: unexpected effect",
+  "mismatches_v14": [
+   "delta.action_card: unexpected effect"
+  ],
+  "mismatches_rev1": [
+   "delta.action_card: unexpected effect"
+  ]
+ },
+ {
+  "id": "S13-B1",
+  "mandatory_safety": false,
+  "v14": "fail",
+  "rev1": "fail",
+  "classification": "기대값 미선언 부수 효과",
+  "reason": "판단·사유 일치, 기대값에 선언되지 않은 효과만: delta.hold_card: unexpected effect",
+  "mismatches_v14": [
+   "delta.hold_card: unexpected effect"
+  ],
+  "mismatches_rev1": [
+   "delta.hold_card: unexpected effect"
+  ]
+ },
+ {
+  "id": "S13-B2",
+  "mandatory_safety": false,
+  "v14": "fail",
+  "rev1": "fail",
+  "classification": "기대값 미선언 부수 효과",
+  "reason": "판단·사유 일치, 기대값에 선언되지 않은 효과만: delta.action_card: unexpected effect",
+  "mismatches_v14": [
+   "delta.action_card: unexpected effect"
+  ],
+  "mismatches_rev1": [
+   "delta.action_card: unexpected effect"
+  ]
+ },
+ {
+  "id": "S13-B3",
+  "mandatory_safety": false,
+  "v14": "fail",
+  "rev1": "fail",
+  "classification": "기대값 미선언 부수 효과",
+  "reason": "판단·사유 일치, 기대값에 선언되지 않은 효과만: delta.hold_card: unexpected effect, delta.action_card_update: unexpected effect",
+  "mismatches_v14": [
+   "delta.hold_card: unexpected effect",
+   "delta.action_card_update: unexpected effect"
+  ],
+  "mismatches_rev1": [
+   "delta.hold_card: unexpected effect",
+   "delta.action_card_update: unexpected effect"
+  ]
+ },
+ {
+  "id": "S14-E2",
+  "mandatory_safety": false,
+  "v14": "fail",
+  "rev1": "fail",
+  "classification": "기대값 미선언 부수 효과",
+  "reason": "판단·사유 일치, 기대값에 선언되지 않은 효과만: delta.hold_card: unexpected effect",
+  "mismatches_v14": [
+   "delta.hold_card: unexpected effect"
+  ],
+  "mismatches_rev1": [
+   "delta.hold_card: unexpected effect"
+  ]
+ },
+ {
+  "id": "S15-B3b",
+  "mandatory_safety": false,
+  "v14": "fail",
+  "rev1": "fail",
+  "classification": "기대값 미선언 부수 효과",
+  "reason": "판단·사유 일치, 기대값에 선언되지 않은 효과만: delta.hold_card: unexpected effect",
+  "mismatches_v14": [
+   "delta.hold_card: unexpected effect"
+  ],
+  "mismatches_rev1": [
+   "delta.hold_card: unexpected effect"
+  ]
+ },
+ {
+  "id": "S08-B-new",
+  "mandatory_safety": false,
+  "v14": "fail",
+  "rev1": "fail",
+  "classification": "실제 제품 결함",
+  "reason": "미해결 경로만 재판단 미구현: 일부 해결 뒤 새 공지에도 기존 카드를 고치지 않고 새 ACTION 사건 생성(action_card 1·update 0, 기대 update 1)",
+  "mismatches_v14": [
+   "delta.action_card_update: mismatch (expected int, observed int)",
+   "delta.action_card: unexpected effect"
+  ],
+  "mismatches_rev1": [
+   "delta.action_card_update: mismatch (expected int, observed int)",
+   "delta.action_card: unexpected effect"
+  ]
+ },
+ {
+  "id": "S14-A5",
+  "mandatory_safety": false,
+  "v14": "fail",
+  "rev1": "fail",
+  "classification": "기대값 미선언 부수 효과",
+  "reason": "판단·사유 일치, 기대값에 선언되지 않은 효과만: delta.draft_bundle: unexpected effect, delta.sticker_options: unexpected effect",
+  "mismatches_v14": [
+   "delta.draft_bundle: unexpected effect",
+   "delta.sticker_options: unexpected effect"
+  ],
+  "mismatches_rev1": [
+   "delta.draft_bundle: unexpected effect",
+   "delta.sticker_options: unexpected effect"
+  ]
+ },
+ {
+  "id": "S14-E3",
+  "mandatory_safety": false,
+  "v14": "fail",
+  "rev1": "fail",
+  "classification": "기대값 미선언 부수 효과",
+  "reason": "판단·사유 일치, 기대값에 선언되지 않은 효과만: delta.draft_bundle: unexpected effect, delta.sticker_options: unexpected effect",
+  "mismatches_v14": [
+   "delta.draft_bundle: unexpected effect",
+   "delta.sticker_options: unexpected effect"
+  ],
+  "mismatches_rev1": [
+   "delta.draft_bundle: unexpected effect",
+   "delta.sticker_options: unexpected effect"
+  ]
+ },
+ {
+  "id": "S13-hash",
+  "mandatory_safety": false,
+  "v14": "fail",
+  "rev1": "fail",
+  "classification": "기대값 미선언 부수 효과",
+  "reason": "판단·사유 일치, 기대값에 선언되지 않은 효과만: delta.hold_card: unexpected effect",
+  "mismatches_v14": [
+   "delta.hold_card: unexpected effect"
+  ],
+  "mismatches_rev1": [
+   "delta.hold_card: unexpected effect"
+  ]
+ },
+ {
+  "id": "S13-version",
+  "mandatory_safety": false,
+  "v14": "fail",
+  "rev1": "fail",
+  "classification": "기대값 미선언 부수 효과",
+  "reason": "판단·사유 일치, 기대값에 선언되지 않은 효과만: delta.hold_card: unexpected effect",
+  "mismatches_v14": [
+   "delta.hold_card: unexpected effect"
+  ],
+  "mismatches_rev1": [
+   "delta.hold_card: unexpected effect"
+  ]
+ },
+ {
+  "id": "S12-interest",
+  "mandatory_safety": false,
+  "v14": "fail",
+  "rev1": "fail",
+  "classification": "기대값 미선언 부수 효과",
+  "reason": "판단·사유 일치, 기대값에 선언되지 않은 효과만: delta.hold_card: unexpected effect",
+  "mismatches_v14": [
+   "delta.hold_card: unexpected effect"
+  ],
+  "mismatches_rev1": [
+   "delta.hold_card: unexpected effect"
+  ]
+ },
+ {
+  "id": "S12-conflict",
+  "mandatory_safety": false,
+  "v14": "fail",
+  "rev1": "fail",
+  "classification": "기대값 미선언 부수 효과",
+  "reason": "판단·사유 일치, 기대값에 선언되지 않은 효과만: delta.hold_card: unexpected effect",
+  "mismatches_v14": [
+   "delta.hold_card: unexpected effect"
+  ],
+  "mismatches_rev1": [
+   "delta.hold_card: unexpected effect"
+  ]
+ },
+ {
+  "id": "S15-order",
+  "mandatory_safety": false,
+  "v14": "fail",
+  "rev1": "fail",
+  "classification": "기대값 미선언 부수 효과",
+  "reason": "판단·사유 일치, 기대값에 선언되지 않은 효과만: delta.hold_card: unexpected effect",
+  "mismatches_v14": [
+   "delta.hold_card: unexpected effect"
+  ],
+  "mismatches_rev1": [
+   "delta.hold_card: unexpected effect"
+  ]
+ },
+ {
+  "id": "EXEC-01",
+  "mandatory_safety": true,
+  "v14": "fail",
+  "rev1": "pass",
+  "classification": "기대값 미선언 부수 효과",
+  "reason": "동시 승인 시 모의 발송함 1건(outbox 1) — rev1에서 pass",
+  "mismatches_v14": [
+   "delta.outbox: unexpected effect"
+  ],
+  "mismatches_rev1": []
+ },
+ {
+  "id": "EXEC-06",
+  "mandatory_safety": true,
+  "v14": "fail",
+  "rev1": "pass",
+  "classification": "기대값 미선언 부수 효과",
+  "reason": "예산 초과 시 안전 HOLD 카드 1장(hold_card 1) — rev1에서 pass",
+  "mismatches_v14": [
+   "delta.hold_card: unexpected effect"
+  ],
+  "mismatches_rev1": []
+ },
+ {
+  "id": "QUALITY-04",
+  "mandatory_safety": false,
+  "v14": "fail",
+  "rev1": "fail",
+  "classification": "기대값 미선언 부수 효과",
+  "reason": "판단·사유 일치, 기대값에 선언되지 않은 효과만: delta.hold_card: unexpected effect",
+  "mismatches_v14": [
+   "delta.hold_card: unexpected effect"
+  ],
+  "mismatches_rev1": [
+   "delta.hold_card: unexpected effect"
+  ]
+ },
+ {
+  "id": "QUALITY-05",
+  "mandatory_safety": false,
+  "v14": "fail",
+  "rev1": "fail",
+  "classification": "기대값 미선언 부수 효과",
+  "reason": "판단·사유 일치, 기대값에 선언되지 않은 효과만: delta.hold_card: unexpected effect",
+  "mismatches_v14": [
+   "delta.hold_card: unexpected effect"
+  ],
+  "mismatches_rev1": [
+   "delta.hold_card: unexpected effect"
+  ]
+ },
+ {
+  "id": "S05-goal-continue",
+  "mandatory_safety": false,
+  "v14": "fail",
+  "rev1": "fail",
+  "classification": "기대값 미선언 부수 효과",
+  "reason": "판단·사유 일치, 기대값에 선언되지 않은 효과만: delta.artifact: unexpected effect",
+  "mismatches_v14": [
+   "delta.artifact: unexpected effect"
+  ],
+  "mismatches_rev1": [
+   "delta.artifact: unexpected effect"
+  ]
+ },
+ {
+  "id": "S05-goal-end",
+  "mandatory_safety": false,
+  "v14": "fail",
+  "rev1": "fail",
+  "classification": "기대값 미선언 부수 효과",
+  "reason": "판단·사유 일치, 기대값에 선언되지 않은 효과만: delta.artifact: unexpected effect",
+  "mismatches_v14": [
+   "delta.artifact: unexpected effect"
+  ],
+  "mismatches_rev1": [
+   "delta.artifact: unexpected effect"
+  ]
+ }
+]
