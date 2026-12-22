@@ -16,6 +16,7 @@ from typing import Any
 
 from langchain_core.tools import BaseTool, tool
 
+from app.rag.query_expand import guess_applies_to
 from app.schemas import Pass, Route
 from app.verify.money import summarize
 from app.verify.routes import plan_routes
@@ -193,15 +194,21 @@ def build_tools(
         return _json(_profile_facts(store))
 
     @tool
-    def search_rules(query: str, k: int = 3) -> dict:
-        """법령·표준약관·분쟁해결기준 원문에서 근거 조항을 찾는다 (읽기 전용)."""
+    def search_rules(query: str, k: int = 3, applies_to: list[str] | None = None) -> dict:
+        """법령·표준약관·분쟁해결기준 원문에서 근거 조항을 찾는다 (읽기 전용).
+
+        applies_to: 약속 종류 제한. 빌려준 돈·차용은 ["loan"], 이용권·할부는 ["pass"].
+        비우면 질문 말로 짐작한다(차용 말만 있으면 loan, 이용권 말만 있으면 pass,
+        둘 다 있거나 없으면 제한 없음).
+        """
         if searcher is None:
             from app.rag.tools import get_default_searcher
 
             s = get_default_searcher()
         else:
             s = searcher
-        res = s.search(query, k)
+        scope = applies_to or guess_applies_to(query)
+        res = s.search(query, k, applies_to=scope) if scope else s.search(query, k)
         if hasattr(res, "as_dict"):
             res = res.as_dict()
         return _json(res if isinstance(res, dict) else {"results": res})

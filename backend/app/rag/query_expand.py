@@ -24,10 +24,12 @@ RULES: tuple[tuple[re.Pattern[str], str], ...] = (
     # RQ-L08: 갚기로 한 날이 지나면 언제부터 늦은 건가 → 제387조(이행기·이행지체)
     (
         re.compile(
-            r"(갚기로\s*한\s*날|갚는\s*날|상환\s*일|상환일|기한).{0,20}(지나|넘|늦)|늦은\s*건"
+            r"(갚기로\s*한\s*날|갚는\s*날|상환\s*일|상환일|기한).{0,20}(지나|지났|넘|늦)|늦은\s*건"
         ),
         "이행기 이행지체 지체",
     ),
+    # 돈을 안/못 갚는다(연체) → 제387조 이행지체·제397조 지연손해금. ('지났' 과거형도 위에서 받는다)
+    (re.compile(r"(안|못)\s*갚|연체|떼먹|떼였"), "이행지체 지체 지연손해금 금전채무불이행"),
     # RQ-L09: 지연이자 계산 → 제397조 손해배상·제379조 법정이율
     (re.compile(r"지연\s*이자"), "지연손해금 손해배상 금전채무불이행"),
     # RQ-L14: 몇 년이 지나면 받을 권리가 없어지나 → 제162조 소멸시효
@@ -44,3 +46,24 @@ def expand_query(query: str) -> str:
         return query
     extras = [terms for pattern, terms in RULES if pattern.search(query)]
     return query if not extras else f"{query} {' '.join(extras)}"
+
+
+# search_rules 도구가 applies_to를 비웠을 때 쓰는 약속 종류 짐작(결정적).
+# 차용 질문이 할부·이용권 문서로 새는 것을 막는다.
+# 두 쪽 말이 섞이거나 아무 말도 없으면 제한하지 않는다.
+_LOAN_WORDS = re.compile(r"빌려|빌린|차용|대여금|꿔\s*준|꾸어|갚|이자|원금|차용증|채무|채권")
+_PASS_WORDS = re.compile(
+    r"이용권|회원권|수강|센터|헬스|필라테스|요가|학원|할부|카드|폐업|휴업|양도|환불|PT|레슨"
+)
+
+
+def guess_applies_to(query: str) -> list[str] | None:
+    """질문 말로 약속 종류를 짐작한다. 확실할 때만 ["loan"] 또는 ["pass"], 아니면 None."""
+    if not isinstance(query, str):
+        return None
+    loan, pass_ = bool(_LOAN_WORDS.search(query)), bool(_PASS_WORDS.search(query))
+    if loan and not pass_:
+        return ["loan"]
+    if pass_ and not loan:
+        return ["pass"]
+    return None
