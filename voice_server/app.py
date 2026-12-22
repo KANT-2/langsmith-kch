@@ -593,8 +593,8 @@ def start_preload(app: FastAPI) -> None:
                     )
         finally:
             warm["loading"] = None
-            warm["warming"] = False
             warm["finished_at"] = time.time()
+            warm["warming"] = False  # 마지막에 바꿔야 ready 응답에 완료 시각이 빠지지 않는다
             log_event(
                 "preload.finished",
                 loaded=list(warm["loaded"]),
@@ -624,6 +624,8 @@ def _health_ready_body(request: Request) -> tuple[dict[str, Any], int]:
     app = request.app
     cfg: VoiceServerConfig = app.state.config
     warm: dict[str, Any] = app.state.warm
+    # 로딩 스레드가 응답을 만드는 도중에 값을 바꿀 수 있어 한 번만 읽는다
+    warming = bool(warm.get("warming"))
     stt = app.state.stt
     whisper = getattr(stt, "whisper", stt)
     engines = {
@@ -633,7 +635,7 @@ def _health_ready_body(request: Request) -> tuple[dict[str, Any], int]:
         "openvoice": _engine_status(app.state.openvoice),
     }
     cold_start = {
-        "warming": bool(warm.get("warming")),
+        "warming": warming,
         "preload": warm.get("preload") or [],
         "loading": warm.get("loading"),
         "loaded": warm.get("loaded") or {},
@@ -642,12 +644,10 @@ def _health_ready_body(request: Request) -> tuple[dict[str, Any], int]:
         "finished_at": warm.get("finished_at"),
     }
     body: dict[str, Any] = {
-        "status": "warming_up"
-        if warm.get("warming")
-        else ("degraded" if warm.get("errors") else "ready"),
+        "status": "warming_up" if warming else ("degraded" if warm.get("errors") else "ready"),
         "service": SERVICE_NAME,
         "version": VERSION,
-        "warming": bool(warm.get("warming")),
+        "warming": warming,
         "cold_start": cold_start,
         "engines": engines,
         "cache": cfg.cache_summary(),
@@ -659,7 +659,7 @@ def _health_ready_body(request: Request) -> tuple[dict[str, Any], int]:
         "profile_default": cfg.profile_default,
         "request_id": current_request_id(),
     }
-    return body, (503 if warm.get("warming") else 200)
+    return body, (503 if warming else 200)
 
 
 def create_app(
