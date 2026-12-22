@@ -40,7 +40,7 @@ class CharacterVoiceProvider(STTProvider, TTSProvider):
     supports_emotion = True
 
     def __init__(
-        self, model_dir: str, *, threads: int = 2, steps: int = 6, stt_model: str = "small"
+        self, model_dir: str, *, threads: int = 2, steps: int = 8, stt_model: str = "small"
     ) -> None:
         self.model_dir = model_dir
         self.engine = SupertonicEngine(model_dir, threads=threads, steps=steps)
@@ -119,9 +119,10 @@ class CharacterVoiceProvider(STTProvider, TTSProvider):
     def _render(
         self, text: str, who: characters.Character, feel: characters.Emotion
     ) -> tuple[int, np.ndarray]:
-        from .streaming import split_sentences
+        from .streaming import join_short, split_sentences
 
         chunks, _ = split_sentences(text, max_chunks=40)
+        chunks = join_short(chunks)
         parts: list[np.ndarray] = []
         rate = 44100
         for i, chunk in enumerate(chunks):
@@ -133,7 +134,9 @@ class CharacterVoiceProvider(STTProvider, TTSProvider):
                 say = f"{say} {feel.tag}" if i == len(chunks) - 1 else say
             elif feel.tag and i == 0:
                 say = f"{feel.tag} {say}"
-            pcm = self.engine.synthesize(say, self._style(who, feel), speed=who.speed * feel.speed)
+            pcm = self.engine.synthesize(
+                say, self._style(who, feel), speed=characters.pace(who, feel)
+            )
             rate = pcm.sample_rate
             gained = np.clip(pcm.samples * 10 ** (feel.gain_db / 20), -0.98, 0.98)
             parts += [gained, np.zeros(rate * feel.gap_ms // 1000, dtype=np.float32)]
@@ -151,7 +154,7 @@ def make_character_provider(settings: Any) -> CharacterVoiceProvider:
     key = (
         str(getattr(settings, "voice_character_model_dir", "") or ""),
         int(getattr(settings, "voice_character_threads", 2)),
-        int(getattr(settings, "voice_character_steps", 6)),
+        int(getattr(settings, "voice_character_steps", 8)),
         str(getattr(settings, "voice_local_stt_model", "small")),
     )
     with _SHARED_LOCK:

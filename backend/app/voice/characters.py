@@ -17,6 +17,9 @@ from dataclasses import dataclass
 
 DEFAULT_VOICE = "alloy"
 DEFAULT_EMOTION = "neutral"
+# 세게 넣을수록 화자 원래 소리에서 멀어진다. 0이면 원래 소리 그대로
+EMOTION_STRENGTH = 0.5
+PACE = 0.96  # 전체 말 빠르기
 
 
 @dataclass(frozen=True)
@@ -96,6 +99,10 @@ def character(voice_id: str | None) -> Character:
     return CHARACTERS.get(str(voice_id or ""), CHARACTERS[DEFAULT_VOICE])
 
 
+def pace(who: Character, feel: Emotion) -> float:
+    return who.speed * PACE * (1 + (feel.speed - 1) * EMOTION_STRENGTH)
+
+
 def weights(who: Character, feel: Emotion) -> dict[str, float]:
     """화자 가중치. 자기 화자 1에서 시작해 두 축만큼 더하고 뺀다(합은 늘 1)."""
     out: dict[str, float] = {who.speaker: 1.0}
@@ -104,8 +111,8 @@ def weights(who: Character, feel: Emotion) -> dict[str, float]:
         out[axis[0]] = out.get(axis[0], 0.0) + amount
         out[axis[1]] = out.get(axis[1], 0.0) - amount
 
-    move(who.lively, feel.lively * (who.up if feel.lively > 0 else who.down))
-    move(who.firm, feel.firm * who.firmness)
+    move(who.lively, EMOTION_STRENGTH * feel.lively * (who.up if feel.lively > 0 else who.down))
+    move(who.firm, EMOTION_STRENGTH * feel.firm * who.firmness)
     return {k: round(v, 4) for k, v in out.items() if abs(v) > 1e-6}
 
 

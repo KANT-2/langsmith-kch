@@ -143,6 +143,19 @@ def test_long_first_sentence_is_split_without_losing_text():
     assert streaming.front_load(["짧아요."]) == ["짧아요."]
 
 
+def test_short_words_are_read_with_the_next_sentence():
+    join = streaming.join_short
+    assert join(["안녕!", "앞으로 네 돈은 나랑 같이 챙기자."]) == [
+        "안녕! 앞으로 네 돈은 나랑 같이 챙기자."
+    ]
+    assert join(["이용권이 열두 번 남아 있어요.", "좋아요!"]) == [
+        "이용권이 열두 번 남아 있어요. 좋아요!"
+    ]
+    assert join(["좋아요."]) == ["좋아요."] and join([]) == []
+    far = ["짧아.", "가" * 138]
+    assert join(far) == far
+
+
 class Slow:
     name, supports_emotion = "supertonic", True
 
@@ -160,7 +173,7 @@ def test_filler_only_when_the_answer_is_late(monkeypatch, delay, expected):
 
     def chat(*_, **__):
         time.sleep(delay)
-        return {"reply": "안녕! 12회 남았어요.", "intent": "x"}
+        return {"reply": "이용권이 12회 남았어요. 같이 확인해 볼까요?", "intent": "x"}
 
     monkeypatch.setattr(streaming.assistant, "run_chat", chat)
     hub = streaming.StreamHub()

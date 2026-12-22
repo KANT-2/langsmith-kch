@@ -163,7 +163,7 @@ class Settings(BaseSettings):
     # 받기: python scripts/voice_supertonic_setup.py --dir <폴더>
     voice_character_model_dir: str = ""
     voice_character_threads: int = Field(default=2, ge=1, le=16)
-    voice_character_steps: int = Field(default=6, ge=2, le=16)
+    voice_character_steps: int = Field(default=8, ge=2, le=16)
     # 독립 음성 서버(voice_server/) 연결. 서버 간 비밀은 백엔드 환경변수에만 둔다(브라우저 모름)
     voice_server_url: str = ""
     voice_server_token: str = ""

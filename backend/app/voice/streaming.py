@@ -40,6 +40,7 @@ MAX_STREAM_CHARS = 600
 STREAM_TTL_S = 600
 MAX_JOBS = 64
 SENTENCE_MAX_CHARS = 140
+SHORT_CHARS = 8  # 이보다 짧은 문장은 옆 문장에 붙여 읽는다
 FIRST_CHUNK_CHARS = 40  # 첫 소리를 빨리 내려고 첫 문장이 길면 쉼표에서 한 번 더 나눈다
 SERVER_AUDIO = ("openai", "local", "remote", "supertonic")
 FILLER_AFTER_S = 0.9  # 답이 이보다 늦으면 '확인해 볼게'를 먼저 말한다
@@ -78,6 +79,20 @@ def split_sentences(
         chunks = [*head, " ".join(chunks[max_chunks - 1 :])[:max_chars]]
         truncated = True
     return [c for c in chunks if c], truncated
+
+
+def join_short(chunks: list[str], limit: int = SHORT_CHARS) -> list[str]:
+    """짧은 말("잠깐!", "안녕!")은 뒤 문장과 한 번에 읽는다. 따로 만들어 이으면 뚝뚝 끊겨 들린다."""
+    out: list[str] = []
+    for chunk in chunks:
+        if out and len(out[-1]) < limit and len(out[-1]) + len(chunk) < SENTENCE_MAX_CHARS:
+            out[-1] = f"{out[-1]} {chunk}"
+        else:
+            out.append(chunk)
+    if len(out) > 1 and len(out[-1]) < limit:
+        tail = out.pop()
+        out[-1] = f"{out[-1]} {tail}"
+    return out
 
 
 def front_load(chunks: list[str], limit: int = FIRST_CHUNK_CHARS) -> list[str]:
@@ -384,7 +399,7 @@ def _run_inner(
         reply = reply[:MAX_STREAM_CHARS].rstrip() + "…"
     chunks, truncated = split_sentences(reply)
     if expressive:
-        chunks = front_load(chunks)
+        chunks = front_load(join_short(chunks))
     guarded = bool(resp.get("pending_confirmation") or resp.get("blocked"))
 
     voice_id = None
