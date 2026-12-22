@@ -89,6 +89,55 @@ ERROR_CONTRACT = {
         "retry_after_s": None,
         "recover": ["text"],
     },
+    "partial_unsupported": {
+        "stage": "provider",
+        "status": 422,
+        "retryable": False,
+        "retry_after_s": None,
+        "recover": ["browser_voice", "text"],
+    },
+    "session_closed": {
+        "stage": "request",
+        "status": 401,
+        "retryable": False,
+        "retry_after_s": None,
+        "recover": ["text"],
+    },
+    "stream_not_found": {
+        "stage": "stream",
+        "status": 404,
+        "retryable": False,
+        "retry_after_s": None,
+        "recover": ["retry", "text"],
+    },
+    "stream_failed": {
+        "stage": "stream",
+        "status": 502,
+        "retryable": True,
+        "retry_after_s": 1,
+        "recover": ["retry", "text"],
+    },
+    "voice_consent_required": {
+        "stage": "provider",
+        "status": 403,
+        "retryable": False,
+        "retry_after_s": None,
+        "recover": ["text"],
+    },
+    "stt_adapter_unavailable": {
+        "stage": "provider",
+        "status": 503,
+        "retryable": False,
+        "retry_after_s": None,
+        "recover": ["browser_voice", "text"],
+    },
+    "tts_adapter_unavailable": {
+        "stage": "provider",
+        "status": 503,
+        "retryable": False,
+        "retry_after_s": None,
+        "recover": ["browser_voice", "text"],
+    },
 }
 
 

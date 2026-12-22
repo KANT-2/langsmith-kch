@@ -1,5 +1,10 @@
 # 오픈소스 로컬 음성 (선택). 기본 백엔드·Render 이미지에는 넣지 않아요 (uv.lock에 넣지 않음).
 # 사용자 PC나 별도 음성 서버에서:  uv pip install -r requirements-voice-local.txt
 # 처음 실행 때 Hugging Face에서 모델을 내려받아요 (faster-whisper small ≈ 0.5GB, MeloTTS KR ≈ 0.2GB+).
+# 라이선스: faster-whisper MIT · MeloTTS MIT · Silero VAD MIT · OpenVoice V2 MIT(코드, 목소리 권한 별도)
 faster-whisper>=1.1
 git+https://github.com/myshell-ai/MeloTTS.git
+# 선택: 발화 구간 감지 (설치 안 해도 음량 VAD로 동작)
+# silero-vad>=5.1
+# 선택: 톤 변환 후보. 체크포인트(수백 MB)와 직접 녹음·동의 기록이 있어야만 쓴다
+# git+https://github.com/myshell-ai/OpenVoice.git

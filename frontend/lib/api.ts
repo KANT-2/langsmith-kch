@@ -257,6 +257,8 @@ export const wave = {
   speak: (script: string) => request<VoiceBriefing>("/api/voice/briefing", send("POST", { script: script.slice(0, 4000), include_audio: true, response_format: "json" })),
   transcribe: (audio: Blob, filename: string) => { const form = new FormData(); form.append("file", audio, filename);
     return request<VoiceTranscription>("/api/voice/transcribe", { method: "POST", body: form }); },
+  transcribePartial: (audio: Blob, filename: string) => { const form = new FormData(); form.append("file", audio, filename);
+    return request<{ transcript: string; provider: string; final: boolean; duration_s: number }>("/api/voice/transcribe/partial", { method: "POST", body: form }); },
   // 맡긴 일 (작업 위임·지속 추적·재계획). 진행 상태는 서버 단계 상태 그대로예요.
   goals: (signal?: AbortSignal) => request<Goal[]>("/api/goals", { signal }),
   goal: (id: string, signal?: AbortSignal) => request<Goal>(`/api/goals/${enc(id)}`, { signal }),

@@ -14,9 +14,9 @@ from __future__ import annotations
 
 from typing import Any
 
-from .adapters import adapter_catalog
+from .adapters import SileroVadAdapter, adapter_catalog
 from .errors import error_contract
-from .vad import VadConfig
+from .vad import VadConfig, silero_enabled
 
 FALLBACK_ORDER = ("server", "browser", "text")
 
@@ -61,13 +61,32 @@ def voice_capabilities(provider: Any, settings: Any) -> dict[str, Any]:
         "adapters": adapter_catalog(),
         "vad": {
             **VadConfig().as_dict(),
-            "mode": "energy_rms_wav",
+            "mode": "silero_vad+energy_rms_wav"
+            if silero_enabled() and SileroVadAdapter.is_installed()
+            else "energy_rms_wav",
+            "silero": SileroVadAdapter.status().as_dict(),
+            "fallback": "energy_rms_wav",
             "whisper_vad_filter": True,
             "browser_vad": "frontend/lib/voice-agent.ts 음량 상태 기계",
         },
         "limits": {
             "max_upload_bytes": int(getattr(settings, "voice_max_upload_bytes", 10 * 1024 * 1024)),
             "max_requests_per_hour": int(getattr(settings, "voice_max_requests_per_hour", 60)),
+            "stream_max_chunks": 6,
+            "stream_max_chars": 600,
+            "stream_ttl_s": 600,
+        },
+        "streaming": {
+            "text": "sentence_delta_sse",
+            "audio": "per_sentence_chunk_queue",
+            "resume": "GET /api/agent/chat/stream/{stream_id}?after=N",
+            "cancel": "POST /api/agent/chat/stream/{stream_id}/cancel",
+        },
+        "partial_stt": {
+            "endpoint": "POST /api/voice/transcribe/partial",
+            "providers": ["local"],
+            "browser_interim": "Web Speech interimResults (듣는 중 표시)",
+            "note": "유료 호출을 늘리지 않기 위해 로컬 faster-whisper일 때만 부분 전사",
         },
         "error_contract": error_contract(),
     }

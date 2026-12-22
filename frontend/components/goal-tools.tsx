@@ -29,10 +29,14 @@ export function GoalTools({ goalId, version, status, onChanged }: { goalId: stri
     {msg && <p className="cap mt-8" role="status">{msg}</p>}
     {fail && <div className="td-err mt-8" role="alert">{fail}</div>}
     <div className="btn-row mt-12">
+      <button type="button" className="btn pri sm" disabled={!!busy} onClick={() => job("pdf", async () => {
+        await downloadFromApi(`/api/goals/${encodeURIComponent(goalId)}/export?format=pdf`, `떼돈-수행기록-${goalId}.pdf`);
+        return "수행 기록을 PDF 파일로 내려받았어요 (한글 폰트 포함 · 개인정보 가림).";
+      })}>{busy === "pdf" ? "만드는 중…" : "수행 기록 PDF 내려받기"}</button>
       <button type="button" className="btn sec sm" disabled={!!busy} onClick={() => job("md", async () => {
         await downloadFromApi(`/api/goals/${encodeURIComponent(goalId)}/export?format=markdown`, `${goalId}-report.md`);
         return "목표 기록을 마크다운 파일로 내려받았어요 (개인정보 가림).";
-      })}>{busy === "md" ? "준비 중…" : "기록 파일 내려받기"}</button>
+      })}>{busy === "md" ? "준비 중…" : "마크다운으로 내려받기"}</button>
       <button type="button" className="btn sec sm" disabled={!!busy} onClick={() => job("ics", async () => {
         try {
           const d = await p0b.calendarDraft(goalId);
