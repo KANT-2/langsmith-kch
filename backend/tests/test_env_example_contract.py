@@ -1,6 +1,6 @@
 """환경변수 예시(.env.example) ↔ 코드 정합성 회귀 (2026-12-22, RC5 최종).
 
-- ``backend/app/config.py``의 ``Settings`` 필드 87개와 ``os.environ``을 직접 읽는 값,
+- ``backend/app/config.py``의 ``Settings`` 필드 89개와 ``os.environ``을 직접 읽는 값,
   ``render.yaml`` 키, ``frontend/.env.example``의 ``NEXT_PUBLIC_API_URL``이 모두 루트
   ``.env.example``에 있는지 검사한다.
 - 활성(주석 아닌) 대입은 아는 이름만 허용한다(오타 방지).
@@ -88,7 +88,7 @@ def test_env_example_covers_every_settings_field():
     text = ENV_EXAMPLE.read_text(encoding="utf-8")
     _, every = _assignment_keys(text)
     assert _settings_env_names() <= every, sorted(_settings_env_names() - every)
-    assert len(Settings.model_fields) == 87  # 새 필드를 넣으면 .env.example·이 숫자도 같이 갱신
+    assert len(Settings.model_fields) == 89  # 새 필드를 넣으면 .env.example·이 숫자도 같이 갱신
 
 
 def test_env_example_covers_os_environ_keys_and_aliases():
@@ -103,7 +103,7 @@ def test_env_example_active_keys_are_known_and_frontend_has_api_url():
     active, every = _assignment_keys(text)
     known = _settings_env_names() | ALLOWED_ACTIVE_NON_SETTINGS
     assert active <= known, sorted(active - known)
-    # Settings 87개는 COMMENTED_BY_DESIGN 6개를 빼고 활성 상태(기본값으로 바로 쓸 수 있게)
+    # Settings 89개는 COMMENTED_BY_DESIGN 6개를 빼고 활성 상태(기본값으로 바로 쓸 수 있게)
     must_be_active = _settings_env_names() - COMMENTED_BY_DESIGN
     assert must_be_active <= active, sorted(must_be_active - active)
     assert COMMENTED_BY_DESIGN <= every  # 주석이어도 키 이름과 예시는 있어야 한다

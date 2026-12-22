@@ -16,7 +16,7 @@ from typing import Any
 
 from .adapters import SileroVadAdapter, adapter_catalog
 from .errors import error_contract
-from .vad import VadConfig, silero_enabled
+from .vad import VadConfig, gate_mode, silero_enabled
 
 FALLBACK_ORDER = ("server", "browser", "text")
 
@@ -68,6 +68,15 @@ def voice_capabilities(provider: Any, settings: Any) -> dict[str, Any]:
             "fallback": "energy_rms_wav",
             "whisper_vad_filter": True,
             "browser_vad": "frontend/lib/voice-agent.ts 음량 상태 기계",
+            "gate": {
+                "mode": gate_mode(str(getattr(settings, "voice_vad_gate", "auto") or "auto")),
+                "endpoint": "POST /api/voice/transcribe",
+                "auto": "Silero가 실제로 판정할 때만 게이트(미설치·실패 시 그대로 통과)",
+                "true": "analyze_auto 판정으로 게이트(Silero 없으면 음량 RMS)",
+                "false": "게이트 끔",
+                "non_wav": "pass_through",
+                "no_speech": "transcript='' + vad 기록, stt 호출 없음, 음성 한도 차감 없음",
+            },
         },
         "limits": {
             "max_upload_bytes": int(getattr(settings, "voice_max_upload_bytes", 10 * 1024 * 1024)),
