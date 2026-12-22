@@ -1,5 +1,6 @@
 """G02 공개 데이터: 연결 대기 명시 · 요청/응답 검증 · 오류 · 캐시 · 호출 제한 · 출처."""
 
+import io
 import json
 import urllib.error
 import urllib.parse
@@ -289,18 +290,57 @@ def test_kakao_validation_and_upstream_errors(client, monkeypatch):
     assert SECRET_KAKAO not in r.text
 
 
-def test_kakao_same_search_is_cached_per_query(client, monkeypatch):
-    _configure(monkeypatch, kakao_rest_api_key=SECRET_KAKAO, kakao_local_search_url=KAKAO_URL)
+def test_kakao_search_is_always_live_and_never_cached(client, monkeypatch):
+    # 카카오 운영정책: 로컬 API는 실시간 호출만 허용. TTL 설정이 있어도 결과를 남기지 않는다.
+    _configure(
+        monkeypatch,
+        kakao_rest_api_key=SECRET_KAKAO,
+        kakao_local_search_url=KAKAO_URL,
+        public_data_cache_ttl_s=300,
+    )
     calls = []
     monkeypatch.setattr(
         pd,
         "_open",
         lambda req, timeout: (calls.append(req), FakeResp({"meta": {}, "documents": []}))[1],
     )
-    assert client.get("/api/public-data/local/search?query=요가").status_code == 200
-    r2 = client.get("/api/public-data/local/search?query=요가")
-    assert r2.status_code == 200 and r2.json()["provenance"]["cached"] is True
-    assert len(calls) == 1
+    for _ in range(2):
+        r = client.get("/api/public-data/local/search?query=요가")
+        assert r.status_code == 200 and r.json()["provenance"]["cached"] is False
+    assert len(calls) == 2
+    status = client.get("/api/public-data/status").json()
+    assert status["cache"]["entries"] == 0
+    assert {s["source"]: s["cache_ttl_s"] for s in status["sources"]}["kakao_local"] == 0
+
+
+@pytest.mark.parametrize(
+    ("upstream", "payload", "status", "code", "hint"),
+    [
+        (
+            400,
+            {"code": -10, "msg": "API limit has been exceeded."},
+            429,
+            "upstream_rate_limited",
+            "사용량",
+        ),
+        (400, {"errorType": "MissingParameter"}, 422, "upstream_rejected", "거절"),
+        (403, {"errorType": "NotAuthorizedError"}, 502, "upstream_auth_failed", "카카오맵"),
+        (401, {"errorType": "AccessDeniedError"}, 502, "upstream_auth_failed", "키"),
+    ],
+)
+def test_kakao_quota_and_activation_errors(
+    client, monkeypatch, upstream, payload, status, code, hint
+):
+    _configure(monkeypatch, kakao_rest_api_key=SECRET_KAKAO, kakao_local_search_url=KAKAO_URL)
+
+    def boom(req, timeout):
+        fp = io.BytesIO(json.dumps(payload).encode())
+        raise urllib.error.HTTPError(req.full_url, upstream, "err", {}, fp)
+
+    monkeypatch.setattr(pd, "_open", boom)
+    r = client.get("/api/public-data/local/search?query=요가")
+    assert r.status_code == status and r.json()["error"] == code
+    assert hint in r.json()["detail"] and SECRET_KAKAO not in r.text
 
 
 # ---------------- 국세청 ----------------

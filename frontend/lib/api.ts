@@ -1,4 +1,5 @@
 import type { Case, Draft, OutboxItem, Pass, Record as ProcessingRecord } from "./types.ts";
+import type { PlaceSearch } from "./places.ts";
 import type { PushStatusResponse, PushSubscriptionApi, PushSubscriptionJson } from "./push.ts";
 
 export const API_BASE = (process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000").replace(/\/$/, "");
@@ -251,6 +252,8 @@ export const wave = {
   pushSubscriptions: (signal?: AbortSignal) => request<{ count: number; items: PushSubscriptionApi[] }>("/api/push/subscriptions", { signal }),
   pushSubscribe: (body: PushSubscriptionJson) => request<PushSubscriptionApi>("/api/push/subscriptions", send("POST", body)),
   pushUnsubscribe: (id: string) => request<{ deleted: boolean }>(`/api/push/subscriptions/${enc(id)}`, send("DELETE")),
+  // 카카오 로컬 장소 검색: 화면에 보여 주기만 해요. 결과를 저장하면 카카오 운영정책 위반이에요.
+  places: (query: string, signal?: AbortSignal) => request<PlaceSearch>(`/api/public-data/local/search?query=${enc(query)}&size=5`, { signal }),
   weekly: (signal?: AbortSignal) => request<WeeklyBriefing>("/api/briefings/weekly", { signal }),
 };
 // 파일 내려받기(세션 쿠키 포함). 서버가 오류 JSON을 주면 ApiError로 바꿔요.

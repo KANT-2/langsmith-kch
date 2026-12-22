@@ -127,8 +127,8 @@ curl -sS -b jar.txt -X POST "https://<배포 주소>/api/connectors/gmail/sync" 
 | `NTS_SERVICE_KEY` | 국세청 사업자등록 상태조회 | 공공데이터포털 odcloud `POST /api/nts-businessman/v1/status`. 없으면 **연결 대기** |
 | `CONSUMER_AGENCY_API_URL` | 한국소비자원 소비자 피해구제 정보 | 공공데이터포털 활용신청 후 받은 odcloud URL 전체(`https://api.odcloud.kr/api/<데이터셋>/v1/uddi:<id>`) |
 | `CONSUMER_AGENCY_KEY` |  | 공공데이터포털 서비스 키. 비우면 `NTS_SERVICE_KEY`를 쓴다 |
-| `KAKAO_REST_API_KEY` | 카카오 로컬 키워드 장소 검색 | `Authorization: KakaoAK <REST_API_KEY>` |
-| `PUBLIC_DATA_CACHE_TTL_S`·`PUBLIC_DATA_CONSUMER_CACHE_TTL_S` |  | 공용 TTL 캐시(기본 300초 · 소비자원 6시간). 실패는 캐시하지 않는다 |
+| `KAKAO_REST_API_KEY` | 카카오 로컬 키워드 장소 검색 | `Authorization: KakaoAK <REST_API_KEY>`. 카카오 앱 관리 페이지 [카카오맵] > [사용 설정]을 ON으로 켜야 한다(안 켜면 403) |
+| `PUBLIC_DATA_CACHE_TTL_S`·`PUBLIC_DATA_CONSUMER_CACHE_TTL_S` |  | 공용 TTL 캐시(기본 300초 · 소비자원 6시간). 실패는 캐시하지 않는다. 카카오 로컬은 운영정책상 항상 실시간 호출(캐시 없음) |
 | `PUBLIC_DATA_RATE_LIMIT_PER_MIN` |  | 소스별 분당 호출 수(기본 30). 넘으면 429 `rate_limited` + `Retry-After` |
 | `PUBLIC_DATA_TIMEOUT_S` |  | 기본 8초 |
 
