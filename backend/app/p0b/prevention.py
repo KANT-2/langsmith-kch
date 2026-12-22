@@ -45,15 +45,23 @@ def predict_pace(p, logs: list[dict[str, Any]], as_of: date) -> dict[str, Any]:
     기록이 부족하면(관측 기간 3일 미만·이용 증가 0) 숫자를 만들지 않고 말하지 않는다.
     만료일·회차가 모르면 예측하지 않는다.
     """
+    total, used = p.contract.total_sessions, p.usage.used_sessions
     base: dict[str, Any] = {
         "pass_id": p.pass_id,
         "as_of": as_of.isoformat(),
         "expires_on": p.contract.expires_on.isoformat() if p.contract.expires_on else None,
-        "remaining_sessions": None,
+        # 이용권 요약(항상 서버가 계산): 전체/사용/남은 횟수와 만료까지 남은 일수(모르면 None)
+        "total_sessions": total,
+        "used_sessions": used,
+        "remaining_sessions": (
+            max(total - used, 0) if total is not None and used is not None else None
+        ),
+        "days_left": (
+            (p.contract.expires_on - as_of).days if p.contract.expires_on is not None else None
+        ),
         "method": None,
         "sample": {"events": 0, "span_days": 0, "used_in_span": 0},
     }
-    total, used = p.contract.total_sessions, p.usage.used_sessions
     if p.contract.expires_on is None:
         return {
             **base,

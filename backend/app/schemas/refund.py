@@ -95,3 +95,8 @@ class RefundCheck(Schema):
     snooze_until: date | None = None  # '나중에' 3일 유예가 끝나는 날
     reask_count: int = Field(default=0, ge=0)  # '나중에' 이후 다시 물어본 횟수
     history: list[RefundResponseRecord] = []  # 지난 응답 이력 (새 예정일 등록 뒤에도 남음)
+    # 서버 계산 진행률(0~100). RECEIVED면 100, 그 외에는 최초 예상액과 누적 수령액이
+    # 모두 알려진 경우에만 floor(누적 수령액 / 최초 예상액 * 100). 모르면 None (0으로 채우지 않음)
+    progress_pct: int | None = Field(default=None, ge=0, le=100)
+    # 다음에 앱이 확인할 날: WAITING이면 expected_refund_on, LATER면 snooze_until, 그 외 None
+    next_check_on: date | None = None

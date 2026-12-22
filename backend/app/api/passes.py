@@ -211,6 +211,7 @@ async def upload_intake(
         },
         "edits": [],
         "revisions": [],
+        "editable": True,  # 인식 초안(draft)은 confirm 전에 필드를 고칠 수 있다
         "created_at": now().isoformat(),
     }
     reg.save_intake(store, ocr_guard.intake_record_to_disk_safe(intake))

@@ -238,6 +238,68 @@ def _visible_stored(store, it: dict) -> bool:
     return True
 
 
+# 화면 계약용 알림 안내: 우선순위·필요한 행동·관련 화면 진입 경로(서버 계산)
+_ACTION_LABELS = {
+    "N01": "등록한 이용권 확인하기",
+    "N02": "빠진 이용권 정보 채우기",
+    "N03": "인식 초안 확인하기",
+    "N09": "이용권 기한 확인하기",
+    "N10": "이용권 기한 확인하기",
+    "N19": "할부 청구일 확인하기",
+    "N20": "운영 종료 공지 확인하고 요청서 검토하기",
+    "N23": "정정 공지 확인하기",
+    "N24": "확인 필요한 자료 보기",
+    "N25": "요청서 검토하고 승인하기",
+    "N26": "새 요청서 확인하기",
+    "N27": "보낸 요청의 답변 확인하기",
+    "N28": "환불 받았는지 답하기",
+    "N29": "남은 환불 확인하기",
+    "N30": "해결 기록 보기",
+    "N36": "상환일 확인하기",
+    "N37": "상환일 확인하기",
+}
+
+
+def _route_of(target: dict) -> str | None:
+    """알림 target에서 화면 진입 경로를 서버가 정한다 (화면마다 다르게 계산하지 않도록)."""
+    if not isinstance(target, dict):
+        return None
+    case_id = target.get("case_id")
+    pass_id = target.get("pass_id")
+    loan_id = target.get("loan_id")
+    kind = target.get("type")
+    if kind == "refund" and case_id:
+        return f"/cases/{case_id}/refund"
+    if kind == "case" and case_id:
+        return f"/cases/{case_id}"
+    if kind == "loan" and loan_id:
+        return f"/loans/{loan_id}"
+    if kind in ("pass", "draft") and pass_id:
+        return f"/passes/{pass_id}"
+    if case_id:
+        return f"/cases/{case_id}"
+    if pass_id:
+        return f"/passes/{pass_id}"
+    if loan_id:
+        return f"/loans/{loan_id}"
+    return None
+
+
+def _enrich_notification(it: dict) -> dict:
+    code = str(it.get("code") or "")
+    entry = cat.CATALOG.get(code)
+    it["priority"] = entry.priority if entry is not None else None  # P0~P4 (카탈로그)
+    it["classification"] = entry.classification.value if entry is not None else None  # risk|general
+    label = _ACTION_LABELS.get(code)
+    if label is None:
+        label = {"action": "알림 확인하기", "confirm": "확인 필요한 내용 답하기"}.get(
+            it.get("kind"), "내용 확인하기"
+        )
+    it["action_label"] = label
+    it["route"] = _route_of(it.get("target") or {})
+    return it
+
+
 def _all(store, *, at: datetime | None = None, filter_snooze: bool = True) -> list[dict]:
     derived = _notice_items(store) + _loan_items(store) + _refund_items(store)
     derived_ids = {it["notification_id"] for it in derived}
@@ -250,6 +312,7 @@ def _all(store, *, at: datetime | None = None, filter_snooze: bool = True) -> li
     read = {doc_id for doc_id, _, _ in store.list_docs(READ)}
     for it in items:
         it["read"] = it["notification_id"] in read
+        _enrich_notification(it)
     if filter_snooze:
         active = nstore.active_deferrals(store, at or now())
         hidden = {nid for nid, entry in active.items() if entry.get("reason") == "user_snooze"}

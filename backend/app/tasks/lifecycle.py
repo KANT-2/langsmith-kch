@@ -907,6 +907,54 @@ def advance_all(store, *, as_of: datetime, model_factory: Callable[[], Any] | No
     return {"goals_changed": moved}
 
 
+def _next_action(goal: dict) -> dict | None:
+    """지금 사용자가 해야 할 다음 행동(서버 계산). 사용자 행동이 필요 없으면 None.
+
+    UI가 상태 이름으로 추측하지 않도록 kind·label·대상 id를 함께 돌려준다.
+    - waiting_approval → approve_draft (요청서 검토·승인)
+    - on_hold → resolve_blocker (막힌 단계의 error/need)
+    - paused → resume (다시 이어 가기)
+    """
+    status = goal.get("status")
+    case_id = (goal.get("case_ids") or [None])[-1]
+    if status == "waiting_approval":
+        approval = goal.get("approval") or {}
+        approved = set(approval.get("approved_draft_ids") or [])
+        waiting = [d for d in (approval.get("draft_ids") or []) if d not in approved]
+        return {
+            "kind": "approve_draft",
+            "label": "요청서 검토하고 승인하기",
+            "draft_id": waiting[0] if waiting else None,
+            "case_id": case_id,
+            "step_id": next(
+                (s["step_id"] for s in goal["steps"] if s["status"] == "waiting_approval"), None
+            ),
+            "href": f"/cases/{case_id}" if case_id else None,
+        }
+    if status == "on_hold":
+        step = next((s for s in goal["steps"] if s["status"] in ("blocked", "failed")), None)
+        result = (step or {}).get("result") or {}
+        label = (step or {}).get("error") or result.get("need") or "확인할 정보를 알려 주세요"
+        return {
+            "kind": "resolve_blocker",
+            "label": str(label),
+            "draft_id": None,
+            "case_id": case_id,
+            "step_id": (step or {}).get("step_id"),
+            "href": f"/goals/{goal['goal_id']}",
+        }
+    if status == "paused":
+        return {
+            "kind": "resume",
+            "label": "다시 이어 가기",
+            "draft_id": None,
+            "case_id": case_id,
+            "step_id": None,
+            "href": f"/goals/{goal['goal_id']}",
+        }
+    return None
+
+
 def view(goal: dict, version: int | None = None) -> dict:
     """화면용: 내부 관측·trigger 기록은 빼고 보여 준다."""
     out = {
@@ -927,14 +975,16 @@ def view(goal: dict, version: int | None = None) -> dict:
     out["report"] = report(goal)
     out["policy"] = policy(goal)
     out["follow_ups_sent"] = goal.get("follow_ups", 0)
+    current = next((s for s in steps if s["status"] not in ("done", "skipped", "cancelled")), None)
     out["progress"] = {
         "done": sum(s["status"] in ("done", "skipped") for s in steps),
         "total": len(steps),
-        "current": next(
-            (s["kind"] for s in steps if s["status"] not in ("done", "skipped", "cancelled")), None
-        ),
+        "current": current["kind"] if current else None,
+        "current_title": current["title"] if current else None,
     }
     out["needs_approval"] = goal["status"] == "waiting_approval"
+    out["needs_user_confirmation"] = goal["status"] in ("waiting_approval", "on_hold")
+    out["next_action"] = _next_action(goal)
     if version is not None:
         out["version"] = version
     return out
