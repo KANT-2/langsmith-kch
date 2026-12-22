@@ -39,7 +39,7 @@ SYSTEM_PROMPT = (
     "- temporary_closure: the business says it pauses for a period and will reopen.\n"
     "- succession: the business says another operator takes over.\n"
     "- loan_candidate: someone asks to borrow or agrees to lend money.\n"
-    "- reschedule: the debtor asks to pay later, on a new date or after a delay (e.g. some weeks).\n"
+    "- reschedule: the debtor asks to pay later, on a new date or after a delay (some weeks).\n"
     "- repayment_claim: the sender says they already sent, paid or transferred money "
     "(even casually, without an amount, or while asking you to check it).\n"
     "- unrelated: clearly about something else, with no promise, payment or business notice.\n"
