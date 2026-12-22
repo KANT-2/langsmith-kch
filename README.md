@@ -220,7 +220,7 @@ cd frontend && npm test && npm run lint && npm run build
 | Google 로그인, Gmail·Drive·Calendar·MCP 연결, 기기 알림 | ⚠️ 코드와 모의 시험만. 실제 계정 연결은 미확인 |
 | 음성 대화 | ⚠️ 브라우저 음성과 로컬 음성 인식은 연결. Luna 음성 응답은 가짜 모델로만 시험 |
 | 소비자원 피해구제 데이터 | ⏸ 이용 신청 전 |
-| 공개 배포 | ⏸ 발표(12/24) 전 완성 예정. 지금은 로컬 실행 기준 |
+| 공개 배포 | ⚠️ AWS와 Vercel에 RC9 시험 배포(12/22). 조회와 계정 분리는 확인, 배포 주소에서 Google 로그인과 실제 모델은 미확인. [기록](deploy/aws/DEPLOY_LOG_1222.md) |
 
 ## 알려진 한계
 

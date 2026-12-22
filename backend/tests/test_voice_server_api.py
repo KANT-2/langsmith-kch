@@ -114,6 +114,28 @@ def test_cold_start_returns_503_warming_up_until_preload_finishes(tmp_path):
         assert stt.loaded is True
 
 
+def test_ready_response_stays_consistent_when_preload_finishes_midway(tmp_path, monkeypatch):
+    """응답을 만드는 도중 준비가 끝나도 상태 코드와 본문이 서로 어긋나지 않는다."""
+    app = _app(tmp_path)
+    with TestClient(app) as c:
+        app.state.warm["warming"] = True
+
+        def finish_midway():
+            app.state.warm["warming"] = False
+            return 1.0
+
+        monkeypatch.setattr("voice_server.app.rss_mb", finish_midway)
+        during = c.get("/health/ready")
+        body = during.json()
+        assert during.status_code == 503
+        assert body["status"] == "warming_up"
+        assert body["warming"] is True and body["cold_start"]["warming"] is True
+
+        after = c.get("/health/ready")
+        assert after.status_code == 200
+        assert after.json()["status"] == "ready" and after.json()["warming"] is False
+
+
 def test_preload_failure_is_reported_as_degraded_not_ready(tmp_path):
     tts = FakeTts(load_error=RuntimeError("OOM: memory allocation failed"))
     app = _app(tmp_path, tts=tts, preload_models="stt,tts", run_preload=True)

@@ -88,7 +88,7 @@ def test_env_example_covers_every_settings_field():
     text = ENV_EXAMPLE.read_text(encoding="utf-8")
     _, every = _assignment_keys(text)
     assert _settings_env_names() <= every, sorted(_settings_env_names() - every)
-    assert len(Settings.model_fields) == 94  # 새 필드를 넣으면 .env.example·이 숫자도 같이 갱신
+    assert len(Settings.model_fields) == 95  # 새 필드를 넣으면 .env.example·이 숫자도 같이 갱신
 
 
 def test_env_example_covers_os_environ_keys_and_aliases():
@@ -103,7 +103,7 @@ def test_env_example_active_keys_are_known_and_frontend_has_api_url():
     active, every = _assignment_keys(text)
     known = _settings_env_names() | ALLOWED_ACTIVE_NON_SETTINGS
     assert active <= known, sorted(active - known)
-    # Settings 94개는 COMMENTED_BY_DESIGN 6개를 빼고 활성 상태(기본값으로 바로 쓸 수 있게)
+    # Settings 95개는 COMMENTED_BY_DESIGN 6개를 빼고 활성 상태(기본값으로 바로 쓸 수 있게)
     must_be_active = _settings_env_names() - COMMENTED_BY_DESIGN
     assert must_be_active <= active, sorted(must_be_active - active)
     assert COMMENTED_BY_DESIGN <= every  # 주석이어도 키 이름과 예시는 있어야 한다

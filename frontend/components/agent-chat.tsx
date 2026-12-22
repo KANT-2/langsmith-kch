@@ -11,6 +11,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ProductShell } from "@/components/product-shell";
 import { TdIcon } from "@/components/td/icon";
 import { ChatCards } from "@/components/chat-cards";
+import { RowLink } from "@/components/td/flow";
 import { moodOf, nextAsks } from "@/lib/chat-cards";
 import { Chip, Face, Guard, MOOD } from "@/components/td/ui";
 import { errorMessage, wave, type VoiceBriefing } from "@/lib/api";
@@ -210,6 +211,8 @@ export function AgentChat({ current, title, intro, passId, about, first, suggest
           <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21" /></svg>음성으로 말함</span>}{t.me}</div>
         <div className="botrow"><span className="av"><Face k={t.speech ? turnFace({ speech: t.speech }) : MOOD[moodOf(t.reply, t.error)]} /></span><div className="msg bot">
           {!t.reply && !t.error && <span role="status" className="thinking">내 약속을 살펴보고 있어요</span>}
+          {/(양도|양수|넘겨받|명의\s*변경|회원권.*넘기)/.test(t.me) && !/(영업|사업|운영자)/.test(t.me) &&
+            <RowLink href="/transfers" title="이용권 양도·양수 조건 확인하기" sub="어느 쪽인지부터 하나씩 물어볼게요" />}
           {t.error && <span role="alert">{t.error}</span>}
           {t.reply && <><div className="answer">{friendlyDates(t.reply.reply).split("\n").map((line, i) =>
               <div key={i} className={/^(근거|출처|다음 행동|기한|금액)\s*[:：]/.test(line) ? "fact" : undefined}>

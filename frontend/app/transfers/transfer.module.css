@@ -1,0 +1,27 @@
+.guide, .guide form, .guide article {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  line-height: 1.6;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+.guide { padding: 16px 0 32px; }
+.guide h2 { font-size: 23px; line-height: 1.4; margin: 0 0 8px; }
+.guide h3 { font-size: 17px; }
+.guide input, .guide textarea, .guide article, .answer {
+  width: 100%;
+  min-width: 0;
+  padding: 14px;
+  border-radius: 16px;
+  border: 1px solid #d9dfe8;
+  font: inherit;
+  background: white;
+  text-align: left;
+}
+.guide blockquote, .guide details { border-top: 1px solid #dde4ed; padding: 12px 0; }
+.guide details p { white-space: pre-line; font-size: 14px; margin: 12px 0; }
+.guide summary, .answer { cursor: pointer; }
+.guide a { text-decoration: underline; }
+.guide ul { background: #fff4df; color: #784009; padding: 14px 16px 14px 30px; border-radius: 16px; list-style: disc; }
+.tag, .answer small, .guide a { display: block; font-size: 14px; color: #126253; font-weight: 650; }

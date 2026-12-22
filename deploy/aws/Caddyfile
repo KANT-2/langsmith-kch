@@ -1,0 +1,6 @@
+# https 인증서는 Caddy가 자동으로 받고 갱신한다. 내부용 API는 밖에서 부르지 못하게 막는다.
+{$API_HOST} {
+	@internal path /api/internal /api/internal/*
+	respond @internal 404
+	reverse_proxy backend:8000
+}

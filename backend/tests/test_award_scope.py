@@ -35,6 +35,8 @@ def test_transfer_review_is_read_only_checklist_from_own_contract():
         out = r.json()
         assert out["mode"] == "read_only" and out["read_only"] is True
         assert out["other_user_data_access"] is False and out["write_actions"] == []
+        assert out["checklist"][0]["answer_from_record"] is None
+        assert out["checklist"][0]["evidence"] is None
         assert out["transfer_clause_found"] is True  # pass-a c3 양도·승계 조항
         assert out["remaining_sessions"] == 32
         assert out["checklist"] and all("question" in x for x in out["checklist"])

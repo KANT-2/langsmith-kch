@@ -82,6 +82,23 @@ MeloTTS·OpenVoice V2 공개 API에 pitch 인자가 없어 pitch는 응답 메�
 | `VOICE_SERVER_REFERENCE_MAX_BYTES` | `20971520` | 기준 음성 업로드 최대(20MB) |
 | `VOICE_SERVER_MAX_TEXT_CHARS` | `1000` | 한 번에 합성할 글자 수 |
 | `VOICE_SERVER_LOG_LEVEL` | `INFO` | 구조화 로그 레벨 |
+| `EDGE_TTS_FALLBACK` | `false` | (Gradio 앱 전용) MeloTTS 실패 때만 부르는 선택 0원 폴백(비공식 edge-tts). 켜지 않으면 끔 |
+| `EDGE_TTS_VOICE` | 빈칸 | (Gradio 앱 전용) edge-tts 음성 직접 지정(예: `ko-KR-SunHiNeural`) |
+
+## 0원 무료 HF Gradio Space (`gradio_app.py` · `hf_space/`)
+
+2026-12 기준 무료 HF 개인 계정은 CPU Basic Gradio/Docker Space를 만들 수 없고(PRO 유료),
+**ZeroGPU Gradio Space를 최대 2개**까지 무료로 호스팅할 수 있습니다(Gradio SDK 전용). 그래서
+`voice_server/gradio_app.py` + `hf_space/`를 추가했습니다.
+
+- 엔드포인트: `GET /health` · `POST /synthesize` · `POST /transcribe` · `POST /voices/reference` · `GET /voices`
+  + Gradio REST `POST /gradio_api/call/{synthesize|transcribe|health}` → `GET …/{event_id}`(SSE) + Gradio 화면 `/`
+- 지연 로딩(첫 요청에 한 번) · 메모리 가드(torch 스레드 2 · `gc.collect()` · `low_cpu_mem_usage`는 받는 로더에만 · 동시 1 · `HF_HOME` 캐시)
+- ZeroGPU에는 무동작 `@spaces.GPU(duration=1)` 핑만 붙여 GPU 할당을 요청하지 않음(CPU 실행)
+- 업로드: 저장소 루트에서 `python hf_space/prepare_upload.py <폴더>` → HF `new-space`(SDK Gradio · Hardware ZeroGPU)
+- 백엔드: `VOICE_SERVER_URL=https://<space>.hf.space`, `VOICE_SERVER_TOKEN=<Secret>`, `VOICE_SERVER_API=auto|gradio|gradio_call`
+
+전체 제약·비교·체크리스트는 [`docs/voice/FREE_0KRW_VOICE_ARCHITECTURE.md`](../docs/voice/FREE_0KRW_VOICE_ARCHITECTURE.md).
 
 ## 로컬 실행
 
@@ -142,7 +159,10 @@ docker run --rm --gpus all -p 7860:7860 -v voice-data:/data \
 - **정직 표시**: 이 저장소의 2GB 샌드박스에는 Docker 데몬이 없어 위 `docker build/run`을 실제로 돌려
   검증하지 못했습니다. 구성·명령만 제공하며, 처음 배포하는 환경에서 `/health/ready`의 `engines`로 확인하세요.
 
-## HF Spaces (무료 CPU Basic 2 vCPU / 16GB) 배포 절차
+## HF Spaces Docker (CPU Basic 2 vCPU / 16GB · PRO 유료 필요) 배포 절차
+
+> 이 절은 Docker SDK(Space 이미지)가 필요할 때만 쓰세요. **무료 계정(PRO 없음)** 은 위 `0원 무료 HF Gradio Space`
+> (`gradio_app.py` + `hf_space/`)를 쓰면 됩니다 — 무료 계정은 ZeroGPU Gradio Space만 만들 수 있습니다.
 
 > 2026-12-22 HF 문서 기준: **Docker/Gradio Space 생성은 유료 플랜(PRO $9/월 또는 Team $20/인/월)이 필요**합니다.
 > 무료 계정은 Static HTML Space와 ZeroGPU Gradio Space(2개)만 만들 수 있습니다. 하드웨어(CPU Basic)는 무료입니다.

@@ -486,6 +486,14 @@ def download_monthly_report_pdf(month: str, store: Store, as_of: date | None = N
 
 
 class TransferReviewIn(BaseModel):
+    role: Literal["buyer", "seller"] = "buyer"
+    situation: Literal[
+        "normal", "closed", "refused", "business_transfer", "refund", "unreachable", "interrupted"
+    ] = "normal"
+    payment_stage: Literal["none", "partial", "full", "unknown"] | None = None
+    registered: bool | None = None
+    payment_made: bool | None = None
+    listing_only: bool = False
     model_config = ConfigDict(extra="forbid")
     pass_id: str | None = None
     payload: dict[str, Any] | None = None
@@ -505,6 +513,12 @@ def create_transfer_review(body: TransferReviewIn, request: Request, store: Stor
     try:
         return tr.review(
             store,
+            role=body.role,
+            situation=body.situation,
+            listing_only=body.listing_only,
+            payment_made=body.payment_made,
+            payment_stage=body.payment_stage,
+            registered=body.registered,
             pass_id=body.pass_id,
             payload=body.payload,
             seller_name=body.seller_name,
