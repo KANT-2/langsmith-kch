@@ -45,7 +45,7 @@
     },
     "store_before": {
      "found": true,
-     "session_id": "a2RbiaYHNV3xNka4uQj9r1ZLjcZezi55tXoUXh7fv5I",
+     "session_id": "hq8LR5tH5lP2pK16-p2UVh3faPtSeEsFmgp-ZUPlEdI",
      "fingerprint": {
       "passes": 4,
       "notices": 0,
@@ -61,7 +61,7 @@
     },
     "store_after": {
      "found": true,
-     "session_id": "a2RbiaYHNV3xNka4uQj9r1ZLjcZezi55tXoUXh7fv5I",
+     "session_id": "hq8LR5tH5lP2pK16-p2UVh3faPtSeEsFmgp-ZUPlEdI",
      "fingerprint": {
       "passes": 4,
       "notices": 0,
@@ -128,7 +128,7 @@
     "draft_origin": "user_edit",
     "store_before": {
      "found": true,
-     "session_id": "kn6D1skpBZ0AMBjVMXvUHEnFKMh8J4TreZ0DqyaH2zc",
+     "session_id": "ZUX7VLRtDt-mHyWfa546vapiDnvHHusm42B_FAI89eA",
      "fingerprint": {
       "passes": 4,
       "notices": 1,
@@ -144,7 +144,7 @@
     },
     "store_after": {
      "found": true,
-     "session_id": "kn6D1skpBZ0AMBjVMXvUHEnFKMh8J4TreZ0DqyaH2zc",
+     "session_id": "ZUX7VLRtDt-mHyWfa546vapiDnvHHusm42B_FAI89eA",
      "fingerprint": {
       "passes": 4,
       "notices": 1,
@@ -205,7 +205,7 @@
    "storage": {
     "store_at_start": {
      "found": true,
-     "session_id": "EaL5vv0UESGpXSIKgN-lf737HWOYULSAzx6YH3Hd18I",
+     "session_id": "XtxFjpnZpJbCcnbjQ7aj13_cQyc-6UCHRwXr2tO_n18",
      "fingerprint": {
       "passes": 4,
       "notices": 1,
@@ -221,7 +221,7 @@
     },
     "store_at_delete": {
      "found": true,
-     "session_id": "EaL5vv0UESGpXSIKgN-lf737HWOYULSAzx6YH3Hd18I",
+     "session_id": "XtxFjpnZpJbCcnbjQ7aj13_cQyc-6UCHRwXr2tO_n18",
      "fingerprint": {
       "passes": 0,
       "notices": 0,
@@ -237,7 +237,7 @@
     },
     "store_after_drain": {
      "found": true,
-     "session_id": "EaL5vv0UESGpXSIKgN-lf737HWOYULSAzx6YH3Hd18I",
+     "session_id": "XtxFjpnZpJbCcnbjQ7aj13_cQyc-6UCHRwXr2tO_n18",
      "fingerprint": {
       "passes": 0,
       "notices": 0,
@@ -298,7 +298,7 @@
    "storage": {
     "store_before_click": {
      "found": true,
-     "session_id": "lZLTLzTa-SNQnEpzxaB5zqQSDUOpfVsYUDYYU3QWEDI",
+     "session_id": "LkRPIfKz43UC9gXj2dbJTgRND4opLVlWl8QvXf2gwg8",
      "fingerprint": {
       "passes": 4,
       "notices": 1,
@@ -314,7 +314,7 @@
     },
     "store_after": {
      "found": true,
-     "session_id": "lZLTLzTa-SNQnEpzxaB5zqQSDUOpfVsYUDYYU3QWEDI",
+     "session_id": "LkRPIfKz43UC9gXj2dbJTgRND4opLVlWl8QvXf2gwg8",
      "fingerprint": {
       "passes": 0,
       "notices": 0,
