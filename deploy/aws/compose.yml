@@ -23,6 +23,9 @@ services:
     environment:
       DATABASE_URL: postgresql://kch:${DB_PASSWORD:?}@db:5432/kch
       FIXTURES_DIR: /app/data/demo
+      # 떼돈 목소리 모델. 폴더가 비어 있으면 쓰지 않는다 (docs/voice/CHARACTER_VOICES.md)
+      VOICE_CHARACTER_MODEL_DIR: /models/supertonic-3
+    volumes: ["${VOICE_MODEL_DIR:-/opt/ttedon/voice/supertonic-3}:/models/supertonic-3:ro"]
     depends_on:
       db: { condition: service_healthy }
 

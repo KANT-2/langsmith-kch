@@ -17,6 +17,7 @@ from typing import Any
 from .adapters import SileroVadAdapter, adapter_catalog
 from .errors import error_contract
 from .profiles import catalog as voice_profile_catalog
+from .streaming import SERVER_AUDIO
 from .vad import VadConfig, gate_mode, silero_enabled
 
 FALLBACK_ORDER = ("server", "browser", "text")
@@ -28,7 +29,7 @@ def _provider_state(provider: Any, settings: Any) -> dict[str, Any]:
     name = getattr(provider, "name", "stub")
     info: dict[str, Any] = {
         "name": name,
-        "server_audio": name in ("openai", "local", "remote"),
+        "server_audio": name in SERVER_AUDIO,
     }
     if name == "local":
         ready = provider.available()
@@ -56,6 +57,11 @@ def _provider_state(provider: Any, settings: Any) -> dict[str, Any]:
             "GET /health/ready",
         ]
         info["browser_knows_server_url"] = False
+    elif name == "supertonic":
+        ready = provider.available()
+        info["available"] = ready["tts"]
+        info["missing"] = [k for k, ok in ready.items() if not ok]
+        info["engine"] = provider.engine_info()
     elif name == "openai":
         info["available"] = True
         info["missing"] = []
@@ -73,8 +79,13 @@ def voice_capabilities(provider: Any, settings: Any) -> dict[str, Any]:
         plan = list(FALLBACK_ORDER)
     else:
         plan = ["browser", "text"]
+    ready = provider.available() if hasattr(provider, "available") else {}
     return {
         "provider": state,
+        # 화면이 듣기 경로를 처음부터 고르게 한다(실패를 세 번 겪고 바꾸지 않게)
+        "server_stt": bool(
+            state.get("available") and state.get("server_audio") and ready.get("stt", True)
+        ),
         "fallback_plan": plan,
         "fallback_order": list(FALLBACK_ORDER),
         "audio_recovery_chain": list(AUDIO_RECOVERY_CHAIN),
