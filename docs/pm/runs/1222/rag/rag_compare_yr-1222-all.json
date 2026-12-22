@@ -1,0 +1,36 @@
+{
+  "tag": "yr-1222-all",
+  "git_sha": "38ff47e51b432add1fcb011d7eea533d11f25971",
+  "run_at": "2026-12-22T01:38:27+00:00",
+  "split": "all",
+  "n_questions": 40,
+  "configs": {
+    "bm25": {
+      "status": "measured",
+      "index": "bm25 index",
+      "hit@1": 0.4333,
+      "hit@3": 0.6667,
+      "hit@5": 0.7,
+      "mrr@5": 0.5528,
+      "citation_match@3": 0.9667,
+      "no_evidence_wrong_return_rate": 0.8333,
+      "latency_ms_p50": 0.37,
+      "latency_ms_p95": 0.52,
+      "n_scored": 30,
+      "embedding_tokens_index": 0,
+      "embedding_tokens_total": 0,
+      "estimated_cost_usd": 0.0,
+      "misses": [
+        "RQ-P08",
+        "RQ-P16",
+        "RQ-L01",
+        "RQ-L07",
+        "RQ-L08",
+        "RQ-L09",
+        "RQ-L10",
+        "RQ-L13",
+        "RQ-L14"
+      ]
+    }
+  }
+}
