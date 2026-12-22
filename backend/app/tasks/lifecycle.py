@@ -466,9 +466,8 @@ def _exec_step(store, goal: dict, step: dict, obs: dict, now: datetime, ctx: dic
             }
             return "skipped"
         from app.agents import main_agent
-        from app.agents.personal_budget import ExecutionBudget
 
-        budget = ExecutionBudget(max_calls=18)
+        budget = main_agent.review_budget()
         agent = main_agent.build_main_agent(
             model,
             store,

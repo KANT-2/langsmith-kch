@@ -447,7 +447,6 @@ def make_classifier(api_key: str, model: str) -> Classifier:
     llm = ChatOpenAI(
         model=model,
         api_key=api_key,
-        temperature=0,
         timeout=20,
         max_retries=1,
         callbacks=service_callbacks(),

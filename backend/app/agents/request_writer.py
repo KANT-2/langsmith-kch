@@ -1239,7 +1239,6 @@ def default_generator() -> Generator:
     model = init_chat_model(
         f"openai:{s.openai_model}",
         api_key=s.openai_api_key,
-        temperature=0,
         timeout=MODEL_TIMEOUT_S,  # 멈춘 호출도 시간 초과 → 모델 호출 실패로 기록
         max_retries=0,  # 재시도는 그래프에서만, 3회 호출 예산을 넘기지 않는다
         callbacks=service_callbacks(),
