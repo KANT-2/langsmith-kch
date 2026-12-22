@@ -10,8 +10,8 @@ import type { Pass } from "@/lib/types";
 
 const today = () => new Date().toLocaleDateString("sv-SE", { timeZone: "Asia/Seoul" });
 
-export function SaidCard({ action, said }: { action: string; said: string }) {
-  if (action === "record_usage") return <SaidUsage said={said} />;
+export function SaidCard({ action, said, onSaved }: { action: string; said: string; onSaved: () => void }) {
+  if (action === "record_usage") return <SaidUsage said={said} onSaved={onSaved} />;
   if (action === "create_loan" || action === "create_pass") return <SaidForm said={said} />;
   return null;
 }
@@ -24,7 +24,7 @@ function SaidForm({ said }: { said: string }) {
     <button type="button" className="btn sm pri mt-8" onClick={() => { if (handTalk(heard)) router.push(heard.kind === "loan" ? "/loans/new" : "/register/pass"); }}>칸에 옮겨서 확인하기</button></div>;
 }
 
-function SaidUsage({ said }: { said: string }) {
+function SaidUsage({ said, onSaved }: { said: string; onSaved: () => void }) {
   const [passes, setPasses] = useState<Pass[] | null>(null);
   const [picked, setPicked] = useState("");
   const [times, setTimes] = useState(() => timesIn(said));
@@ -43,7 +43,7 @@ function SaidUsage({ said }: { said: string }) {
   async function save() {
     if (!pass || state !== "idle") return;
     setState("saving"); setNote("");
-    try { await wave.recordUsage(pass.pass_id, after, today()); setState("done"); setNote(`기록했어요. 이제 ${total - after}회 남았어요.`); }
+    try { await wave.recordUsage(pass.pass_id, after, today()); setState("done"); setNote(`기록했어요. 이제 ${total - after}회 남았어요.`); onSaved(); }
     catch (e) { setState("idle"); setNote(errorMessage(e)); }
   }
   return <div className="mt-8">

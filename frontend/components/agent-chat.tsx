@@ -236,14 +236,14 @@ export function AgentChat({ current, title, intro, passId, about, first, suggest
             {t.reply.pending_confirmation && !t.dismissed && (() => {
               const c = t.reply.pending_confirmation, go = confirmationScreen(c.action);
               return <div className="rcard mt-12" role="group" aria-label="확인 카드">
-                <div className="row" style={{ gap: 6 }}><Chip tone="amber" sm>아직 바꾸지 않았어요</Chip></div>
-                <p className="sub mt-8">{c.summary}</p>
-                <SaidCard action={c.action} said={t.me} />
-                <p className="cap mt-8">제가 대신 바꾸지 않아요. 직접 화면에서 확인하고 정해 주세요. 이 카드는 {new Date(c.expires_at).toLocaleTimeString("ko-KR", { timeZone: "Asia/Seoul", hour: "numeric", minute: "2-digit" })}까지 유효해요.</p>
-                <div className="ra mt-12" style={{ display: "flex", gap: 8 }}>
+                <div className="row" style={{ gap: 6 }}><Chip tone={t.saved ? "forest" : "amber"} sm>{t.saved ? "기록했어요" : "아직 바꾸지 않았어요"}</Chip></div>
+                {!t.saved && <p className="sub mt-8">{c.summary}</p>}
+                <SaidCard action={c.action} said={t.me} onSaved={() => setTurns((all) => all.map((x) => x.id === t.id ? { ...x, saved: true } : x))} />
+                {!t.saved && <p className="cap mt-8">제가 대신 바꾸지 않아요. 직접 화면에서 확인하고 정해 주세요. 이 카드는 {new Date(c.expires_at).toLocaleTimeString("ko-KR", { timeZone: "Asia/Seoul", hour: "numeric", minute: "2-digit" })}까지 유효해요.</p>}
+                {!t.saved && <div className="ra mt-12" style={{ display: "flex", gap: 8 }}>
                   {go && <Link className="btn sm sec" href={go.href}>{go.label}</Link>}
                   <button type="button" className="btn sm sec" onClick={() => setTurns((all) => all.map((x) => x.id === t.id ? { ...x, dismissed: true } : x))}>그만두기</button>
-                </div></div>;
+                </div>}</div>;
             })()}
             {t.reply.pending_confirmation && t.dismissed && <span className="cap" style={{ display: "block", marginTop: 6 }}>그만뒀어요. 아무것도 바꾸지 않았어요.</span>}
           </>}

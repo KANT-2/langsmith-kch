@@ -37,7 +37,7 @@ export const VOICE_STATE_LABEL: Record<AgentVoiceState, string> = {
   thinking: "생각하는 중이에요. 약속을 살펴보고 있어요",
   speaking: "말하는 중이에요. 말을 시작하면 멈출게요",
   caution: "주의할 일이 있어요",
-  check: "다시 확인이 필요해요",
+  check: "카드를 보고 직접 눌러 주세요",
   success: "다 됐어요",
   relief: "다시 이어졌어요",
   error: "문제가 생겼어요",
