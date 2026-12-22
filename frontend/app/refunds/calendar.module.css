@@ -15,7 +15,7 @@
 .week span { padding: 4px 0; text-align: center; font-size: 12px; font-weight: 600; color: var(--ink-3); }
 .sun { color: var(--coral-ink) !important; }
 .day { display: flex; flex-direction: column; align-items: stretch; gap: 2px; min-width: 0; min-height: 88px; padding: 4px 1px 6px; border-radius: 10px; text-align: center; }
-button.day:hover { background: #fff; }
+button.day:hover { background: var(--mint-100); }
 .n { position: relative; display: grid; place-items: center; align-self: center; width: 30px; height: 28px; margin-bottom: 2px; font-size: 14px; color: var(--ink-2); }
 .n b { position: relative; font-weight: 600; }
 .today b { font-weight: 800; color: var(--ink); }
@@ -41,7 +41,7 @@ button.day:hover { background: #fff; }
 .tx b { display: block; font-size: 15px; font-weight: 700; line-height: 1.4; }
 .tx span { display: block; font-size: 13px; line-height: 1.5; color: var(--ink-3); }
 .won { flex: none; font-size: 15px; font-weight: 800; }
-.when { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; font-size: 14px; color: var(--ink-3); }
-.when > span { font-size: 24px; color: var(--red); }
+.when { display: flex; flex-direction: column; align-items: center; gap: 2px; margin: -4px 0 16px; text-align: center; font-size: 14px; color: var(--ink-3); }
+.when > span:first-child { font-size: 40px; line-height: 1.1; color: var(--crayon-red); filter: url(#crayon-soft); }
 .when ~ .item + .item { margin-top: 6px; }
 @media (max-width: 359px) { .tag, .more { font-size: 9.5px; } .cal { margin-inline: calc(var(--g) * -1); padding-inline: 2px; border-radius: 0; } .week, .row { gap: 0; } .peek { right: 16px; } }

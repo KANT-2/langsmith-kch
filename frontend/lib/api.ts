@@ -218,6 +218,7 @@ export type OcrStatusSource = { parser?: string; ocr_status?: string | null; ocr
 /** OCR 상태·불확실 필드 도우미는 lib/ocr-compare.ts 에서 내보낸다. */
 export type PendingConfirmation = { confirmation_id: string; action: string; summary: string; requires_confirmation: boolean; status: string; expires_at: string };
 export type AgentReply = { reply: string; intent: string; pending_confirmation: PendingConfirmation | null; blocked: { reason: string; detail: string } | null;
+  data?: Record<string, unknown>; tool_calls?: { tool: string; ok: boolean; count?: number | null }[];
   budget: { requests_used: number; requests_limit: number } };
 export type VoiceTranscription = { transcript: string; duration_s: number; provider: string; format: string; warning: string | null };
 export type VoiceBriefing = { script: string; provider: string; audio_content_type: string | null; audio_base64: string | null; item_count: number; warning: string | null };

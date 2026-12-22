@@ -17,6 +17,8 @@ export const SCENE = {
   greet: "E15", hello: "E01", listen: "E06", think: "E07", speak: "E04", work: "E07", news: "E08", check: "E14",
   done: "E22", ready: "E23", empty: "E10", calm: "E11", wait: "E16", error: "E13", recover: "E19", bye: "E24", search: "E12",
 } as const;
+/** 에이전트 상태 → 표정 (lib/chat-cards AgentMood). 새 원화는 여기 번호나 artwork 파일만 바꾸면 모든 화면에 반영돼요. */
+export const MOOD: Record<string, string> = { wait: SCENE.wait, listen: SCENE.listen, think: SCENE.think, speak: SCENE.speak, check: SCENE.check, hold: SCENE.error, result: "E02", done: SCENE.done, empty: SCENE.empty, error: SCENE.check };
 // 새 원화는 이 표에서만 교체한다. 미등록 파일은 기존 표정을 유지한다.
 const artwork: Partial<Record<string, string>> = {};
 export function Face({ k, className = "", alt = "" }: { k: string; className?: string; alt?: string }) {

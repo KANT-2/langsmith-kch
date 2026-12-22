@@ -42,6 +42,21 @@ await scene("첫 만남에서 바로 등록", async ({ page, open, press, ok }) 
   await open("/"); await press("나중에 알려 줄게요"); await page.getByLabel("떼돈에게 답하기").fill("헬스장이 문을 닫는대"); await press("보내기"); await page.waitForURL("**/notices/new");
   await open("/"); ok("다시 묻지 않음", await page.getByLabel("떼돈에게 답하기").count() === 0);
 }, { named: false });
+await scene("대화 속 결과물", async ({ page, call, ok, open, press }) => {
+  await call("POST", "/api/loans", { counterparty_ref: "친구 B", principal: 10000, due_on: "2027-01-25", interest_kind: "unknown", funded: true });
+  await open("/");
+  const ask = async (q, i) => { await page.getByLabel("메시지", { exact: true }).fill(q); await press("보내기"); await page.locator(".answer").nth(i).waitFor(); const a = page.locator(".msg.bot").filter({ has: page.locator(".answer") }).nth(i); await page.waitForTimeout(400); return a; };
+  const passes = (await call("GET", "/api/passes")).body, n = Array.isArray(passes) ? passes.length : (passes?.passes ?? passes?.items ?? []).length;
+  let a = await ask("이용권 알려 줘", 0); ok("이용권 카드가 실제 개수와 같음", (await a.locator(".cc.list > a[href^='/passes/']").count()) === Math.min(3, n), n);
+  ok("살펴본 자료를 실제 개수로 말함", n ? (await a.locator(".trail").innerText()).includes(`이용권 ${n}개`) : !(await a.locator(".trail").count()));
+  await page.screenshot({ path: `${OUT}/card_pass.png` });
+  a = await ask("얼마 돌려받아?", 1); ok("금액 카드", await a.locator(".cc.sum strong").count() > 0); 
+  await a.getByRole("button", { name: "계약서에서 보기" }).first().click(); await a.locator("blockquote, .cc p").last().waitFor(); await page.waitForTimeout(400);
+  ok("계약서 근거를 대화 안에서 펼침", await a.locator("blockquote").count() > 0); await page.screenshot({ path: `${OUT}/card_money.png` });
+  a = await ask("빌려준 돈은?", 2); ok("차용 카드", (await a.locator(".cc.list").innerText()).includes("10,000원")); await page.screenshot({ path: `${OUT}/card_loan.png` });
+  a = await ask("피자 주문해 줘", 3); ok("모르는 질문에는 카드를 붙이지 않음", !(await a.locator(".cc").count()));
+  ok("가로 넘침 없음", await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+});
 await scene("전체 메뉴", async ({ page, open, press, ok }) => {
   await open("/passes"); await press("전체 메뉴"); const d = page.getByRole("dialog", { name: "전체 메뉴" }); await d.waitFor();
   const hrefs = await d.locator("a").evaluateAll((l) => l.map((a) => a.getAttribute("href")));
@@ -82,7 +97,19 @@ await scene("마이크 가짜 전사", async ({ page, open, press, ok }) => {
   await page.getByText("이렇게 들었어요.").waitFor(); ok("들은 말을 칸에 넣고 자동으로 보내지 않음", await page.getByLabel("들은 말").inputValue() === "헬스장 3개월권 등록해 줘" && page.url().endsWith("/register/talk"));
   ok("마이크를 끔", await page.getByRole("button", { name: "음성으로 말하기" }).isEnabled());
 });
-const read = async (page, press) => { await page.setInputFiles("#doc", DOC); await press("이 파일 읽기"); await page.locator(".dr-paper img").waitFor(); };
+const read = async (page, press, doc = DOC) => { await page.setInputFiles("#doc", doc); await press("이 파일 읽기"); await page.locator(".dr-paper img").waitFor(); };
+await scene("돌아간 문서", async ({ page, open, press, ok }) => {
+  await open("/register/upload"); await read(page, press, fileURLToPath(new URL("./fixtures/contract-rotated.pdf", import.meta.url)));
+  await page.locator('.dr-stage[data-zoom="on"]').waitFor({ timeout: 5000 }); await page.waitForTimeout(500);
+  // 형광펜 칸 안의 그림에 실제 글자(어두운 점)가 있고, 칸 바로 바깥 위아래보다 진한지 봐요.
+  const r = await page.evaluate(async () => { const img = document.querySelector(".dr-paper img"), m = document.querySelector(".dr-mark.on"); await img.decode(); const c = document.createElement("canvas"); c.width = img.naturalWidth; c.height = img.naturalHeight; const x = c.getContext("2d"); x.drawImage(img, 0, 0);
+    const f = (k) => parseFloat(m.style[k]) / 100, d = x.getImageData(f("left") * c.width, f("top") * c.height, Math.max(1, f("width") * c.width), Math.max(1, f("height") * c.height)).data; let n = 0; for (let i = 0; i < d.length; i += 4) if (d[i] + d[i + 1] + d[i + 2] < 300) n++; return { ink: n / (d.length / 4), tall: f("height") * c.height > f("width") * c.width }; });
+  ok("형광펜이 돌아간 글자 위에 놓임", r.ink > .03 && r.tall, JSON.stringify(r)); await page.screenshot({ path: `${OUT}/rotated.png` });
+});
+await scene("읽지 못하는 문서", async ({ page, open, press, ok }) => {
+  await open("/register/upload"); await page.locator('input[type="file"]').last().setInputFiles({ name: "contract.pdf", mimeType: "application/pdf", buffer: Buffer.from("not a pdf") }); await press("이 파일 읽기"); await page.waitForTimeout(1500);
+  const t = await page.locator(".body").innerText(); ok("실패를 말하고 직접 입력을 남김", t.includes("문서를 읽지 못했어요") && !t.includes("자동으로 읽었어요"), t); ok("값을 지어내지 않음", await page.locator("#pf-product").count() === 0 || await page.locator("#pf-product").inputValue() === ""); ok("형광펜 없음", await page.locator(".dr-mark").count() === 0); await page.screenshot({ path: `${OUT}/unreadable.png` });
+});
 await scene("문서 읽기", async ({ page, call, open, press, ok }) => {
   await open("/register/upload"); await read(page, press);
   ok("처음은 전체 보기", await page.locator(".dr-stage").getAttribute("data-zoom") === "off");

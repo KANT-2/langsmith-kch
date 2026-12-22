@@ -144,7 +144,5 @@ export default function Settings() {
     </section>
     <LeaveSheet kind={leave} me={data.me} onClose={() => setLeave(null)} />
 
-    <div className="folds"><Fold title="판단 방식 살펴보기" sub="떼돈이 어떻게 판단하는지 비교해 봐요">
-      <RowLink href="/lab" title="판단 실험실" sub="같은 공지, 다른 결과" /><RowLink href="/design" title="디자인 시스템" sub="색, 글자, 공통 부품" /></Fold></div>
   </ProductShell>;
 }

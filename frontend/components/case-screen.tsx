@@ -240,7 +240,7 @@ export function CaseScreen({ id }: { id: string }) {
     : drafts.length ? <><Link className="btn pri" href={`/cases/${encodeURIComponent(id)}/refund`}>환불 받았는지 기록하기</Link><button type="button" className="btn text" onClick={review}>요청서 다시 보기</button></> : undefined}><div className="td-case">
     <Lead chip={DECISION_LABEL.ACTION} tone="coral" title={closure ? <>{josa(place, "이", "가")} 문을 닫아요.<br />내 이용권에 영향이 있어요.</> : data.summary} />
     {!dead && feedback}{corrected}
-    <div>
+    <div className="keys">
       <div className="kv"><span className="k">못 받은 수업 가치</span><span className="v num">{won(m?.unused_value)}<small>남은 {m?.remaining_sessions ?? "?"}회 · 단순 환산</small></span></div>
       <div className="kv"><span className="k">앞으로 낼 할부</span><span className="v num">{m?.remaining_installment_principal == null ? "해당 없음" : won(m.remaining_installment_principal)}{m?.next_billing_on && <small>다음 청구 {formatDate(m.next_billing_on)}</small>}</span></div>
     </div>

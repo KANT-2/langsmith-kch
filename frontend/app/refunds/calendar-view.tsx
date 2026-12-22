@@ -89,7 +89,7 @@ export function RefundCalendar() {
     <p className="help mt-24">계좌는 보지 않아요. 직접 알려 준 날짜와 금액만 표시해요.</p>
 
     <div className="sj"><Sheet open={!!day && list.length > 0} title={day ? dayName(day) : ""} onClose={() => setDay(null)}>
-      <div className="td"><p className={s.when}><span className="crayon-type">{day && whenLabel(day, today)}</span>일정 {list.length}개</p>{list.map((e) => <Item key={e.key} e={e} />)}</div>
+      <div className="td"><p className={s.when}><span className="crayon-type">{day && whenLabel(day, today)}</span><span>일정 {list.length}개</span></p>{list.map((e) => <Item key={e.key} e={e} />)}</div>
     </Sheet></div>
   </>);
 }
