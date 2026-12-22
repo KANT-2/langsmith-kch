@@ -22,6 +22,14 @@ from typing import Any
 
 DEFAULT_BASE_URL = "https://api.openai.com/v1"
 
+# 직접 HTTP로 보내는 요청이라 LangChain(`bounded_model` 등)처럼 자동 변환을 받지 못한다.
+# 최신 모델(gpt-6-luna)은 `max_tokens`를 400으로 거절할 수 있어 `max_completion_tokens`를 쓴다.
+# 이 값에는 생각 토큰도 들어가서 16으로는 답이 나오기 전에 끊길 수 있으므로 512로 둔다.
+# `max_completion_tokens`를 모르는 예전 모델이 400으로 거절하면 `max_tokens`로 한 번 더 시도한다.
+VISION_MAX_OUTPUT_TOKENS = 512
+TOKEN_FIELD = "max_completion_tokens"
+LEGACY_TOKEN_FIELD = "max_tokens"
+
 
 def _tiny_png() -> bytes:
     """1x1 회색 PNG (실제 이미지 Vision 요청이 성립하는지 보는 최소 입력)."""
@@ -70,6 +78,36 @@ def _open_json(opener, url: str, api_key: str, *, body: dict | None = None) -> t
         return int(e.code), payload or {"error": {"message": str(e)}}
 
 
+def _vision_body(model: str, b64: str, token_field: str) -> dict[str, Any]:
+    return {
+        "model": model,
+        "messages": [
+            {"role": "system", "content": "JSON 객체 하나만 답해."},
+            {
+                "role": "user",
+                "content": [
+                    {"type": "text", "text": '이 이미지를 보고 {"ok": true} JSON만 답해.'},
+                    {
+                        "type": "image_url",
+                        "image_url": {"url": f"data:image/png;base64,{b64}"},
+                    },
+                ],
+            },
+        ],
+        "response_format": {"type": "json_object"},
+        token_field: VISION_MAX_OUTPUT_TOKENS,
+    }
+
+
+def _token_field_rejected(payload: Any, field: str) -> bool:
+    """400 응답이 '그 출력 한도 이름은 이 모델에서 쓸 수 없다'는 뜻인지 본다."""
+    if not isinstance(payload, dict):
+        return False
+    message = str((payload.get("error") or {}).get("message") or "").lower()
+    words = ("unsupported", "not supported", "unrecognized", "unknown", "invalid")
+    return field in message and any(w in message for w in words)
+
+
 def probe_vision(
     api_key: str,
     model: str = "gpt-6-luna",
@@ -108,6 +146,7 @@ def probe_vision(
                     },
                 ],
                 "response_format": {"type": "json_object"},
+                "max_completion_tokens": VISION_MAX_OUTPUT_TOKENS,
             },
             "note": "dry-run은 네트워크를 타지 않아요. 지원 여부는 미검증(unverified)으로 둬요.",
         },
@@ -150,31 +189,30 @@ def probe_vision(
 
     # 2) 최소 Vision 요청
     b64 = base64.b64encode(_tiny_png()).decode("ascii")
-    body = {
-        "model": model,
-        "messages": [
-            {"role": "system", "content": "JSON 객체 하나만 답해."},
-            {
-                "role": "user",
-                "content": [
-                    {"type": "text", "text": '이 이미지를 보고 {"ok": true} JSON만 답해.'},
-                    {
-                        "type": "image_url",
-                        "image_url": {"url": f"data:image/png;base64,{b64}"},
-                    },
-                ],
-            },
-        ],
-        "response_format": {"type": "json_object"},
-        "max_tokens": 16,
-    }
+    token_field = TOKEN_FIELD
     try:
-        status2, payload2 = _open_json(open_fn, f"{base_url}/chat/completions", api_key, body=body)
+        status2, payload2 = _open_json(
+            open_fn,
+            f"{base_url}/chat/completions",
+            api_key,
+            body=_vision_body(model, b64, token_field),
+        )
+        if status2 == 400 and _token_field_rejected(payload2, token_field):
+            # 예전 모델은 max_completion_tokens를 모른다 → max_tokens로 한 번만 다시 보낸다
+            token_field = LEGACY_TOKEN_FIELD
+            status2, payload2 = _open_json(
+                open_fn,
+                f"{base_url}/chat/completions",
+                api_key,
+                body=_vision_body(model, b64, token_field),
+            )
     except (urllib.error.URLError, TimeoutError, OSError) as e:
         base["status"] = "error"
         base["reason"] = f"Vision 요청 실패({type(e).__name__})"
         return base
-    base["steps"].append({"step": "chat_completions_vision", "http_status": status2})
+    base["steps"].append(
+        {"step": "chat_completions_vision", "http_status": status2, "token_field": token_field}
+    )
     if status2 != 200:
         base["status"] = "unsupported"
         detail = ""
