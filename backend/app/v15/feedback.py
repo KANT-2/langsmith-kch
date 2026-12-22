@@ -61,6 +61,7 @@ def record_feedback(
     edited_value: str | None = None,
     note: str | None = None,
     at: datetime | None = None,
+    extra: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     if action not in ACTIONS:
         raise FeedbackError(422, "invalid_action", "action 은 accepted·rejected·edited 중 하나예요")
@@ -90,6 +91,9 @@ def record_feedback(
             event["edited_value"] = edited_value.strip()[:500]
         if note:
             event["note"] = note.strip()[:300]
+        if extra:
+            # 호환 뷰(#101 등)가 응답을 다시 만들 때 쓰는 메타 — 판단·집계에는 쓰지 않는다
+            event["extra"] = dict(extra)
         history.append(event)
         rejects = int(body.get("consecutive_rejections", 0))
         hidden_until = body.get("hidden_until")
@@ -100,6 +104,8 @@ def record_feedback(
         elif action in ("accepted", "edited"):
             rejects = 0
             hidden_until = None
+        if extra:
+            body["compat"] = {**(body.get("compat") or {}), **extra}
         body.update(
             {
                 "pass_id": pass_id,

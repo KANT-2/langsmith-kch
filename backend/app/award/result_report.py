@@ -12,7 +12,7 @@
 from __future__ import annotations
 
 import re
-from datetime import datetime
+from datetime import date, datetime
 from typing import Any
 
 from app.approval.store import KST
@@ -109,10 +109,14 @@ def build(store, *, month: str | None = None, now_dt: datetime | None = None) ->
     from app.passes import refund_check as rc
     from app.schemas import RecordKind, ResolutionKind
     from app.tasks import lifecycle as lc
+    from app.v15 import monthly_report as mr
     from app.verify.money import summarize
 
     moment = now_dt or kst_now()
-    mon = _parse_month(month, moment)
+    try:
+        mon, start, end = mr.parse_month(month, as_of=moment.date())
+    except mr.ReportError as e:
+        raise ResultReportError(e.status, e.code, e.detail) from e
 
     # 1) 관리 중인 계약·이용권
     managed: list[dict[str, Any]] = []
@@ -137,61 +141,82 @@ def build(store, *, month: str | None = None, now_dt: datetime | None = None) ->
         }
         (resolved if p.is_settled() else managed).append(row)
 
-    # 2) 확인된 실제 환불 수령액 / 3) 남은 미회수액
+    # 2) 돈 집계는 v15.monthly_report 단일 규칙(중복 입금 키·분리 규칙)을 그대로 쓴다.
+    #    월간 스냅샷도 같은 문서(monthly_report)에 저장해 두 API가 같은 숫자를 본다.
+    try:
+        month_report = mr.build_report(
+            store, month=mon, as_of=moment.date(), generated_at=moment, save=True
+        )
+    except mr.ReportError as e:
+        raise ResultReportError(e.status, e.code, e.detail) from e
+    month_actual = month_report["actual"]["items"]
+    expected_items = month_report["expected"]["items"]
+    all_actual, _all_total = mr.collect_actual(store, date(2000, 1, 1), date(2100, 1, 1))
+
     checks = rc.list_checks(store)
+    checks_by_case = {c.case_id: c for c in checks if str(c.status.value) != "superseded"}
+
+    # 2-a) 확인된 실제 환불 수령액 / 3) 남은 미회수액
     confirmed_items: list[dict[str, Any]] = []
     received_this_month = 0
-    remaining_items: list[dict[str, Any]] = []
-    for chk in checks:
-        if str(chk.status.value) == "superseded":
-            continue
-        p = store.get_pass(chk.pass_id)
+    refund_all = [e for e in all_actual if str(e.get("kind") or "").startswith("refund_")]
+    refund_month = [e for e in month_actual if str(e.get("kind") or "").startswith("refund_")]
+    by_case: dict[str, list[dict[str, Any]]] = {}
+    for e in refund_all:
+        by_case.setdefault(str(e.get("case_id")), []).append(e)
+    for cid, rows in by_case.items():
+        chk = checks_by_case.get(cid)
+        pid = rows[0].get("pass_id") or (chk.pass_id if chk is not None else None)
+        p = store.get_pass(pid) if pid else None
         where = (
             " ".join(x for x in (p.business.name, p.business.branch) if x)
             if p is not None
             else None
         )
-        this_month = 0
-        for h in chk.history:
-            if h.response.value in ("partial", "received") and h.received_amount:
-                if _month_of(h.at) == mon:
-                    this_month += int(h.received_amount)
-        received = int(chk.received_amount or 0)
-        if received > 0:
-            received_this_month += this_month
-            confirmed_items.append(
-                {
-                    "case_id": chk.case_id,
-                    "pass_id": chk.pass_id,
-                    "where": where,
-                    "received_total": received,
-                    "received_this_month": this_month,
-                    "expected_refund_amount": chk.expected_refund_amount,
-                    "last_responded_at": str(chk.responded_at) if chk.responded_at else None,
-                    "status": chk.status.value,
-                    "source": "H9 환불 확인 응답(사용자 확인)",
-                }
-            )
-        remaining = chk.remaining_amount
-        if remaining is None and chk.expected_refund_amount is not None:
-            remaining = max(int(chk.expected_refund_amount) - received, 0)
-        if remaining and remaining > 0 and str(chk.status.value) not in ("received",):
-            remaining_items.append(
-                {
-                    "case_id": chk.case_id,
-                    "pass_id": chk.pass_id,
-                    "where": where,
-                    "remaining_amount": int(remaining),
-                    "expected_refund_amount": chk.expected_refund_amount,
-                    "received_amount": received,
-                    "status": chk.status.value,
-                    "expected_refund_on": chk.expected_refund_on.isoformat(),
-                    "source": "환불 확인 기록(사용자 응답 기준)",
-                }
-            )
+        this_month = sum(int(e["amount"]) for e in refund_month if str(e.get("case_id")) == cid)
+        received_this_month += this_month
+        confirmed_items.append(
+            {
+                "case_id": cid,
+                "pass_id": pid,
+                "where": where,
+                "received_total": sum(int(r["amount"]) for r in rows),
+                "received_this_month": this_month,
+                "expected_refund_amount": chk.expected_refund_amount if chk else None,
+                "last_responded_at": str(chk.responded_at)
+                if chk is not None and chk.responded_at
+                else rows[-1].get("date"),
+                "status": chk.status.value if chk else None,
+                "source": "H9 환불 확인 응답(사용자 확인)",
+            }
+        )
+
+    remaining_items: list[dict[str, Any]] = []
+    for e in expected_items:
+        if e.get("kind") != "refund_expected":
+            continue
+        pid = e.get("pass_id")
+        p = store.get_pass(pid) if pid else None
+        where = (
+            " ".join(x for x in (p.business.name, p.business.branch) if x)
+            if p is not None
+            else None
+        )
+        remaining_items.append(
+            {
+                "case_id": e.get("case_id"),
+                "pass_id": pid,
+                "where": where,
+                "remaining_amount": int(e.get("amount") or 0),
+                "expected_refund_amount": e.get("target_amount"),
+                "received_amount": int(e.get("received_so_far") or 0),
+                "status": e.get("status"),
+                "expected_refund_on": e.get("expected_refund_on"),
+                "source": "환불 확인 기록(사용자 응답 기준)",
+            }
+        )
 
     # 금액 기록 없이 '받았어요' 해결만 있는 이용권 → 합계에 넣지 않고 따로 표시
-    checks_by_case = {c.case_id: c for c in checks}
     unmeasured: list[dict[str, Any]] = []
     for p in store.list_passes():
         if not p.is_settled():
@@ -199,10 +224,7 @@ def build(store, *, month: str | None = None, now_dt: datetime | None = None) ->
         got_amount = any(r.kind is ResolutionKind.REFUND_RECEIVED for r in p.resolutions)
         if not got_amount:
             continue
-        known = any(
-            (c := checks_by_case.get(case.case_id)) is not None and (c.received_amount or 0) > 0
-            for case in store.list_cases(p.pass_id)
-        )
+        known = any(str(case.case_id) in by_case for case in store.list_cases(p.pass_id))
         if not known:
             unmeasured.append(
                 {
@@ -233,44 +255,48 @@ def build(store, *, month: str | None = None, now_dt: datetime | None = None) ->
     confirmed_total = sum(i["received_total"] for i in confirmed_items)
     remaining_total = sum(i["remaining_amount"] for i in remaining_items)
 
-    # 3-b) 빌려준 돈(차용 약속) — 증빙 확인된 상환만 '확인된 상환 수령액'으로 센다
+    # 3-b) 빌려준 돈(차용 약속) — 증빙 확인된 상환만 '확인된 상환 수령액'으로 센다 (같은 수집기)
     from app.loans import service as loans_service
-    from app.schemas import RepaymentStatus
 
+    loan_all = [e for e in all_actual if e.get("kind") == "loan_repayment"]
+    loan_month = [e for e in month_actual if e.get("kind") == "loan_repayment"]
+    loan_expected = [e for e in expected_items if e.get("kind") == "loan_expected"]
+    loans_by_id = {loan.loan_id: loan for loan in loans_service.list_loans(store)}
     repayment_items: list[dict[str, Any]] = []
     receivable_items: list[dict[str, Any]] = []
-    repayment_total = repayment_this_month = 0
-    for loan in loans_service.list_loans(store):
-        confirmed = [r for r in loan.repayments if r.status is RepaymentStatus.CONFIRMED]
+    for lid in sorted({str(e["loan_id"]) for e in loan_all}):
+        loan = loans_by_id.get(lid)
+        if loan is None:
+            continue
+        rows = [e for e in loan_all if str(e.get("loan_id")) == lid]
         role_label = "빌려준 돈" if loan.role.value == "lender" else "빌린 돈"
-        if confirmed:
-            total = sum(r.amount for r in confirmed)
-            month_sum = sum(r.amount for r in confirmed if r.on.strftime("%Y-%m") == mon)
-            repayment_total += total
-            repayment_this_month += month_sum
-            repayment_items.append(
-                {
-                    "loan_id": loan.loan_id,
-                    "counterparty_ref": loan.counterparty_ref,
-                    "role": loan.role.value,
-                    "role_label": role_label,
-                    "confirmed_total": total,
-                    "this_month": month_sum,
-                    "last_confirmed_on": max(r.on for r in confirmed).isoformat(),
-                    "source": "증빙 확인된 상환 기록(CONFIRMED)",
-                }
-            )
-        if loan.role.value == "lender" and loan.status.value == "active":
-            bal = loans_service.balance(loan)
-            if bal and bal > 0:
-                receivable_items.append(
-                    {
-                        "loan_id": loan.loan_id,
-                        "counterparty_ref": loan.counterparty_ref,
-                        "balance": int(bal),
-                        "due_on": loan.due_on.isoformat() if loan.due_on else None,
-                    }
-                )
+        repayment_items.append(
+            {
+                "loan_id": lid,
+                "counterparty_ref": loan.counterparty_ref,
+                "role": loan.role.value,
+                "role_label": role_label,
+                "confirmed_total": sum(int(r["amount"]) for r in rows),
+                "this_month": sum(
+                    int(e["amount"]) for e in loan_month if str(e.get("loan_id")) == lid
+                ),
+                "last_confirmed_on": max(str(r.get("date")) for r in rows),
+                "source": "증빙 확인된 상환 기록(CONFIRMED)",
+            }
+        )
+    for e in loan_expected:
+        lid = str(e.get("loan_id"))
+        loan = loans_by_id.get(lid)
+        receivable_items.append(
+            {
+                "loan_id": lid,
+                "counterparty_ref": loan.counterparty_ref if loan is not None else None,
+                "balance": int(e.get("amount") or 0),
+                "due_on": e.get("due_on"),
+            }
+        )
+    repayment_total = sum(i["confirmed_total"] for i in repayment_items)
+    repayment_this_month = sum(i["this_month"] for i in repayment_items)
     receivable_total = sum(i["balance"] for i in receivable_items)
 
     # 4) 잠재적 예방 안내 — 금액 환산 금지

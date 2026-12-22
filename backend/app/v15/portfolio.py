@@ -124,6 +124,7 @@ def _alternatives(p, analyzed: list[dict[str, Any]], money) -> list[dict[str, An
             "option": "pause",
             "label": "휴회",
             "available": "needs_confirmation" if has["pause"] else "clause_missing",
+            "contract_clause_found": has["pause"],
             "basis": "계약서에 휴회·연기 조항이 있어요"
             if has["pause"]
             else "계약서에서 휴회 조항을 찾지 못했어요 (사업자 협의가 필요할 수 있어요)",
@@ -132,6 +133,7 @@ def _alternatives(p, analyzed: list[dict[str, Any]], money) -> list[dict[str, An
             "option": "extension",
             "label": "연장",
             "available": "needs_confirmation" if has["extension"] else "clause_missing",
+            "contract_clause_found": has["extension"],
             "basis": "계약서에 연장 조항이 있어요"
             if has["extension"]
             else "계약서에서 연장 조항을 찾지 못했어요",
@@ -140,6 +142,7 @@ def _alternatives(p, analyzed: list[dict[str, Any]], money) -> list[dict[str, An
             "option": "transfer",
             "label": "양도",
             "available": "needs_confirmation" if has["transfer"] else "requires_business_consent",
+            "contract_clause_found": has["transfer"],
             "basis": "계약서에 양도 조항이 있어요. 표준약관상 사업자 동의가 필요해요"
             if has["transfer"]
             else "계약서에 양도 조항이 없어요. 표준약관은 사업자 동의를 받아 양도할 수 있다고 해요",
@@ -148,6 +151,7 @@ def _alternatives(p, analyzed: list[dict[str, Any]], money) -> list[dict[str, An
             "option": "refund",
             "label": "환불",
             "available": "possible" if refund_amt is not None else "unknown",
+            "contract_clause_found": has["refund"],
             "estimated_amount": refund_amt,
             "basis": money.basis
             if refund_amt is not None
@@ -172,6 +176,7 @@ def analyze(
     calendar_events: list[dict[str, Any]] | None = None,
     availability: list[dict[str, Any]] | None = None,
     save: bool = True,
+    include_settled: bool = False,
 ) -> dict[str, Any]:
     """여러 이용권 통합 계획 (읽기 전용 계산 + 선택 저장)."""
     as_of_d = as_date(as_of) or now_kst().date()
@@ -194,7 +199,7 @@ def analyze(
     items: list[dict[str, Any]] = []
     recommendations: list[dict[str, Any]] = []
     for p in store.list_passes():
-        if p.is_settled():
+        if p.is_settled() and not include_settled:
             continue
         saved = ocr_guard.get_pass_clauses(store, p)
         analyzed = cops.analyze_clauses(saved.get("clauses") or [])
@@ -271,8 +276,10 @@ def analyze(
         alts = _alternatives(p, analyzed, money)
         item = {
             "pass_id": p.pass_id,
+            "business": {"name": p.business.name, "branch": p.business.branch},
             "business_name": f"{p.business.name} {p.business.branch or ''}".strip(),
             "product_name": p.contract.product_name,
+            "price": p.contract.price,
             "total_sessions": p.contract.total_sessions,
             "used_sessions": p.usage.used_sessions,
             "remaining_sessions": remaining,
@@ -280,9 +287,12 @@ def analyze(
             "days_left": days_left,
             "pace_status": pace.get("status"),
             "pace_message": pace.get("message"),
+            "usage_pace": pace,
             "projected_unused_sessions": pace.get("projected_unused_sessions"),
             "projected_unused_value": pace.get("projected_unused_value"),
             "unused_value": money.unused_value,
+            "remaining_installment_principal": money.remaining_installment_principal,
+            "next_billing_on": money.next_billing_on.isoformat() if money.next_billing_on else None,
             "risk": risk,
             "feasibility": feasibility,
             "deadlines": deadline_list,

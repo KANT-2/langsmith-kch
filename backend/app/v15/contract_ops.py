@@ -173,6 +173,35 @@ def _clause_flags(title: str, text: str, categories: list[str]) -> list[dict[str
         )
     if re.search(r"책임을\s*지지\s*(?:않|아니)|면책", hay):
         add("liability_excluded", "사업자 책임을 지지 않는다는 문구가 있어요")
+    # #101 호환(P0-02) 패턴도 같은 기준으로 판단한다 (v15·award 단일 규칙)
+    if re.search(
+        r"(?:만료|유효기간|기간이\s*지나|기간\s*경과)[^.]{0,40}"
+        r"(?:소멸|환불[^.]{0,8}(?:불가|할\s*수\s*없|하지\s*않|안\s*됨)|"
+        r"사용[^.]{0,8}(?:못|할\s*수\s*없)|보강[^.]{0,6}불가)",
+        hay,
+    ):
+        add(
+            "expiry_forfeit",
+            "이용기간이 지나면 남은 횟수가 소멸하거나 환불·보강이 안 될 수 있는 조건이에요",
+        )
+    if re.search(r"(?:휴회|연기)[^.]{0,12}(?:불가|할\s*수\s*없|하지\s*않|금지|안\s*됨)", hay):
+        add("no_pause", "휴회·연기를 제한하는 조건이에요")
+    if re.search(
+        r"(?:자동결제|자동\s*갱신|정기결제|정기\s*결제)[^.]{0,24}"
+        r"(?:해지|취소|중단)[^.]{0,16}(?:불가|할\s*수\s*없|수수료|위약금|별도\s*부과|안\s*됨)",
+        hay,
+    ):
+        add("auto_payment_cancel_fee", "자동결제 해지가 제한되거나 해지 수수료가 붙는 조건이에요")
+    if re.search(
+        r"(?:추가|별도)[^.]{0,8}(?:수수료|비용|요금)[^.]{0,16}(?:부과|청구|내야|지불|납부)", hay
+    ):
+        add("extra_fee", "별도 수수료·비용을 부담하는 조건이에요")
+    if re.search(r"(?:일방|임의|사전\s*통보\s*없이)[^.]{0,10}(?:변경|해지|종료|정지|조정)", hay):
+        add("one_sided_change", "사업자가 일방적으로 조건을 바꿀 수 있는 조건이에요")
+    if re.search(
+        r"(?:이의|환불|소송|분쟁|재판)[^.]{0,14}(?:제기하지\s*않|포기|하지\s*않|하지\s*못)", hay
+    ):
+        add("right_waiver", "소비자의 이의 제기·분쟁 권리를 포기하게 하는 조건이에요")
     return flags
 
 
@@ -245,12 +274,88 @@ def _clause_field(clause: Any, key: str) -> Any:
     return getattr(clause, key, None)
 
 
+_EXPLICIT_FULL_DATE = re.compile(r"(20\d{2})\s*[년./-]\s*(\d{1,2})\s*[월./-]\s*(\d{1,2})\s*일?")
+_EXPLICIT_MONTH_DAY = re.compile(r"(?<!\d)(\d{1,2})\s*월\s*(\d{1,2})\s*일\s*(?:까지|전까지|이내)")
+_DAYS_BEFORE_ANY = re.compile(r"(\d+)\s*(일|주|개월)\s*전(?:까지|에|부터|에는)")
+_DAYS_AFTER = re.compile(
+    r"(?:만료일?|유효기간|이용기간|행사일?|계약일?)(?:부터|후|이후|기준)?\s*"
+    r"(\d+)\s*(일|주|개월)\s*(?:이내|까지|후|이후|안에|내)"
+)
+_DAYS_AFTER_ALT = re.compile(
+    r"(?:만료|유효기간|이용기간|행사)[^.]{0,8}(?:후|이후|지난\s*뒤)\s*"
+    r"(\d+)\s*(일|주|개월)\s*(?:이내|까지|안에)"
+)
+_UNIT_DAYS = {"일": 1, "주": 7, "개월": 30}
+
+
+def _shift_date(anchor: date, n: int, unit: str, *, before: bool) -> date:
+    days = n * _UNIT_DAYS[unit]
+    return anchor - timedelta(days=days) if before else anchor + timedelta(days=days)
+
+
+def _explicit_clause_date(
+    text: str, pass_, ref: date | None, ref_name: str, ref_detail: str
+) -> tuple[date | None, str | None, str | None, str | None, str | None]:
+    """조항 원문에서 실제 날짜를 읽는다.
+
+    반환: (date, derivation, reason, reference, reference_date)
+    - 절대 날짜(YYYY-MM-DD)·월일(1월 5일까지)·N일 전/후(만료일 기준)를 읽는다
+    - 기준 날짜가 계약서에 없으면 날짜를 지어내지 않고 reason 을 남긴다
+    """
+    m = _EXPLICIT_FULL_DATE.search(text)
+    if m:
+        try:
+            day = date(int(m.group(1)), int(m.group(2)), int(m.group(3)))
+            return day, f"조항에 적힌 날짜: {m.group(0)}", None, None, None
+        except ValueError:
+            pass
+    m = _EXPLICIT_MONTH_DAY.search(text)
+    if m:
+        signed_on = pass_.contract.signed_on if pass_ is not None else None
+        base_year = (ref or signed_on).year if (ref or signed_on) else None
+        if base_year is not None:
+            month, day_n = int(m.group(1)), int(m.group(2))
+            try:
+                day = date(base_year, month, day_n)
+                if signed_on is not None and day < signed_on:
+                    day = date(base_year + 1, month, day_n)
+                return day, f"조항에 적힌 날짜: {month}월 {day_n}일까지", None, None, None
+            except ValueError:
+                pass
+    m = _DAYS_BEFORE_ANY.search(text)
+    if m:
+        n, unit = int(m.group(1)), m.group(2)
+        if ref is None:
+            return None, None, ref_detail, ref_name, None
+        day = _shift_date(ref, n, unit, before=True)
+        return (
+            day,
+            f"{ref_detail}({ref.isoformat()})의 {n}{unit} 전",
+            None,
+            ref_name,
+            ref.isoformat(),
+        )
+    m = _DAYS_AFTER.search(text) or _DAYS_AFTER_ALT.search(text)
+    if m:
+        n, unit = int(m.group(1)), m.group(2)
+        if ref is None:
+            return None, None, ref_detail, ref_name, None
+        day = _shift_date(ref, n, unit, before=False)
+        return (
+            day,
+            f"{ref_detail}({ref.isoformat()})의 {n}{unit} 후",
+            None,
+            ref_name,
+            ref.isoformat(),
+        )
+    return None, None, None, None, None
+
+
 def action_deadlines(pass_, analyzed: list[dict[str, Any]], as_of: date) -> list[dict[str, Any]]:
     """실제 날짜가 있을 때만 계산하는 행동 마감일 목록."""
     out: list[dict[str, Any]] = []
-    # 1) 조항의 "N일 전" + 계약의 실제 날짜
+    # 1) 조항의 날짜(절대 날짜·월일·"N일 전/후") + 계약의 실제 날짜
     for c in analyzed:
-        n = days_before(c["text_excerpt"])
         full_text = next(
             (
                 str(_clause_field(cl, "text") or "")
@@ -259,27 +364,35 @@ def action_deadlines(pass_, analyzed: list[dict[str, Any]], as_of: date) -> list
             ),
             c["text_excerpt"],
         )
-        n = days_before(full_text) or n
-        if n is None:
-            continue
         ref, ref_name, ref_detail = _clause_ref_date(full_text, pass_)
+        day, derivation, reason, used_ref, ref_date_iso = _explicit_clause_date(
+            full_text, pass_, ref, ref_name, ref_detail
+        )
+        n = days_before(full_text)
+        if day is None and reason is None and n is None:
+            continue
         item: dict[str, Any] = {
             "kind": "clause_deadline",
             "categories": c["categories"],
-            "label": f"{c['title'] or '조항'} ({n}일 전까지)",
+            "label": (
+                f"{c['title'] or '조항'} ({day.isoformat()} 까지)"
+                if day is not None
+                else f"{c['title'] or '조항'} ({n}일 전까지)"
+            ),
             "clause_id": c.get("clause_id"),
             "basis_quote": c["text_excerpt"],
             "days_before": n,
-            "reference_date": ref.isoformat() if ref else None,
-            "reference": ref_name,
-            "date": (ref - timedelta(days=n)).isoformat() if ref else None,
-            "computed": ref is not None,
+            "reference_date": ref_date_iso or (ref.isoformat() if ref else None),
+            "reference": used_ref or ref_name,
+            "date": day.isoformat() if day else None,
+            "computed": day is not None,
         }
-        if ref is None:
-            item["reason"] = ref_detail
+        if day is None:
+            item["reason"] = reason or ref_detail
         else:
-            item["basis"] = f"{ref_detail}({ref.isoformat()})의 {n}일 전"
-            item["days_left"] = (ref - timedelta(days=n) - as_of).days
+            item["basis"] = derivation
+            item["derivation"] = derivation
+            item["days_left"] = (day - as_of).days
         out.append(item)
 
     # 2) 계약 자체의 실제 날짜 (조항과 무관하게 확인되는 날)

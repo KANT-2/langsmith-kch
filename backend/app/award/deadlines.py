@@ -1,32 +1,32 @@
-"""P0-03 실행 가능한 마지막 날짜.
+"""P0-03 실행 가능한 마지막 날짜 (#101 호환 어댑터).
 
-- 이용권 만료일·휴회/양도/연장/해지/자동결제 해지 마감일·환불 요청·환불 후속 확인일을 정리한다.
-- 계약서에 적힌 날짜·기간만 계산한다. 명시되지 않은 기한은 추측하지 않고 '미확인'으로 둔다.
-- 기한이 바뀌면 목표(next_check_on)·알림 일정·대기 요청서에 무엇이 달라지는지 미리 보여 준다.
+판단(조항 분류·날짜 있는 조항에서의 기한 계산)은 v15.contract_ops(단일 규칙)가 한다.
+이 모듈은 그 결과를 #101 화면 계약(8종 기한·상태·명시 여부·근거)으로 변환한다.
+
+- v15.contract_ops.action_deadlines: 만료일 기준 "N일 전"·조항의 실제 날짜(절대 날짜·월일)
+- #101 계약은 만료일 기준 조항만 확정한다. 결제일·청구일 기준 조항은 결제일을 만료일로
+  바꿔 추측하지 않고 '미확인'으로 둔다 (v15 예방 계획은 다음 청구일을 계약의 실제 날짜로 사용)
+- 환불 후속 확인일은 환불 확인 기록(refund_check)의 사용자 기록 예정일만 쓴다
 """
 
 from __future__ import annotations
 
-import re
 from datetime import date, timedelta
 from typing import Any
 
 from app.approval.store import KST
 from app.approval.store import now as kst_now
+from app.v15 import contract_ops as cops
 
-# (종류, 화면 이름, 조항에서 찾을 키워드)
-DEADLINE_TOPICS: list[tuple[str, str, tuple[str, ...]]] = [
-    ("refund_request", "환불 요청 마감일", ("환불", "환급")),
-    ("refund_followup", "환불 후속 확인일", ("환불", "환급")),
-    ("pause_apply", "휴회 신청 마감일", ("휴회", "연기")),
-    ("transfer_apply", "양도 신청 마감일", ("양도", "승계")),
-    ("extension_apply", "연장 신청 기한", ("연장", "재등록")),
-    ("cancellation", "계약 해지 신청 기한", ("해지", "해제")),
-    (
-        "auto_debit_cancel",
-        "자동결제 해지 가능 기한",
-        ("자동결제", "자동 결제", "자동갱신", "자동 갱신", "정기결제", "정기 결제"),
-    ),
+# (종류, 화면 이름, v15 조항 카테고리)
+DEADLINE_TOPICS: list[tuple[str, str, str]] = [
+    ("refund_request", "환불 요청 마감일", "refund"),
+    ("refund_followup", "환불 후속 확인일", ""),
+    ("pause_apply", "휴회 신청 마감일", "pause"),
+    ("transfer_apply", "양도 신청 마감일", "transfer"),
+    ("extension_apply", "연장 신청 기한", "extension"),
+    ("cancellation", "계약 해지 신청 기한", "termination"),
+    ("auto_debit_cancel", "자동결제 해지 가능 기한", "auto_payment"),
 ]
 
 ACTION_HINT = {
@@ -43,110 +43,6 @@ ACTION_HINT = {
     "auto_debit_cancel": "자동결제를 멈추려면 정해진 기한 전에 카드사·사업자에게 요청해 주세요.",
 }
 
-_NUM_UNIT = {"일": 1, "주": 7, "개월": 30}
-
-
-def _norm(text: str) -> str:
-    return re.sub(r"\s+", " ", text or "").strip()
-
-
-def _add_months(day: date, months: int) -> date:
-    """달력 개월 수를 더한다 (월말 보정)."""
-    total = day.year * 12 + (day.month - 1) + months
-    year, month = divmod(total, 12)
-    month += 1
-    # 말일 넘침은 그 달의 마지막 날로 보정
-    import calendar
-
-    last = calendar.monthrange(year, month)[1]
-    return date(year, month, min(day.day, last))
-
-
-def _shift(anchor: date, n: int, unit: str, *, before: bool) -> date:
-    if unit == "개월":
-        base = _add_months(anchor, n)
-        return base - timedelta(days=1) if before else base
-    days = n * _NUM_UNIT[unit]
-    return anchor - timedelta(days=days) if before else anchor + timedelta(days=days)
-
-
-_DAYS_BEFORE = re.compile(r"(\d+)\s*(일|주|개월)\s*전(?:까지|에|부터|에는)")
-_DAYS_AFTER = re.compile(
-    r"(?:만료일?|유효기간|이용기간|행사일?|계약일?)(?:부터|후|이후|기준)?\s*(\d+)\s*(일|주|개월)\s*(?:이내|까지|후|이후|안에|내)"
-)
-_DAYS_AFTER_ALT = re.compile(
-    r"(?:만료|유효기간|이용기간|행사)[^.]{0,8}(?:후|이후|지난\s*뒤)\s*(\d+)\s*(일|주|개월)\s*(?:이내|까지|안에)"
-)
-_FULL_DATE = re.compile(r"(20\d{2})\s*[년./-]\s*(\d{1,2})\s*[월./-]\s*(\d{1,2})\s*일?")
-_MONTH_DAY = re.compile(r"(\d{1,2})\s*월\s*(\d{1,2})\s*일\s*(?:까지|전까지|이내)")
-
-
-_EXPIRY_WORDS = ("만료", "유효기간", "이용기간", "행사", "종료", "계약기간")
-_OTHER_ANCHOR_WORDS = ("결제일", "청구일", "시작일", "개시일", "계약일", "신청일", "등록일")
-
-
-def _anchor_ok(text: str, start: int) -> bool:
-    """'N일 전까지'의 기준이 만료일인지 본다.
-
-    결제일·시작일처럼 다른 날짜 기준이면 만료일로 계산하지 않는다.
-    """
-    prefix = text[max(0, start - 16) : start]
-    if any(w in prefix for w in _OTHER_ANCHOR_WORDS) and not any(
-        w in prefix for w in _EXPIRY_WORDS
-    ):
-        return False
-    return True
-
-
-def _parse_explicit(
-    text: str, anchor: date | None, signed_on: date
-) -> tuple[date | None, str | None]:
-    """조항 원문에서 명시된 마감일·기간을 뽑는다.
-
-    못 읽으면 (None, None), 기준 날짜가 만료일이 아니면 (None, "cannot_anchor").
-    """
-    m = _FULL_DATE.search(text)
-    if m:
-        try:
-            return date(
-                int(m.group(1)), int(m.group(2)), int(m.group(3))
-            ), f"조항에 적힌 날짜: {m.group(0)}"
-        except ValueError:
-            pass
-    m = _DAYS_BEFORE.search(text)
-    if m:
-        if not _anchor_ok(text, m.start()):
-            return None, "cannot_anchor"
-        if anchor is not None:
-            n, unit = int(m.group(1)), m.group(2)
-            return _shift(anchor, n, unit, before=True), (
-                f"만료일 {anchor.isoformat()}에서 {n}{unit} 전"
-            )
-    m = _DAYS_AFTER.search(text) or _DAYS_AFTER_ALT.search(text)
-    if m:
-        if not _anchor_ok(text, m.start()):
-            return None, "cannot_anchor"
-        if anchor is not None:
-            n, unit = int(m.group(1)), m.group(2)
-            return _shift(
-                anchor, n, unit, before=False
-            ), f"만료일 {anchor.isoformat()}에서 {n}{unit} 후"
-    m = _MONTH_DAY.search(text)
-    if m:
-        month, day = int(m.group(1)), int(m.group(2))
-        base_year = (anchor or signed_on).year
-        try:
-            candidate = date(base_year, month, day)
-        except ValueError:
-            return None, None
-        if candidate < signed_on:
-            try:
-                candidate = date(base_year + 1, month, day)
-            except ValueError:
-                return None, None
-        return candidate, f"조항에 적힌 날짜: {month}월 {day}일까지"
-    return None, None
-
 
 def _status(day: date | None, today: date) -> tuple[str, int | None]:
     if day is None:
@@ -161,19 +57,9 @@ def _status(day: date | None, today: date) -> tuple[str, int | None]:
     return "upcoming", left
 
 
-def _matching_clauses(clauses: list[dict[str, Any]], keywords: tuple[str, ...]) -> list[dict]:
-    out = []
-    for c in clauses:
-        hay = f"{c.get('title') or ''} {c.get('text') or ''}"
-        if any(k in hay for k in keywords):
-            out.append(c)
-    return out
-
-
 def _clause_rows(store, p) -> list[dict[str, Any]]:
-    from app.p0b import ocr_guard
-
-    return list(ocr_guard.get_pass_clauses(store, p).get("clauses") or [])
+    """OCR로 보존한 계약 조항 (v15 계약 분석과 같은 원문)."""
+    return list(cops._pass_clauses(store, p))
 
 
 def _active_check(store, pass_id: str):
@@ -187,14 +73,65 @@ def _active_check(store, pass_id: str):
     return checks[0]
 
 
+def _quote_by_clause(
+    clauses: list[dict[str, Any]], clause_id: Any
+) -> tuple[str | None, str | None]:
+    for c in clauses:
+        if c.get("clause_id") == clause_id:
+            text = " ".join(str(c.get("text") or "").split())
+            return text[:500], str(c.get("title") or "")
+    return None, None
+
+
+def _unconfirmed(
+    kind: str,
+    label: str,
+    *,
+    clause_id: Any = None,
+    clause_title: str | None = None,
+    quote: str | None = None,
+    reason: str,
+    basis_type: str = "contract_clause",
+) -> dict[str, Any]:
+    return {
+        "kind": kind,
+        "label": label,
+        "date": None,
+        "status": "unconfirmed",
+        "days_left": None,
+        "is_explicit": False,
+        "basis": {
+            "type": basis_type,
+            "clause_id": clause_id,
+            "clause_title": clause_title,
+            "quote": quote,
+            "derivation": None,
+        },
+        "action": ACTION_HINT[kind],
+        "reason": reason,
+    }
+
+
 def compute_deadlines(
     store, p, *, as_of: date | None = None, expiry_override: date | None = None
 ) -> list[dict[str, Any]]:
-    """이용권 하나의 행동 마감일 목록. as_of 기준 상태를 함께 계산한다."""
+    """이용권 하나의 행동 마감일 목록. v15.contract_ops 단일 규칙 위의 #101 어댑터."""
     today = as_of or kst_now().astimezone(KST).date()
     clauses = _clause_rows(store, p)
-    expiry = expiry_override if expiry_override is not None else p.contract.expires_on
+    analyzed = cops.analyze_clauses(clauses)
+    grouped = cops.clauses_by_category(analyzed)
+
+    # v15 단일 규칙: 만료일을 바꿔 미리보기 할 때는 만료일만 바꾼 사본으로 계산한다
+    target = p
+    if expiry_override is not None:
+        target = p.model_copy(
+            update={"contract": p.contract.model_copy(update={"expires_on": expiry_override})}
+        )
+    canonical = cops.action_deadlines(target, analyzed, today)
+    cl_deadlines = [d for d in canonical if d.get("kind") == "clause_deadline"]
+
     rows: list[dict[str, Any]] = []
+    expiry = target.contract.expires_on
 
     # 1) 이용권 만료일 — 계약서 필드에 있을 때만 확정
     if expiry is not None:
@@ -219,28 +156,18 @@ def compute_deadlines(
         )
     else:
         rows.append(
-            {
-                "kind": "pass_expiry",
-                "label": "이용권 만료일",
-                "date": None,
-                "status": "unconfirmed",
-                "days_left": None,
-                "is_explicit": False,
-                "basis": {
-                    "type": "none",
-                    "clause_id": None,
-                    "clause_title": None,
-                    "quote": None,
-                    "derivation": None,
-                },
-                "action": ACTION_HINT["pass_expiry"],
-                "reason": "계약서에 유효기간(만료일)이 적혀 있지 않아 확인할 수 없어요"
+            _unconfirmed(
+                "pass_expiry",
+                "이용권 만료일",
+                reason="계약서에 유효기간(만료일)이 적혀 있지 않아 확인할 수 없어요"
                 " — 추측하지 않아요",
-            }
+                basis_type="none",
+            )
         )
 
+    # 2) 환불 후속 확인일 — 환불 확인 기록(H9)의 사용자 기록 예정일만
     check = _active_check(store, p.pass_id)
-    for kind, label, keywords in DEADLINE_TOPICS:
+    for kind, label, category in DEADLINE_TOPICS:
         if kind == "refund_followup":
             if check is not None:
                 day = check.expected_refund_on
@@ -270,116 +197,97 @@ def compute_deadlines(
                 )
             else:
                 rows.append(
-                    {
-                        "kind": kind,
-                        "label": label,
-                        "date": None,
-                        "status": "unconfirmed",
-                        "days_left": None,
-                        "is_explicit": False,
-                        "basis": {
-                            "type": "none",
-                            "clause_id": None,
-                            "clause_title": None,
-                            "quote": None,
-                            "derivation": None,
-                        },
-                        "action": ACTION_HINT[kind],
-                        "reason": "환불 예정일이 아직 기록되지 않았어요"
+                    _unconfirmed(
+                        kind,
+                        label,
+                        reason="환불 예정일이 아직 기록되지 않았어요"
                         " — 가게 답변을 받으면 적어 주세요",
-                    }
+                        basis_type="none",
+                    )
                 )
             continue
 
-        matched = _matching_clauses(clauses, keywords)
-        row: dict[str, Any] | None = None
-        for c in matched:
-            text = _norm(c.get("text") or "")
-            day, derivation = _parse_explicit(text, expiry, p.contract.signed_on)
-            if day is not None:
-                row = {
+        # 3) 나머지 기한 — v15 조항 분석(카테고리)의 첫 해당 마감일을 쓴다
+        matched = grouped.get(category, [])
+        hit = next((d for d in cl_deadlines if category in (d.get("categories") or [])), None)
+        if hit is None:
+            if matched:
+                c0 = matched[0]
+                quote, title = _quote_by_clause(clauses, c0.get("clause_id"))
+                rows.append(
+                    _unconfirmed(
+                        kind,
+                        label,
+                        clause_id=c0.get("clause_id"),
+                        clause_title=title,
+                        quote=quote,
+                        reason="조항은 있지만 기한 날짜·기간이 명시되지 않아"
+                        " 계산하지 않았어요 — 추측하지 않아요",
+                    )
+                )
+            else:
+                rows.append(
+                    _unconfirmed(
+                        kind,
+                        label,
+                        reason="계약서에 이 기한이 적혀 있지 않아요"
+                        " — 추측하지 않고 미확인으로 둬요",
+                        basis_type="none",
+                    )
+                )
+            continue
+
+        quote, title = _quote_by_clause(clauses, hit.get("clause_id"))
+        reference = hit.get("reference")
+        # #101 계약: 결제일·청구일 기준 조항은 만료일로 바꿔 추측하지 않는다
+        billing_anchored = reference == "next_billing_on" and hit.get("computed")
+        if billing_anchored:
+            rows.append(
+                _unconfirmed(
+                    kind,
+                    label,
+                    clause_id=hit.get("clause_id"),
+                    clause_title=title,
+                    quote=quote,
+                    reason="기준이 되는 날짜(결제일 등)가 계약서·기록에 없어"
+                    " 계산하지 않았어요 — 추측하지 않아요",
+                )
+            )
+            continue
+        if hit.get("computed") and hit.get("date"):
+            day = date.fromisoformat(hit["date"])
+            st, left = _status(day, today)
+            derivation = hit.get("derivation") or hit.get("basis")
+            rows.append(
+                {
                     "kind": kind,
                     "label": label,
-                    "date": day.isoformat(),
+                    "date": hit["date"],
+                    "status": st,
+                    "days_left": left,
                     "is_explicit": True,
                     "basis": {
                         "type": "contract_clause",
-                        "clause_id": c.get("clause_id"),
-                        "clause_title": c.get("title"),
-                        "quote": text[:500],
+                        "clause_id": hit.get("clause_id"),
+                        "clause_title": title,
+                        "quote": quote or hit.get("basis_quote"),
                         "derivation": derivation,
                     },
                     "action": ACTION_HINT[kind],
                 }
-                break
-            if derivation == "cannot_anchor" and row is None:
-                row = {
-                    "kind": kind,
-                    "label": label,
-                    "date": None,
-                    "status": "unconfirmed",
-                    "days_left": None,
-                    "is_explicit": False,
-                    "basis": {
-                        "type": "contract_clause",
-                        "clause_id": c.get("clause_id"),
-                        "clause_title": c.get("title"),
-                        "quote": text[:500],
-                        "derivation": None,
-                    },
-                    "action": ACTION_HINT[kind],
-                    "reason": "기준이 되는 날짜(결제일 등)가 계약서·기록에 없어"
-                    " 계산하지 않았어요 — 추측하지 않아요",
-                }
-        if row is not None:
-            if row["date"] is not None:
-                st, left = _status(date.fromisoformat(row["date"]), today)
-                row["status"], row["days_left"] = st, left
-            rows.append(row)
+            )
             continue
-        if matched:
-            c = matched[0]
-            text = _norm(c.get("text") or "")
-            rows.append(
-                {
-                    "kind": kind,
-                    "label": label,
-                    "date": None,
-                    "status": "unconfirmed",
-                    "days_left": None,
-                    "is_explicit": False,
-                    "basis": {
-                        "type": "contract_clause",
-                        "clause_id": c.get("clause_id"),
-                        "clause_title": c.get("title"),
-                        "quote": text[:500],
-                        "derivation": None,
-                    },
-                    "action": ACTION_HINT[kind],
-                    "reason": "조항은 있지만 기한 날짜·기간이 명시되지 않아"
-                    " 계산하지 않았어요 — 추측하지 않아요",
-                }
+        rows.append(
+            _unconfirmed(
+                kind,
+                label,
+                clause_id=hit.get("clause_id"),
+                clause_title=title,
+                quote=quote or hit.get("basis_quote"),
+                reason=hit.get("reason") or "날짜를 확인하지 못했어요 — 추측하지 않아요",
             )
-        else:
-            rows.append(
-                {
-                    "kind": kind,
-                    "label": label,
-                    "date": None,
-                    "status": "unconfirmed",
-                    "days_left": None,
-                    "is_explicit": False,
-                    "basis": {
-                        "type": "none",
-                        "clause_id": None,
-                        "clause_title": None,
-                        "quote": None,
-                        "derivation": None,
-                    },
-                    "action": ACTION_HINT[kind],
-                    "reason": "계약서에 이 기한이 적혀 있지 않아요 — 추측하지 않고 미확인으로 둬요",
-                }
-            )
+        )
+
     rows.sort(key=lambda r: (r["date"] is None, r["date"] or "9999-12-31", r["kind"]))
     return rows
 

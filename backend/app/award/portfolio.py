@@ -1,7 +1,10 @@
-"""P0-04 여러 이용권 통합 최적화.
+"""P0-04 여러 이용권 통합 최적화 (#101 호환 어댑터).
 
-- 새 판단 엔진을 만들지 않는다: `tasks.insights.cross_priorities`(N05 우선순위)와
-  `p0b.prevention.predict_pace`(이용 속도), `award.contract_terms`·`award.deadlines`를 그대로 쓴다.
+판단(이용 속도·만료 위험·대안 가능성·환불 단순 환산액)은 v15.portfolio.analyze(단일 규칙)가
+계산한다. 이 모듈은 그 결과를 #101 화면 계약으로 변환하고 #101 고유의 표현
+(N05 우선순위 순위·만료일 충돌·ICS 초안·Calendar 실제/대역 구분)만 덧붙인다.
+
+- 새 판단 엔진을 만들지 않는다: v15.portfolio.analyze + tasks.insights.cross_priorities
 - Calendar는 실제 Google Calendar 연결과 시험용 대역(stub)·미연결을 구분한다. 일정 쓰기는 하지 않고
   필요하면 `.ics` 초안만 만든다(written_to_calendar=false).
 """
@@ -14,10 +17,15 @@ from typing import Any
 
 from app.approval.store import KST
 from app.approval.store import now as kst_now
-from app.award import contract_terms
-from app.award import deadlines as deadline_mod
-from app.p0b import prevention
 from app.p0b.goal_tools import build_ics
+from app.v15 import portfolio as v15_portfolio
+
+_ALT_LABEL = {"pause": "휴회·연기", "extension": "기간 연장", "refund": "환불"}
+_ALT_NOTE = {
+    "pause": "휴회·연기로 만료를 미룰 수 있는지 계약서 조항을 확인했어요",
+    "extension": "연장 조건이 계약서에 있는지 확인했어요",
+    "refund": "남은 이용권을 환불받을 수 있는지 계약서 조항을 확인했어요",
+}
 
 
 def _d_label(days_left: int) -> str:
@@ -28,50 +36,26 @@ def _d_label(days_left: int) -> str:
     return f"{abs(days_left)}일 지남"
 
 
-def _pass_amount(p) -> int | None:
-    from app.verify.money import summarize
-
-    return summarize(p).unused_value
-
-
-def _topics_found(store, p) -> dict[str, bool]:
-    clauses = deadline_mod._clause_rows(store, p)
-    topics = contract_terms.extract_topics(
-        [
-            {
-                "clause_id": c.get("clause_id"),
-                "title": c.get("title") or "",
-                "text": c.get("text") or "",
-                "page": c.get("page"),
-                "page_known": c.get("page_known"),
-            }
-            for c in clauses
-        ]
-    )
-    return {t: bool(rows) for t, rows in topics.items()}
-
-
-def _alternatives(store, p, as_of: date) -> list[dict[str, Any]]:
-    found = _topics_found(store, p)
-    unused = _pass_amount(p)
+def _alternatives(item: dict[str, Any]) -> list[dict[str, Any]]:
+    """v15 대안 판단(조항 근거·환불 단순 환산)을 #101 응답 모양으로 변환한다."""
     rows: list[dict[str, Any]] = []
-    for topic, label, note in (
-        ("pause", "휴회·연기", "휴회·연기로 만료를 미룰 수 있는지 계약서 조항을 확인했어요"),
-        ("extension", "기간 연장", "연장 조건이 계약서에 있는지 확인했어요"),
-        ("refund", "환불", "남은 이용권을 환불받을 수 있는지 계약서 조항을 확인했어요"),
-    ):
-        has = found.get(topic, False)
+    for alt in item.get("alternatives") or []:
+        topic = alt.get("option")
+        if topic not in ("pause", "extension", "refund"):
+            continue
+        label = _ALT_LABEL[topic]
+        has = bool(alt.get("contract_clause_found"))
         row: dict[str, Any] = {
             "kind": topic,
             "label": label,
             "contract_clause_found": has,
             "suggested": has,
-            "note": note
+            "note": _ALT_NOTE[topic]
             if has
             else f"계약서에서 {label} 조항을 찾지 못했어요 — 사업자에게 확인이 필요해요",
         }
         if topic == "refund" and has:
-            row["estimated_value"] = unused
+            row["estimated_value"] = alt.get("estimated_amount")
             row["estimate_note"] = (
                 "단순 환산 금액이에요 — 실제 환불액은 사업자·분쟁 기준에 따라 달라요"
             )
@@ -104,6 +88,41 @@ def _calendar_conflicts(
     return out
 
 
+def _pass_conflicts(
+    item: dict[str, Any], p, calendar_events, calendar_source
+) -> list[dict[str, Any]]:
+    """#101 충돌 목록 — v15 위험·이용 속도 판단(usage_pace)을 그대로 쓴다."""
+    pace = item.get("usage_pace") or {}
+    remaining = item.get("remaining_sessions")
+    days_left = item.get("days_left")
+    out: list[dict[str, Any]] = []
+    if remaining and remaining > 0:
+        if pace.get("status") == "likely_unused":
+            out.append(
+                {
+                    "type": "pace_shortfall",
+                    "pass_id": p.pass_id,
+                    "message": (
+                        f"이 속도면 만료까지 {pace.get('projected_unused_sessions')}회가 남아 "
+                        "소진하지 못할 수 있어요 "
+                        f"(약 {pace.get('projected_unused_value') or 0:,}원어치)"
+                    ),
+                    "projected_unused_sessions": pace.get("projected_unused_sessions"),
+                    "projected_unused_value": pace.get("projected_unused_value"),
+                }
+            )
+        if pace.get("status") == "expired" or (days_left is not None and days_left < 0):
+            out.append(
+                {
+                    "type": "expired_with_remaining",
+                    "pass_id": p.pass_id,
+                    "message": f"유효기간이 지났는데 남은 횟수가 {remaining}회 있어요",
+                }
+            )
+    out.extend(_calendar_conflicts(calendar_events, p, calendar_source))
+    return out
+
+
 def optimize(
     store,
     *,
@@ -116,11 +135,20 @@ def optimize(
     """여러 이용권을 한 화면에서 비교한다. 저장·외부 쓰기 없음(읽기 전용)."""
     from app.tasks import lifecycle as lc
     from app.tasks.insights import cross_priorities
-    from app.verify.money import summarize
 
     moment = now_dt or kst_now()
     today = as_of or moment.astimezone(KST).date()
-    passes = sorted(store.list_passes(), key=lambda x: x.pass_id)
+
+    # 판단은 v15.portfolio.analyze 단일 규칙이 한다 (저장 없음 · #101은 전체 이용권을 본다)
+    canonical = v15_portfolio.analyze(
+        store,
+        as_of=today,
+        calendar_events=calendar_events,
+        availability=None,
+        save=False,
+        include_settled=True,
+    )
+    canonical_items = canonical.get("items") or []
 
     priorities = cross_priorities(store, today)
     goal_pass = {g["goal_id"]: g.get("pass_id") for g in lc.list_goals(store)}
@@ -143,41 +171,15 @@ def optimize(
 
     rows: list[dict[str, Any]] = []
     conflicts: list[dict[str, Any]] = []
-    for p in passes:
-        money = summarize(p)
-        logs = prevention.usage_logs(store, p.pass_id)
-        pace = prevention.predict_pace(p, logs, today)
-        total, used = p.contract.total_sessions, p.usage.used_sessions
-        remaining = max(total - used, 0) if total is not None and used is not None else None
-        exp = p.contract.expires_on
-        days_left = (exp - today).days if exp is not None else None
+    for ci in canonical_items:
+        p = store.get_pass(ci["pass_id"])
+        if p is None:
+            continue
+        pace = ci.get("usage_pace") or {}
+        remaining = ci.get("remaining_sessions")
+        days_left = ci.get("days_left")
         pr = pass_rank.get(p.pass_id)
-
-        pass_conflicts: list[dict[str, Any]] = []
-        if remaining and remaining > 0:
-            if pace.get("status") == "likely_unused":
-                pass_conflicts.append(
-                    {
-                        "type": "pace_shortfall",
-                        "pass_id": p.pass_id,
-                        "message": (
-                            f"이 속도면 만료까지 {pace.get('projected_unused_sessions')}회가 남아 "
-                            "소진하지 못할 수 있어요 "
-                            f"(약 {pace.get('projected_unused_value') or 0:,}원어치)"
-                        ),
-                        "projected_unused_sessions": pace.get("projected_unused_sessions"),
-                        "projected_unused_value": pace.get("projected_unused_value"),
-                    }
-                )
-            if pace.get("status") == "expired" or (days_left is not None and days_left < 0):
-                pass_conflicts.append(
-                    {
-                        "type": "expired_with_remaining",
-                        "pass_id": p.pass_id,
-                        "message": f"유효기간이 지났는데 남은 횟수가 {remaining}회 있어요",
-                    }
-                )
-        pass_conflicts.extend(_calendar_conflicts(calendar_events, p, calendar_source))
+        pass_conflicts = _pass_conflicts(ci, p, calendar_events, calendar_source)
 
         why: list[str] = []
         if pr:
@@ -191,25 +193,24 @@ def optimize(
         rows.append(
             {
                 "pass_id": p.pass_id,
-                "business": {"name": p.business.name, "branch": p.business.branch},
-                "product_name": p.contract.product_name,
-                "price": p.contract.price,
-                "total_sessions": total,
-                "used_sessions": used,
+                "business": ci.get("business")
+                or {"name": p.business.name, "branch": p.business.branch},
+                "product_name": ci.get("product_name"),
+                "price": ci.get("price"),
+                "total_sessions": ci.get("total_sessions"),
+                "used_sessions": ci.get("used_sessions"),
                 "remaining_sessions": remaining,
-                "expires_on": exp.isoformat() if exp else None,
+                "expires_on": ci.get("expires_on"),
                 "days_left": days_left,
-                "unused_value": money.unused_value,
-                "remaining_installment_principal": money.remaining_installment_principal,
-                "next_billing_on": money.next_billing_on.isoformat()
-                if money.next_billing_on
-                else None,
+                "unused_value": ci.get("unused_value"),
+                "remaining_installment_principal": ci.get("remaining_installment_principal"),
+                "next_billing_on": ci.get("next_billing_on"),
                 "usage_pace": pace,
                 "confirmed_goal": _confirmed_goal(store, p.pass_id),
                 "priority": pr,
                 "why": why,
                 "conflicts": pass_conflicts,
-                "alternatives": _alternatives(store, p, today),
+                "alternatives": _alternatives(ci),
                 "expiry_urgency": _urgency(days_left, remaining),
             }
         )
@@ -279,7 +280,7 @@ def optimize(
         "calendar_write": False,
         "note": (
             "우선순위는 기존 N05 우선순위 엔진 결과를 그대로 쓰고,"
-            " 이용 속도는 실측 사용 기록이 있을 때만 계산해요. "
+            " 이용 속도·위험·대안 판단은 v15.portfolio 단일 규칙을 써요. "
             "ICS는 초안이며 캘린더에 자동으로 넣지 않아요."
         ),
     }

@@ -18,7 +18,6 @@ from typing import Any
 
 from app.approval.store import KST
 from app.approval.store import now as kst_now
-from app.award import contract_terms
 from app.award import deadlines as deadline_mod
 
 
@@ -129,29 +128,48 @@ def scope_summary() -> dict[str, Any]:
 
 
 def transfer_review(store, pass_id: str, *, as_of: date | None = None) -> dict[str, Any]:
-    """18번: 내 이용권의 양도 가능성만 읽기 전용으로 점검한다 (다른 사람 정보·거래 기능 없음)."""
+    """18번: 내 이용권 양도 가능성 읽기 전용 검토 (#101 호환 어댑터).
+
+    양도 가능 조건·잔여 횟수·수수료·사업자 상태 같은 판단은 v15.transfer_review.review(단일 규칙)를
+    쓰고(저장 없음), 이 화면은 #101 체크리스트 모양으로만 변환한다.
+    """
+    from app.v15 import transfer_review as tr
+
     p = store.get_pass(pass_id)
     if p is None:
         raise KeyError(pass_id)
     today = as_of or kst_now().astimezone(KST).date()
+    try:
+        canonical = tr.review(store, pass_id=pass_id, as_of=today, save=False)
+    except tr.TransferError as e:
+        if e.status == 404:
+            raise KeyError(pass_id) from e
+        raise
+
     clauses = deadline_mod._clause_rows(store, p)
-    topics = contract_terms.extract_topics(
-        [
+    analyzed = canonical.get("clauses") or []
+    by_id = {str(c.get("clause_id")): c for c in clauses}
+    transfer_clauses = []
+    for a in analyzed:
+        if "transfer" not in (a.get("categories") or []):
+            continue
+        raw = by_id.get(str(a.get("clause_id")), {})
+        transfer_clauses.append(
             {
-                "clause_id": c.get("clause_id"),
-                "title": c.get("title") or "",
-                "text": c.get("text") or "",
-                "page": c.get("page"),
-                "page_known": c.get("page_known"),
+                "clause_id": a.get("clause_id"),
+                "title": a.get("title") or raw.get("title") or "",
+                "quote": " ".join(str(raw.get("text") or a.get("text_excerpt") or "").split())[
+                    :600
+                ],
+                "page": a.get("page"),
+                "page_known": bool(a.get("page_known")),
             }
-            for c in clauses
-        ]
-    )
-    transfer_clauses = topics.get("transfer") or []
+        )
     deadline_rows = deadline_mod.compute_deadlines(store, p, as_of=today)
     transfer_deadline = next((d for d in deadline_rows if d["kind"] == "transfer_apply"), None)
-    total, used = p.contract.total_sessions, p.usage.used_sessions
-    remaining = total - used if total is not None and used is not None else None
+    remaining_block = canonical.get("remaining") or {}
+    remaining = remaining_block.get("remaining_sessions")
+    expires_on = remaining_block.get("expires_on")
 
     checklist = [
         {
@@ -171,8 +189,7 @@ def transfer_review(store, pass_id: str, *, as_of: date | None = None) -> dict[s
             "id": "remaining",
             "question": "남은 횟수와 만료일이 있는지 확인했나요?",
             "answer_from_record": remaining is not None,
-            "evidence": f"남은 {remaining}회 · 만료일 "
-            + (p.contract.expires_on.isoformat() if p.contract.expires_on else "미확인")
+            "evidence": f"남은 {remaining}회 · 만료일 " + (expires_on or "미확인")
             if remaining is not None
             else None,
             "note": "남은 횟수를 확인하지 못했어요" if remaining is None else None,
@@ -210,7 +227,7 @@ def transfer_review(store, pass_id: str, *, as_of: date | None = None) -> dict[s
         "transfer_clause_found": bool(transfer_clauses),
         "transfer_clauses": transfer_clauses,
         "remaining_sessions": remaining,
-        "expires_on": p.contract.expires_on.isoformat() if p.contract.expires_on else None,
+        "expires_on": expires_on,
         "transfer_apply_deadline": transfer_deadline,
         "checklist": checklist,
         "disclaimer": (

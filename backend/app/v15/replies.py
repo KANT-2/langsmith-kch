@@ -54,6 +54,16 @@ _CONDITION_WORDS = (
 )
 _MONEY_RE = re.compile(r"(\d[\d,]*(?:\.\d+)?)\s*(만\s*원|만원|원)")
 _FULL_DATE = re.compile(r"(\d{4})\s*[-./년]\s*(\d{1,2})\s*[-./월]\s*(\d{1,2})\s*일?")
+_MONTH_DAY = re.compile(r"(?<!\d)(\d{1,2})\s*월\s*(\d{1,2})\s*일")
+# 조건 문구도 같은 규칙으로 뽑는다 (금액·날짜와 함께 #101·v15가 같은 추출 결과를 쓴다)
+_CONDITION_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
+    ("penalty_or_fee", re.compile(r"위약금|수수료|공제")),
+    ("transfer_only", re.compile(r"양도만|양도로만|양수인")),
+    ("pause_only", re.compile(r"휴회만|연기만|휴회로")),
+    ("bank_transfer", re.compile(r"계좌|이체|입금")),
+    ("card_cancel", re.compile(r"카드\s*취소|카드사")),
+    ("extra_docs", re.compile(r"신분증|본인\s*확인|계약서|영수증|증빙")),
+)
 
 
 class ReplyError(Exception):
@@ -148,10 +158,12 @@ def get_thread_link(store, thread_id: str) -> dict[str, Any] | None:
 # ---------------------------------------------------------------- 답변 추출·분류
 
 
-def extract_reply(text: str) -> dict[str, Any]:
+def extract_reply(text: str, *, reference: date | None = None) -> dict[str, Any]:
     """답변 원문에서 금액·날짜·조건 단어를 결정적으로 뽑는다 (지어내지 않음)."""
     text = text or ""
+    ref = reference or now_kst().date()
     amounts: list[int] = []
+    amount_details: list[dict[str, Any]] = []
     for m in _MONEY_RE.finditer(text):
         raw = m.group(1).replace(",", "")
         unit = re.sub(r"\s", "", m.group(2))
@@ -162,20 +174,57 @@ def extract_reply(text: str) -> dict[str, Any]:
         won = int(round(value * 10000)) if unit.startswith("만") else int(round(value))
         if won not in amounts:
             amounts.append(won)
+            amount_details.append({"value": won, "raw": m.group(0).strip()})
     dates: list[str] = []
+    date_details: list[dict[str, Any]] = []
+    taken: list[tuple[int, int]] = []
     for m in _FULL_DATE.finditer(text):
         try:
             d = date(int(m.group(1)), int(m.group(2)), int(m.group(3)))
         except ValueError:
             continue
+        taken.append(m.span())
         if d.isoformat() not in dates:
             dates.append(d.isoformat())
-    conditions = [w for w in _CONDITION_WORDS if w in text]
-    return {"amounts": amounts, "dates": dates, "conditions": conditions}
+            date_details.append({"date": d.isoformat(), "raw": m.group(0).strip()})
+    for m in _MONTH_DAY.finditer(text):
+        if any(a <= m.start() < b for a, b in taken):
+            continue
+        month, day_n = int(m.group(1)), int(m.group(2))
+        try:
+            d = date(ref.year, month, day_n)
+        except ValueError:
+            continue
+        if d < ref:  # 연도가 없는 날짜는 기준일 다음 해로 본다 (지난 날짜를 마감으로 잡지 않는다)
+            try:
+                d = date(ref.year + 1, month, day_n)
+            except ValueError:
+                continue
+        if d.isoformat() not in dates:
+            dates.append(d.isoformat())
+            date_details.append({"date": d.isoformat(), "raw": m.group(0).strip()})
+    condition_details: list[dict[str, str]] = []
+    for kind, pattern in _CONDITION_PATTERNS:
+        m = pattern.search(text)
+        if m:
+            condition_details.append({"kind": kind, "text": m.group(0)})
+    conditions = [c["kind"] for c in condition_details]
+    return {
+        "amounts": amounts,
+        "amount_details": amount_details,
+        "dates": dates,
+        "date_details": date_details,
+        "conditions": conditions,
+        "condition_details": condition_details,
+    }
 
 
 def classify_reply(
-    text: str | None, *, requested_amount: int | None = None, has_reply: bool = True
+    text: str | None,
+    *,
+    requested_amount: int | None = None,
+    has_reply: bool = True,
+    reference: date | None = None,
 ) -> dict[str, Any]:
     """상대방 답변 분류. 금액이 있으면 요청 금액과 비교한다."""
     if not has_reply or not (text or "").strip():
@@ -187,10 +236,13 @@ def classify_reply(
             "conditions": [],
             "amounts": [],
             "dates": [],
+            "amount_details": [],
+            "date_details": [],
+            "condition_details": [],
             "basis": "아직 상대방 답변이 없어요",
         }
     text = str(text)
-    ex = extract_reply(text)
+    ex = extract_reply(text, reference=reference)
     amounts, dates = ex["amounts"], ex["dates"]
     reject_hit = bool(_REJECT_RE.search(text))
     accept_hit = bool(_ACCEPT_RE.search(text))
@@ -236,6 +288,9 @@ def classify_reply(
         "conditions": ex["conditions"],
         "amounts": amounts,
         "dates": dates,
+        "amount_details": ex["amount_details"],
+        "date_details": ex["date_details"],
+        "condition_details": ex["condition_details"],
         "basis": basis,
     }
 
@@ -345,7 +400,9 @@ def assess_reply(
             return {**body, "duplicate": False}
 
         req = _requested_amount(store, case_id)
-        cls = classify_reply(text, requested_amount=req["amount"])
+        cls = classify_reply(
+            text, requested_amount=req["amount"], reference=at.astimezone(now_kst().tzinfo).date()
+        )
         decision = _decide_on_request(cls, req)
 
         body = {
@@ -390,8 +447,10 @@ def _store_untrusted(store, message_id, thread_id, case_id, sender, text, at, *,
         "sender": sender,
         "source_trust": "rejected",
         "trusted": False,
-        "classification": classify_reply(text)["classification"],
-        "extracted": classify_reply(text),
+        "classification": classify_reply(text, reference=at.astimezone(now_kst().tzinfo).date())[
+            "classification"
+        ],
+        "extracted": classify_reply(text, reference=at.astimezone(now_kst().tzinfo).date()),
         "request": None,
         "comparison": {"relation": "not_applied", "reason": reason},
         "applied": False,

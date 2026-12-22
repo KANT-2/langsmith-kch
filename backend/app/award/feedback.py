@@ -1,8 +1,12 @@
-"""P0-06 결과 기반 개인화 개선.
+"""P0-06 결과 기반 개인화 개선 (#101 호환 어댑터).
+
+기록·거절 쿨다운 사다리·개인화 중단/복구·현재 사실 우선·기억 수정/삭제 같은 판단과 저장은
+v15.feedback(단일 규칙: recommendation_feedback·personalization_setting 문서)이 맡는다.
+이 모듈은 #101 화면 계약(추천 키 억제 목록·요약·설정 응답 모양)으로 변환만 한다.
 
 - 추천·경로·요청서·다음 행동에 대한 사용자 피드백(수락·거절·수정)을 세션 저장소에 기록한다.
 - 거절·수정된 추천은 같은 이용권에서 반복해 권하지 않는다 (실패 추천 반복 방지).
-- 기억 수정·삭제는 기존 /api/memories 경로를 그대로 쓰고, 개인화를 끄는 설정을 여기서 관리한다.
+- 기억 수정·삭제는 기존 /api/memories 경로를 그대로 쓰고, 개인화 설정은 v15와 같은 문서다.
 - 개인화는 '추천 문구·순서'에만 적용된다. 사건 판단·금액·경로 같은 사실 계산은 바꾸지 않는다.
 - 모델 재학습·무제한 자율 학습이 아니다. 저장된 피드백 규칙만 다시 읽는다.
 """
@@ -13,13 +17,24 @@ from typing import Any
 
 from app.approval.store import new_id
 from app.approval.store import now as kst_now
+from app.v15 import feedback as v15fb
 
-FEEDBACK = "award_feedback"
-SETTING = "award_personalization"
+FEEDBACK = v15fb.FEEDBACK  # recommendation_feedback (v15와 같은 저장소)
+SETTING = v15fb.SETTING  # personalization_setting (v15와 같은 저장소)
 
 TARGET_KINDS = ("recommendation", "route", "draft", "step", "deadline_action", "reply_action")
 ACTIONS = ("accepted", "rejected", "edited")
 KEY_PREFIXES = ("recommendation", "route", "topic", "deadline", "reply", "step", "action")
+
+# 추천 키 접두어 → v15 쿨다운 지문에 쓰는 kind (같은 종류의 추천은 함께 지켜진다)
+_PREFIX_TO_KIND = {
+    "deadline": "deadline_action",
+    "reply": "reply_action",
+}
+
+SETTING_NOTE = (
+    "개인화를 끄면 추천 문구·순서에 피드백을 쓰지 않아요. 확정된 사실·판단·안전 알림은 끄지 않아요."
+)
 
 
 class FeedbackError(Exception):
@@ -29,35 +44,21 @@ class FeedbackError(Exception):
 
 
 def setting(store) -> dict[str, Any]:
-    hit = store.get_doc(SETTING, "me")
-    if hit is None:
-        return {
-            "enabled": True,
-            "explicit": False,
-            "updated_at": None,
-            "scope": "recommendations_only",
-            "note": (
-                "개인화를 끄면 추천 문구·순서에 피드백을 쓰지 않아요. "
-                "확정된 사실·판단·안전 알림은 끄지 않아요."
-            ),
-        }
+    """#101 개인화 설정 응답 — v15 personalization_setting 문서를 그대로 읽는다."""
+    cur = v15fb.personalization_setting(store)
     return {
-        "enabled": bool(hit[1].get("enabled", True)),
-        "explicit": True,
-        "updated_at": hit[1].get("updated_at"),
+        "enabled": bool(cur.get("enabled", True)),
+        "explicit": cur.get("updated_at") is not None,
+        "updated_at": cur.get("updated_at"),
         "scope": "recommendations_only",
-        "note": (
-            "개인화를 끄면 추천 문구·순서에 피드백을 쓰지 않아요. "
-            "확정된 사실·판단·안전 알림은 끄지 않아요."
-        ),
+        "note": SETTING_NOTE,
     }
 
 
 def set_enabled(store, enabled: Any) -> dict[str, Any]:
     if not isinstance(enabled, bool):
         raise FeedbackError(422, "invalid_setting", "enabled는 true/false여야 해요")
-    with store.lock:
-        store.put_doc(SETTING, "me", {"enabled": enabled, "updated_at": kst_now().isoformat()})
+    v15fb.set_personalization(store, enabled)
     return setting(store)
 
 
@@ -84,6 +85,35 @@ def _normalize_key(body: dict[str, Any]) -> str | None:
     if kind == "step" and target_id:
         return f"step:{target_id}"
     return None
+
+
+def _canonical_kind(key: str | None, target_kind: str) -> str:
+    if key:
+        prefix = key.split(":", 1)[0]
+        return _PREFIX_TO_KIND.get(prefix, prefix)
+    return target_kind or "deadline_action"
+
+
+def _award_item(event: dict[str, Any], doc: dict[str, Any], doc_id: str) -> dict[str, Any] | None:
+    """v15 기록의 한 이벤트 → #101 피드백 항목. #101 메타가 없는 v15 기록은 건너뛴다."""
+    extra = event.get("extra")
+    if not isinstance(extra, dict) or not extra.get("target_kind"):
+        return None
+    return {
+        "feedback_id": extra.get("feedback_id") or doc_id,
+        "target_kind": extra.get("target_kind"),
+        "target_id": extra.get("target_id"),
+        "recommendation_key": extra.get("recommendation_key"),
+        "action": event.get("action"),
+        "reason": event.get("note"),
+        "edited_fields": extra.get("edited_fields"),
+        "pass_id": doc.get("pass_id"),
+        "case_id": extra.get("case_id"),
+        "goal_id": extra.get("goal_id"),
+        "created_at": extra.get("created_at") or event.get("at"),
+        "applied_for_personalization": bool(extra.get("applied_for_personalization", True)),
+        "source": extra.get("source") or "user_feedback",
+    }
 
 
 def record(store, body: dict[str, Any]) -> dict[str, Any]:
@@ -120,10 +150,54 @@ def record(store, body: dict[str, Any]) -> dict[str, Any]:
                 404, f"{kind_field}_not_found", f"{kind_field} 대상을 찾지 못했어요"
             )
 
-    at = kst_now()
+    at = kst_now().astimezone(kst_now().tzinfo)
+    pass_id = body.get("pass_id") or "global"
+    if body.get("case_id"):
+        case = store.get_case(str(body["case_id"]))
+        if case is not None and not body.get("pass_id"):
+            pass_id = case.pass_id
+    feedback_id = new_id("fb")
+    # 같은 이용권·같은 추천 키는 같은 v15 기록에 이력을 쌓는다 (v15 거절 사다리 단일 규칙)
+    doc_id = f"award:{pass_id}:{key}" if key else feedback_id
+    if action == "edited":
+        if isinstance(edited_fields, list):
+            edited_value = reason or ", ".join(str(x) for x in edited_fields) or "수정"
+        elif isinstance(edited_fields, dict):
+            edited_value = reason or ", ".join(str(k) for k in edited_fields) or "수정"
+        else:  # pragma: no cover
+            edited_value = reason or "수정"
+    else:
+        edited_value = None
+
     current = setting(store)
-    item = {
-        "feedback_id": new_id("fb"),
+    extra = {
+        "feedback_id": feedback_id,
+        "target_kind": target_kind,
+        "target_id": target_id,
+        "recommendation_key": key,
+        "edited_fields": edited_fields,
+        "case_id": body.get("case_id"),
+        "goal_id": body.get("goal_id"),
+        "source": "user_feedback",
+        "applied_for_personalization": bool(current["enabled"]),
+        "created_at": at.isoformat(),
+    }
+    try:
+        v15fb.record_feedback(
+            store,
+            recommendation_id=doc_id,
+            pass_id=pass_id,
+            kind=_canonical_kind(key, target_kind),
+            action=action,
+            edited_value=edited_value,
+            note=reason,
+            at=at,
+            extra=extra,
+        )
+    except v15fb.FeedbackError as e:
+        raise FeedbackError(e.status, e.code, e.detail) from e
+    return {
+        "feedback_id": feedback_id,
         "target_kind": target_kind,
         "target_id": target_id,
         "recommendation_key": key,
@@ -133,18 +207,20 @@ def record(store, body: dict[str, Any]) -> dict[str, Any]:
         "pass_id": body.get("pass_id"),
         "case_id": body.get("case_id"),
         "goal_id": body.get("goal_id"),
-        "created_at": at.isoformat(),
-        "applied_for_personalization": current["enabled"],
+        "created_at": extra["created_at"],
+        "applied_for_personalization": extra["applied_for_personalization"],
         "source": "user_feedback",
     }
-    with store.lock:
-        store.put_doc(FEEDBACK, item["feedback_id"], item, expected_version=0)
-    return item
 
 
 def list_feedback(store) -> list[dict[str, Any]]:
-    rows = [body for _id, _v, body in store.list_docs(FEEDBACK)]
-    return sorted(rows, key=lambda r: r.get("created_at", ""), reverse=True)
+    rows: list[dict[str, Any]] = []
+    for doc_id, _v, doc in store.list_docs(FEEDBACK):
+        for event in doc.get("history") or []:
+            item = _award_item(event, doc, doc_id)
+            if item is not None:
+                rows.append(item)
+    return sorted(rows, key=lambda r: r.get("created_at") or "", reverse=True)
 
 
 def _failed_draft_keys(store, pass_id: str | None) -> list[dict[str, Any]]:
@@ -168,7 +244,7 @@ def _failed_draft_keys(store, pass_id: str | None) -> list[dict[str, Any]]:
 
 
 def suppressed(store, *, pass_id: str | None = None) -> dict[str, Any]:
-    """다시 권하지 말아야 할 추천 키. 개인화가 꺼져 있으면 비운다(기록은 남아 있음)."""
+    """다시 권하지 말아야 할 추천 키 (#101 계약: 거절·수정은 반복해 권하지 않는다)."""
     current = setting(store)
     if not current["enabled"]:
         return {
@@ -177,32 +253,35 @@ def suppressed(store, *, pass_id: str | None = None) -> dict[str, Any]:
             "note": "개인화가 꺼져 있어 피드백을 추천에 적용하지 않아요",
         }
     grouped: dict[str, dict[str, Any]] = {}
-    for fb in list_feedback(store):
-        if fb["action"] not in ("rejected", "edited"):
+    for _doc_id, _v, doc in store.list_docs(FEEDBACK):
+        if pass_id and doc.get("pass_id") not in (None, pass_id, "global"):
             continue
-        if pass_id and fb.get("pass_id") not in (None, pass_id):
-            continue
-        key = fb.get("recommendation_key")
-        if not key:
-            continue
-        row = grouped.setdefault(
-            key,
-            {
-                "recommendation_key": key,
-                "count": 0,
-                "last_at": None,
-                "actions": [],
-                "source": "user_feedback",
-                "pass_id": fb.get("pass_id"),
-                "reasons": [],
-            },
-        )
-        row["count"] += 1
-        row["last_at"] = max(row["last_at"] or "", fb.get("created_at") or "")
-        if fb["action"] not in row["actions"]:
-            row["actions"].append(fb["action"])
-        if fb.get("reason") and fb["reason"] not in row["reasons"]:
-            row["reasons"].append(fb["reason"])
+        for event in doc.get("history") or []:
+            if event.get("action") not in ("rejected", "edited"):
+                continue
+            extra = event.get("extra") if isinstance(event.get("extra"), dict) else {}
+            key = extra.get("recommendation_key")
+            if not key:
+                continue
+            row = grouped.setdefault(
+                key,
+                {
+                    "recommendation_key": key,
+                    "count": 0,
+                    "last_at": None,
+                    "actions": [],
+                    "source": "user_feedback",
+                    "pass_id": doc.get("pass_id"),
+                    "reasons": [],
+                },
+            )
+            row["count"] += 1
+            row["last_at"] = max(row["last_at"] or "", event.get("at") or "")
+            if event["action"] not in row["actions"]:
+                row["actions"].append(event["action"])
+            note = event.get("note")
+            if note and note not in row["reasons"]:
+                row["reasons"].append(note)
     for row in _failed_draft_keys(store, pass_id):
         if pass_id and row["pass_id"] != pass_id:
             continue
@@ -229,13 +308,14 @@ def candidates(store, pass_id: str) -> list[dict[str, Any]]:
     from app.award import contract_terms
     from app.award import deadlines as deadline_mod
     from app.award import replies as reply_mod
+    from app.v15 import contract_ops as cops
 
     p = store.get_pass(pass_id)
     if p is None:
         raise KeyError(pass_id)
     rows: list[dict[str, Any]] = []
-    # 계약 조항에서 찾은 주제
-    clauses = deadline_mod._clause_rows(store, p)
+    # 계약 조항에서 찾은 주제 (v15 조항 분류 단일 규칙)
+    clauses = cops._pass_clauses(store, p)
     topics = contract_terms.extract_topics(clauses)
     for topic, items in topics.items():
         if items:
@@ -248,7 +328,7 @@ def candidates(store, pass_id: str) -> list[dict[str, Any]]:
                     "pass_id": pass_id,
                 }
             )
-    # 다가오는 기한
+    # 다가오는 기한 (v15 기한 계산 단일 규칙 위의 #101 어댑터)
     for d in deadline_mod.compute_deadlines(store, p):
         if d["status"] in ("today", "due_soon", "upcoming"):
             rows.append(
@@ -275,7 +355,7 @@ def candidates(store, pass_id: str) -> list[dict[str, Any]]:
                 }
             )
         break
-    # 최근 답변 상태
+    # 최근 답변 상태 (v15 답변 저장소를 읽는 #101 어댑터)
     for link in reply_mod.list_links(store):
         if link.get("pass_id") == pass_id and link.get("last_status") not in (None, "no_reply"):
             rows.append(
@@ -325,3 +405,20 @@ def summary(store, *, pass_id: str | None = None) -> dict[str, Any]:
             "모델 재학습이나 자동 학습은 하지 않아요."
         ),
     }
+
+
+__all__ = [
+    "ACTIONS",
+    "FEEDBACK",
+    "FeedbackError",
+    "KEY_PREFIXES",
+    "SETTING",
+    "TARGET_KINDS",
+    "candidates",
+    "list_feedback",
+    "record",
+    "set_enabled",
+    "setting",
+    "summary",
+    "suppressed",
+]

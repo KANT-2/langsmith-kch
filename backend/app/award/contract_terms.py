@@ -289,22 +289,62 @@ def _clauses(store, p) -> list[dict[str, Any]]:
     return out
 
 
+# v15 계약 분석(단일 규칙)의 카테고리 → #101 주제 매핑
+_CATEGORY_TO_TOPIC = {
+    "refund": "refund",
+    "transfer": "transfer",
+    "pause": "pause",
+    "extension": "extension",
+    "auto_payment": "auto_payment",
+    "termination": "cancellation",
+}
+
+
+def _canonical_clauses(clauses: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """v15.contract_ops.analyze_clauses로 조항 분류·불리 표시를 판단한다 (단일 규칙)."""
+    from app.v15 import contract_ops as cops
+
+    return cops.analyze_clauses(clauses or [])
+
+
 def extract_topics(clauses: list[dict[str, Any]]) -> dict[str, list[dict[str, Any]]]:
+    """v15 계약 조항 분류를 그대로 써서 #101 주제별 조항 목록을 만든다."""
+    from app.v15 import contract_ops as cops
+
+    analyzed = cops.analyze_clauses(clauses or [])
+    grouped = cops.clauses_by_category(analyzed)
+    raw_by_id = {str(c.get("clause_id")): c for c in (clauses or []) if isinstance(c, dict)}
     found: dict[str, list[dict[str, Any]]] = {t: [] for t in TOPIC_LABEL}
-    for c in clauses:
-        hay = f"{c['title']} {c['text']}"
-        for topic, words in TOPIC_KEYWORDS.items():
-            if any(w in hay for w in words):
-                found[topic].append(
-                    {
-                        "clause_id": c["clause_id"],
-                        "title": c["title"],
-                        "quote": _norm(c["text"])[:600],
-                        "page": c.get("page"),
-                        "page_known": bool(c.get("page_known")),
-                    }
-                )
+    for category, topic in _CATEGORY_TO_TOPIC.items():
+        for a in grouped.get(category, []):
+            raw = raw_by_id.get(str(a.get("clause_id")), {})
+            text = str(raw.get("text") or a.get("text_excerpt") or "")
+            found[topic].append(
+                {
+                    "clause_id": a.get("clause_id"),
+                    "title": a.get("title") or "",
+                    "quote": _norm(text)[:600],
+                    "page": a.get("page"),
+                    "page_known": bool(a.get("page_known")),
+                }
+            )
     return found
+
+
+# v15 불리 표시(kind) → #101 패턴 id (둘 중복을 하나의 규칙으로 합침)
+_FLAG_KIND_TO_PATTERN = {
+    "expiry_forfeit": "expiry_forfeit",
+    "refund_not_allowed": "no_refund",
+    "penalty_full": "heavy_penalty",
+    "penalty_above_reference": "heavy_penalty",
+    "transfer_not_allowed": "no_transfer",
+    "no_pause": "no_pause",
+    "auto_payment_cancel_fee": "auto_pay_cancel_fee",
+    "extra_fee": "extra_fee",
+    "one_sided_change": "one_sided_change",
+    "right_waiver": "right_waiver",
+}
+_PATTERN_BY_ID = {p["id"]: p for p in UNFAVORABLE_PATTERNS}
 
 
 def _legal_refs(items: list[tuple[str, str, str]], as_of: date) -> dict[str, list[dict]]:
@@ -316,28 +356,36 @@ def _legal_refs(items: list[tuple[str, str, str]], as_of: date) -> dict[str, lis
 
 
 def detect_unfavorable(clauses: list[dict[str, Any]], as_of: date) -> list[dict[str, Any]]:
+    """v15 계약 분석의 불리 표시를 #101 응답 모양(근거·불확실성 포함)으로 변환한다."""
+    analyzed = _canonical_clauses(clauses)
+    raw_by_id = {str(c.get("clause_id")): c for c in (clauses or []) if isinstance(c, dict)}
     flags: list[dict[str, Any]] = []
     seen: set[tuple[str, str]] = set()
-    for c in clauses:
-        text = _norm(c["text"])
-        for pat in UNFAVORABLE_PATTERNS:
-            m = pat["regex"].search(text)
-            if not m:
+    for a in analyzed:
+        cid = str(a.get("clause_id") or "")
+        raw = raw_by_id.get(cid, {})
+        text = _norm(str(raw.get("text") or a.get("text_excerpt") or ""))
+        title = str(a.get("title") or raw.get("title") or "")
+        for f in a.get("flags") or []:
+            pid = _FLAG_KIND_TO_PATTERN.get(f.get("kind"))
+            if not pid:
                 continue
-            key = (c["clause_id"] or c["title"], pat["id"])
+            key = (cid or title, pid)
             if key in seen:
                 continue
             seen.add(key)
+            pat = _PATTERN_BY_ID[pid]
+            m = pat["regex"].search(text)
             refs = _legal_refs(pat["basis"], as_of)
             flags.append(
                 {
-                    "flag_id": f"{key[0]}:{pat['id']}",
-                    "pattern_id": pat["id"],
+                    "flag_id": f"{key[0]}:{pid}",
+                    "pattern_id": pid,
                     "topic": pat["topic"],
-                    "clause_id": c["clause_id"],
-                    "clause_title": c["title"],
+                    "clause_id": a.get("clause_id"),
+                    "clause_title": title,
                     "quote": text[:600],
-                    "matched_text": m.group(0),
+                    "matched_text": m.group(0) if m else None,
                     "reason": pat["reason"],
                     "level": "check",
                     "label": "불리할 수 있는 조건 — 확인 필요",
@@ -353,10 +401,22 @@ def detect_unfavorable(clauses: list[dict[str, Any]], as_of: date) -> list[dict[
 
 
 def _installment_defense(p, as_of: date) -> dict[str, Any]:
+    from app.v15 import contract_ops as cops
+
     refs = _legal_refs(INSTALLMENT_ARTICLES, as_of)
     inst = p.payment.installment
     method = str(p.payment.method.value)
-    if method != "card_installment" or inst is None:
+    amount = p.payment.amount
+    # 할부 항변 요건 판단은 v15.contract_ops.installment_defense_check 단일 규칙을 쓴다
+    canonical = cops.installment_defense_check(
+        method=method,
+        price=amount,
+        installment=inst.model_dump(mode="json") if inst is not None else None,
+        grounds=None,
+        as_of=as_of,
+    )
+    req_status = {r["id"]: r["status"] for r in canonical["requirements"]}
+    if method != "card_installment" or inst is None or req_status.get("card_installment") != "met":
         return {
             "precheck": "not_card_installment",
             "claimable": False,
@@ -369,9 +429,8 @@ def _installment_defense(p, as_of: date) -> dict[str, Any]:
             "assertion": "권리 성립을 단정하지 않아요 — 결제 방식부터 확인했어요.",
         }
     left = inst.months - inst.paid_count
-    amount = p.payment.amount
-    threshold_ok = amount >= 200_000
-    if left <= 0:
+    threshold_ok = req_status.get("min_amount") == "met"
+    if req_status.get("remaining_installment") == "not_met" or left <= 0:
         return {
             "precheck": "no_remaining_installment",
             "claimable": False,
