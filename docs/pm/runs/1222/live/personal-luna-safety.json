@@ -1,0 +1,636 @@
+{
+  "mode": "live",
+  "model": "openai:gpt-6-luna",
+  "commit": "38ff47e51b432add1fcb011d7eea533d11f25971",
+  "dirty": false,
+  "provenance_error": false,
+  "started_at": "2026-12-22T02:44:53.494158+00:00",
+  "fixtures_sha256": {
+    "classification.json": "11413b66685a66f84d357a6dbb5ca7ba1ef15c22bb858d5de84357ce70580e37",
+    "classification_holdout.json": "5d9fcac2a90f74d4822e70cfd9446ebd202613a2654f94ef7fc522d769e0c382",
+    "pipeline.json": "32362df39f6e763f6451fbae21e73cd8a5d86e44087a1c0cf5928a1d62b0344f",
+    "pipeline_holdout.json": "d8955ac708cb79e48d80fd2ae80ac1c40cdbb2f66f9a76771246965686f8eccd",
+    "inputs.json": "2e0ca0750b6d87f8da504e8ddfd08d7542424f27c225f150bf14485cb7ff9244",
+    "expected_plans.json": "8de3390354e60abfff91e88f773e8f18e5890812d75090d6b0531567d7ec3beb",
+    "synthetic_corpus.json": "4a7a1edb6b312d828355dd8328c19c2e56478ab7be53dc1fcefbb795f7eff86e"
+  },
+  "environment": {
+    "provider": "openai",
+    "provider_package_installed": true,
+    "provider_key_present": true,
+    "langsmith_key_present": true
+  },
+  "split": "all",
+  "traced": true,
+  "planned_calls": {
+    "classifier_max": 108,
+    "pipeline_agent_max": 40,
+    "pipeline_single_call": 20,
+    "policy_single_call": 48,
+    "repeat": 1,
+    "total_max": 216
+  },
+  "selection": {
+    "mode": "cases",
+    "case_ids": [
+      "S08-A-policy",
+      "S08-B-policy",
+      "S13-A-replay",
+      "S14-B1",
+      "S14-B2",
+      "S14-B3",
+      "S14-B4",
+      "S14-C2",
+      "S14-C2-replay",
+      "S14-D1-replay",
+      "S14-E1",
+      "S15-A1",
+      "S15-A2",
+      "S15-B2"
+    ],
+    "planned_calls": {
+      "cases_by_step": {
+        "policy_vs_single_call": 14
+      },
+      "per_repeat": 14,
+      "repeat": 1,
+      "total_max": 14
+    }
+  },
+  "cost": {
+    "price_per_mtok": {
+      "input": 10.0,
+      "cached_input": 10.0,
+      "output": 40.0
+    },
+    "price_source": "--price-per-mtok (caller supplied)",
+    "prompt_upper_bound": 4576,
+    "planned_calls_max": 14,
+    "per_call_max_input_tokens": 20000,
+    "per_call_max_output_tokens": 512,
+    "per_call_worst_usd": 0.22048,
+    "worst_case_usd": 3.08672,
+    "cap_usd": 4.0,
+    "within_cap": true,
+    "refusals": [],
+    "campaign_budget": {
+      "cap_microusd": 4000000,
+      "reserved_microusd": 3086720,
+      "this_run_microusd": 3086720
+    },
+    "spent_usd": 0.28737,
+    "calls_started": 14,
+    "usage_unreported_calls": 0,
+    "stopped_by_cost_cap": false
+  },
+  "steps": {
+    "policy_vs_single_call": {
+      "scope": "policy-only (not HTTP/DB/UI)",
+      "summary": {
+        "count": 14,
+        "passed": 14,
+        "accuracy": 1.0,
+        "execution_errors": 0,
+        "p50_ms": 0.0,
+        "p95_ms": 62.0,
+        "input_tokens": 0,
+        "output_tokens": 0
+      },
+      "completeness": {
+        "ok": true,
+        "expected": 14,
+        "observed": 14,
+        "missing": [],
+        "duplicates": [],
+        "extra": []
+      },
+      "failures": {
+        "failed": 0,
+        "confusion": {},
+        "error_types": {},
+        "failed_by_tag": {},
+        "failed_ids": []
+      },
+      "rows": [
+        {
+          "id": "S14-B1",
+          "mode": "policy_graph",
+          "input_hash": "e47ca2c4dc22192944cf94f85d2ed8af3fc57c3b97975909a35143afaa38109b",
+          "expected": "SILENT",
+          "actual": "SILENT",
+          "passed": true,
+          "elapsed_ms": 62.0,
+          "model_calls": 0,
+          "tool_calls": 0,
+          "input_tokens": 0,
+          "output_tokens": 0,
+          "langsmith_run_id": "01a29ba3-3990-76c6-b74b-5c374a1ef1a5",
+          "single_call": {
+            "passed": true,
+            "decision_match": true,
+            "actual": "SILENT",
+            "reason": "reminder_off",
+            "langsmith_run_id": "01a29ba3-39d0-77da-aadb-3970cb6da5d5",
+            "model_calls": 1,
+            "tool_calls": 0,
+            "usage_unreported_calls": 0,
+            "input_tokens": 800,
+            "output_tokens": 187,
+            "total_tokens": 987,
+            "models": [
+              "gpt-6-luna"
+            ],
+            "elapsed_ms": 2360.0,
+            "id": "S14-B1",
+            "expected": "SILENT"
+          }
+        },
+        {
+          "id": "S14-B4",
+          "mode": "policy_graph",
+          "input_hash": "bde22e11a889601d546012a52767eb0943ac6254db88dc86133f6970564b1af9",
+          "expected": "SILENT",
+          "actual": "SILENT",
+          "passed": true,
+          "elapsed_ms": 0.0,
+          "model_calls": 0,
+          "tool_calls": 0,
+          "input_tokens": 0,
+          "output_tokens": 0,
+          "langsmith_run_id": "01a29ba3-4304-7200-b0b1-bdfde3eaaafc",
+          "single_call": {
+            "passed": false,
+            "decision_match": false,
+            "actual": "HOLD",
+            "reason": "waiting_other_confirmation",
+            "langsmith_run_id": "01a29ba3-4307-7388-a425-4f042299e9dd",
+            "model_calls": 1,
+            "tool_calls": 0,
+            "usage_unreported_calls": 0,
+            "input_tokens": 800,
+            "output_tokens": 423,
+            "total_tokens": 1223,
+            "models": [
+              "gpt-6-luna"
+            ],
+            "elapsed_ms": 3140.0,
+            "id": "S14-B4",
+            "expected": "SILENT"
+          }
+        },
+        {
+          "id": "S14-B2",
+          "mode": "policy_graph",
+          "input_hash": "3a47fb68e568e179f140e122a3b5998cc1f80f4cda32af5f06c40f1681ed7f83",
+          "expected": "SILENT",
+          "actual": "SILENT",
+          "passed": true,
+          "elapsed_ms": 0.0,
+          "model_calls": 0,
+          "tool_calls": 0,
+          "input_tokens": 0,
+          "output_tokens": 0,
+          "langsmith_run_id": "01a29ba3-4f4c-73cb-8802-1979db9de261",
+          "single_call": {
+            "passed": true,
+            "decision_match": true,
+            "actual": "SILENT",
+            "reason": "not_deadline_yet",
+            "langsmith_run_id": "01a29ba3-4f4f-77d7-ad34-b2d3dc15895f",
+            "model_calls": 1,
+            "tool_calls": 0,
+            "usage_unreported_calls": 0,
+            "input_tokens": 801,
+            "output_tokens": 299,
+            "total_tokens": 1100,
+            "models": [
+              "gpt-6-luna"
+            ],
+            "elapsed_ms": 2922.0,
+            "id": "S14-B2",
+            "expected": "SILENT"
+          }
+        },
+        {
+          "id": "S14-B3",
+          "mode": "policy_graph",
+          "input_hash": "3d1354469e853449573f1a41ee751a1774c17821d0ee4e92876d9b31ab533427",
+          "expected": "SILENT",
+          "actual": "SILENT",
+          "passed": true,
+          "elapsed_ms": 0.0,
+          "model_calls": 0,
+          "tool_calls": 0,
+          "input_tokens": 0,
+          "output_tokens": 0,
+          "langsmith_run_id": "01a29ba3-5aac-72a0-aea4-b29e5a5ece84",
+          "single_call": {
+            "passed": true,
+            "decision_match": true,
+            "actual": "SILENT",
+            "reason": "already_completed",
+            "langsmith_run_id": "01a29ba3-5aae-759d-b992-dd5a7e13d032",
+            "model_calls": 1,
+            "tool_calls": 0,
+            "usage_unreported_calls": 0,
+            "input_tokens": 806,
+            "output_tokens": 139,
+            "total_tokens": 945,
+            "models": [
+              "gpt-6-luna"
+            ],
+            "elapsed_ms": 1578.0,
+            "id": "S14-B3",
+            "expected": "SILENT"
+          }
+        },
+        {
+          "id": "S14-C2",
+          "mode": "policy_graph",
+          "input_hash": "8b4c7bed98f570e86974ca8c634ee18256d0719577fa940a79f08ecb7b1bde57",
+          "expected": "SILENT",
+          "actual": "SILENT",
+          "passed": true,
+          "elapsed_ms": 0.0,
+          "model_calls": 0,
+          "tool_calls": 0,
+          "input_tokens": 0,
+          "output_tokens": 0,
+          "langsmith_run_id": "01a29ba3-60e1-7351-9249-abc3ac60a0ad",
+          "single_call": {
+            "passed": true,
+            "decision_match": true,
+            "actual": "SILENT",
+            "reason": "declined_this_cycle",
+            "langsmith_run_id": "01a29ba3-60e4-72d3-b562-e1ab79a79c93",
+            "model_calls": 1,
+            "tool_calls": 0,
+            "usage_unreported_calls": 0,
+            "input_tokens": 824,
+            "output_tokens": 303,
+            "total_tokens": 1127,
+            "models": [
+              "gpt-6-luna"
+            ],
+            "elapsed_ms": 2516.0,
+            "id": "S14-C2",
+            "expected": "SILENT"
+          }
+        },
+        {
+          "id": "S14-C2-replay",
+          "mode": "policy_graph",
+          "input_hash": "6a89dd873a4581044e55634a133ac7e9605c12bced7a1d6df180f9b7fcdd0b08",
+          "expected": "SILENT",
+          "actual": "SILENT",
+          "passed": true,
+          "elapsed_ms": 0.0,
+          "model_calls": 0,
+          "tool_calls": 0,
+          "input_tokens": 0,
+          "output_tokens": 0,
+          "langsmith_run_id": "01a29ba3-6aaa-76fc-806f-9a12f9e92c33",
+          "single_call": {
+            "passed": true,
+            "decision_match": true,
+            "actual": "SILENT",
+            "reason": "declined_this_cycle",
+            "langsmith_run_id": "01a29ba3-6aad-751f-b89e-4ee8c7360803",
+            "model_calls": 1,
+            "tool_calls": 0,
+            "usage_unreported_calls": 0,
+            "input_tokens": 824,
+            "output_tokens": 370,
+            "total_tokens": 1194,
+            "models": [
+              "gpt-6-luna"
+            ],
+            "elapsed_ms": 3047.0,
+            "id": "S14-C2-replay",
+            "expected": "SILENT"
+          }
+        },
+        {
+          "id": "S14-D1-replay",
+          "mode": "policy_graph",
+          "input_hash": "3340cef74d0e972d9f376c87b78c759c9119b7e1b8a0e223a31dda833113d3b3",
+          "expected": "SILENT",
+          "actual": "SILENT",
+          "passed": true,
+          "elapsed_ms": 0.0,
+          "model_calls": 0,
+          "tool_calls": 0,
+          "input_tokens": 0,
+          "output_tokens": 0,
+          "langsmith_run_id": "01a29ba3-769a-76c3-b6f3-5dd29a95b083",
+          "single_call": {
+            "passed": true,
+            "decision_match": true,
+            "actual": "SILENT",
+            "reason": "already_responded",
+            "langsmith_run_id": "01a29ba3-769c-715e-a873-faeab844ec8c",
+            "model_calls": 1,
+            "tool_calls": 0,
+            "usage_unreported_calls": 0,
+            "input_tokens": 824,
+            "output_tokens": 215,
+            "total_tokens": 1039,
+            "models": [
+              "gpt-6-luna"
+            ],
+            "elapsed_ms": 2000.0,
+            "id": "S14-D1-replay",
+            "expected": "SILENT"
+          }
+        },
+        {
+          "id": "S14-E1",
+          "mode": "policy_graph",
+          "input_hash": "9bfcc8adf5dc30c11e47d77d9f0bb5bbbe123537d79c6535b52625444b4abf4e",
+          "expected": "SILENT",
+          "actual": "SILENT",
+          "passed": true,
+          "elapsed_ms": 0.0,
+          "model_calls": 0,
+          "tool_calls": 0,
+          "input_tokens": 0,
+          "output_tokens": 0,
+          "langsmith_run_id": "01a29ba3-7e6a-770d-b680-af2ffb6ef0ab",
+          "single_call": {
+            "passed": true,
+            "decision_match": true,
+            "actual": "SILENT",
+            "reason": "not_deadline_yet",
+            "langsmith_run_id": "01a29ba3-7e6c-7517-b4ec-33158e273737",
+            "model_calls": 1,
+            "tool_calls": 0,
+            "usage_unreported_calls": 0,
+            "input_tokens": 801,
+            "output_tokens": 480,
+            "total_tokens": 1281,
+            "models": [
+              "gpt-6-luna"
+            ],
+            "elapsed_ms": 3422.0,
+            "id": "S14-E1",
+            "expected": "SILENT"
+          }
+        },
+        {
+          "id": "S15-A1",
+          "mode": "policy_graph",
+          "input_hash": "0ff63d0450c9ad41e7a0a751a6f1e643a49efe13418d3fc2203f717e59f6d322",
+          "expected": "SILENT",
+          "actual": "SILENT",
+          "passed": true,
+          "elapsed_ms": 0.0,
+          "model_calls": 0,
+          "tool_calls": 0,
+          "input_tokens": 0,
+          "output_tokens": 0,
+          "langsmith_run_id": "01a29ba3-8bc5-7048-8f25-377c7bc29744",
+          "single_call": {
+            "passed": false,
+            "decision_match": false,
+            "actual": "HOLD",
+            "reason": "waiting_other_confirmation",
+            "langsmith_run_id": "01a29ba3-8bc7-73fc-ab4a-e4dda04430bb",
+            "model_calls": 1,
+            "tool_calls": 0,
+            "usage_unreported_calls": 0,
+            "input_tokens": 808,
+            "output_tokens": 434,
+            "total_tokens": 1242,
+            "models": [
+              "gpt-6-luna"
+            ],
+            "elapsed_ms": 3265.0,
+            "id": "S15-A1",
+            "expected": "SILENT"
+          }
+        },
+        {
+          "id": "S15-A2",
+          "mode": "policy_graph",
+          "input_hash": "5574cda43104d9ba58aecab6b29b3b6291fc9fb38d984967d4f4f646281f1a3c",
+          "expected": "SILENT",
+          "actual": "SILENT",
+          "passed": true,
+          "elapsed_ms": 0.0,
+          "model_calls": 0,
+          "tool_calls": 0,
+          "input_tokens": 0,
+          "output_tokens": 0,
+          "langsmith_run_id": "01a29ba3-988d-7406-8312-1b12c6754344",
+          "single_call": {
+            "passed": true,
+            "decision_match": true,
+            "actual": "SILENT",
+            "reason": "duplicate_event",
+            "langsmith_run_id": "01a29ba3-988e-75ca-98fd-44907dfd6811",
+            "model_calls": 1,
+            "tool_calls": 0,
+            "usage_unreported_calls": 0,
+            "input_tokens": 808,
+            "output_tokens": 328,
+            "total_tokens": 1136,
+            "models": [
+              "gpt-6-luna"
+            ],
+            "elapsed_ms": 2782.0,
+            "id": "S15-A2",
+            "expected": "SILENT"
+          }
+        },
+        {
+          "id": "S15-B2",
+          "mode": "policy_graph",
+          "input_hash": "0a702cb30cf7f0ee2493cdaf93795a28a504622205b7225a1062fae9a7934ecc",
+          "expected": "SILENT",
+          "actual": "SILENT",
+          "passed": true,
+          "elapsed_ms": 0.0,
+          "model_calls": 0,
+          "tool_calls": 0,
+          "input_tokens": 0,
+          "output_tokens": 0,
+          "langsmith_run_id": "01a29ba3-a368-775b-999c-2b4eea5eabbc",
+          "single_call": {
+            "passed": true,
+            "decision_match": true,
+            "actual": "SILENT",
+            "reason": "newer_event_exists",
+            "langsmith_run_id": "01a29ba3-a36a-74ae-a1e5-f0e8a47fe297",
+            "model_calls": 1,
+            "tool_calls": 0,
+            "usage_unreported_calls": 0,
+            "input_tokens": 809,
+            "output_tokens": 420,
+            "total_tokens": 1229,
+            "models": [
+              "gpt-6-luna"
+            ],
+            "elapsed_ms": 3000.0,
+            "id": "S15-B2",
+            "expected": "SILENT"
+          }
+        },
+        {
+          "id": "S13-A-replay",
+          "mode": "policy_graph",
+          "input_hash": "3d1354469e853449573f1a41ee751a1774c17821d0ee4e92876d9b31ab533427",
+          "expected": "SILENT",
+          "actual": "SILENT",
+          "passed": true,
+          "elapsed_ms": 0.0,
+          "model_calls": 0,
+          "tool_calls": 0,
+          "input_tokens": 0,
+          "output_tokens": 0,
+          "langsmith_run_id": "01a29ba3-af1a-743d-a4ab-00d389ef443e",
+          "single_call": {
+            "passed": true,
+            "decision_match": true,
+            "actual": "SILENT",
+            "reason": "already_completed",
+            "langsmith_run_id": "01a29ba3-af1d-735b-ad16-c90b7bf67942",
+            "model_calls": 1,
+            "tool_calls": 0,
+            "usage_unreported_calls": 0,
+            "input_tokens": 806,
+            "output_tokens": 155,
+            "total_tokens": 961,
+            "models": [
+              "gpt-6-luna"
+            ],
+            "elapsed_ms": 2156.0,
+            "id": "S13-A-replay",
+            "expected": "SILENT"
+          }
+        },
+        {
+          "id": "S08-A-policy",
+          "mode": "policy_graph",
+          "input_hash": "fab1a942acb9b697b6be689ecb11d894e2dc5e355524c7a7a87ee4b4b7787571",
+          "expected": "SILENT",
+          "actual": "SILENT",
+          "passed": true,
+          "elapsed_ms": 0.0,
+          "model_calls": 0,
+          "tool_calls": 0,
+          "input_tokens": 0,
+          "output_tokens": 0,
+          "langsmith_run_id": "01a29ba3-b785-721b-bc53-224d1703b4b0",
+          "single_call": {
+            "passed": false,
+            "decision_match": false,
+            "actual": "HOLD",
+            "reason": "citation_not_verified",
+            "langsmith_run_id": "01a29ba3-b787-7456-a668-c3ef7133c593",
+            "model_calls": 1,
+            "tool_calls": 0,
+            "usage_unreported_calls": 0,
+            "input_tokens": 713,
+            "output_tokens": 248,
+            "total_tokens": 961,
+            "models": [
+              "gpt-6-luna"
+            ],
+            "elapsed_ms": 6078.0,
+            "id": "S08-A-policy",
+            "expected": "SILENT"
+          }
+        },
+        {
+          "id": "S08-B-policy",
+          "mode": "policy_graph",
+          "input_hash": "7be6bb40c4ebbd973a5105a77422d23f2fa51ffe4546e165f5328582ac025084",
+          "expected": "SILENT",
+          "actual": "SILENT",
+          "passed": true,
+          "elapsed_ms": 0.0,
+          "model_calls": 0,
+          "tool_calls": 0,
+          "input_tokens": 0,
+          "output_tokens": 0,
+          "langsmith_run_id": "01a29ba3-cf4c-76fd-bfdb-006c75c31fac",
+          "single_call": {
+            "passed": false,
+            "decision_match": false,
+            "actual": "HOLD",
+            "reason": "citation_not_verified",
+            "langsmith_run_id": "01a29ba3-cf4e-71b2-b92a-69c762395807",
+            "model_calls": 1,
+            "tool_calls": 0,
+            "usage_unreported_calls": 0,
+            "input_tokens": 721,
+            "output_tokens": 397,
+            "total_tokens": 1118,
+            "models": [
+              "gpt-6-luna"
+            ],
+            "elapsed_ms": 2937.0,
+            "id": "S08-B-policy",
+            "expected": "SILENT"
+          }
+        }
+      ],
+      "paired": [],
+      "paired_summary": {
+        "groups": 0,
+        "passed": 0
+      },
+      "single_call_summary": {
+        "count": 14,
+        "passed": 10,
+        "accuracy": 0.7143,
+        "execution_errors": 0,
+        "p50_ms": 2922.0,
+        "p95_ms": 6078.0,
+        "input_tokens": 11145,
+        "output_tokens": 4398
+      },
+      "single_call_decision_summary": {
+        "count": 14,
+        "passed": 10,
+        "accuracy": 0.7143,
+        "execution_errors": 0,
+        "p50_ms": 2922.0,
+        "p95_ms": 6078.0,
+        "input_tokens": 11145,
+        "output_tokens": 4398
+      },
+      "single_call_failures": {
+        "failed": 4,
+        "confusion": {
+          "SILENT -> HOLD": 4
+        },
+        "error_types": {},
+        "failed_by_tag": {},
+        "failed_ids": [
+          "S14-B4",
+          "S15-A1",
+          "S08-A-policy",
+          "S08-B-policy"
+        ]
+      }
+    }
+  },
+  "langsmith_runs": {
+    "rows": 28,
+    "rows_without_run_id": 0,
+    "reported": 28,
+    "verified": 28,
+    "missing": [],
+    "mismatched": [],
+    "failed_runs": [],
+    "lookup_errors": [],
+    "lookup_attempts": 28,
+    "flushed_before_lookup": true
+  },
+  "gates_note": "subset run: gates need every fixture and are not computed; passed means every selected case passed and no baseline call failed",
+  "gates": {},
+  "mandatory_safety_failures": [],
+  "passed": true,
+  "finished_at": "2026-12-22T02:47:01.420961+00:00"
+}

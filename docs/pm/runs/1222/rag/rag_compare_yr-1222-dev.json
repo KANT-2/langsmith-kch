@@ -1,0 +1,33 @@
+{
+  "tag": "yr-1222-dev",
+  "git_sha": "38ff47e51b432add1fcb011d7eea533d11f25971",
+  "run_at": "2026-12-22T01:38:30+00:00",
+  "split": "dev",
+  "n_questions": 25,
+  "configs": {
+    "bm25": {
+      "status": "measured",
+      "index": "bm25 index",
+      "hit@1": 0.35,
+      "hit@3": 0.7,
+      "hit@5": 0.7,
+      "mrr@5": 0.5167,
+      "citation_match@3": 0.95,
+      "no_evidence_wrong_return_rate": 0.75,
+      "latency_ms_p50": 0.36,
+      "latency_ms_p95": 0.46,
+      "n_scored": 20,
+      "embedding_tokens_index": 0,
+      "embedding_tokens_total": 0,
+      "estimated_cost_usd": 0.0,
+      "misses": [
+        "RQ-P08",
+        "RQ-P16",
+        "RQ-L01",
+        "RQ-L08",
+        "RQ-L09",
+        "RQ-L14"
+      ]
+    }
+  }
+}
