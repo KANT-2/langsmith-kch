@@ -390,6 +390,7 @@ def _run_inner(
             "briefing": resp.get("briefing"),
             "pending_confirmation": resp.get("pending_confirmation"),
             "blocked": resp.get("blocked"),
+            "llm": resp.get("llm"),
             "budget": resp.get("budget"),
             "privacy": privacy,
             "privacy_applied": reply != reply_full,

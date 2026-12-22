@@ -160,6 +160,14 @@ class Settings(BaseSettings):
     voice_local_stt_model: str = "small"  # tiny·base·small·medium (CPU int8, CUDA float16)
     voice_local_device: str = "cpu"
     voice_timeout_s: float = 60.0
+    # 음성 대화의 GPT-6 Luna 응답 경로 (app/voice/luna.py)
+    # auto(기본): OPENAI_API_KEY가 있고 VOICE_PROVIDER != stub이면 Luna, 아니면 규칙 응답
+    # true: 키가 있으면 Luna / false: 항상 규칙 응답 (유료 호출 없음)
+    voice_llm_enabled: Literal["auto", "true", "false"] = "auto"
+    # /api/voice/transcribe의 Silero VAD 게이트 (app/voice/vad.py gate)
+    # auto(기본): Silero가 실제로 판정할 때만 게이트(없으면 그대로 통과) / true: 음량 VAD까지 게이트
+    # false: 게이트 끔. 게이트는 WAV(PCM16)만 판정하고 다른 형식은 그대로 통과한다
+    voice_vad_gate: Literal["auto", "true", "false"] = "auto"
     # 음성 인식·음성 브리핑(TTS) 호출 수 제한 (세션마다 한 시간 창). 넘으면 429
     voice_max_requests_per_hour: int = 60
     # /api/agent/chat의 예산·토큰 제한 (세션마다 한 시간 창)
