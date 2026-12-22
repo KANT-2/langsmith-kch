@@ -18,7 +18,7 @@ export function ConnectionStatus({ conn, stub }: { conn: ConnectorStatus | null;
       {rows.map((r) => (
         <div className="tgl" key={r.capability}>
           <span className="t"><b>{r.label} · 읽기 전용</b><span>{r.granted ? `${r.use} · ${r.never}` : r.never}</span></span>
-          {r.granted ? <span className="cap">연결됨</span>
+          {r.granted ? <span className="cap connected">연결됨</span>
             : stub ? <span className="cap">준비 중</span>
             : <a className="btn xs sec" href={connectHref(API_BASE, r.capability)}>{r.label} 연결</a>}
         </div>

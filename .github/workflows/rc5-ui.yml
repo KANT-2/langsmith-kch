@@ -54,6 +54,7 @@ jobs:
             timeout 480 node "e2e/ux-$suite.mjs" || failures=1
           done
           echo 0 > "$CLOCK_FILE"
+          OUT=/tmp/rc5-shots/voice node e2e/rc5-voice.mjs || failures=1
           cd ../baseline/frontend
           npm ci
           npm run build

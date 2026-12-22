@@ -42,6 +42,7 @@ export default function Notifications() {
   const unsnooze = (s: Snoozed) => act(`u-${s.notification_id}`, async () => { await wave.unsnooze(s.notification_id); return "알림함에 다시 보여 드릴게요."; });
 
   const settings = <Link className="ib" href="/settings#notify" aria-label="알림 설정"><TdIcon name="sliders" /></Link>;
+  const visible = data?.items.filter((n) => f === "all" || (f === "confirm") === (n.kind === "confirm")) ?? [];
   return <ProductShell current="/" back="/" title="알림함" action={settings}>
     {msg && <Guard icon="check">{msg}</Guard>}
     {fail && <div className="td-err mt-12" role="alert">{fail}</div>}
@@ -49,13 +50,13 @@ export default function Notifications() {
       <div className="filters" role="group" aria-label="알림 거르기">
         {([["all", "전체"], ["action", "소식"], ["confirm", "확인할 것"]] as const).map(([v, l]) => <button key={v} type="button" aria-pressed={f === v} onClick={() => setF(v)}>{l}</button>)}
       </div>
-      {data.items.length ? <div className="mt-8">{data.items.filter((n) => f === "all" || (f === "confirm") === (n.kind === "confirm")).map((n) => <article key={n.notification_id} className="ev nt">
+      {visible.length ? <div className="mt-8">{visible.map((n) => <article key={n.notification_id} className="ev nt">
         <button type="button" className="open" onClick={() => open(n)}>
           <span className="cap">{n.classification === "risk" ? "꼭 필요한 알림" : KIND[n.kind] ?? "안내"} · {ago(n.created_at)}{!n.read && <i className="un" aria-label="안 읽음" />}</span>
           <b>{n.title}</b><span className="sub">{n.body}</span>{n.action_label && <span className="go">{n.action_label}</span>}
         </button>
         <button type="button" className="btn text later" disabled={!!busy} aria-label={`${n.title} 7일 미루기`} onClick={() => snooze(n)}>{busy === `s-${n.notification_id}` ? "미루는 중…" : "7일 미루기"}</button>
-      </article>)}</div> : <State face="E11" title="알림이 없어요">꼭 필요한 일이 생기면 여기에 모아 둘게요.</State>}
+      </article>)}</div> : data.items.length ? <div className="filtered-empty"><p role="status">{f === "confirm" ? "지금 확인할 알림이 없어요." : "이 분류에 새 소식이 없어요."}</p><button type="button" className="btn sec sm" onClick={() => setF("all")}>전체 알림 보기</button></div> : <State face="E11" title="알림이 없어요">꼭 필요한 일이 생기면 여기에 모아 둘게요.</State>}
       {data.snoozed.length > 0 && <>
         <h2 className="lbl-s">미뤄 둔 알림 {data.snoozed.length}개</h2>
         {data.snoozed.map((s) => <div key={s.notification_id} className="rowlink"><span className="t"><b>{s.title ?? "미뤄 둔 알림"}</b><span>{untilLabel(s.defer_until)} 숨겨 둠</span></span>

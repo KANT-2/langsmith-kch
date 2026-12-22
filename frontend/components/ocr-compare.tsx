@@ -2,7 +2,7 @@
 // 계약서 원문 ↔ 추출 항목 나란히 비교 (데스크톱 2단 · 모바일 전환 탭).
 // 불확실 필드(누락·저신뢰·규칙 추출)를 오른쪽 폼에서 강조하고, 왼쪽 원문에서 해당 문자 범위와
 // 좌표(bbox)를 강조해 대조할 수 있게 한다.
-import { useState, type ReactNode } from "react";
+import { useId, useState, type ReactNode } from "react";
 import { PassFields } from "@/components/td/pass-form";
 import type { Intake } from "@/lib/api";
 import type { PassForm } from "@/lib/pass-form";
@@ -25,6 +25,7 @@ export function OcrCompare({ intake, f, setF, errors, show, missing, disabled }:
   missing: (keyof PassForm)[]; disabled?: boolean;
 }) {
   const [activePath, setActivePath] = useState<string | null>(null);
+  const tabs = useId();
   const [view, setView] = useState<"source" | "fields">("fields");
   const meta = intake.field_meta ?? null;
   const summary = uncertainSummary(meta);
@@ -43,12 +44,19 @@ export function OcrCompare({ intake, f, setF, errors, show, missing, disabled }:
   }
 
   return <div className="ocr-compare" data-view={view}>
-    <div className="ocr-tabs" role="tablist" aria-label="계약서 원문과 추출 항목 전환">
-            <button type="button" role="tab" aria-selected={view === "fields"} onClick={() => setView("fields")}>읽은 내용{summary.length ? ` · 확인 ${summary.length}` : ""}</button>
-      <button type="button" role="tab" aria-selected={view === "source"} onClick={() => setView("source")}>계약서 원문</button>
+    <div className="ocr-tabs" role="tablist" aria-label="계약서 원문과 추출 항목 전환"
+      onKeyDown={(event) => {
+        if (!["Home", "End", "ArrowLeft", "ArrowRight"].includes(event.key)) return;
+        event.preventDefault();
+        const fields = event.key === "Home" || (event.key !== "End" && view === "source");
+        setView(fields ? "fields" : "source");
+        event.currentTarget.querySelectorAll("button")[fields ? 0 : 1]?.focus();
+      }}>
+      <button type="button" role="tab" aria-controls={`${tabs}-fields`} tabIndex={view === "fields" ? 0 : -1} aria-selected={view === "fields"} onClick={() => setView("fields")}>읽은 내용{summary.length ? ` · 확인 ${summary.length}` : ""}</button>
+      <button type="button" role="tab" aria-controls={`${tabs}-source`} tabIndex={view === "source" ? 0 : -1} aria-selected={view === "source"} onClick={() => setView("source")}>계약서 원문</button>
     </div>
     <div className="ocr-grid">
-      <section className="ocr-col ocr-source" aria-label="계약서 원문">
+      <section id={`${tabs}-source`} className="ocr-col ocr-source" aria-label="계약서 원문">
         <div className="ocr-col-h">
           <h3>계약서 원문</h3>
         </div>
@@ -84,7 +92,7 @@ export function OcrCompare({ intake, f, setF, errors, show, missing, disabled }:
         </div> : null}
       </section>
 
-      <section className="ocr-col ocr-fields" aria-label="읽은 내용">
+      <section id={`${tabs}-fields`} className="ocr-col ocr-fields" aria-label="읽은 내용">
         <PassFields f={f} set={setF} errors={errors} show={show} missing={missing} disabled={disabled}
           uncertain={unc} notes={notes} sources={sources}
           onFocusField={(key) => { const path = FORM_TO_FIELD[key]; if (path && meta?.[path]) setActivePath(path); }} />
