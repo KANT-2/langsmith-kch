@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import io
 import json
+from pathlib import Path
 
 import pytest
 from PIL import Image, ImageDraw, ImageFilter
@@ -296,12 +297,17 @@ def _make_pdf(pages: list[dict]) -> bytes:
 
     doc = pymupdf.open()
     font_file = "/usr/share/fonts/pickle-hwp/NotoSansCJKkr-Regular.ttf"
+    has_font_file = Path(font_file).exists()
     for spec in pages:
         page = doc.new_page(width=595, height=842)
         if not spec.get("blank"):
-            page.insert_text(
-                (60, 80), spec["text"], fontsize=12, fontname="noto", fontfile=font_file
-            )
+            if has_font_file:
+                page.insert_text(
+                    (60, 80), spec["text"], fontsize=12, fontname="noto", fontfile=font_file
+                )
+            else:
+                # CI 러너엔 시스템 한글 폰트가 없다 → PyMuPDF 내장 CJK 폰트(korea) 사용
+                page.insert_text((60, 80), spec["text"], fontsize=12, fontname="korea")
     doc.subset_fonts()
     data = doc.tobytes(garbage=4, deflate=True)
     doc.close()
