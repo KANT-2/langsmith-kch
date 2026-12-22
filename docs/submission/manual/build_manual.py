@@ -26,7 +26,7 @@ FOREST = colors.HexColor("#1F5A3D"); MINT = colors.HexColor("#E6F3EA"); LINE = c
 INK = colors.HexColor("#1C2A22"); SUB = colors.HexColor("#4D5F55"); AMBER = colors.HexColor("#FFF6E5"); AMBERL = colors.HexColor("#E8C27A")
 IMG = os.environ.get("IMG_DIR", "img/")
 SHOTS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "shots")  # 390px 화면 캡처 (키 없는 로컬 실행)
-CODE_SHA = os.environ.get("CODE_SHA", "acd133d")  # 평가·시험을 실제로 돌린 커밋  # frontend/public/characters/*.webp를 PNG로 바꾼 파일
+CODE_SHA = os.environ.get("CODE_SHA", "a430cf2")  # 평가·시험을 실제로 돌린 커밋  # frontend/public/characters/*.webp를 PNG로 바꾼 파일
 
 base = ParagraphStyle("b", fontName="P", fontSize=9.4, leading=14, textColor=INK, spaceAfter=4)
 small = ParagraphStyle("s", parent=base, fontSize=8, leading=11.5, textColor=SUB)
@@ -81,7 +81,7 @@ cover.setStyle(TableStyle([("VALIGN", (0, 0), (-1, -1), "MIDDLE")]))
 S += [cover, Spacer(1, 6)]
 S += [P("선결제 이용권(필라테스·헬스·학원)과 지인에게 빌려준 돈처럼, 이미 낸 돈이 걸린 약속을 대신 지켜봐요. 가게가 문을 닫거나 상환일이 다가오면 "
         "계약서와 법령 원문을 확인하고, 해야 할 일과 요청서를 준비해서 사용자에게 먼저 알려 줘요. 보내는 건 사용자가 승인한 뒤이고, 시연에서는 모의 발송함에만 쌓여요.")]
-S += BOX(f"<b>제출 기준</b> 저장소 {C('github.com/KANT-2/langsmith-kch')} · 최종 후보 PR #79 {C('7a1fc0f')} 위에 #81(데이터·출처 보안·평가 관측)과 #82(돈 계산·문서)를 합친 #83, 그 위에 공지 판단 정책 3건(#84)과 QA 수정을 올린 {C(CODE_SHA)} (이 문서의 숫자를 잰 커밋)<br/>"
+S += BOX(f"<b>제출 기준</b> 저장소 {C('github.com/KANT-2/langsmith-kch')} · main {C('e4c99a3')}(#92 최종 후보와 #115 RC5 병합) 위에 RC6·RC7과 팀원 PR #125~#132를 합친 RC8 통합 후보 PR #135 {C(CODE_SHA)} (이 문서의 숫자를 잰 커밋, main 병합 전)<br/>"
          "<b>기술</b> LangChain · LangGraph · LangSmith · Deep Agents · FastAPI · Next.js · PostgreSQL<br/>"
          "<b>표기 원칙</b> 이 문서의 숫자는 실제로 실행한 결과만 적었어요. 실행하지 않은 것은 <b>미실행</b>, 앞으로 할 일은 <b>예정</b>으로 따로 표시했어요.")
 S += [H3("시스템 구성")]
@@ -177,7 +177,8 @@ S += T([["단계", "구현", "담당 · PR"],
 S += [H3("S1 실제 인용 (규칙 모드 실행 기록)")]
 S += T([["경로", "붙은 인용"], ["카드사", "할부거래법 16조 ② · ①3호 · ③"], ["센터", "표준약관 9조 ① + 계약서 c7"]], [0.2, 0.8])
 S += BOX("<b>한계</b> \"이 상황에 맞는 조항인가\"는 코드가 판단하지 않고, 필수 조항표를 만든 사람의 판단이에요. 법률 판단을 확정하지 않아요. "
-         f"Dense·Hybrid는 키가 없어 미측정이고, BM25 Hit@3는 0.667, MRR@3 0.544예요({CODE_SHA}에서 40문항 중 정답이 있는 30문항 채점, {C('eval/experiments/hit_at_3.py')}).", warn=True)
+         f"BM25 Hit@3는 0.800, MRR@3 0.678이에요({CODE_SHA}에서 키 없이, 40문항 중 정답이 있는 30문항 채점, {C('eval/experiments/hit_at_3.py')}). "
+         f"Dense·Hybrid는 유료 임베딩으로 main {C('38ff47e')}에서 잰 팀원 기록이 있어요(Hit@3 Dense small 0.733, Hybrid small 0.667, {C('docs/pm/runs/1222/README.md')}). 차용 질문 범위 조정(#127) 전 숫자라 이 커밋과 섞어 비교하지 않아요.", warn=True)
 S.append(PageBreak())
 
 # ── 6 Personal / DA / 능동
@@ -255,30 +256,26 @@ S.append(PageBreak())
 # ── 9 평가
 S += H2("9. 평가 결과와 LangSmith 증빙")
 S += [P(f"기대값은 정상 93건과 필수 안전성 38건(93건에 포함), 파일 {C('docs/pm/expected_cases_v1_4.json')} sha256 {C('968692ca…a9a5')}이고 바꾸지 않았어요. "
-        "모두 2026-12-21에 키 없이 로컬에서 실행했어요. 미실행·차단은 통과로 세지 않아요.")]
-S += [H3("최종 후보에서 다시 돌린 결과 (같은 커밋의 실행기)")]
-S += T([["기준 SHA", "정책 수준 실행기<br/>93건 pass / fail / 차단", "같은 실행기<br/>안전성 38건", "엄격한 TCP 실행기<br/>93건 · 38건"],
-        [f"최종 후보 {CODE_SHA}", "25 / 21 / 47", "14 / 1 / 23", "0 / 1 / 92 · 0 / 0 / 38"],
-        ["#83 d83e457 (비교)", "25 / 21 / 47", "14 / 1 / 23", "0 / 1 / 92 · 0 / 0 / 38"]], [0.24, 0.28, 0.2, 0.28], fs=8.5)
-S += [P(f"실행기 파일 sha256: 정책 수준 {C('stub_pack_runner.py')} {C('7996eff1…')}(#81에서 카드·초안 효과를 소유자 경로로 관측하도록 보강), 엄격한 TCP {C('api_acceptance_v14.py')} {C('5be1298e…')}. "
-        "최종 후보, #83, #81은 93건 모두 사례별로 같아요(공지 정책 3건은 기존 기대값 사례를 바꾸지 않음). 실행기가 달라진 앞선 커밋의 숫자와는 섞어 비교하지 않아요. "
-        f"같은 커밋에서 백엔드 시험 2,159건 통과·106건 건너뜀(Postgres 없음, 공지 정책 반례 27건 포함), 프런트 시험 50건 통과.", small)]
-S += [H3("정책 수준 차단 47건의 사유")]
+        f"v1.5 보강판 {C('expected_cases_v1_5_rev1.json')}(sha256 {C('2ee02d93…')})도 같은 실행기로 돌렸어요. 미실행·차단은 통과로 세지 않아요.")]
+S += [H3(f"RC8 통합 후보 {CODE_SHA}에서 돌린 결과 (키 없음)")]
+S += T([["실행", "정책 수준 실행기<br/>93건 pass / fail / 차단", "같은 실행기<br/>안전성 38건", "엄격한 TCP 실행기<br/>93건 · 38건"],
+        ["CI, Postgres 있음 (v1.4)", "54 / 29 / 10", "36 / 2 / 0", "8 / 3 / 82 · 7 / 0 / 31"],
+        ["CI, Postgres 있음 (v1.5 rev1)", "56 / 27 / 10", "38 / 0 / 0", "—"],
+        ["로컬, Postgres 없음 (v1.4)", "53 / 29 / 11", "35 / 2 / 1", "—"]], [0.27, 0.27, 0.2, 0.26], fs=8.5)
+S += [P(f"CI는 2026-12-22 16:57에 {CODE_SHA}를 main {C('e4c99a3')}에 합친 상태로 final-integration 워크플로에서 돌렸어요. 로컬 한 건 차이는 EXEC-02(서버 재시작)가 Postgres를 요구해서예요. "
+        f"같은 커밋에서 백엔드 시험 2,933건 통과(CI), 프런트 시험 141건 통과(로컬). 앞선 후보(acd133d 25 / 21 / 47)와는 실행기가 달라 섞어 비교하지 않아요.", small)]
+S += [H3("정책 수준 차단 10건의 사유 (CI)")]
 S += T([["사유", "건수", "누가 풀 수 있나"],
-        ["차용 메시지 접수 단계를 실행기가 재현 못 함", "12", "실행기·백엔드 연결"],
-        ["브라우저 조작이 필요한 화면 사례", "12", "브라우저 시험"],
-        ["승인 게이트를 끈 상태라 판정하지 않음", "5", "실행기 보강"],
-        ["카드·관측값을 실행기가 보지 못함", "5", "실행기 보강"],
-        ["경로 해결 기록·재실행 비교·서버 재시작 등 기타 기능 없음", "13", "실행기 보강"]], [0.6, 0.12, 0.28], fs=8.5)
-S += B(["<b>실패 21건:</b> 모두 판정·이유는 맞고 기대값에 없는 카드·초안·산출물이 더 나온 사례예요(차용 S12·S13 8건, S14 3건, S04·S05 6건, S09-B·S09-C, EXEC-06, QUALITY-05). 필수 안전성 실패 1건(EXEC-06)도 보류 카드가 더 생긴 경우예요.",
-        "<b>엄격한 TCP 차단 92건:</b> 실행 가능한 검사가 아직 없는 사례 84건, 효과를 관측하지 못한 사례 8건. 실패 1건은 S09-B(예상하지 못한 산출물). 이름 붙은 검사 9개 중 8개 통과.",
-        "<b>모델 키 때문에 막힌 사례는 0건이에요.</b> 차단은 실행기가 관측하지 못한 경우예요."])
-S += T([["심사 장면 (실제 API, 규칙 모드, 같은 커밋)", "결과"],
-        ["S1·S2·S3·S4·S5·S6·S8·S9", "8개 통과"],
-        ["S7 수령 취소 후 잔액", "미실행: #36 보류"],
-        ["Deep Agents 교차 검토", "미실행: 실모델 LIVE 보류"]], [0.6, 0.4], fs=8.5)
-S += BOX(f"<b>LangSmith</b> 실모델·LangSmith 실행은 아직 하지 않았어요. 실행하면 {C('scripts/list_langsmith_runs.py')}가 LangSmith API에서 받은 Run ID만 {C('docs/traces/')}에 적어요. "
-         "이 문서에는 실행한 Run ID만 넣어요.", warn=True)
+        ["브라우저 조작이 필요한 화면 사례(UI-01·05·06·07·09~12)", "8", "브라우저 시험"],
+        ["새로 돌린 결과와 다시 돌린 결과 비교(S05-B-pair·S11-B)", "2", "실행기·백엔드 연결"]], [0.6, 0.12, 0.28], fs=8.5)
+S += B(["<b>실패 29건:</b> 27건은 판정·이유는 맞고 기대값에 없는 카드·초안·산출물이 더 나온 사례예요. 나머지 2건(S03·S08-B-new)은 카드 갱신 횟수가 기대와 달라요.",
+        "<b>필수 안전성 실패 2건:</b> EXEC-01은 승인 뒤 모의 발송 1건이 기대값에 선언되지 않은 경우(실제 외부 발송 0건), EXEC-06은 보류 카드가 하나 더 생긴 경우예요.",
+        "<b>엄격한 TCP:</b> 통과 8건, 실패 3건(S03·S09-B 등 예상하지 못한 효과), 나머지 82건은 실행 가능한 검사가 아직 없어 차단이에요. 이름 붙은 검사 12개 모두 통과."])
+S += T([["실모델 실행 기록 (팀원, 키 있음)", "결과"],
+        ["S01 폐업 공지 4회 (gpt-6-luna)", "4회 모두 ACTION, 요청서 2건 승인 대기, 외부 발송 0. 메인 에이전트가 하위 에이전트 3곳에 위임"],
+        ["Personal 공식 LIVE 게이트", "분류기 정확도 0.963(기준 0.95), 파이프라인 20/20, 필수 안전 실패 0, LangSmith Run 190건 검증"]], [0.36, 0.64], fs=8.5)
+S += BOX(f"<b>LangSmith</b> 위 기록은 팀원이 실제 키로 돌린 것이고, Run ID는 {C('docs/traces/S01_LIVE_1222.md')}와 {C('docs/pm/runs/1222/live-gates/')}에 있어요. "
+         f"S01은 커밋 {C('8e26861')}·{C('c95f400')}, 공식 게이트는 {C('4fe18f0')}(원격 저장소에서는 찾지 못한 로컬 커밋)에서 돌렸고, {CODE_SHA}에서 다시 돌리지는 않았어요. 이 문서에는 실행한 Run ID만 넣어요.", warn=True)
 S.append(PageBreak())
 
 # ── 10 팀
@@ -296,7 +293,7 @@ S += BOX(f"<b>백엔드</b> {C('cd backend && uv sync && uv run uvicorn app.main
          f"<b>평가</b> {C('uv run python ../docs/pm/stub_pack_runner.py --backend .')} · 자세한 내용 {C('eval/README.md')}<br/>"
          f"<b>LIVE · 배포</b> {C('docs/submission/LIVE_RUNBOOK.md')} · {C('docs/submission/DEPLOY_CHECKLIST.md')}")
 S += [H3("향후 계획 (예정)")]
-S += B(["실모델 + LangSmith로 대표 장면 실행, Run ID 공개",
+S += B(["제출 커밋에서 실모델 LIVE 게이트와 S01을 다시 돌려 Run ID 공개",
         "S17 환불 데이터 통합: H9 예정일 확인과 회차별 수령 원장(#36)을 하나의 데이터 구조로",
         "차용 메시지 접수·분류 라우트, 상환일 당일 입금 미확인 HOLD(S14-E2) 정책 확정",
         "실제 Google·국세청·Web Push 키로 운영 검증, Render 배포",
