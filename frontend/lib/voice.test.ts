@@ -41,3 +41,22 @@ test("explains blocked microphones and failed uploads", () => {
   assert.match(sttErrorMessage(new TypeError("fetch")), /닿지/);
   assert.equal(clock(65.4), "1:05");
 });
+
+test("encodeWavPcm16 writes a mono 16bit RIFF/WAVE header and clips samples", async () => {
+  const { encodeWavPcm16 } = await import("./voice.ts");
+  const samples = new Float32Array([0, 0.5, -0.5, 2, -2]);
+  const blob = encodeWavPcm16(samples, 16000);
+  assert.equal(blob.type, "audio/wav");
+  const dv = new DataView(await blob.arrayBuffer());
+  const tag = (o: number) => String.fromCharCode(dv.getUint8(o), dv.getUint8(o + 1), dv.getUint8(o + 2), dv.getUint8(o + 3));
+  assert.equal(tag(0), "RIFF"); assert.equal(tag(8), "WAVE"); assert.equal(tag(12), "fmt "); assert.equal(tag(36), "data");
+  assert.equal(dv.getUint32(4, true), 36 + samples.length * 2);
+  assert.equal(dv.getUint16(20, true), 1); assert.equal(dv.getUint16(22, true), 1);
+  assert.equal(dv.getUint32(24, true), 16000); assert.equal(dv.getUint32(28, true), 32000);
+  assert.equal(dv.getUint16(34, true), 16); assert.equal(dv.getUint32(40, true), samples.length * 2);
+  assert.equal(dv.getInt16(44, true), 0);
+  assert.equal(dv.getInt16(46, true), Math.round(0.5 * 0x7fff));
+  assert.equal(dv.getInt16(48, true), Math.round(-0.5 * 0x8000));
+  assert.equal(dv.getInt16(50, true), 0x7fff); // clipped +2
+  assert.equal(dv.getInt16(52, true), -0x8000); // clipped -2
+});
