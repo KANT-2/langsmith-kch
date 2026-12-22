@@ -72,6 +72,11 @@ DEFAULT_MAX_COST_USD = 5.0
 # ``bounded_model`` applies, also set on the LIVE model for unbudgeted calls.
 MAX_INPUT_TOKENS_PER_CALL = 20_000
 MAX_OUTPUT_TOKENS_PER_CALL = 512
+# Single-call baselines return every Plan field in one structured answer. On reasoning models
+# 512 output tokens ended 14/190 calls with LengthFinishReasonError (12/22 official LIVE),
+# which voided the comparison and left those rows without a run id. Baselines get their own
+# ceiling; the agent and the classifier keep 512.
+BASELINE_MAX_OUTPUT_TOKENS = 2048
 MAX_CALLS_PER_RUN = 12
 # Upper bound of model calls per selected case, by step (see ``planned_calls``):
 # classifier = 1 call + 1 retry; pipeline = agent (1 + 1 retry) + one single-call
@@ -168,8 +173,13 @@ def price_for(model_name, override=None):
 
 def per_call_worst_usd(price):
     return (
-        MAX_INPUT_TOKENS_PER_CALL * price["input"] + MAX_OUTPUT_TOKENS_PER_CALL * price["output"]
+        MAX_INPUT_TOKENS_PER_CALL * price["input"] + _max_output_tokens() * price["output"]
     ) / 1_000_000
+
+
+def _max_output_tokens():
+    """Worst case uses the larger ceiling for every call (over-estimates, never under)."""
+    return max(MAX_OUTPUT_TOKENS_PER_CALL, BASELINE_MAX_OUTPUT_TOKENS)
 
 
 def cost_estimate(calls, price, cap):
@@ -179,7 +189,7 @@ def cost_estimate(calls, price, cap):
     return {
         "planned_calls_max": calls["total_max"],
         "per_call_max_input_tokens": MAX_INPUT_TOKENS_PER_CALL,
-        "per_call_max_output_tokens": MAX_OUTPUT_TOKENS_PER_CALL,
+        "per_call_max_output_tokens": _max_output_tokens(),
         "per_call_worst_usd": round(per_call, 6),
         "worst_case_usd": round(total, 6),
         "cap_usd": cap,
@@ -639,7 +649,7 @@ def compare(previous, current):
     }
 
 
-def run_once(model, args, ids=None):
+def run_once(model, args, ids=None, baseline_model=None):
     from scripts import evaluate_personal, evaluate_personal_classifier, evaluate_personal_pipeline
 
     index = case_index() if ids is not None else {}
@@ -658,12 +668,16 @@ def run_once(model, args, ids=None):
         (
             "pipeline",
             lambda: evaluate_personal_pipeline.run(
-                model, trace=args.trace, split=args.split, ids=ids
+                model,
+                trace=args.trace,
+                split=args.split,
+                ids=ids,
+                baseline_model=baseline_model,
             ),
         ),
         (
             "policy_vs_single_call",
-            lambda: evaluate_personal.run_dataset(model, args.trace, ids=ids),
+            lambda: evaluate_personal.run_dataset(baseline_model or model, args.trace, ids=ids),
         ),
     ):
         if ids is not None and not any(index[i] == name for i in ids):
@@ -846,11 +860,18 @@ def main(argv=None):
         max_tokens=MAX_OUTPUT_TOKENS_PER_CALL,
         callbacks=[guard],
     )
+    baseline_model = init_chat_model(
+        args.model,
+        timeout=60,
+        max_retries=0,
+        max_tokens=BASELINE_MAX_OUTPUT_TOKENS,
+        callbacks=[guard],
+    )
     runs = []
     for _ in range(args.repeat):
         if guard.stopped:
             break  # no further calls once the cap is reached
-        runs.append(run_once(model, args, ids))
+        runs.append(run_once(model, args, ids, baseline_model=baseline_model))
     report["cost"].update(guard.summary())
     steps = runs[-1]
     report["steps"] = steps

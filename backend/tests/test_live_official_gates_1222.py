@@ -1,0 +1,83 @@
+"""12/22 공식 LIVE 미달 2건 고친 것 (분류기 정확도·run id 누락). 키 없이 돌아가요."""
+
+import json
+from typing import get_args
+
+import pytest
+
+from app.agents import personal_classifier
+from scripts import evaluate_personal, run_personal_live_eval
+from scripts import evaluate_personal_pipeline as pipe
+from scripts.personal_eval_common import load_cases
+
+
+def test_prompt_defines_every_category_without_fixture_text():
+    prompt = personal_classifier.SYSTEM_PROMPT
+    for category in get_args(personal_classifier.Candidate.model_fields["category"].annotation):
+        assert f"- {category}:" in prompt
+    for case in load_cases("classifier", "all"):
+        assert case["text"] not in prompt and case["id"] not in prompt
+
+
+def test_worst_case_cost_uses_the_larger_baseline_ceiling():
+    price = {"input": 0.10, "output": 0.50, "cached_input": 0.10}
+    est = run_personal_live_eval.cost_estimate({"total_max": 10}, price, 2.0)
+    assert est["per_call_max_output_tokens"] == run_personal_live_eval.BASELINE_MAX_OUTPUT_TOKENS
+    assert (
+        run_personal_live_eval.BASELINE_MAX_OUTPUT_TOKENS
+        > run_personal_live_eval.MAX_OUTPUT_TOKENS_PER_CALL
+    )
+
+
+class _Cut(Exception):
+    pass
+
+
+class _FailingModel:
+    """Structured call fails like a reasoning model cut at its output ceiling."""
+
+    def with_structured_output(self, *_a, **_k):
+        return self
+
+    def invoke(self, *_a, **_k):
+        raise _Cut("length")
+
+
+@pytest.fixture
+def traced_with_failed_run(monkeypatch):
+    def fake_traced(name, case_id, trace, fn, config):
+        try:
+            return fn(config), "run-ok"
+        except Exception as exc:
+            exc.langsmith_run_id = "run-failed"
+            raise
+
+    monkeypatch.setattr("scripts.personal_eval_common.traced", fake_traced)
+    monkeypatch.setattr(pipe, "traced", fake_traced)
+
+
+def test_failed_baseline_rows_keep_their_run_id(traced_with_failed_run):
+    case = load_cases("pipeline", "dev")[0]
+    row = pipe.single_call_arm(_FailingModel(), case, trace=True)
+    assert row["error_type"] == "_Cut" and row["langsmith_run_id"] == "run-failed"
+    facts = next(
+        iter(json.loads((evaluate_personal.FIXTURES / "inputs.json").read_text()).values())
+    )
+    row = evaluate_personal.single_call(_FailingModel(), facts, {"decision": "HOLD"}, trace=True)
+    assert row["error_type"] == "_Cut" and row["langsmith_run_id"] == "run-failed"
+
+
+def test_baseline_model_is_used_only_for_single_call_arms(monkeypatch):
+    used = {"agent": set(), "single": set()}
+    monkeypatch.setattr(
+        pipe, "agent_arm", lambda m, c, trace=False: used["agent"].add(m) or {"id": c["id"]}
+    )
+    monkeypatch.setattr(
+        pipe, "single_call_arm", lambda m, c, trace=False: used["single"].add(m) or {"id": c["id"]}
+    )
+    monkeypatch.setattr(pipe, "arm_report", lambda rows, ids: {"rows": rows})
+    try:
+        pipe.run("agent-model", baseline_model="baseline-model", split="dev")
+    except Exception:
+        pass  # report plumbing after the arms is not under test here
+    assert used == {"agent": {"agent-model"}, "single": {"baseline-model"}}
