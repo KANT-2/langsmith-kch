@@ -327,3 +327,7 @@ export const p0b = {
 };
 
 export const loginUrl = `${API_BASE}/api/auth/google/login`;
+export const kakaoLoginUrl = `${API_BASE}/api/auth/kakao/login`;
+/** 로그인 버튼 상태. true면 누를 때 실제 회사 로그인으로 가요. false면 데모(준비 중 안내). */
+export type AuthProviders = { google: boolean; kakao: boolean; stub: boolean };
+export const authProviders = (signal?: AbortSignal) => request<AuthProviders>("/api/auth/providers", { signal });

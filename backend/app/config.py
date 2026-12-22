@@ -34,6 +34,10 @@ class Settings(BaseSettings):
     consumer_agency_key: str = ""  # 비우면 NTS_SERVICE_KEY(같은 포털 키)를 쓴다
     kakao_rest_api_key: str = ""
     kakao_local_search_url: str = "https://dapi.kakao.com/v2/local/search/keyword.json"
+    # 카카오 로그인. REST API 키(위 kakao_rest_api_key)를 client_id로 같이 쓴다.
+    # 키가 있어도 KAKAO_LOGIN_ENABLED=true 일 때만 켠다 (콘솔에서 로그인·Redirect URI 등록 뒤)
+    kakao_login_enabled: bool = False
+    kakao_client_secret: str = ""
     public_data_cache_ttl_s: int = Field(default=300, ge=0, le=86400)
     public_data_consumer_cache_ttl_s: int = Field(default=21600, ge=0, le=604800)
     public_data_rate_limit_per_min: int = Field(default=30, ge=1, le=1000)
@@ -189,6 +193,8 @@ class Settings(BaseSettings):
             if self.session_cookie_samesite == "none" and u.scheme != "https":
                 # SameSite=None이면 다른 사이트 요청에도 쿠키가 실린다: https origin만
                 raise RuntimeError(f"SameSite=None needs HTTPS CORS origins: {o!r}")
+        if self.kakao_login_enabled and not self.kakao_rest_api_key.strip():
+            raise RuntimeError("KAKAO_LOGIN_ENABLED needs KAKAO_REST_API_KEY")
         if self.allow_incomplete_approval:
             raise RuntimeError("ALLOW_INCOMPLETE_APPROVAL must be false in production")
         # SCHEDULER_ENABLED=true인데 내부 tick 토큰이 없으면 누구나 전체 tick을 부를 수 있다
