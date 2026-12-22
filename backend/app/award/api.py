@@ -7,6 +7,7 @@
 from __future__ import annotations
 
 from datetime import date
+from typing import Literal
 
 from fastapi import APIRouter, Query, Request, Response
 from fastapi.responses import JSONResponse
@@ -157,6 +158,8 @@ class GmailReplyIn(BaseModel):
     sender: str | None = Field(default=None, max_length=200)
     subject: str | None = Field(default=None, max_length=200)
     received_at: str | None = None
+    # 사용자가 직접 받은 답장이라고 확인한 경우에만 명시한다 (v15 replies.assess_reply 규칙).
+    source_trust: Literal["user_confirmed"] | None = None
 
 
 @router.post("/gmail/links", status_code=201)

@@ -220,6 +220,41 @@ def check_prepay_followup_events(
     return out
 
 
+def recompute_prevention_plans(store, as_of: datetime, *, notify: bool = True) -> dict:
+    """활성 이용권마다 계약 기반 예방 계획을 다시 계산한다 (C 트랙 · 능동 예방).
+
+    - `contract_ops.recompute`가 저장된 `prevention_state` 서명과 비교해 바뀐 경우에만
+      위험·임박 마감일 알림을 만든다 (notification_id 중복 차단).
+    - 다 쓴·해결된 이용권은 건너뛰고, 한 이용권의 실패가 다른 이용권을 막지 않는다.
+    """
+    from app.v15 import contract_ops as cops
+
+    day = as_of.astimezone(KST).date()
+    checked = 0
+    changed_pass_ids: list[str] = []
+    notifications: list[dict] = []
+    for p in sorted(store.list_passes(), key=lambda x: x.pass_id):
+        if p.is_settled():
+            continue
+        checked += 1
+        try:
+            out = cops.recompute(store, p.pass_id, as_of=day, notify=notify)
+        except cops.ContractError:
+            continue
+        except Exception:  # 한 이용권 실패가 tick 전체를 막지 않는다
+            log.exception("예방 계획 재계산 실패: %s", p.pass_id)
+            continue
+        if out.get("changed"):
+            changed_pass_ids.append(p.pass_id)
+        notifications.extend(out.get("notifications") or [])
+    return {
+        "checked": checked,
+        "changed": len(changed_pass_ids),
+        "changed_pass_ids": changed_pass_ids,
+        "notifications": notifications,
+    }
+
+
 def nudge_unfinished_intakes(
     store, as_of: datetime, *, now: Callable[[], datetime] = loans.now
 ) -> int:
@@ -280,6 +315,8 @@ def tick_store(
         replan_bundle = p0b_goals.dispatch_replan_bundle(store, as_of=as_of)
         evidence_rep = p0b_evr.revalidation_tick(store, as_of=as_of)
         routed = route_pending(store)
+        # C 트랙: 계약 기반 예방 계획 재계산 → 바뀐 조건의 위험·임박 마감 알림 (멱등)
+        prevention = recompute_prevention_plans(store, as_of)
         from app.notifications import store as nstore
 
         expired_subs = nstore.cleanup_expired_subscriptions(store)
@@ -318,7 +355,12 @@ def tick_store(
         "intake_nudges_new": intake_nudges,
         "events_new": events_new,
         "events_scanned": routed["events_scanned"],
-        "notifications_new": routed["notifications_new"] + intake_nudges,
+        "notifications_new": routed["notifications_new"]
+        + intake_nudges
+        + len(prevention["notifications"]),
+        "prevention_plans_checked": prevention["checked"],
+        "prevention_plans_changed": prevention["changed"],
+        "prevention_notifications_new": len(prevention["notifications"]),
         "weekly_briefing_saved": briefing_saved,
         "goals_changed": goals["goals_changed"],
         "goals_give_up_proposed": give_up["proposed"],
@@ -354,6 +396,9 @@ def run_tick(
         "refund_check_events": 0,
         "prepay_followup_events": 0,
         "intake_nudges_new": 0,
+        "prevention_plans_checked": 0,
+        "prevention_plans_changed": 0,
+        "prevention_notifications_new": 0,
         "events_new": 0,
         "notifications_new": 0,
     }

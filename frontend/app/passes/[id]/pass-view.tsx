@@ -5,6 +5,8 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { ActionDeadlines } from "@/components/action-deadlines";
 import { ContractReview } from "@/components/contract-review";
+import { EvidencePanel } from "@/components/evidence-panel";
+import { PreventionPanel } from "@/components/prevention-panel";
 import { RecommendationFeedback } from "@/components/recommendation-feedback";
 import { ContractVersions } from "@/components/contract-versions";
 import { OcrRecordPanel } from "@/components/ocr-record";
@@ -73,6 +75,8 @@ export function PassDetail({ id }: { id: string }) {
       {left ? <PassOptions p={p} left={left} /> : null}
       <ActionDeadlines passId={p.pass_id} expiresOn={p.contract.expires_on ?? null} />
       <ContractReview passId={p.pass_id} />
+      <PreventionPanel passId={p.pass_id} />
+      <EvidencePanel passId={p.pass_id} />
       <SourceClaims passId={p.pass_id} />
       <PassClauses passId={p.pass_id} />
       <OcrRecordPanel passId={p.pass_id} />

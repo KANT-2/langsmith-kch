@@ -2,7 +2,23 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   calendarSourceLabel,
+  changedFieldsLabel,
+  confidencePct,
   dDayLabel,
+  defenseRequirementLabel,
+  evidenceFieldLabel,
+  evidenceKindLabel,
+  evidenceStatusLabel,
+  evidenceStatusTone,
+  feasibilitySummary,
+  preventionChangedFieldsLabel,
+  preventionRiskLabel,
+  preventionRiskTone,
+  replyConfirmMessage,
+  replyTrustLabel,
+  replyTrustTone,
+  slotsToAvailability,
+  weeklyToSlots,
   deadlineStatusLabel,
   deadlineStatusTone,
   icsFileName,
@@ -60,4 +76,55 @@ test("monthValue uses KST month even near the UTC month boundary", () => {
   // 2026-12-31T16:00:00Z = 2027-01-01 01:00 KST
   assert.equal(monthValue(new Date("2026-12-31T16:00:00Z")), "2027-01");
   assert.equal(monthValue(new Date("2026-12-31T14:59:00Z")), "2026-12");
+});
+
+test("evidence labels keep server status and confidence as given", () => {
+  assert.equal(evidenceStatusLabel("linked"), "연결됨");
+  assert.equal(evidenceStatusLabel("needs_confirmation"), "확인 필요");
+  assert.equal(evidenceStatusTone("linked"), "forest");
+  assert.equal(evidenceStatusTone("needs_confirmation"), "amber");
+  assert.equal(evidenceKindLabel("receipt"), "영수증");
+  assert.equal(evidenceFieldLabel("business_name"), "업체명");
+  assert.equal(confidencePct(0.85), "85%");
+  assert.equal(confidencePct(null), "확인 못 함");
+});
+
+test("prevention plan labels translate only server field names and severities", () => {
+  assert.equal(preventionRiskLabel("expiry_unused"), "만료 위험");
+  assert.equal(preventionRiskTone("high"), "coral");
+  assert.equal(preventionRiskTone("info"), "amber");
+  assert.equal(preventionRiskTone("none"), "line");
+  assert.equal(preventionChangedFieldsLabel(["expires_on", "next_billing_on"]), "만료일, 다음 청구일");
+  assert.equal(defenseRequirementLabel("met"), "충족");
+  assert.equal(defenseRequirementLabel("unknown"), "확인 필요");
+});
+
+test("weekly availability round-trips between stored pairs and seven weekday inputs", () => {
+  assert.deepEqual(weeklyToSlots([[0, 2.0], [3, 1.0]]), [2, 0, 0, 1, 0, 0, 0]);
+  assert.deepEqual(weeklyToSlots(undefined), [0, 0, 0, 0, 0, 0, 0]);
+  assert.deepEqual(slotsToAvailability([2, 0, 0, 1, 0, 0, 0]), [
+    { weekday: 0, slots: 2 },
+    { weekday: 3, slots: 1 },
+  ]);
+  assert.deepEqual(slotsToAvailability([0, 0, 0, 0, 0, 0, 0]), []);
+  assert.equal(changedFieldsLabel(["availability"]), "가용 시간");
+});
+
+test("feasibility summary uses server numbers and never invents a calculation", () => {
+  assert.equal(feasibilitySummary({ computed: false, reason: "가용 시간이 확인되지 않아 계산하지 않아요" }), "가용 시간이 확인되지 않아 계산하지 않아요");
+  assert.match(feasibilitySummary({ computed: true, possible_to_exhaust: true, available_slots: 12, remaining_sessions: 10 }), /12회.*10회/);
+  assert.match(feasibilitySummary({ computed: true, possible_to_exhaust: false, available_slots: 4, remaining_sessions: 10, shortfall: 6 }), /6회 부족/);
+  assert.equal(feasibilitySummary(null), "가용 시간을 저장하면 계산해요");
+});
+
+test("reply trust badge separates flagged pasted replies from confirmable replies", () => {
+  assert.equal(replyTrustLabel("flagged", false), "출처 미확인");
+  assert.equal(replyTrustTone("flagged", false), "coral");
+  assert.equal(replyTrustLabel("needs_confirmation", true), "확인 대기");
+  assert.equal(replyTrustTone("needs_confirmation", true), "amber");
+  assert.equal(replyTrustLabel("confirmed", true), "확인됨");
+  assert.equal(replyTrustTone("confirmed", true), "forest");
+  assert.match(replyConfirmMessage({ relation: "partial_agreed", settlement: { promised_amount: 300000, final_settlement: false } }), /300,000원/);
+  assert.match(replyConfirmMessage({ relation: "deadline_changed", new_expected_refund_on: "2027-01-10" }), /2027년 1월 10일/);
+  assert.match(replyConfirmMessage({ relation: "rejected" }), /바뀌지 않아요/);
 });

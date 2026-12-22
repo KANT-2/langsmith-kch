@@ -166,6 +166,14 @@ def _reply_view(doc: dict[str, Any]) -> dict[str, Any]:
         "applied_to_refund_check": bool(doc.get("applied")),
         "auto_sent": False,
         "prepared_draft_id": doc.get("prepared_draft_id"),
+        # v15 답변의 출처 신뢰·확인 상태 (화면의 경고 배지·확인 버튼용 · 기존 필드 변경 없음)
+        "source_trust": doc.get("source_trust"),
+        "trusted": bool(doc.get("trusted")),
+        "status": doc.get("status"),
+        "warnings": list(doc.get("warnings") or []),
+        "applied": bool(doc.get("applied")),
+        "applied_detail": doc.get("applied_detail"),
+        "confirmed_at": doc.get("confirmed_at"),
     }
 
 
@@ -343,6 +351,11 @@ def record_reply(store, body: dict[str, Any]) -> tuple[dict[str, Any], bool]:
     existing = store.get_doc(REPLY, message_id)
     if existing is not None:
         return _reply_view(existing[1]), False
+    source_trust = body.get("source_trust")
+    if source_trust not in (None, "user_confirmed"):
+        raise ReplyError(
+            422, "invalid_source_trust", "source_trust는 user_confirmed만 보낼 수 있어요"
+        )
     _check_connector(store)
 
     link = v15rp.get_thread_link(store, thread_id)
@@ -370,7 +383,7 @@ def record_reply(store, body: dict[str, Any]) -> tuple[dict[str, Any], bool]:
             subject=str(body.get("subject") or ""),
             authentication_results=body.get("authentication_results"),
             text=text,
-            source_trust=None,
+            source_trust=source_trust,
             at=moment,
         )
     except v15rp.ReplyError as e:
