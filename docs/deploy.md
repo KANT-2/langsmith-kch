@@ -60,7 +60,7 @@ cd backend && uv run python scripts/smoke.py https://<배포 주소>
   화면만 보여 줄 거라면 `PRODUCTION_MODE`를 끄는 것은 보안 완화라서 PM 결정이 필요하다
 - `render.yaml`에 아직 없는 키(대시보드에서 직접 넣는다, 값은 레포에 쓰지 않는다):
   `NTS_SERVICE_KEY`(국세청 사업자 상태, 없으면 가짜 명부), `LAW_API_OC`(법령 조회, 없으면 `/api/law/*` 미설정 응답).
-  Blueprint 변경은 운영 승인 전 보류라(나경 12/22) 파일에는 넣지 않았다
+  Blueprint 변경은 운영 승인 전 보류라(나경 12/22) 파일에는 넣지 않았다. 예외로 자동 배포만 승인을 받아 껐다
 
 ## Wave 1 배포 환경변수 (계정·이용권 등록·Personal)
 
