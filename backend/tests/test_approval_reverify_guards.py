@@ -356,3 +356,34 @@ def test_every_old_token_in_the_chain_is_dead(store):
     assert store.list_outbox() == []
     service.approve(store, fresh.draft_id, allow_incomplete=True)
     assert len(store.list_outbox()) == 1
+
+
+# ---------- 보낸 뒤 다시 요청서 준비 ----------
+
+
+def test_re_request_draft_can_be_approved_but_edits_are_still_checked(client):  # noqa: F811
+    """서버가 넣은 오늘 날짜 때문에 막히면 안 된다. 사용자가 고친 금액은 계속 막는다."""
+    app.state.allow_incomplete = False
+    case = notice(client)["case"]
+    ds = drafts(client, case["case_id"])
+    assert client.post(f"/api/drafts/{ds['business']['draft_id']}/approve").status_code == 200
+    # 보낸 뒤 목표를 정했어도, 사용자가 다시 준비한 초안은 지금 목표 기준이다
+    client.put(PREF, json={"goal": "want_to_end"})
+    new = client.post(f"/api/cases/{case['case_id']}/re-request").json()
+    changed = new["body"] + "\n추가로 999,999원도 주세요."
+    bad = client.put(f"/api/drafts/{new['draft_id']}", json={"body": changed}).json()
+    r = client.post(f"/api/drafts/{bad['draft_id']}/approve")
+    assert r.status_code == 409 and any("999,999원" in x for x in r.json()["info_issues"])
+    good = client.put(f"/api/drafts/{bad['draft_id']}", json={"body": new["body"]}).json()
+    assert client.post(f"/api/drafts/{good['draft_id']}/approve").status_code == 200
+    assert len(client.get("/api/outbox").json()) == 2
+
+
+def test_untouched_re_request_draft_can_be_approved(client):  # noqa: F811
+    app.state.allow_incomplete = False
+    case = notice(client)["case"]
+    d = drafts(client, case["case_id"])["business"]
+    client.post(f"/api/drafts/{d['draft_id']}/approve")
+    new = client.post(f"/api/cases/{case['case_id']}/re-request").json()
+    r = client.post(f"/api/drafts/{new['draft_id']}/approve")
+    assert r.status_code == 200, r.text

@@ -669,7 +669,9 @@ def prepare_re_request(case_id: str, store: Store):
                 "draft_id": new_id("draft"),
                 "body": body,
                 "status": DraftStatus.PENDING_APPROVAL,
-                "origin": DraftOrigin.USER_EDIT,
+                # 승인된 본문에서 서버가 날짜만 바꾼 것. 사용자 수정으로 보면 서버가 넣은 오늘
+                # 날짜가 '확인되지 않은 사실'로 걸려 승인할 수 없다 (approval/body_check.py)
+                "origin": DraftOrigin.WRITER,
                 "supersedes_draft_id": old.draft_id,
                 "snapshot": snapshot_mod.take(store, case.pass_id, case.notice_id),
                 "verified_context": snapshot_mod.verification_context(store, case),

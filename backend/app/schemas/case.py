@@ -60,7 +60,7 @@ class DraftStatus(StrEnum):
 
 
 class DraftOrigin(StrEnum):
-    WRITER = "writer"  # 요청서 작성 AI가 만듦
+    WRITER = "writer"  # 요청서 작성 AI·서버가 만듦 (다시 요청서 포함)
     USER_EDIT = "user_edit"  # 사용자가 본문을 고침 (다시 검사를 통과한 것)
 
 
