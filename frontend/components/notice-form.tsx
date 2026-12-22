@@ -17,6 +17,9 @@ export function NoticeForm({ correctsNoticeId, passId }: { correctsNoticeId?: st
   const [loading, setLoading] = useState(true);
   const [retry, setRetry] = useState(0);
   const lock = useRef(false);
+  // 보낸 뒤 사건 화면으로 갔다가 '자료 추가하기'로 돌아오면 Next가 이전 상태를 그대로 살려
+  // 버튼이 '전달하고 있어요…'로 멈춰 있었다. 화면을 떠날 때 보내기 상태를 풀어 둔다.
+  useEffect(() => () => { lock.current = false; setPending(false); }, []);
   useEffect(() => { const abort = new AbortController();
     api.passes(abort.signal).then((items) => { setPasses(items); setSelected((old) => old || items[0]?.pass_id || ""); })
       .catch((e) => { if (!abort.signal.aborted) setError(errorMessage(e)); })
