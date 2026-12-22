@@ -314,7 +314,15 @@ class MeloTTSAdapter(TTSAdapter):
     ) -> SpeechResult:
         if not self.is_installed():
             raise VoiceProviderError("tts_unavailable", "melo not installed")
-        speed = LOCAL_SPEEDS.get(voice or "", self.speed)
+        # 말하기 방식(style)은 OpenAI는 instructions로, 로컬 TTS는 속도로 반영한다.
+        # 호출자는 voice=목소리 ID, instructions=preferences.STYLES 문장을 넘긴다
+        # (voice에는 style 키가 아니다).
+        style = voice if voice in LOCAL_SPEEDS else None
+        if style is None and instructions:
+            from .preferences import STYLES
+
+            style = next((k for k, text in STYLES.items() if text == instructions), None)
+        speed = LOCAL_SPEEDS.get(style or "", self.speed)
         fd, path = tempfile.mkstemp(suffix=".wav")
         os.close(fd)
         try:
@@ -480,10 +488,23 @@ class SileroVadAdapter:
             import torch
 
             samples = self._pcm16k(wav_bytes)
-            tensor = torch.tensor(samples, dtype=torch.float32)
             model = self._load()
-            score = model(tensor, 16000)
-            return float(score.item() if hasattr(score, "item") else score)
+            # Silero VAD는 32ms 고정 창(16kHz 512샘플)만 받는다. 통째로 넣으면
+            # "Provided number of samples is … Supported values: 512" 로 매번 실패한다(실측).
+            chunk = 512
+            if not samples:
+                return 0.0
+            if hasattr(model, "reset_states"):
+                model.reset_states()
+            probs: list[float] = []
+            for start in range(0, len(samples), chunk):
+                piece = samples[start : start + chunk]
+                if len(piece) < chunk:
+                    piece = piece + [0.0] * (chunk - len(piece))
+                tensor = torch.tensor(piece, dtype=torch.float32)
+                score = model(tensor, 16000)
+                probs.append(float(score.item() if hasattr(score, "item") else score))
+            return max(probs)
         except VoiceProviderError:
             raise
         except Exception as e:  # noqa: BLE001

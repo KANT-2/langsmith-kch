@@ -91,8 +91,11 @@ def test_silero_vad_adapter_and_auto_backend(monkeypatch):
 def test_vad_falls_back_to_energy_when_silero_missing_or_broken(monkeypatch):
     monkeypatch.delitem(sys.modules, "silero_vad", raising=False)
     monkeypatch.delenv("VOICE_VAD_BACKEND", raising=False)
+    # silero-vad를 실제로 선택 설치한 환경에서도 '미설치' 분기를 검증하도록 설치 판정을 끈다
+    monkeypatch.setattr(ad.SileroVadAdapter, "is_installed", classmethod(lambda cls: False))
     out = vad.analyze_auto(_wav(0.3))
     assert out.backend == "energy_rms" and out.speech_probability is None
+    monkeypatch.setattr(ad.SileroVadAdapter, "is_installed", classmethod(lambda cls: True))
 
     fake_silero = types.ModuleType("silero_vad")
     fake_silero.load_silero_vad = lambda: (_ for _ in ()).throw(RuntimeError("model missing"))
@@ -235,3 +238,65 @@ def test_voice_local_setup_download_records_real_results_and_manifest(monkeypatc
     assert code == 0
     manifest = tmp_path / "voice_setup_manifest.json"
     assert manifest.exists() and json.loads(manifest.read_text())["downloaded"][0]["ok"] is True
+
+
+def test_silero_vad_passes_fixed_32ms_chunks_and_resets_state(monkeypatch):
+    """실제 silero-vad는 16kHz 512샘플 창만 받는다.
+
+    통째로 넣으면 ValueError가 나고 늘 음량 VAD로 대체됐다(실측).
+    """
+    calls = {"lens": [], "resets": 0}
+
+    class FakeModel:
+        def reset_states(self):
+            calls["resets"] += 1
+
+        def __call__(self, tensor, sr):
+            calls["lens"].append(len(tensor))
+            return types.SimpleNamespace(item=lambda: 0.9 if len(calls["lens"]) > 1 else 0.1)
+
+    fake_silero = types.ModuleType("silero_vad")
+    fake_silero.load_silero_vad = lambda: FakeModel()
+    fake_torch = types.ModuleType("torch")
+    fake_torch.float32 = "f32"
+    fake_torch.tensor = lambda xs, dtype=None: list(xs)
+    monkeypatch.setitem(sys.modules, "silero_vad", fake_silero)
+    monkeypatch.setitem(sys.modules, "torch", fake_torch)
+
+    prob = ad.SileroVadAdapter().speech_probability(_wav(0.1))
+    assert calls["resets"] == 1 and len(calls["lens"]) >= 2
+    assert set(calls["lens"]) == {512}  # 마지막 자투리도 0으로 채워 512
+    assert prob == pytest.approx(0.9)  # 창 중 최댓값(어느 창에든 발화가 있으면 발화)
+
+
+def test_melo_tts_speed_follows_style_instruction_not_voice_id(monkeypatch):
+    from app.voice import preferences as vprefs
+
+    speeds: list[float] = []
+
+    class FakeTTS:
+        def __init__(self, language, device):
+            assert language == "KR"
+            self.hps = types.SimpleNamespace(data=types.SimpleNamespace(spk2id={"KR": 0}))
+
+        def tts_to_file(self, text, speaker, path, speed):
+            speeds.append(speed)
+            open(path, "wb").write(b"RIFFfake")
+
+    melo = types.ModuleType("melo")
+    melo.api = types.SimpleNamespace(TTS=FakeTTS)
+    monkeypatch.setitem(sys.modules, "melo", melo)
+    monkeypatch.setitem(sys.modules, "melo.api", melo.api)
+    monkeypatch.setattr(ad.MeloTTSAdapter, "is_installed", classmethod(lambda cls: True))
+
+    a = ad.MeloTTSAdapter(device="cpu", speed=1.0)
+    a.synthesize("안녕하세요", voice="alloy", instructions=vprefs.STYLES["careful"])
+    a.synthesize("안녕하세요", voice="alloy", instructions=vprefs.STYLES["bright"])
+    a.synthesize("안녕하세요", voice="calm")  # 기존 호출 관례(voice에 style 키)도 유지
+    a.synthesize("안녕하세요", voice="alloy")  # 말하기 방식 없음 → 기본 속도
+    assert speeds == [
+        ad.LOCAL_SPEEDS["careful"],
+        ad.LOCAL_SPEEDS["bright"],
+        ad.LOCAL_SPEEDS["calm"],
+        1.0,
+    ]
