@@ -116,12 +116,23 @@ def matches_filters(
     return applies_to is None or bool(applies_to & set(c.applies_to))
 
 
-def rrf(rankings: Sequence[Sequence[str]], k: int = RRF_K) -> list[tuple[str, float]]:
-    """Reciprocal Rank Fusion: score(d) = Σ 1 / (k + rank_i(d)), rank는 1부터."""
+# 하이브리드 RRF에서 BM25 순위 가중치(Dense는 1). dev 분할에서만 골랐다
+# (eval/experiments/rag_hybrid_tune.py, docs/pm/runs/1222/rag-tune/). 법령 용어가 정확히 겹치는
+# BM25 쪽을 더 믿고, Dense는 표현이 다른 질문을 보완한다.
+HYBRID_BM25_WEIGHT = 2.0
+
+
+def rrf(
+    rankings: Sequence[Sequence[str]],
+    k: int = RRF_K,
+    weights: Sequence[float] | None = None,
+) -> list[tuple[str, float]]:
+    """Reciprocal Rank Fusion: score(d) = Σ w_i / (k + rank_i(d)), rank는 1부터, w 기본 1."""
     scores: dict[str, float] = {}
-    for ranking in rankings:
+    for i, ranking in enumerate(rankings):
+        w = 1.0 if weights is None else weights[i]
         for r, cid in enumerate(ranking, start=1):
-            scores[cid] = scores.get(cid, 0.0) + 1.0 / (k + r)
+            scores[cid] = scores.get(cid, 0.0) + w / (k + r)
     return sorted(scores.items(), key=lambda x: (-x[1], x[0]))
 
 
@@ -194,13 +205,16 @@ class HybridSearcher:
             notes.append(self.index.dense_reason)
 
         pool = max(self.candidate_pool, k * 4)
-        # BM25 질의에만 일상어→법령 용어 확장 토큰을 덧붙인다(dense는 원문 질의 그대로).
+        # 일상어→법령 용어 확장 토큰을 덧붙인다. BM25와 하이브리드의 Dense 질의에 쓰고,
+        # 근거 게이트의 질의 커버리지도 같은 확장 질의로 잰다(원문으로 재면 확장으로 찾은
+        # 조항을 게이트가 도로 버린다). dense 단독 모드는 원문 질의 그대로.
         bm25_query = expand_query(query)
         bm25_hits = self.index.bm25.scores(bm25_query, allowed)[:pool] if used != "dense" else []
         dense_hits: list[tuple[str, float]] = []
         if used in ("dense", "hybrid"):
             try:
-                dense_hits = self._dense(query, allowed, pool)
+                dense_q = bm25_query if used == "hybrid" else query
+                dense_hits = self._dense(dense_q, allowed, pool)
             except Exception as e:
                 if mode == "dense":
                     raise DenseUnavailable(f"질의 임베딩 실패 ({type(e).__name__})") from e
@@ -212,7 +226,10 @@ class HybridSearcher:
         elif used == "dense":
             ranked = dense_hits
         else:
-            ranked = rrf([[c for c, _ in bm25_hits], [c for c, _ in dense_hits]])
+            ranked = rrf(
+                [[c for c, _ in bm25_hits], [c for c, _ in dense_hits]],
+                weights=(HYBRID_BM25_WEIGHT, 1.0),
+            )
 
         rows = [
             to_row(self.index.chunks[cid], score, r)
@@ -220,7 +237,9 @@ class HybridSearcher:
         ]
         gate: dict | None = None
         if evidence_policy is not None:
-            rows, gate = gate_rows(query, rows, self.index, mode_used=used, policy=evidence_policy)
+            rows, gate = gate_rows(
+                bm25_query, rows, self.index, mode_used=used, policy=evidence_policy
+            )
             note = note_for(gate)
             if note:
                 notes.append(note)

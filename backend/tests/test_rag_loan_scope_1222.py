@@ -36,3 +36,27 @@ def test_search_rules_tool_scopes_loan_questions():
     assert any(i.startswith(("civil_code:art387", "civil_code:art397")) for i in ids)
     tools["search_rules"].invoke({"query": "환불", "applies_to": ["loan"]})
     assert seen["applies_to"] == ["loan"]  # 명시한 범위가 짐작보다 우선
+
+
+def test_refund_wording_expands_to_termination_terms():
+    assert "환급" in expand_query("필라테스 그만두면 남은 돈 환불 얼마나 돼요")
+    assert "환급" in expand_query("남은 횟수 돌려받으면 얼마예요")
+
+
+def test_hybrid_weights_bm25_and_gate_reads_expanded_query():
+    from app.rag.search import HYBRID_BM25_WEIGHT, rrf
+
+    assert HYBRID_BM25_WEIGHT == 2.0
+    fused = dict(rrf([["a", "b"], ["b", "a"]], weights=(2.0, 1.0)))
+    assert fused["a"] > fused["b"]  # BM25 1위가 이긴다
+    # 확장으로 찾은 조항(이행지체)을 게이트가 원문 일상어 기준으로 버리지 않는다
+    s = build_searcher(embedder=None)
+    from app.rag.evidence_gate import DEFAULT_POLICY
+
+    r = s.search(
+        "갚기로 한 날이 지나면 그때부터 바로 늦은 건가요?",
+        3,
+        applies_to=["loan"],
+        evidence_policy=DEFAULT_POLICY,
+    )
+    assert any(x["id"].startswith("civil_code:art387") for x in r.rows)
