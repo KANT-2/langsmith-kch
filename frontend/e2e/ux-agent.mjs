@@ -57,6 +57,14 @@ await scene("대화 속 결과물", async ({ page, call, ok, open, press }) => {
   a = await ask("피자 주문해 줘", 3); ok("모르는 질문에는 카드를 붙이지 않음", !(await a.locator(".cc").count()));
   ok("가로 넘침 없음", await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
 });
+await scene("대화 속 요청서", async ({ page, call, ok, open, press }) => {
+  const n = await call("POST", "/api/notices", { pass_id: "pass-a", body: "안녕하세요 A필라테스 연남점입니다. 사정으로 12월 15일부로 운영을 종료합니다.", source_trust: "official", channel: "manual" });
+  for (let i = 0; i < 80 && !(await call("GET", `/api/cases/${n.body.case_id}`)).body?.decision; i++) await page.waitForTimeout(100);
+  await open("/"); await page.getByLabel("메시지", { exact: true }).fill("요청서 준비됐어?"); await press("보내기"); await page.locator(".cc .draft").nth(1).waitFor(); await page.waitForTimeout(700);
+  const go = page.locator(".cc .acts a").first(), a = await go.boundingBox(), c = await page.locator(".composer").boundingBox();
+  ok("초안 2건이 대화에 보임", await page.locator(".cc .draft").count() === 2); ok("다음 행동이 입력창에 가려지지 않음", a.y + a.height <= c.y + 1, JSON.stringify([a, c]));
+  await go.click(); await page.waitForURL(`**/cases/${n.body.case_id}?view=drafts`); ok("요청서 검토로 이어짐", true);
+});
 await scene("전체 메뉴", async ({ page, open, press, ok }) => {
   await open("/passes"); await press("전체 메뉴"); const d = page.getByRole("dialog", { name: "전체 메뉴" }); await d.waitFor();
   const hrefs = await d.locator("a").evaluateAll((l) => l.map((a) => a.getAttribute("href")));

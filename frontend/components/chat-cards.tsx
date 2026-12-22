@@ -1,7 +1,7 @@
 "use client";
 // 대화 속 결과물. 서버가 답과 함께 준 자료(data)와 실제로 부른 도구(tool_calls)만 카드로 옮겨요. 화면이 금액이나 진행을 만들지 않아요.
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { TdIcon } from "@/components/td/icon";
 import { api, getCase, type AgentReply } from "@/lib/api";
 import { MAX_CARDS, cardsOf, readTrail, type AmountRow, type CaseRow } from "@/lib/chat-cards";
@@ -58,8 +58,14 @@ function CaseCard({ c }: { c: CaseRow }) {
     if (c.decision === "HOLD") getCase(c.case_id, ac.signal).then((x) => setNeed(x?.checklist ?? [])).catch(() => {});
     return () => ac.abort();
   }, [c.case_id, c.decision]);
+  // 초안이 늦게 와서 카드가 길어지면, 보고 있던 카드만 입력창 위로 올려요.
+  const box = useRef<HTMLDivElement>(null), size = drafts.length + need.length;
+  useEffect(() => {
+    const r = size ? box.current?.getBoundingClientRect() : null;
+    if (r && r.top > 0 && r.top < window.innerHeight - 200) box.current?.scrollIntoView({ block: "nearest" });
+  }, [size]);
   const href = `/cases/${encodeURIComponent(c.case_id)}`;
-  return <div className="cc"><b className="h">{c.summary}</b>
+  return <div className="cc" ref={box} style={{ scrollMarginBottom: "var(--input-space, 240px)", scrollMarginTop: 60 }}><b className="h">{c.summary}</b>
     {drafts.slice(0, 2).map((d) => <div className="draft" key={d.draft_id}><b>{d.title}</b><p>{d.body}</p></div>)}
     {need.length > 0 && <ul>{need.map((x) => <li key={x}>{x}</li>)}</ul>}
     <div className="acts"><Link href={drafts.length ? `${href}?view=drafts` : href}>{drafts.length ? "요청서 보고 정하기" : c.decision === "HOLD" ? "자료 더하기" : "자세히 보기"}</Link></div></div>;
