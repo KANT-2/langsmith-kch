@@ -19,6 +19,7 @@ import { ActiveGoals } from "@/components/active-goals";
 import { Lead, RowLink } from "@/components/td/flow";
 import { VoiceConversation } from "@/components/voice-conversation";
 import { playSpeech, stopSpeech } from "@/lib/voice-play";
+import { briefFace, turnFace } from "@/lib/voice-agent";
 import { friendlyDates } from "@/lib/copy";
 
 type Turn = { id: number; me: string; voice?: boolean; reply?: AgentReply; error?: string; dismissed?: boolean;
@@ -69,7 +70,8 @@ export default function Agent() {
     if (timer.current) { clearInterval(timer.current); timer.current = null; }
     stream.current?.getTracks().forEach((t) => t.stop()); stream.current = null;
   }
-  useEffect(() => () => { audio.current?.pause(); audio.current = null; cancelled.current = true; if (recorder.current?.state === "recording") recorder.current.stop(); release(); }, []);
+  // 화면을 떠날 때(언마운트) 마이크·녹음·브라우저 음성 재생까지 모두 멈춘다
+  useEffect(() => () => { audio.current?.pause(); audio.current = null; cancelled.current = true; stopSpeech(); if (recorder.current?.state === "recording") recorder.current.stop(); release(); }, []);
   useEffect(() => { end.current?.scrollIntoView({ block: "end" }); }, [turns]);
 
   async function ask(raw: string, viaVoice = false) {
@@ -181,7 +183,7 @@ export default function Agent() {
       <RowLink href="/passes" title="환불 끝까지 챙겨 줘" sub="약속을 고르고 맡기면 답변과 입금까지 챙겨요" />
       <ActiveGoals /></>}
     <div className="chat" ref={chat}>
-      {(brief || voice !== "idle") && <div className="botrow"><span className="av"><Face k="E15" /></span><div className="msg bot">
+      {(brief || voice !== "idle") && <div className="botrow"><span className="av"><Face k={briefFace(voice)} /></span><div className="msg bot">
         <b style={{ display: "block", marginBottom: 4 }}>오늘 브리핑{voice === "playing" ? " · 읽는 중" : voice === "loading" ? " · 준비 중" : ""}</b>
         {voice === "loading" && !brief ? "브리핑을 만들고 있어요." : brief?.script}
         {brief && voice !== "loading" && (() => { const k = speechOutcome(brief).kind;
@@ -192,7 +194,7 @@ export default function Agent() {
       {turns.map((t) => <div key={t.id} style={{ display: "contents" }}>
         <div className="msg me">{t.voice && <span style={{ display: "flex", alignItems: "center", gap: 4, fontSize: 12, fontWeight: 700, opacity: .85, marginBottom: 2 }}>
           <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21" /></svg>음성으로 말함</span>}{t.me}</div>
-        <div className="botrow"><span className="av"><Face k={t.error ? "E14" : t.reply?.pending_confirmation ? "E09" : "E07"} /></span><div className="msg bot">
+        <div className="botrow"><span className="av"><Face k={turnFace({ error: t.error, pending: !!t.reply?.pending_confirmation, speech: t.speech })} /></span><div className="msg bot">
           {!t.reply && !t.error && <span role="status">살펴보고 있어요…</span>}
           {t.error && <span role="alert">{t.error}</span>}
           {t.reply && <><div className="answer">{friendlyDates(t.reply.reply).split("\n").map((line, i) =>

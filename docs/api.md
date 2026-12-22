@@ -270,15 +270,15 @@ EventEnvelope를 `docs(kind="events")`에 영속 저장 ③ EventKind → Case/N
 
 ### 07 음성 에이전트
 
-| `POST /api/voice/transcribe` (multipart `file`) | 200 `VoiceTranscription` `{transcript, duration_s, provider, filename, content_type, size_bytes, format, language, warning}` | 400 `empty_file`, 413 `file_too_large`, 415 `unsupported_file_type`·`audio_format_mismatch`, 401(세션 없음), 429 `voice_budget_exceeded`, 502 `stt_failed`, 503 `voice_not_configured` |
+| `POST /api/voice/transcribe` (multipart `file`) | 200 `VoiceTranscription` `{transcript, duration_s, provider, filename, content_type, size_bytes, format, language, warning, vad?}` — 서버 VAD 게이트(`VOICE_VAD_GATE=auto`)가 무음으로 판정하면 stt 호출·한도 차감 없이 `transcript:""` + `vad{checked,speech:false,reason:"no_speech",backend,probability,skipped_stt:true}` | 400 `empty_file`, 413 `file_too_large`, 415 `unsupported_file_type`·`audio_format_mismatch`, 401(세션 없음), 429 `voice_budget_exceeded`, 502 `stt_failed`, 503 `voice_not_configured` |
 | `POST /api/voice/briefing` `{scope:"today"\|"week", focus:"full"\|"notifications", voice?, include_audio?, response_format:"json"\|"audio", script?}` | 200 `VoiceBriefingResponse` `{scope, focus, script, provider, audio_content_type, audio_base64, audio_size_bytes, item_count, generated_at, warning}` 또는 `response_format:"audio"`면 원시 오디오(`audio/wav` 또는 `audio/mpeg`, 헤더 `X-Voice-Provider`) | 422 `audio_disabled`·입력 검증, 429 `voice_budget_exceeded`, 502 `tts_failed`, 503 `voice_not_configured` |
-| `POST /api/agent/chat` `{message, channel:"text"\|"voice", pass_id?}` | 200 `AgentChatResponse` `{reply, intent, channel, tool_calls, data, pending_confirmation, blocked, budget}` | 404(모르는 `pass_id`), 422 `invalid_message`, 429 `request_budget_exceeded`·`token_budget_exceeded`(+`budget`) |
+| `POST /api/agent/chat` `{message, channel:"text"\|"voice", pass_id?}` | 200 `AgentChatResponse` `{reply, intent, channel, tool_calls, data, pending_confirmation, blocked, llm, budget}` — `llm{used,fallback,reason,model,prompt_tokens,completion_tokens,total_tokens,latency_ms,attempts,traced,repeat_guard,unsafe_claim}` | 404(모르는 `pass_id`), 422 `invalid_message`, 429 `request_budget_exceeded`·`token_budget_exceeded`(+`budget`) |
 
 - 오디오 업로드는 wav·mp3·m4a·webm·ogg만(기본 10MB `VOICE_MAX_UPLOAD_BYTES`). 확장자·MIME·**매직 바이트**를 모두 검증하고 원본 파일은 저장하지 않는다. `duration_s`는 WAV 헤더에서, 나머지는 어림값
 - provider: `VOICE_PROVIDER` 정책(`auto` 기본) — 로컬 오픈소스(faster-whisper + MeloTTS 패키지가 둘 다 설치됨) → `OPENAI_API_KEY`가 있으면 `OpenAIVoiceProvider`(STT `/v1/audio/transcriptions`·TTS `/v1/audio/speech`, `VOICE_*` 설정) → 없으면 `StubVoiceProvider`(로컬·테스트 한정). `VOICE_PROVIDER=local`은 로컬만(패키지가 없으면 503 `voice_local_unavailable`), `openai`·`stub`는 명시 선택이다. 학교 키처럼 OpenAI 음성 모델이 404인 키여도 로컬 패키지가 있으면 무료 로컬을 먼저 쓴다. **실패를 성공처럼 보이지 않는다**: OpenAI 호출 실패·빈 응답은 502 `stt_failed` / `tts_failed`(가짜 전사·무음으로 대체하지 않음). 운영(`PRODUCTION_MODE` 또는 `SESSION_COOKIE_SECURE`)에서 키가 없으면 503 `voice_not_configured`. 로컬·테스트 stub 응답은 `provider:"stub"`으로 구분하고 화면이 시험 모드로 안내한다. 인터페이스는 `app/voice/provider.py`의 `STTProvider`/`TTSProvider`. 화면 폴백(프런트): 서버 TTS 실패 → 브라우저 Web Speech(`speechSynthesis`), 서버 STT 502(2회 재시도 뒤)·503 → 브라우저 `SpeechRecognition` → 없으면 글(`docs/voice/VOICE_6_SETUP.md`)
 - 음성 인식·브리핑(TTS)은 세션마다 한 시간 창에 `VOICE_MAX_REQUESTS_PER_HOUR`(기본 60)번까지. 넘으면 429 `voice_budget_exceeded`(`budget:{requests_used, requests_limit}`). 글 대본만 받는 `include_audio:false` 브리핑은 한도에 넣지 않는다
 - 브리핑 대본은 모델 없이 결정적으로 만든다: 알림함(사건·차용 파생 + 저장 알림), 이용권 만료(D-0 / 7일), 차용 상환일, 대기 중 요청서 수를 말로 읽기 좋은 문장으로 잇는다. `script`를 보내면 그 문장을 TTS로 읽는다. TTS 스텁은 짧은 무음 WAV(`audio/wav`)
-- `/api/agent/chat`: 규칙 기반 의도 파악 → **읽기 도구**(`passes`·`cases`·`notifications`·`loans`, 기존 저장소 메서드)만 호출하고 `tool_calls`·`data`에 기록
+- `/api/agent/chat`: 규칙 기반 의도 파악 → **읽기 도구**(`passes`·`cases`·`notifications`·`loans`·`goals`·`refunds`, 기존 저장소 메서드)만 호출하고 `tool_calls`·`data`에 기록. `VOICE_LLM_ENABLED=auto`(기본)로 켜지고 `OPENAI_API_KEY`가 있으면 이 읽기 전용 자료(이용권·환불·차용·알림·공지 사건·맡긴 일)와 최근 3턴 history로 GPT-6 Luna가 `reply` 문장을 만들고 `llm.used=true`가 남는다. 규칙 응답·실패·타임아웃·429·예산 초과·같은 답 반복·실행 주장(`unsafe_claim`)이면 자동으로 규칙 `reply` 폴백(`llm.fallback=true`). 차단·확인 카드·브리핑 의도는 Luna를 부르지 않는다(`llm.reason="guarded_intent"|"briefing_script"`)
   - 실행·변경 요청(등록·추가·기록·수정·승인·거절·취소·삭제 등)은 **실행하지 않고** `pending_confirmation` 카드(`confirmation_id`, `action`, `summary`, `details`, `requires_confirmation:true`, `status:"pending"`, `expires_at`=기본 10분)만 만든다. 카드는 `docs(kind="pending_confirmation")`에 저장
   - 외부 발송(메일·문자·전송)과 결제·송금·이체는 `blocked: {reason:"external_send_blocked"|"payment_blocked", detail}`로 차단하고 카드·발송함 기록을 만들지 않는다
   - 예산: 세션마다 한 시간 창에 `AGENT_CHAT_MAX_REQUESTS_PER_HOUR`(기본 120)회·`AGENT_CHAT_MAX_TOKENS_PER_HOUR`(기본 60,000토큰 추정) 상한. 초과 시 429 (`docs(kind="agent_chat_usage")`), 메시지는 최대 2,000자
@@ -404,14 +404,14 @@ rules_researcher · request_writer)를 실행한다 (`app/graph/notice_graph.py`
 
 | 엔드포인트 | 요청 | 응답 |
 |---|---|---|
-| `POST /api/agent/chat/stream` | `{message, channel?: "voice"\|"text", pass_id?}` | `text/event-stream` — `start`(stream_id·provider·tts) → 문장별 `text {index,text,final}` → 문장별 `audio {index,content_type,provider,audio_base64,duration_s}` → `done {reply,intent,tool_calls,data,goals,briefing,pending_confirmation,blocked,budget,privacy,privacy_applied,chunks,audio_chunks,tts_failed,tts,truncated,cancelled}`. 예산 초과 등은 `error {code,detail,retryable,retry_after_s,budget}` 이벤트. 헤더 `X-Voice-Stream-Id` |
+| `POST /api/agent/chat/stream` | `{message, channel?: "voice"\|"text", pass_id?}` | `text/event-stream` — `start`(stream_id·provider·tts) → 문장별 `text {index,text,final}` → 문장별 `audio {index,content_type,provider,audio_base64,duration_s}` → `done {reply,intent,tool_calls,data,goals,briefing,pending_confirmation,blocked,llm,budget,privacy,privacy_applied,chunks,audio_chunks,tts_failed,tts,truncated,cancelled}`. 예산 초과 등은 `error {code,detail,retryable,retry_after_s,budget}` 이벤트. 헤더 `X-Voice-Stream-Id` |
 | `GET /api/agent/chat/stream/{stream_id}?after=N` | 같은 세션 소유자만 | N번 다음 이벤트부터 SSE로 이어 보냄. 없음/다른 세션 404 `stream_not_found` |
 | `POST /api/agent/chat/stream/{stream_id}/cancel` | 같은 세션 소유자만 | `{ok,stream_id,cancelled,already}` — 남은 문장의 TTS 합성 중단. 없음/다른 세션 404 |
 | `POST /api/voice/transcribe/partial` | multipart wav(≤2MB) | 로컬 provider일 때만 `200 {transcript,provider,final:false,duration_s}`. stub·openai 422 `partial_unsupported`, wav 아님 415, 실패 502 `stt_failed` |
 
 - 한도: 응답 600자, 문장 청크 최대 6개(문장마다 `provider.synthesize` 1회), 대화 예산(`assistant.run_chat`)과 음성 시간당 한도(서버 음성 provider일 때 1회) 그대로. stub provider는 `audio` 이벤트 없이 `text`만 보낸다.
 - 지원 세션(openai·local)이 아닌 stub·오디오 실패 턴은 화면이 브라우저 음성으로 대체한다. `privacy=summary`면 `text`·`reply`에서 금액→"금액", 이름→"고객님", 연락처는 마스킹한다.
-- 능동 음성·스트리밍도 `/api/voice/capabilities`에 `streaming`·`vad.silero`·`limits.stream_*`로 노출된다.
+- 능동 음성·스트리밍도 `/api/voice/capabilities`에 `streaming`·`vad.silero`·`vad.gate`·`limits.stream_*`로 노출된다.
 
 ### 수행 기록 PDF
 
