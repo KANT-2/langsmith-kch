@@ -9,6 +9,9 @@ ask() {
   local v
   read -rsp "$2 (그대로 두려면 Enter): " v; echo
   v="${v//[$'\r\n\t ']/}"; v="${v#"$1="}"
+  # 화면에 안 보여서 두 번 붙여 넣기 쉽다. 같은 값이 이어 붙었으면 한 번만 남긴다.
+  local h=$(( ${#v} / 2 ))
+  if [ "$h" -gt 9 ] && [ "${v:0:h}${v:0:h}" = "$v" ]; then v="${v:0:h}"; echo "  두 번 붙여 넣어서 한 번만 남겼습니다."; fi
   [ -n "$v" ] || return 0
   { grep -v "^$1=" "$F" || true; printf '%s=%s\n' "$1" "$v"; } > "$F.new"
   mv "$F.new" "$F"; echo "  저장했습니다 (${#v}자)"
