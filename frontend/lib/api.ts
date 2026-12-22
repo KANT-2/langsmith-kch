@@ -4,7 +4,9 @@ import type { PushStatusResponse, PushSubscriptionApi, PushSubscriptionJson } fr
 
 export const API_BASE = (process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000").replace(/\/$/, "");
 export type Failure = { error?: string; detail?: unknown; current_version?: number; latest?: unknown; draft?: Draft; new_case_id?: string | null;
-  new_draft_id?: string | null; missing_info?: string[]; retry_after_s?: number; words?: string[]; info_issues?: string[] };
+  new_draft_id?: string | null; missing_info?: string[]; retry_after_s?: number; words?: string[]; info_issues?: string[];
+  /** 409 stale일 때 마지막 확인 뒤에 바뀐 것 (#106). 화면에 그대로 보여 줘요. */
+  reverify_issues?: string[]; citation_issues?: string[]; expires_at?: string };
 export class ApiError extends Error {
   status: number;
   data: Failure;
@@ -58,6 +60,8 @@ export async function getCase(id: string, signal?: AbortSignal): Promise<Case | 
 export const api = {
   passes: (signal?: AbortSignal) => request<Pass[]>("/api/passes", { signal }),
   records: (signal?: AbortSignal) => request<ProcessingRecord[]>("/api/records", { signal }),
+  /** 승인 기간(24시간)이 지난 요청서를 지금 자료로 다시 확인해 새 요청서로 받아요. */
+  reverify: (id: string) => request<Draft>(`/api/drafts/${encodeURIComponent(id)}/reverify`, { method: "POST" }),
   outbox: (signal?: AbortSignal) => request<OutboxItem[]>("/api/outbox", { signal }),
   drafts: (id: string, signal?: AbortSignal) => request<Draft[]>(`/api/cases/${encodeURIComponent(id)}/drafts`, { signal }),
   draft: (id: string) => request<Draft>(`/api/drafts/${encodeURIComponent(id)}`),
@@ -70,7 +74,8 @@ export const api = {
 };
 // v1.5 화면용 (알림함 G3 · 빌려준 돈 S10–S15 · 이름 O1). 응답 모양은 backend/app/api 의 각 파일 그대로.
 export type Notification = { notification_id: string; code: string; kind: "action" | "confirm" | "info"; title: string; body: string;
-  target: NotificationTarget; created_at: string; read: boolean };
+  target: NotificationTarget; created_at: string; read: boolean;
+  priority?: string | null; classification?: "risk" | "general" | null; action_label?: string; route?: string | null };
 export type NotificationTarget = { type: "case"; case_id: string; pass_id: string } | { type: "loan"; loan_id: string; case_id: string }
   | { type: "refund"; case_id: string; pass_id: string; expected_refund_on?: string } | { type: "pass"; pass_id: string } | { type: string; [key: string]: unknown };
 export type Loan = { loan_id: string; role: "lender" | "borrower"; counterparty_ref: string; principal: number | null; due_on: string | null;
@@ -79,7 +84,8 @@ export type Loan = { loan_id: string; role: "lender" | "borrower"; counterparty_
 export type LoanCase = { case: { case_id: string; decision: "ACTION" | "HOLD" | "SILENT"; reasons: string[]; summary: string; checklist: string[]; created_at: string; artifact_ids?: string[] }; meta: { kind: string; invalidated: boolean; event_id?: string; recommendation?: string | null; extracted?: { intent: string; proposed_due_on?: string } } };
 export type LoanArtifact = { artifact_id: string; case_id: string; kind: string; title: string; body: string; status: string; version: number };
 export type LoanView = { loan: Loan; balance: number | null; repayment_snapshot: { version: number; hash: string };
-  preference: { reminder: "d3" | "d0" | "off" | null; tone: string | null; goal?: "deadline_matters" | "flexible" | null; version: number }; cases?: LoanCase[] };
+  preference: { reminder: "d3" | "d0" | "off" | null; tone: string | null; goal?: "deadline_matters" | "flexible" | null; version: number }; cases?: LoanCase[];
+  repayment_progress?: { principal: number | null; confirmed_received_amount: number; confirmed_principal_paid: number; pending_amount: number; balance: number | null; progress_pct: number | null; next_check_on: string | null } };
 export type Profile = { display_name: string | null; profile_version: number };
 export const v15 = {
   cases: (signal?: AbortSignal) => request<Case[]>("/api/cases", { signal }),
@@ -91,6 +97,10 @@ export const v15 = {
     request<LoanView>("/api/loans", { method: "POST", body: JSON.stringify(body) }),
   repay: (id: string, body: { amount: number; on: string; evidence_ref: string }) =>
     request<LoanView>(`/api/loans/${encodeURIComponent(id)}/repayments`, { method: "POST", body: JSON.stringify(body) }),
+  // 양측 확인: 화면이 본 상환 버전·해시를 그대로 보내요. 다르면 서버가 확인으로 세지 않아요 (S13).
+  confirmLoan: (id: string, actor_role: "owner" | "counterparty", snap: { version: number; hash: string }) =>
+    request<LoanView & { case?: LoanCase }>(`/api/loans/${encodeURIComponent(id)}/confirmations`, { method: "POST", body: JSON.stringify({ actor_role, target_version: snap.version, target_hash: snap.hash }) }),
+  revokeRepayment: (id: string, repayment_id: string) => request<LoanView>(`/api/loans/${encodeURIComponent(id)}/repayments/${encodeURIComponent(repayment_id)}/revoke`, { method: "POST" }),
   // expected_version: 화면이 읽은 선호 버전. 그새 다른 화면이 바꿨으면 409 version_conflict (UI-02)
   preference: (id: string, reminder: "d3" | "d0" | "off", tone?: string | null, expected_version?: number) =>
     request<LoanView["preference"]>(`/api/loans/${encodeURIComponent(id)}/preference`, { method: "PUT", body: JSON.stringify({ reminder, ...(tone ? { tone } : {}), ...(expected_version !== undefined ? { expected_version } : {}) }) }),
@@ -111,12 +121,13 @@ export function errorMessage(error: unknown): string {
   if (error.status === 403) return "이 자료를 볼 권한이 없어요. 홈에서 다시 시작해 주세요.";
   const messages: { [key: string]: string } = {
     invalid_body: "요청서 본문을 1~5,000자로 입력해 주세요.",
-    stale: "공지나 요청서가 바뀌었어요. 최신 내용을 확인해 주세요.",
-    busy: "새 공지를 확인하고 있어요. 잠시 후 다시 시도해 주세요.",
+    stale: "내용이 바뀌었어요. 최신 내용을 확인해 주세요.",
+    busy: "처리 중이에요. 새 소식 확인이 끝나면 다시 시도해 주세요.",
     incomplete: "확인할 자료가 남아 있어 저장할 수 없어요.",
-    rejected: "이미 거절한 요청서예요.", already_sent: "이미 모의 발송함에 저장된 요청서예요.",
-    not_editable: "이 요청서는 수정할 수 없어요.", banned_words: "요청서 문구를 다시 확인해 주세요.",
+    rejected: "이미 거절한 요청서예요.", already_sent: "이미 모의 보낸 편지함에 저장된 요청서예요.",
+    not_editable: "이 요청서는 수정할 수 없어요.", banned_words: "쓸 수 없는 문구가 있어요. 요청서 문구를 다시 확인해 주세요.",
     invalid_terms: "금액·날짜를 다시 확인해 주세요.", invalid_repayment: "받은 금액과 날짜, 증빙 위치를 확인해 주세요.",
+    already_revoked: "이미 취소한 기록이에요.", nothing_to_confirm: "확인할 상환 기록이 아직 없어요.", overpaid: "남은 금액보다 많아요. 금액을 다시 확인해 주세요.",
     not_active: "진행 중인 약속에만 기록할 수 있어요.", invalid_name: "이름은 1~20자로 적어 주세요.",
     // v1.5 Wave 1~4 화면 (기억·설정·환불 확인·등록·대화)
     invalid_quiet_hours: "조용한 시간을 확인해 주세요. 시작과 끝은 같을 수 없어요.",
@@ -126,7 +137,7 @@ export function errorMessage(error: unknown): string {
     already_resolved: "이미 다 받았다고 기록한 약속이에요.", superseded: "정정 공지로 새 사건이 생겼어요. 최신 사건에서 확인해 주세요.",
     already_answered: "이미 답한 확인이에요.", invalid_route: "이 사건에 없는 요청 경로예요.",
     not_due: "아직 예정일이 지나지 않았어요. 예정일이 지나면 여쭤볼게요.", no_refund_plan: "환불 예정일을 먼저 적어 주세요.",
-    invalid_amount: "받은 금액이 남은 금액보다 클 수 없어요.", no_sent_draft: "아직 보낸 요청서가 없어요. 준비된 요청서를 먼저 확인하고 보내 주세요.",
+    invalid_amount: "받은 금액이 남은 금액보다 클 수 없어요.", no_sent_draft: "모의 보낸 편지함에 저장한 요청서가 없어요. 준비된 요청서를 먼저 확인하고 보내 주세요.",
     pending_draft: "다시 준비한 요청서가 이미 있어요. 사건 화면에서 확인해 주세요.",
     pass_exists: "같은 이용권이 이미 있어요.", invalid_pass: "이용권 정보를 다시 확인해 주세요.",
     missing_fields: "비어 있거나 잘못된 항목을 채워 주세요.", invalid_usage: "사용 횟수를 다시 확인해 주세요.",
@@ -170,7 +181,9 @@ export type RefundCheck = { case_id: string; pass_id: string; expected_refund_on
   checked_event_id: string | null; checked_at: string | null; responded_at: string | null; next_steps: string[]; next_steps_detail: RefundStep[];
   installment_dispute: { months: number; paid_count: number; remaining_count: number; remaining_amount: number | null; next_billing_on: string | null } | null;
   // #68 계약: expected_refund_amount=최초 예상액(새 예정일에도 유지) · received_amount=누적 수령액 · remaining_amount=최초−누적
-  expected_refund_amount: number | null; received_amount: number | null; remaining_amount: number | null; snooze_until: string | null; history: RefundHistory[] };
+  expected_refund_amount: number | null; received_amount: number | null; remaining_amount: number | null; snooze_until: string | null; history: RefundHistory[];
+  /** UI API 계약 V15 §1.1.1: 서버가 계산한 진행률·다음 확인일. 모르면 null */
+  progress_pct?: number | null; next_check_on?: string | null };
 export type RefundReply = "received" | "partial" | "not_received" | "later";
 export type PassDraft = { business?: { name?: string; branch?: string | null }; contract?: { product_name?: string; total_sessions?: number | null; price?: number | null; signed_on?: string; expires_on?: string | null };
   payment?: { method?: Pass["payment"]["method"]; amount?: number; paid_on?: string; installment?: { months: number; paid_count: number; next_billing_on?: string | null } | null }; usage?: { used_sessions?: number | null } };
@@ -213,7 +226,8 @@ export type GoalStep = { step_id: string; kind: string; title: string; status: "
 export type Goal = { goal_id: string; kind: string; title: string; pass_id: string; case_ids: string[]; status: string; plan_version: number; steps: GoalStep[];
   replan_reasons: { at: string; version: number; reason: string }[]; approval: { draft_ids: string[]; plan_version: number | null; approved_draft_ids: string[] };
   next_check_on: string | null; planner: { kind: string; model_calls: number }; created_at: string; updated_at: string; completed_at: string | null;
-  history: { at: string; message: string; step?: string }[]; progress: { done: number; total: number; current: string | null }; needs_approval: boolean; version?: number };
+  history: { at: string; message: string; step?: string }[]; progress: { done: number; total: number; current: string | null }; needs_approval: boolean; version?: number; needs_user_confirmation?: boolean;
+  next_action?: { kind: "approve_draft" | "resolve_blocker" | "resume"; label: string; href: string; step_id?: string } | null; plan_history?: { version: number; steps: [string, string][] }[] };
 export type VoiceOption = { voice_id: string; label: string; description: string };
 export type VoicePrefs = { voice: string; proactive_voice: boolean; privacy: "summary" | "full"; version: number; voices: VoiceOption[]; styles: string[] };
 export type VoicePrefsPatch = Partial<Pick<VoicePrefs, "voice" | "proactive_voice" | "privacy">>;
@@ -245,6 +259,10 @@ export const wave = {
   answerRefund: (caseId: string, response: RefundReply, received_amount?: number, client_request_id?: string) =>
     request<{ status: string; remaining_amount: number | null }>(`/api/cases/${enc(caseId)}/refund-check`, send("POST", { response, ...(received_amount ? { received_amount } : {}), ...(client_request_id ? { client_request_id } : {}) })),
   reRequest: (caseId: string) => request<Draft>(`/api/cases/${enc(caseId)}/re-request`, send("POST")),
+  // 이용 기록. 누적 횟수를 그대로 보내서 두 번 눌러도 한 번만 더해져요.
+  recordUsage: (id: string, used_sessions: number, on: string) => request<Pass>(`/api/passes/${enc(id)}/usage`, send("POST", { used_sessions, on })),
+  passPreference: (id: string, signal?: AbortSignal) => request<{ version: number; goal: "continue_using" | "want_to_end" | null }>(`/api/passes/${enc(id)}/preference`, { signal }),
+  savePassGoal: (id: string, goal: "continue_using" | "want_to_end", expected_version: number) => request<{ version: number }>(`/api/passes/${enc(id)}/preference`, send("PUT", { goal, expected_version, confirmed_at: new Date().toISOString() })),
   pass: (id: string, signal?: AbortSignal) => request<Pass>(`/api/passes/${enc(id)}`, { signal }),
   createPass: (body: PassDraft) => request<Pass>("/api/passes", send("POST", body)),
   patchPass: (id: string, body: PassDraft, expected_version: number) => request<Pass>(`/api/passes/${enc(id)}`, send("PATCH", { ...body, expected_version })),
@@ -424,6 +442,7 @@ export type ResultReport = { title: string; report_kind: string; month: string; 
   resolved_contracts: { pass_id: string; business: string; product_name: string }[];
   confirmed_received: { total: number; this_month: number; definition: string; items: { case_id: string; pass_id: string; where: string | null; received_total: number; received_this_month: number; last_responded_at: string | null; status: string; source: string }[]; unmeasured: { pass_id: string; note: string }[] };
   remaining_unrecovered: { total: number; definition: string; items: { case_id: string; pass_id: string; where: string | null; remaining_amount: number; expected_refund_amount: number | null; received_amount: number; status: string; expected_refund_on: string }[] };
+  confirmed_repayments?: { total: number; this_month: number }; loan_receivables?: { total: number };
   expected_unconfirmed: { case_id: string; pass_id: string; unused_value: number | null; note: string }[];
   potential_prevention: { title: string; monetary_value: null; counted_in_money_totals: boolean; items: { label: string; count: number }[]; note: string };
   ai_work: { tasks_tracked: number; tasks_completed: number; steps_done: number; tool_calls: number; tool_success: number; tool_failures: number; replans: number; drafts_prepared: number; mock_outbox_items: number; model_calls: number; decisions: Record<string, number>; notifications_created: number; records: number };

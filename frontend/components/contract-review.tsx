@@ -1,149 +1,50 @@
 "use client";
-// P0-02 놓친 권리·불리한 계약 조건 발견 — GET /api/award/passes/{id}/contract-review · transfer-review(18, 읽기 전용).
+// P0-02 놓친 권리·불리한 계약 조건 — GET /api/award/passes/{id}/contract-review · transfer-review(18, 읽기 전용).
+// 계약서 문장 → 왜 확인해야 하는지 → 비교한 기준 순서로 보여요. 권리가 있다고 단정하지 않아요.
 import { useEffect, useState } from "react";
-import { Chip } from "@/components/td/ui";
+import { EvidenceCard, Fold, Needs } from "@/components/td/flow";
+import { Chip, Kv } from "@/components/td/ui";
 import { award, type ContractReview, type LegalBasis, type TransferReview } from "@/lib/api";
 import { installmentPrecheckLabel } from "@/lib/award";
+import { missingLabel } from "@/lib/presentation";
 
-function BasisLine({ b }: { b: LegalBasis }) {
-  return (
-    <li className="cap">
-      <b>{b.title} {b.article}</b>
-      {b.heading ? ` · ${b.heading}` : ""}
-      {b.effective_from ? ` · 시행 ${b.effective_from}` : ""}
-      {" · "}
-      {b.in_force_at_as_of ? (b.verified ? "원문 대조 확인" : "원문 대조 확인 못 함") : "기준일 현재 시행 전·종료·폐지"}
-    </li>
-  );
+function Basis({ list }: { list: LegalBasis[] }) {
+  if (!list.length) return null;
+  return <details className="rec-detail"><summary>비교한 기준 {list.length}개</summary><ul className="plain">{list.map((b) => <li key={b.article_id}><b>{b.title} {b.article}</b>
+    <span className="cap"> · {b.in_force_at_as_of ? (b.verified ? "원문과 맞춰 봤어요" : "원문을 확인하지 못했어요") : "지금은 시행 중이 아니에요"}{b.effective_from ? ` · ${b.effective_from.replaceAll("-", ".")} 시행` : ""}</span></li>)}</ul></details>;
 }
 
 export function ContractReview({ passId }: { passId: string }) {
   const [d, setD] = useState<ContractReview | null>(null);
   const [tr, setTr] = useState<TransferReview | null>(null);
-  const [gone, setGone] = useState(false);
   useEffect(() => {
     const ac = new AbortController();
-    Promise.all([
-      award.contractReview(passId, undefined, ac.signal),
-      award.transferReview(passId, ac.signal).catch(() => null),
-    ])
-      .then(([review, transfer]) => { if (!ac.signal.aborted) { setD(review); setTr(transfer); } })
-      .catch((e) => { if (!(e instanceof DOMException && e.name === "AbortError")) setGone(true); });
+    Promise.all([award.contractReview(passId, undefined, ac.signal), award.transferReview(passId, ac.signal).catch(() => null)])
+      .then(([review, transfer]) => { if (!ac.signal.aborted) { setD(review); setTr(transfer); } }).catch(() => {});
     return () => ac.abort();
   }, [passId]);
-  if (gone || !d) return null;
-  const ins = d.installment_defense;
-  return (
-    <section className="card tight mt-16" aria-label="놓친 권리와 불리한 계약 조건">
-      <div className="row" style={{ gap: 6, flexWrap: "wrap" }}>
-        <h3 style={{ fontSize: 15 }}>놓친 권리 · 불리한 계약 조건</h3>
-        <Chip tone="line" sm>기준일 {d.as_of}</Chip>
-      </div>
-      <p className="cap mt-4">{d.disclaimer}</p>
-
-      {d.unfavorable_conditions.length > 0 ? (
-        <div className="stack mt-12" style={{ gap: 8 }}>
-          {d.unfavorable_conditions.map((f) => (
-            <details key={f.flag_id} className="card tight" style={{ margin: 0 }}>
-              <summary style={{ cursor: "pointer" }}>
-                <Chip tone="amber" sm>{f.label}</Chip> <b style={{ fontSize: 14 }}>{f.reason}</b>
-              </summary>
-              <p className="sub mt-8">“{f.quote}”</p>
-              <p className="cap mt-4">조항 {f.clause_id} · {f.clause_title}</p>
-              <p className="cap mt-4">{f.uncertainty}</p>
-              {f.basis.length > 0 && (
-                <ul className="cap mt-4" style={{ paddingLeft: 18 }}>
-                  {f.basis.map((b) => <BasisLine key={b.article_id} b={b} />)}
-                </ul>
-              )}
-            </details>
-          ))}
-        </div>
-      ) : (
-        <p className="cap mt-8">패턴으로 확인된 불리한 조건이 없어요. 조항 원문은 그대로 확인해 주세요.</p>
-      )}
-
-      <details className="mt-12">
-        <summary className="cap" style={{ cursor: "pointer", fontWeight: 700 }}>주제별 조항·법령 비교</summary>
-        <div className="stack mt-8" style={{ gap: 8 }}>
-          {d.topics.map((t) => (
-            <div key={t.topic}>
-              <p className="sub">
-                <b>{t.label}</b> · {t.contract_found ? `계약서 조항 ${t.contract_clauses.length}개` : "계약서에서 못 찾음"}
-                {!t.contract_found && t.basis.length > 0 ? ` · 비교할 기준 ${t.basis.length}개` : ""}
-              </p>
-              <p className="cap">{t.assessment}</p>
-              {t.contract_clauses.length > 0 && (
-                <p className="cap">조항 · {t.contract_clauses.map((c) => `${c.clause_id} ${c.title}`).join(", ")}</p>
-              )}
-              {t.basis.length > 0 && (
-                <ul className="cap" style={{ paddingLeft: 18 }}>
-                  {t.basis.map((b) => <BasisLine key={b.article_id} b={b} />)}
-                </ul>
-              )}
-            </div>
-          ))}
-        </div>
-      </details>
-
-      <div className="card tight mt-12" style={{ margin: 0 }}>
-        <p className="cap">할부 항변권 · 분쟁 경로 — 가능성 검토</p>
-        <p className="sub mt-4"><b>{ins.title}</b></p>
-        <p className="cap mt-4">
-          {installmentPrecheckLabel(ins.precheck)}
-          {ins.claimable === null ? " · 권리 성립을 단정하지 않음" : ""}
-        </p>
-        <p className="cap mt-4">{ins.assertion}</p>
-        {ins.needs_more_info.length > 0 && (
-          <ul className="cap mt-4" style={{ paddingLeft: 18 }}>
-            {ins.needs_more_info.map((x) => <li key={x}>{x}</li>)}
-          </ul>
-        )}
-        {ins.uncertainty.length > 0 && (
-          <ul className="cap mt-4" style={{ paddingLeft: 18 }}>
-            {ins.uncertainty.map((x) => <li key={x}>{x}</li>)}
-          </ul>
-        )}
-        <details className="mt-8">
-          <summary className="cap" style={{ cursor: "pointer" }}>근거 조문 {ins.basis.length}개 보기</summary>
-          <ul className="cap" style={{ paddingLeft: 18 }}>
-            {ins.basis.map((b) => <BasisLine key={b.article_id} b={b} />)}
-          </ul>
-        </details>
-        {d.dispute_paths.routes.length > 0 && (
-          <p className="cap mt-8">
-            분쟁 경로 · {d.dispute_paths.routes.map((r) => `${r.title}${r.available ? "" : " (지금은 어려움)"}`).join(" / ")}
-          </p>
-        )}
-        {d.dispute_paths.note && <p className="cap mt-4">{d.dispute_paths.note}</p>}
-      </div>
-
-      {d.needs_more_info.length > 0 && (
-        <div className="mt-12">
-          <p className="cap" style={{ fontWeight: 700 }}>더 확인할 것</p>
-          <ul className="cap" style={{ paddingLeft: 18 }}>
-            {d.needs_more_info.map((x) => <li key={x}>{x}</li>)}
-          </ul>
-        </div>
-      )}
-
-      {tr && (
-        <details className="mt-12">
-          <summary className="cap" style={{ cursor: "pointer", fontWeight: 700 }}>
-            18 · 양도 가능성 읽기 전용 검토 {tr.transfer_clause_found ? "(계약서 양도 조항 있음)" : "(양도 조항 못 찾음)"}
-          </summary>
-          <p className="cap mt-4">{tr.disclaimer}</p>
-          <ul className="cap mt-4" style={{ paddingLeft: 18 }}>
-            {tr.checklist.map((x) => (
-              <li key={x.id}>
-                <b>{x.question}</b>{" "}
-                {x.answer_from_record === true ? "확인됨" : x.answer_from_record === false ? "계약서에 없음" : "확인 필요"}
-                {x.evidence ? ` — ${x.evidence}` : ""}{x.note ? ` (${x.note})` : ""}
-              </li>
-            ))}
-          </ul>
-        </details>
-      )}
-    </section>
-  );
+  if (!d) return null;
+  const bad = d.unfavorable_conditions, ins = d.installment_defense;
+  const found = d.topics.filter((t) => t.contract_found), none = d.topics.filter((t) => !t.contract_found);
+  const more = [...new Set([...d.needs_more_info, ...ins.needs_more_info])];
+  return <>
+    <Fold title="내게 불리한 조건이 있나요?" sub={bad.length ? `확인할 조건 ${bad.length}개를 찾았어요` : "계약서에서 찾은 불리한 조건이 없어요"}>
+      {bad.map((f) => <EvidenceCard key={f.flag_id} source={f.clause_title} where="계약서" status={<Chip tone="amber">{f.label}</Chip>} quote={f.quote}>
+        <p className="p mt-8">{f.reason}</p><p className="cap mt-4">{f.uncertainty}</p><Basis list={f.basis} /></EvidenceCard>)}
+      {!bad.length && <p className="sub">자주 문제가 되는 표현만 찾아봤어요. 계약서 원문도 꼭 직접 읽어 주세요.</p>}
+      <h3 className="lbl-s">계약서에 적혀 있는 것</h3>
+      {found.length ? found.map((t) => <div className="ev" key={t.topic}><b>{t.label}</b><p className="sub mt-4">{t.contract_clauses.map((c) => c.title).join(", ")}</p><Basis list={t.basis} /></div>) : <p className="sub">저장한 조항이 없어요.</p>}
+      {none.length > 0 && <><h3 className="lbl-s">계약서에 없는 것</h3><p className="sub">{none.map((t) => t.label).join(", ")}. 가게에 직접 물어봐야 해요.</p></>}
+      <h3 className="lbl-s">카드 할부로 냈다면</h3>
+      <Kv k="할부 항변권" v={installmentPrecheckLabel(ins.precheck)} small="서비스를 못 받을 때 남은 할부금을 내지 않겠다고 카드사에 말하는 권리" />
+      <Basis list={ins.basis} />
+      {more.length > 0 && <><h3 className="lbl-s">더 확인하면 좋은 것</h3><Needs items={more.map(missingLabel)} /></>}
+      <p className="cap mt-12">계약서와 기준을 나란히 보여 드릴 뿐이에요. 법적 판단이 아니에요.</p>
+    </Fold>
+    {tr && <Fold title="다른 사람에게 넘길 수 있나요?" sub={tr.transfer_clause_found ? "계약서에 양도 조항이 있어요" : "계약서에서 양도 조항을 못 찾았어요"}>
+      {tr.checklist.map((x) => <div className="ev" key={x.id}><p className="p">{x.question}</p>
+        <p className="sub mt-4"><b>{x.answer_from_record === true ? "네" : x.answer_from_record === false ? "계약서에 없어요" : "직접 확인해 주세요"}</b>{x.id !== "contract_allows" && x.evidence ? ` · ${x.evidence}` : ""}</p></div>)}
+      <p className="cap mt-12">내 계약서만 읽어 봤어요. 살 사람을 찾거나 거래를 이어 주지는 않아요.</p>
+    </Fold>}
+  </>;
 }

@@ -1,5 +1,17 @@
 # 떼돈 디자인 시스템
 
+> **v1.5 UX 개편 (2026-12-22)** — `frontend/styles/ux.css`가 마지막 층이고, 아래 v1.5·v1.2 설명과 다르면 이 표가 우선합니다.
+>
+> - **메뉴 4개**: 홈 · 내 약속 · 떼돈에게 · 기록. 알림·설정은 위쪽, 실험실·디자인 화면은 설정 맨 아래 심사·팀용. 주소 23개는 그대로.
+> - **한 화면 한 행동**: 채워진 초록 버튼은 화면마다 하나(요청서가 여러 건일 때만 요청서마다 하나).
+> - **글자**: 핵심 금액 34 · 제목 24 · 본문 16/24 · 보조 13~14. **간격** 4px 격자, 좌우 20(320px은 16), 묶음 사이 28. **버튼** 높이 52·모서리 10, 누르는 곳 44 이상.
+> - **묶는 법**: 카드 대신 여백과 얇은 선. 그림자·과한 둥근 모서리·장식 배지 없음.
+> - **색**: Forest 700 행동 · Mint 면 · Coral 기한과 위험만 · Amber 보류만.
+> - **캐릭터**: 기본 E04 · 휴식 E11 · 확인 중 E12 · 읽는 중 E07 · 기다림 E16 · 주의 E13 · 완료 E22 · 오류 E14. 금액 입력·승인 창에는 넣지 않음.
+> - **공통 부품 9종**: `components/td/progress.tsx`(MoneyProgress·UsageProgress), `td/flow.tsx`(TodayAction·RowLink·Fold·TaskTimeline·PlanDiff·EvidenceCard·ApprovalSheet·State), `td/state.tsx`(불러오기·실패), `notifications`(NotificationCard), `ocr-compare`·`td/pass-form`(UploadReview·AmountForm), `voice-*`·`connection-status`(VoiceBar·ConnectionStatus).
+> - **진행률**: 서버의 `progress_pct`만 씀. 값이 없으면 0%가 아니라 ‘받은 기록이 아직 없어요’.
+> - 기능별 자리는 [UX_MAPPING_1222.md](UX_MAPPING_1222.md).
+
 > **v1.5 · 소프트 포레스트 (브랜치 `design/v15-soft-forest`, 제출본과 별개)**
 > 떼돈 v1.5 스튜디오 프로토타입(PM 반영본 HTML)의 `:root` 토큰과 "디자인 시스템" 탭을 옮겼습니다. 아래 v1.2 설명 중 색·모서리·그림자 값은 이 표가 우선합니다.
 >

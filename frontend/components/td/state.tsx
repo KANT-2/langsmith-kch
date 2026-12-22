@@ -3,8 +3,11 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ApiError, errorMessage } from "@/lib/api";
 
+/** 불러오는 중: 화면 모양을 닮은 회색 줄(스켈레톤) + 읽어 주는 문장. 움직임 줄이기를 켜면 반짝임도 멈춰요. */
 export function Loading({ children }: { children: string }) {
-  return <p className="sub mt-8" role="status">{children}</p>;
+  return <div className="skel mt-8" role="status" aria-live="polite">
+    <span className="skel-line w60" aria-hidden /><span className="skel-line w90" aria-hidden /><span className="skel-line w40" aria-hidden />
+    <p className="sub">{children}</p></div>;
 }
 
 export function Failed({ message, onRetry, busy }: { message: string; onRetry?: () => void; busy?: boolean }) {

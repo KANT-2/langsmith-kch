@@ -1,0 +1,457 @@
+{
+ "total": 75,
+ "passed": 75,
+ "failed": [],
+ "results": [
+  {
+   "width": 320,
+   "name": "date: 칸 글자 부분 클릭으로 달력 열림",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "width": 320,
+   "name": "date: 달력이 화면 폭 안",
+   "ok": true,
+   "detail": "{\"x\":16,\"y\":206.90625,\"width\":288,\"height\":413}"
+  },
+  {
+   "width": 320,
+   "name": "date: 오늘 표시",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "width": 320,
+   "name": "date: 키보드(→→ Enter)로 선택하고 닫힘",
+   "ok": true,
+   "detail": "2026년 12월 24일 (목)"
+  },
+  {
+   "width": 320,
+   "name": "date: 닫힌 뒤 초점이 칸으로",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "width": 320,
+   "name": "date: 다음 달 이동·날짜 클릭",
+   "ok": true,
+   "detail": "2027년 1월 ▾, 월 바꾸기 → 2027년 1월 1일 (금)"
+  },
+  {
+   "width": 320,
+   "name": "date: 없는 날짜 직접 입력은 오류 문구",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "width": 320,
+   "name": "date: 직접 입력 20270125 반영",
+   "ok": true,
+   "detail": "2027년 1월 25일 (월)"
+  },
+  {
+   "width": 320,
+   "name": "date: Esc로 닫힘",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "width": 320,
+   "name": "date: 바깥 클릭으로 닫힘",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "width": 320,
+   "name": "date: 월 목록에서 6월로 이동",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "width": 320,
+   "name": "amount: 쉼표 1,000,000",
+   "ok": true,
+   "detail": "1,000,000"
+  },
+  {
+   "width": 320,
+   "name": "amount: 가운데 입력 뒤 커서가 친 숫자 바로 뒤",
+   "ok": true,
+   "detail": "[\"15,000,000\",2]"
+  },
+  {
+   "width": 320,
+   "name": "amount: 글자·앞자리 0 제거",
+   "ok": true,
+   "detail": "7"
+  },
+  {
+   "width": 320,
+   "name": "amount: 숫자 키패드(inputmode)",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "width": 320,
+   "name": "API: 날짜·금액 저장 후 상세로 이동",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "width": 320,
+   "name": "sheet: 시트 안에서 달력 열림",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "width": 320,
+   "name": "sheet: 시트 안 달력이 화면 폭 안",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "width": 320,
+   "name": "sheet: 미래 날짜 비활성(받은 날은 오늘까지)",
+   "ok": true,
+   "detail": "9"
+  },
+  {
+   "width": 320,
+   "name": "sheet: 남은 금액보다 많으면 오류",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "width": 320,
+   "name": "select: 칸 왼쪽 글자 눌러도 열림",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "width": 320,
+   "name": "select: 목록이 화면 폭 안",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "width": 320,
+   "name": "select: 키보드로 고르고 닫힘",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "width": 320,
+   "name": "select: Esc로 닫힘",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "width": 320,
+   "name": "콘솔·페이지 오류 0",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "width": 390,
+   "name": "date: 칸 글자 부분 클릭으로 달력 열림",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "width": 390,
+   "name": "date: 달력이 화면 폭 안",
+   "ok": true,
+   "detail": "{\"x\":20,\"y\":178.625,\"width\":350,\"height\":441}"
+  },
+  {
+   "width": 390,
+   "name": "date: 오늘 표시",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "width": 390,
+   "name": "date: 키보드(→→ Enter)로 선택하고 닫힘",
+   "ok": true,
+   "detail": "2026년 12월 24일 (목)"
+  },
+  {
+   "width": 390,
+   "name": "date: 닫힌 뒤 초점이 칸으로",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "width": 390,
+   "name": "date: 다음 달 이동·날짜 클릭",
+   "ok": true,
+   "detail": "2027년 1월 ▾, 월 바꾸기 → 2027년 1월 1일 (금)"
+  },
+  {
+   "width": 390,
+   "name": "date: 없는 날짜 직접 입력은 오류 문구",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "width": 390,
+   "name": "date: 직접 입력 20270125 반영",
+   "ok": true,
+   "detail": "2027년 1월 25일 (월)"
+  },
+  {
+   "width": 390,
+   "name": "date: Esc로 닫힘",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "width": 390,
+   "name": "date: 바깥 클릭으로 닫힘",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "width": 390,
+   "name": "date: 월 목록에서 6월로 이동",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "width": 390,
+   "name": "amount: 쉼표 1,000,000",
+   "ok": true,
+   "detail": "1,000,000"
+  },
+  {
+   "width": 390,
+   "name": "amount: 가운데 입력 뒤 커서가 친 숫자 바로 뒤",
+   "ok": true,
+   "detail": "[\"15,000,000\",2]"
+  },
+  {
+   "width": 390,
+   "name": "amount: 글자·앞자리 0 제거",
+   "ok": true,
+   "detail": "7"
+  },
+  {
+   "width": 390,
+   "name": "amount: 숫자 키패드(inputmode)",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "width": 390,
+   "name": "API: 날짜·금액 저장 후 상세로 이동",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "width": 390,
+   "name": "sheet: 시트 안에서 달력 열림",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "width": 390,
+   "name": "sheet: 시트 안 달력이 화면 폭 안",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "width": 390,
+   "name": "sheet: 미래 날짜 비활성(받은 날은 오늘까지)",
+   "ok": true,
+   "detail": "9"
+  },
+  {
+   "width": 390,
+   "name": "sheet: 남은 금액보다 많으면 오류",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "width": 390,
+   "name": "select: 칸 왼쪽 글자 눌러도 열림",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "width": 390,
+   "name": "select: 목록이 화면 폭 안",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "width": 390,
+   "name": "select: 키보드로 고르고 닫힘",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "width": 390,
+   "name": "select: Esc로 닫힘",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "width": 390,
+   "name": "콘솔·페이지 오류 0",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "width": 1280,
+   "name": "date: 칸 글자 부분 클릭으로 달력 열림",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "width": 1280,
+   "name": "date: 달력이 화면 폭 안",
+   "ok": true,
+   "detail": "{\"x\":464.5,\"y\":318.625,\"width\":400,\"height\":441}"
+  },
+  {
+   "width": 1280,
+   "name": "date: 오늘 표시",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "width": 1280,
+   "name": "date: 키보드(→→ Enter)로 선택하고 닫힘",
+   "ok": true,
+   "detail": "2026년 12월 24일 (목)"
+  },
+  {
+   "width": 1280,
+   "name": "date: 닫힌 뒤 초점이 칸으로",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "width": 1280,
+   "name": "date: 다음 달 이동·날짜 클릭",
+   "ok": true,
+   "detail": "2027년 1월 ▾, 월 바꾸기 → 2027년 1월 1일 (금)"
+  },
+  {
+   "width": 1280,
+   "name": "date: 없는 날짜 직접 입력은 오류 문구",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "width": 1280,
+   "name": "date: 직접 입력 20270125 반영",
+   "ok": true,
+   "detail": "2027년 1월 25일 (월)"
+  },
+  {
+   "width": 1280,
+   "name": "date: Esc로 닫힘",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "width": 1280,
+   "name": "date: 바깥 클릭으로 닫힘",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "width": 1280,
+   "name": "date: 월 목록에서 6월로 이동",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "width": 1280,
+   "name": "amount: 쉼표 1,000,000",
+   "ok": true,
+   "detail": "1,000,000"
+  },
+  {
+   "width": 1280,
+   "name": "amount: 가운데 입력 뒤 커서가 친 숫자 바로 뒤",
+   "ok": true,
+   "detail": "[\"15,000,000\",2]"
+  },
+  {
+   "width": 1280,
+   "name": "amount: 글자·앞자리 0 제거",
+   "ok": true,
+   "detail": "7"
+  },
+  {
+   "width": 1280,
+   "name": "amount: 숫자 키패드(inputmode)",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "width": 1280,
+   "name": "API: 날짜·금액 저장 후 상세로 이동",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "width": 1280,
+   "name": "sheet: 시트 안에서 달력 열림",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "width": 1280,
+   "name": "sheet: 시트 안 달력이 화면 폭 안",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "width": 1280,
+   "name": "sheet: 미래 날짜 비활성(받은 날은 오늘까지)",
+   "ok": true,
+   "detail": "9"
+  },
+  {
+   "width": 1280,
+   "name": "sheet: 남은 금액보다 많으면 오류",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "width": 1280,
+   "name": "select: 칸 왼쪽 글자 눌러도 열림",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "width": 1280,
+   "name": "select: 목록이 화면 폭 안",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "width": 1280,
+   "name": "select: 키보드로 고르고 닫힘",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "width": 1280,
+   "name": "select: Esc로 닫힘",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "width": 1280,
+   "name": "콘솔·페이지 오류 0",
+   "ok": true,
+   "detail": ""
+  }
+ ]
+}

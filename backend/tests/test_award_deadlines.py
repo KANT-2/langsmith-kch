@@ -149,3 +149,21 @@ def test_deadline_impact_lists_goals_notifications_drafts_and_never_saves():
         assert store.get_pass("pass-a").contract.expires_on.isoformat() == "2027-01-10"
         assert c.get("/api/award/passes/nope/deadlines").status_code == 404
         assert c.get("/api/award/passes/nope/deadline-impact").status_code == 404
+
+
+def test_deadline_impact_works_when_pass_has_no_expiry_and_goal_has_next_check():
+    """만료일이 없는 이용권에 확인일이 잡힌 맡긴 일이 있어도 500이 나지 않는다."""
+    with client() as (c, _store):
+        assert c.get("/api/passes/pass-a").json()["contract"]["expires_on"] is None
+        case = notice(c, CLOSURE)
+        g = c.post("/api/goals", json={"case_id": case["case_id"]}).json()
+        for d in c.get(f"/api/cases/{case['case_id']}/drafts").json():
+            assert c.post(f"/api/drafts/{d['draft_id']}/approve").status_code == 200
+        c.put(
+            f"/api/cases/{case['case_id']}/refund-plan", json={"expected_refund_on": "2027-01-10"}
+        )
+        assert c.post(f"/api/goals/{g['goal_id']}/advance").json()["next_check_on"]
+        r = c.get("/api/award/passes/pass-a/deadline-impact?new_expires_on=2027-03-31")
+        assert r.status_code == 200, r.text
+        assert r.json()["change"]["before"] is None
+        assert r.json()["goals"][0]["affected"] is False

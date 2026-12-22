@@ -1,10 +1,18 @@
 "use client";
-// P0-04 여러 이용권 통합 최적화 — GET /api/award/pass-portfolio.
-// 우선순위는 기존 N05 엔진 결과를 그대로 쓰고, Calendar 실제 연결과 ICS 초안을 구분해 보여 준다.
+// P0-04 여러 이용권 함께 보기 — GET /api/award/pass-portfolio. 순서는 서버가 정한 그대로예요.
+// 목록을 다 읽지 않고도 '뭐부터 쓸지' 알 수 있게, 접힌 제목에 결론을 먼저 적어요. 이용권이 두 장 이상일 때만 보여요.
 import { useEffect, useState } from "react";
+import { Fold } from "@/components/td/flow";
 import { Chip } from "@/components/td/ui";
 import { award, type PassPortfolio } from "@/lib/api";
-import { calendarSourceLabel, downloadIcs, icsFileName, wonKrw } from "@/lib/award";
+import { downloadIcs, icsFileName, wonKrw } from "@/lib/award";
+import { easyDates, formatDate } from "@/lib/copy";
+
+const CAL: Record<string, string> = {
+  google_calendar: "Google 캘린더 일정과 겹치는지 확인했어요.", not_connected: "캘린더를 연결하지 않아서 내 일정과 겹치는지는 몰라요.",
+  stub_not_real: "연습용 일정으로 확인했어요. 실제 내 일정이 아니에요.", reauth_required: "Google 연결이 끝나서 일정을 확인하지 못했어요. 설정에서 다시 연결해 주세요.",
+  error: "캘린더를 읽지 못해 일정과 겹치는지 몰라요.",
+};
 
 export function PassPortfolio() {
   const [d, setD] = useState<PassPortfolio | null>(null);
@@ -14,58 +22,19 @@ export function PassPortfolio() {
     return () => ac.abort();
   }, []);
   if (!d || d.pass_count < 2) return null;
-  const real = d.calendar.source === "google_calendar";
-  return (
-    <section className="card tight mt-16" aria-label="여러 이용권 통합 최적화">
-      <div className="row" style={{ gap: 6, flexWrap: "wrap" }}>
-        <h2 style={{ fontSize: 16 }}>이용권 한꺼번에 보기</h2>
-        <Chip tone={real ? "forest" : "line"} sm>{calendarSourceLabel(d.calendar.source)}</Chip>
-      </div>
-      <p className="cap mt-4">{d.note}</p>
-      <ol className="stack mt-8" style={{ paddingLeft: 18, gap: 8 }}>
-        {d.passes.map((p) => (
-          <li key={p.pass_id}>
-            <div className="row" style={{ gap: 6, flexWrap: "wrap", alignItems: "baseline" }}>
-              <b style={{ fontSize: 14 }}>{p.recommended_order}. {p.business.name} {p.business.branch ?? ""} {p.product_name}</b>
-              {p.first_to_watch && <Chip tone="coral" sm>먼저 챙길 이용권</Chip>}
-              <span className="cap">{p.expires_on ? `만료 ${p.expires_on}` : "만료일 미확인"}</span>
-              <span className="cap">남은 {p.remaining_sessions ?? "?"}회 · {wonKrw(p.unused_value)}</span>
-            </div>
-            {p.why.length > 0 && <p className="cap">{p.why.join(" · ")}</p>}
-            {p.conflicts.filter((c) => c.type !== "expiry_collision").map((c, i) => (
-              <p key={i} className="cap" style={{ color: "var(--red)" }}>위험 · {c.message}</p>
-            ))}
-            <details className="mt-4">
-              <summary className="cap" style={{ cursor: "pointer" }}>대안 (휴회·연장·환불) 보기</summary>
-              <ul className="cap" style={{ paddingLeft: 18 }}>
-                {p.alternatives.map((a) => (
-                  <li key={a.kind}>
-                    <b>{a.label}</b> · {a.contract_clause_found ? "계약서 조항 있음" : "계약서 조항 못 찾음"}
-                    {a.estimated_value != null ? ` · 단순 환산 ${wonKrw(a.estimated_value)}` : ""} — {a.note}
-                  </li>
-                ))}
-              </ul>
-            </details>
-          </li>
-        ))}
-      </ol>
-      {d.conflicts.filter((c) => c.type === "expiry_collision").map((c, i) => (
-        <p key={i} className="cap mt-8" style={{ color: "var(--red)" }}>일정 충돌 · {c.message}</p>
-      ))}
-      <p className="cap mt-8">{d.calendar.note}</p>
-      {d.ics_drafts.length > 0 && (
-        <div className="mt-8">
-          <p className="cap" style={{ fontWeight: 700 }}>캘린더 초안(.ics) — 직접 저장해야 해요 (자동 등록 안 함)</p>
-          <div className="btn-row mt-4">
-            {d.ics_drafts.slice(0, 4).map((x) => (
-              <button key={x.uid} type="button" className="btn sec sm"
-                onClick={() => downloadIcs(icsFileName(x.pass_id, x.kind, x.date), x.ics)}>
-                {x.date} {x.label} 초안
-              </button>
-            ))}
-          </div>
-        </div>
-      )}
-    </section>
-  );
+  const rows = d.passes.slice().sort((a, b) => a.recommended_order - b.recommended_order), first = rows[0];
+  const name = (p: typeof first) => `${p.business.name}${p.business.branch ? ` ${p.business.branch}` : ""}`;
+  return <div className="folds" style={{ marginTop: 24 }}><Fold title="어떤 이용권부터 쓸까요?" sub={`${name(first)}부터 챙기면 좋아요`}>
+    <ol className="rank">{rows.map((p) => <li key={p.pass_id}>
+      <b>{name(p)}</b> {p.first_to_watch && <Chip tone="forest">먼저</Chip>}
+      <p className="sub mt-4">{p.remaining_sessions == null ? "남은 횟수 확인 필요" : `${p.remaining_sessions}회 남음`} · {p.expires_on ? `${formatDate(p.expires_on)}까지` : "만료일 확인 필요"}</p>
+      {p.conflicts.filter((c) => c.type !== "expiry_collision").map((c, i) => <p key={i} className="sub mt-4" style={{ color: "var(--red)" }}>{easyDates(c.message)}</p>)}
+      <details className="rec-detail"><summary>다 못 쓸 것 같다면</summary><ul className="plain">{p.alternatives.map((a) => <li key={a.kind}><b>{a.label}</b> · {a.contract_clause_found ? "계약서에 있어요" : "계약서에 없어서 가게에 물어봐야 해요"}
+        {a.estimated_value != null && <span className="cap"> · 남은 횟수 값 {wonKrw(a.estimated_value)}(단순 환산, 실제 환불액 아님)</span>}</li>)}</ul></details></li>)}</ol>
+    {d.conflicts.filter((c) => c.type === "expiry_collision").map((c, i) => <p key={i} className="guard amber mt-12">{easyDates(c.message)}</p>)}
+    <p className="cap mt-12">{CAL[d.calendar.source] ?? d.calendar.note}</p>
+    {d.ics_drafts.length > 0 && <><h3 className="lbl-s">캘린더에 넣을 파일</h3>
+      <p className="sub">내려받아 직접 넣어 주세요. 자동으로 등록하지 않아요.</p>
+      {d.ics_drafts.slice(0, 4).map((x) => <button key={x.uid} type="button" className="btn sec sm mt-8" onClick={() => downloadIcs(icsFileName(x.pass_id, x.kind, x.date), x.ics)}>{formatDate(x.date)} {x.label}</button>)}</>}
+  </Fold></div>;
 }

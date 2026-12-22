@@ -15,13 +15,16 @@ import { MAX_RECORD_S, SPEECH_NOTE, TRANSCRIPT_NOTE, clock, formatFromMime, micE
   speechOutcome, sttErrorMessage, transcriptOutcome, type RecordingFormat } from "@/lib/voice";
 import { BLOCK_LABEL, audioSrc, confirmationScreen } from "@/lib/agent";
 import { BRAND_TO } from "@/lib/brand";
+import { ActiveGoals } from "@/components/active-goals";
+import { Lead, RowLink } from "@/components/td/flow";
 import { VoiceConversation } from "@/components/voice-conversation";
 import { playSpeech, stopSpeech } from "@/lib/voice-play";
+import { friendlyDates } from "@/lib/copy";
 
 type Turn = { id: number; me: string; voice?: boolean; reply?: AgentReply; error?: string; dismissed?: boolean;
   speech?: "loading" | "playing"; speechNote?: string };
 type Rec = "idle" | "asking" | "recording" | "transcribing";
-const SUGGEST = ["내 이용권 보여 줘", "확인할 알림 있어?", "빌려준 돈 언제 받기로 했지?", "이번 주 브리핑 해 줘"];
+const SUGGEST = ["이용권 만료일 알려 줘", "빌려준 돈 언제 받기로 했지?", "확인할 알림 있어?", "이번 주 브리핑 해 줘"];
 
 export default function Agent() {
   const [turns, setTurns] = useState<Turn[]>([]);
@@ -63,7 +66,7 @@ export default function Agent() {
     try {
       const reply = await wave.chat(message.slice(0, 2000), viaVoice ? "voice" : "text");
       setTurns((t) => t.map((x) => x.id === id ? { ...x, reply } : x));
-      if (viaVoice && reply.reply) void speakReply(id, reply.reply);
+      if (viaVoice && reply.reply) void speakReply(id, friendlyDates(reply.reply));
     } catch (e) {
       setTurns((t) => t.map((x) => x.id === id ? { ...x, error: errorMessage(e) } : x));
     } finally { lock.current = false; setBusy(false); }
@@ -159,8 +162,10 @@ export default function Agent() {
   const listenBtn = <button type="button" className="ib" aria-label={voice === "playing" ? "브리핑 멈추기" : "오늘 브리핑 듣기"} disabled={voice === "loading"} onClick={listen}>
     <TdIcon name={voice === "playing" ? "pause" : "volume"} /></button>;
   return <ProductShell current="/agent" title={BRAND_TO} action={listenBtn}>
+    {!turns.length && <><Lead face="E04" title="무엇을 챙겨 드릴까요?">약속을 읽고 답해 드려요. 바꾸거나 보내는 건 항상 직접 정하세요.</Lead>
+      <RowLink href="/passes" title="환불 끝까지 챙겨 줘" sub="약속을 고르고 맡기면 답변과 입금까지 챙겨요" />
+      <ActiveGoals /></>}
     <div className="chat" style={{ paddingBottom: 150 }}>
-      <span className="day">오늘</span>
       {(brief || voice !== "idle") && <div className="botrow"><span className="av"><Face k="E15" /></span><div className="msg bot">
         <b style={{ display: "block", marginBottom: 4 }}>오늘 브리핑{voice === "playing" ? " · 읽는 중" : voice === "loading" ? " · 준비 중" : ""}</b>
         {voice === "loading" && !brief ? "브리핑을 만들고 있어요." : brief?.script}
@@ -169,18 +174,17 @@ export default function Agent() {
         {voiceErr && <span className="cap" role="alert" style={{ display: "block", marginTop: 6, color: "var(--red)" }}>{voiceErr}</span>}
         {voice === "playing" && <button type="button" className="btn xs sec mt-8" onClick={stop}>멈추기</button>}
       </div></div>}
-      <div className="botrow"><span className="av"><Face k="E04" /></span><div className="msg bot">무엇이 궁금해요?<br />약속을 읽고 알려 드려요. 바꾸거나 보내는 건 항상 직접 정하세요.</div></div>
       {turns.map((t) => <div key={t.id} style={{ display: "contents" }}>
         <div className="msg me">{t.voice && <span style={{ display: "flex", alignItems: "center", gap: 4, fontSize: 12, fontWeight: 700, opacity: .85, marginBottom: 2 }}>
           <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21" /></svg>음성으로 말함</span>}{t.me}</div>
         <div className="botrow"><span className="av"><Face k={t.error ? "E14" : t.reply?.pending_confirmation ? "E09" : "E07"} /></span><div className="msg bot">
           {!t.reply && !t.error && <span role="status">살펴보고 있어요…</span>}
           {t.error && <span role="alert">{t.error}</span>}
-          {t.reply && <>{t.reply.reply}
+          {t.reply && <>{friendlyDates(t.reply.reply)}
             {t.reply.reply && <span style={{ display: "flex", gap: 8, alignItems: "center", marginTop: 8 }}>
               {t.speech === "playing"
                 ? <button type="button" className="btn xs sec" onClick={stop} aria-label="답변 읽기 멈추기"><TdIcon name="pause" /> 멈추기</button>
-                : <button type="button" className="btn xs sec" disabled={t.speech === "loading"} aria-label="답변 듣기" onClick={() => speakReply(t.id, t.reply!.reply)}>
+                : <button type="button" className="btn xs sec" disabled={t.speech === "loading"} aria-label="답변 듣기" onClick={() => speakReply(t.id, friendlyDates(t.reply!.reply))}>
                   <TdIcon name="volume" /> {t.speech === "loading" ? "소리 만드는 중…" : "듣기"}</button>}
               {t.speech === "playing" && <span className="cap" role="status">읽는 중</span>}
             </span>}
@@ -189,11 +193,11 @@ export default function Agent() {
             {t.reply.pending_confirmation && !t.dismissed && (() => {
               const c = t.reply.pending_confirmation, go = confirmationScreen(c.action);
               return <div className="rcard mt-12" role="group" aria-label="확인 카드">
-                <div className="row" style={{ gap: 6 }}><Chip tone="amber" sm>확인 필요 · 실행 안 함</Chip></div>
+                <div className="row" style={{ gap: 6 }}><Chip tone="amber" sm>아직 바꾸지 않았어요</Chip></div>
                 <p className="sub mt-8">{c.summary}</p>
                 <p className="cap mt-8">제가 대신 바꾸지 않아요. 직접 화면에서 확인하고 정해 주세요. 이 카드는 {new Date(c.expires_at).toLocaleTimeString("ko-KR", { timeZone: "Asia/Seoul", hour: "numeric", minute: "2-digit" })}까지 유효해요.</p>
                 <div className="ra mt-12" style={{ display: "flex", gap: 8 }}>
-                  {go && <Link className="btn sm pri" href={go.href}>{go.label}</Link>}
+                  {go && <Link className="btn sm sec" href={go.href}>{go.label}</Link>}
                   <button type="button" className="btn sm sec" onClick={() => setTurns((all) => all.map((x) => x.id === t.id ? { ...x, dismissed: true } : x))}>그만두기</button>
                 </div></div>;
             })()}
@@ -205,7 +209,7 @@ export default function Agent() {
     </div>
     <div className="composer">
       {talk && <VoiceConversation onClose={() => setTalk(false)} onTurn={(me, reply) => { stopAll(); const id = ++seq.current; setTurns((t) => [...t, { id, me, voice: true, reply }]); }} />}
-      {!talk && <button type="button" className="btn xs sec" style={{ margin: "0 4px 8px" }} disabled={busy || rec !== "idle"} onClick={() => { stopAll(); setTalk(true); }}>
+      {!talk && <button type="button" className="btn xs text talk" disabled={busy || rec !== "idle"} onClick={() => { stopAll(); setTalk(true); }}>
         <TdIcon name="mic" /> 말로 이어서 대화하기</button>}
       <div className="sugg">{SUGGEST.map((q) => <button key={q} type="button" disabled={busy} onClick={() => ask(q)}>{q}</button>)}</div>
       {(rec !== "idle" || recNote || busy) && <p className="cap" role={recNote?.tone === "error" ? "alert" : "status"} aria-live="polite"
@@ -222,7 +226,7 @@ export default function Agent() {
         <input ref={inputRef} placeholder="예: 친구 B 언제 갚기로 했지?" maxLength={2000} value={text} disabled={busy || rec !== "idle"} aria-label="메시지"
           onChange={(e) => { setText(e.target.value); if (!e.target.value) setFromVoice(false); }} />
         <button type="button" className="ib" aria-label="음성으로 말하기" disabled={busy || rec !== "idle" || talk} onClick={startRec}
-          style={{ width: 40, height: 40 }}><TdIcon name="mic" /></button>
+          ><TdIcon name="mic" /></button>
         <button type="submit" className="send" aria-label="보내기" disabled={busy || rec !== "idle" || !text.trim()}><TdIcon name="send" /></button>
       </form>}
     </div>

@@ -1,22 +1,23 @@
 "use client";
-// H1 홈 · 오늘의 브리핑 (v1.5). 확인할 일·보류·조용히 지나간 일 숫자는 /api/cases, 알림은 /api/notifications,
-// 약속은 /api/passes · /api/loans, 이번 주 기한·환불은 /api/briefings/weekly 에서 그대로 가져와요.
+// H1 홈. 상황에 따라 세 얼굴이에요: 첫 방문 · 별일 없는 날 · 확인할 일이 있는 날 (UX 지시서 4쪽).
+// 가장 급한 일 하나만 크게, 나머지는 접어 둬요. 순서는 서버 GET /api/priorities 를 따르고(lib/today.ts), 숫자는 서버 값 그대로예요.
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { ProductShell } from "@/components/product-shell";
-import { ActiveGoals } from "@/components/active-goals";
-import { Priorities } from "@/components/priorities";
 import { ProactiveVoiceCard } from "@/components/proactive-voice";
-import { FirstMeet } from "@/components/first-meet";
-import { TdIcon } from "@/components/td/icon";
-import { LoanCard, PassCard, dLabel, daysUntil } from "@/components/td/promise-card";
-import { Chip, Face, Peek, SecT } from "@/components/td/ui";
-import { api, errorMessage, getCase, v15, wave, type LoanView, type WeeklyBriefing } from "@/lib/api";
-import { BRAND_TO } from "@/lib/brand";
+import { FirstMeet, FirstVisit, greeted } from "@/components/first-meet";
+import { Sheet } from "@/components/ui";
+import { Band, RowLink, State, TodayAction } from "@/components/td/flow";
+import { Face } from "@/components/td/ui";
+import { api, errorMessage, getCase, request, v15, wave, type Goal, type LoanView, type RefundCheck, type WeeklyBriefing } from "@/lib/api";
+import { formatDate } from "@/lib/copy";
+import { goalStatus } from "@/lib/goal";
 import { activeCasesWithFailures } from "@/lib/inbox";
+import { nextCheck, todayItems, type Priority } from "@/lib/today";
 import type { Case, Pass } from "@/lib/types";
 
-type Data = { active: Case[]; all: Case[]; passes: Pass[]; loans: LoanView[]; name: string | null; today: string; week: WeeklyBriefing | null; partial: boolean };
+type Data = { active: Case[]; all: Case[]; passes: Pass[]; loans: LoanView[]; refunds: RefundCheck[]; goals: Goal[]; priorities: Priority[];
+  name: string | null; today: string; label: string; week: WeeklyBriefing | null; partial: boolean };
 
 // 한 가지 자료를 못 불러와도 홈 전체가 깨지지 않게, 자료마다 따로 받아요.
 // 중단(AbortError)만 그대로 올리고, 나머지 오류는 기본값으로 바꾼 뒤 partial 로 알려요.
@@ -27,17 +28,12 @@ function part<T>(job: Promise<T>, fallback: T, onFail: (e: unknown) => void): Pr
   });
 }
 
-// 오늘의 브리핑 한 줄. 알릴 일이 0개일 때 "0개만 골랐고"처럼 어색하게 나오지 않게 경우를 나눠요.
-function briefLine(action: number, silent: number) {
-  if (!action && !silent) return <>지금은 알릴 일이 없어요.<br />새 소식이 오면 먼저 살펴볼게요.</>;
-  if (!action) return <>지금은 알릴 일이 없어요.<br />{silent}개는 조용히 지켜보고 있어요.</>;
-  if (!silent) return <>꼭 알려 드릴 일 {action}개를<br />골라 두었어요.</>;
-  return <>알릴 일 {action}개만 골랐고,<br />{silent}개는 조용히 지켜봤어요.</>;
-}
-
 export default function Home() {
   const [data, setData] = useState<Data | null>(null);
   const [error, setError] = useState("");
+  const [more, setMore] = useState(false);
+  const [week, setWeek] = useState(false);
+  const [looking, setLooking] = useState(false);
   useEffect(() => {
     const abort = new AbortController();
     const signal = abort.signal;
@@ -47,99 +43,90 @@ export default function Home() {
       part(api.records(signal).then(records => activeCasesWithFailures(records, id => getCase(id, signal), id => api.drafts(id, signal))),
         { cases: [], failed: 0 }, fail),
       part(v15.cases(signal), [] as Case[], fail), part(api.passes(signal), null as Pass[] | null, fail), part(v15.loans(signal), null as LoanView[] | null, fail),
+      part(wave.refundChecks(signal).then(r => r.checks), [] as RefundCheck[], fail),
+      part(wave.goals(signal), [] as Goal[], fail),
+      request<Priority[]>("/api/priorities", { signal }).catch(() => [] as Priority[]),
       v15.profile(signal).catch(() => ({ display_name: null })),
       wave.weekly(signal).catch(() => null),
-    ]).then(([active, all, passes, loans, profile, week]) => {
+    ]).then(([active, all, passes, loans, refunds, goals, priorities, profile, week]) => {
       if (signal.aborted) return;
       // 이용권과 빌려준 돈을 둘 다 못 불러왔으면 보여 줄 게 없어서 전체 오류로 알려요.
       if (passes === null && loans === null) { setError(errorMessage(failures[0])); return; }
-      setData({ active: active.cases, all, passes: passes ?? [], loans: loans ?? [], name: profile.display_name, week,
+      const now = new Date();
+      setData({ active: active.cases, all, passes: passes ?? [], loans: loans ?? [], refunds, goals, priorities, name: profile.display_name, week,
         partial: failures.length > 0 || active.failed > 0,
-        today: new Date().toLocaleDateString("ko-KR", { timeZone: "Asia/Seoul", month: "long", day: "numeric", weekday: "long" }) });
+        today: now.toLocaleDateString("sv-SE", { timeZone: "Asia/Seoul" }),
+        label: now.toLocaleDateString("ko-KR", { timeZone: "Asia/Seoul", month: "long", day: "numeric", weekday: "long" }) });
+      setLooking(greeted());
     }).catch(e => { if (!signal.aborted) setError(errorMessage(e)); });
     return () => abort.abort();
   }, []);
 
-  if (error) return <ProductShell current="/"><div className="td-err" role="alert">{error}</div>
-    <button type="button" className="btn ghost mt-16" onClick={() => window.location.reload()}>다시 불러오기</button></ProductShell>;
+  if (error) return <ProductShell current="/"><State face="E14" title="약속을 불러오지 못했어요" alert
+    action={<button type="button" className="btn pri" onClick={() => window.location.reload()}>다시 불러오기</button>}>{error}</State></ProductShell>;
   if (!data) return <ProductShell current="/"><p className="sub mt-8" role="status">약속을 살펴보고 있어요.</p></ProductShell>;
 
-  const latest = data.all.filter(c => !data.all.some(o => o.supersedes_case_id === c.case_id));
-  const n = { action: data.active.filter(c => c.decision === "ACTION").length, hold: latest.filter(c => c.decision === "HOLD").length, silent: latest.filter(c => c.decision === "SILENT").length };
-  const loans = data.loans.filter(l => l.loan.status !== "completed" && l.loan.status !== "cancelled");
-  const soon = loans.map(l => ({ l, d: daysUntil(l.loan.due_on) })).filter(x => x.d != null && x.d <= 7 && x.d >= 0);
-  const todo = data.active.length + soon.length;
-  const closurePass = new Set(data.all.filter(c => c.classification?.notice_type === "closure").map(c => c.pass_id));
-  const holdPass = new Set(latest.filter(c => c.decision === "HOLD").map(c => c.pass_id));
-  const who = data.name ? `${data.name}님` : "오늘";
+  const empty = !data.passes.length && !data.loans.length;
+  if (empty && !looking) return <ProductShell current="/"><FirstVisit name={data.name} onLook={() => setLooking(true)} /></ProductShell>;
 
-  if (!data.passes.length && !data.loans.length) return <ProductShell current="/">
-    <div className="mt-8" style={{ display: "grid", placeItems: "center" }}><div style={{ width: 200 }}><Face k="E10" /></div></div>
-    <h2 className="h-xl mt-24">아직 챙길 약속이 없어요</h2>
-    <p className="p">결제한 이용권이나 빌려준 돈을 하나만 알려 주세요. 기한과 소식은 제가 지켜볼게요.</p>
-    <Link className="btn pri mt-20" href="/register">약속 등록하기</Link>
-  </ProductShell>;
+  const latest = data.all.filter(c => !data.all.some(o => o.supersedes_case_id === c.case_id));
+  const silent = latest.filter(c => c.decision === "SILENT").length;
+  const loans = data.loans.filter(l => l.loan.status !== "completed" && l.loan.status !== "cancelled");
+  const items = todayItems(data), [first, ...rest] = items;
+  const goals = data.goals.filter(g => g.status !== "completed" && g.status !== "cancelled");
+  const next = nextCheck({ loans, refunds: data.refunds, week: data.week?.deadlines ?? [], today: data.today });
+  const promises = data.passes.length + loans.length;
+  const days = data.week?.deadlines ?? [];
 
   return <ProductShell current="/">
-    <div className="stagger">
-      <div className="mt-8"><p className="sub">{data.today}</p>
-        <h2 className="h-xl" style={{ marginTop: 2 }}>{todo ? <>{who}, 확인할 일이<br /><span className="hl-forest">{todo}개</span> 있어요</> : <>{who}은 알릴 일이 없어요</>}</h2></div>
-      {data.partial && <div className="td-note mt-12" role="status">
-        <span>일부 소식을 불러오지 못했어요. 보이는 내용은 그대로 확인할 수 있어요.</span>
-        <button type="button" className="btn xs ghost" onClick={() => window.location.reload()}>다시 불러오기</button></div>}
-      <Link className="askbar mt-16" href="/agent"><span className="av"><Face k="E06" /></span><span className="q"><b>{BRAND_TO} 물어보기</b><small>“친구 B 언제 갚기로 했지?”</small></span><span className="go"><TdIcon name="mic" /></span></Link>
-      <FirstMeet name={data.name} onNamed={(name) => setData({ ...data, name })} />
-      <ProactiveVoiceCard />
-      <div className="brief mt-28">
-        <span className="bm bob" aria-hidden="true"><Face k={todo ? "E07" : "E11"} /></span>
-        <div className="bh"><span className="dotl" />오늘의 브리핑</div>
-        <h2>{briefLine(n.action, n.silent)}</h2>
-        <div className="cnt">
-          <Link href="/notifications"><b className="num">{n.action}</b><span>확인 필요</span></Link>
-          <Link href="/records?f=HOLD"><b className="num">{n.hold}</b><span>보류 중</span></Link>
-          <Link href="/records?f=SILENT"><b className="num">{n.silent}</b><span>조용히 지나감</span></Link>
-        </div>
-        <Link className="why" href="/records"><TdIcon name="help" />왜 이것만 골랐는지 보기</Link>
-      </div>
+    <p className="sub mt-8">{data.label}</p>
+    {data.partial && <div className="td-note mt-12" role="status">
+      <span>일부 소식을 불러오지 못했어요. 보이는 내용은 그대로 확인할 수 있어요.</span>
+      <button type="button" className="btn xs ghost" onClick={() => window.location.reload()}>다시 불러오기</button></div>}
 
-      {data.week && (data.week.deadlines.length > 0 || data.week.counts.refunds_in_progress > 0) && <div className="card tight mt-16">
-        <div className="row" style={{ gap: 6 }}><Chip tone="line">이번 주 {data.week.week_start.slice(5).replace("-", ".")}~{data.week.week_end.slice(5).replace("-", ".")}</Chip>
-          {data.week.counts.refunds_partial > 0 && <Chip tone="amber">일부만 받은 환불 {data.week.counts.refunds_partial}건</Chip>}</div>
-        {data.week.deadlines.slice(0, 3).map((d, i) => <p key={i} className="sub mt-8"><b>{d.date.slice(5).replace("-", ".")}</b> · {d.title}{deadlineOwner(data, d)}</p>)}
-        {data.week.counts.refunds_in_progress > 0 && <p className="sub mt-8">환불 기다리는 중 {data.week.counts.refunds_in_progress}건</p>}
-      </div>}
+    {first ? <>
+      <h2 className="h-xl">{data.name && items.length === 1 ? <>{data.name}님,<br />오늘은 이것만.</> : <>오늘 확인할 일 <span className="hl-coral">{items.length}개</span></>}</h2>
+      <TodayAction tone={first.tone} chip={first.chip} title={first.title} reason={first.reason} face={first.face}>
+        <Link className="btn pri" href={first.href}>{first.action}</Link>
+      </TodayAction>
+      {rest.length > 0 && <section className="mt-24" aria-label="다른 할 일">
+        <div className="band-h"><span>다른 할 일 {rest.length}개</span><button type="button" className="link" aria-expanded={more} onClick={() => setMore(!more)}>{more ? "접기" : "펼치기"}</button></div>
+        {(more ? rest : rest.slice(0, 2)).map(x => <RowLink key={x.key} href={x.href} chip={x.chip} tone={x.tone} title={x.title} end={x.meta} />)}
+        {!more && rest.length > 2 && <p className="cap">외 {rest.length - 2}개도 그대로 챙기고 있어요.</p>}
+      </section>}
+    </> : <>
+      <h2 className="h-xl">{empty ? "아직 챙길 약속이 없어요." : "오늘은 별일 없어요."}</h2>
+      <p className="p dim">{empty ? "이용권이나 빌려준 돈을 하나만 알려 주세요. 기한과 소식은 제가 지켜볼게요." : "떼돈이 챙기고 있어요. 새 소식이 오면 먼저 살펴볼게요."}</p>
+      <div style={{ width: 148, margin: "28px auto 8px" }}><Face k={empty ? "E10" : "E11"} /></div>
+    </>}
 
-      <Priorities />
-      <ActiveGoals />
-      <SecT title="지금 확인할 일" />
-      <div className="stack">
-        {data.active.map(c => <Link key={c.case_id} className={`card press ${c.decision === "HOLD" ? "amber" : ""}`} href={`/cases/${encodeURIComponent(c.case_id)}`}>
-          <div className="row" style={{ gap: 8 }}>{c.decision === "HOLD" ? <Chip tone="amber">확인 필요</Chip> : c.classification?.notice_type === "closure" ? <Chip tone="coral">운영 종료</Chip> : <Chip tone="forest">요청서 준비됨</Chip>}<Chip tone="line">{new Date(c.created_at).toLocaleDateString("ko-KR", { timeZone: "Asia/Seoul", month: "numeric", day: "numeric" })} 확인</Chip></div>
-          <h3 className="h-md mt-12">{c.summary}</h3>
-          <span className="btn xs sec mt-12" style={{ display: "inline-flex" }}>{c.decision === "HOLD" ? "확인할 자료 보기" : "요청서 검토하기"}<TdIcon name="right" /></span>
-        </Link>)}
-        {soon.map(({ l, d }) => <Link key={l.loan.loan_id} className="card press with-peek" href={`/loans/${encodeURIComponent(l.loan.loan_id)}`}>
-          <Peek k="E04" pos="r-mid" />
-          <div className="row" style={{ gap: 8 }}><Chip tone="coral">{dLabel(d)}</Chip><Chip tone="line">빌려준 돈</Chip></div>
-          <h3 className="h-md mt-12">{l.loan.counterparty_ref} 상환일이<br />{l.loan.due_on?.replaceAll("-", ".")}이에요</h3>
-          <p className="sub">남은 금액 {l.balance?.toLocaleString("ko-KR") ?? "미확인"}원</p>
-        </Link>)}
-        {!todo && <p className="td-empty">새 소식이 오면 먼저 알려 드릴게요. 확인이 끝난 약속은 처리 기록에 남아요.</p>}
-      </div>
-      <Link className="btn ghost mt-16" href="/notices"><TdIcon name="paste" />받은 소식 확인하기</Link>
+    {promises > 0 && <Band title="챙기는 중" more="전체 보기" href="/passes">
+      <RowLink href="/passes" title="내 약속" end={`${promises}건`} />
+      {goals.length > 0 && <RowLink href={goals.length === 1 ? `/goals/${encodeURIComponent(goals[0].goal_id)}` : "/agent#goals"} title="떼돈이 맡은 일" end={`${goals.length}건${goals.length === 1 ? ` · ${goalStatus(goals[0].status).label}` : ""}`} />}
+      {next && <RowLink onClick={() => setWeek(true)} title="다음 확인" sub={next.what} end={formatDate(next.date)} />}
+      {silent > 0 && <RowLink href="/records?f=SILENT" title="조용히 지나간 소식" sub="왜 알리지 않았는지 볼 수 있어요" end={`${silent}건`} />}
+    </Band>}
 
-      <SecT title="내 약속" more="전체" href="/passes" />
-      <div className="hs">
-        {data.passes.map(p => <PassCard key={p.pass_id} p={p} alert={closurePass.has(p.pass_id) ? "closure" : holdPass.has(p.pass_id) ? "hold" : undefined} />)}
-        {loans.map(l => <LoanCard key={l.loan.loan_id} v={l} />)}
-      </div>
-      <div className="qt mt-16">
-        <Link href="/passes"><b className="num">{data.passes.length}</b><span>이용권</span></Link>
-        <Link href="/passes"><b className="num">{loans.length}</b><span>빌려준 돈</span></Link>
-        <Link href="/passes"><b className="num">{data.loans.length - loans.length}</b><span>완료</span></Link>
-      </div>
-      <Link className="agent-strip mt-16" href="/memory"><TdIcon name="spark" /><span><b>기억하는 것 보기</b>거절한 추천은 7일 동안 다시 권하지 않아요</span><TdIcon name="right" /></Link>
+    {empty ? <Link className="btn pri" href="/register">약속 등록하기</Link>
+      : !first && <button type="button" className="btn sec" onClick={() => setWeek(true)}>이번 주 일정 보기</button>}
+    <FirstMeet name={data.name} onNamed={(name) => setData({ ...data, name })} />
+    <ProactiveVoiceCard />
+    <div className="mt-16">
+      {!empty && <RowLink href="/register" title="약속 등록하기" sub="이용권 · 빌려준 돈" />}
+      <RowLink href="/notices/new" title="받은 소식 넣기" sub="가게 문자나 공지를 넣으면 내 약속과 대조해요" />
     </div>
+
+    <div className="sj"><Sheet open={week} title="이번 주 일정" onClose={() => setWeek(false)}
+      footer={<Link className="sj-btn sj-btn--outline sj-btn--block" href="/refunds">환불 달력 보기</Link>}>
+      <div className="td">
+        {data.week && <p className="sub">{formatDate(data.week.week_start)} ~ {formatDate(data.week.week_end)}</p>}
+        {days.length ? days.map((d, i) => <div className="kv" key={i}><span className="k" style={{ flex: 1 }}>{d.title}{deadlineOwner(data, d)}</span><span className="v num">{formatDate(d.date)}</span></div>)
+          : <p className="p mt-12">이번 주에는 정해진 날짜가 없어요.</p>}
+        {next && !days.some(d => d.date.slice(0, 10) === next.date) && <div className="kv"><span className="k" style={{ flex: 1 }}>그다음 · {next.what}</span><span className="v num">{formatDate(next.date)}</span></div>}
+        {!!data.week?.counts.refunds_in_progress && <div className="kv"><span className="k">환불 기다리는 중</span><span className="v num">{data.week.counts.refunds_in_progress}건</span></div>}
+        {!!data.week?.counts.refunds_partial && <div className="kv"><span className="k">일부만 받은 환불</span><span className="v num">{data.week.counts.refunds_partial}건</span></div>}
+      </div>
+    </Sheet></div>
   </ProductShell>;
 }
 

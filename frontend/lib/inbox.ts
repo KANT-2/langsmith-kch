@@ -45,7 +45,7 @@ export async function activeCases(records: Log[], read: (id: string) => Promise<
 const labels: Record<Log["kind"], string> = {
   notice_received: "소식을 받았어요", approved: "요청서를 승인했어요", rejected: "요청서를 거절했어요",
   edited: "새 버전으로 저장했어요", invalidated: "이전 요청서는 더 이상 사용할 수 없어요",
-  draft_ready: "요청서를 준비했어요", mock_sent: "모의 발송함에 저장했어요", decided: "확인을 마쳤어요",
+  draft_ready: "요청서를 준비했어요", mock_sent: "모의 보낸 편지함에 저장했어요", decided: "확인을 마쳤어요",
 };
 // 서버가 남긴 판단 기록 중 개발용 표현(모델 키, 검색 상위 8, Personal 등)을 사용자 말로 바꿔요.
 // 원문은 recordDetail 로 따로 남겨, 처리 기록의 "자세한 기록"에서 볼 수 있어요 (심사 증빙용).
@@ -59,6 +59,9 @@ const FRIENDLY: [RegExp, (m: RegExpMatchArray) => string][] = [
   [/^\[차용 설명\]/, () => "빌려준 돈 판단 이유를 정리했어요"],
   [/^공지 분류:/, () => "받은 소식의 종류를 확인했어요"],
   // "H9 환불 확인: 일부만 받았어요 → 300,000원 받음, …" → 코드(H9)만 떼고 서버 문장·금액은 그대로
+  [/^H9 환불 예정일\((\d{4})-(\d{2})-(\d{2})\) 경과/, m => `환불 예정일(${+m[2]}월 ${+m[3]}일)이 지나 받았는지 여쭤봤어요`],
+  [/^H9 환불 예정일 기록:\s*(\d{4})-(\d{2})-(\d{2})(.*)$/, m => `환불 예정일을 ${+m[2]}월 ${+m[3]}일로 적었어요${m[4]}`],
+  [/^H9\s+(.*)$/, m => m[1].startsWith("환불 확인:") ? `환불 확인 · ${m[1].slice(6).trim().replace(/\s*→\s*/g, " · ")}` : m[1]],
   [/^H9 환불 확인:\s*(.*)$/, m => `환불 확인 · ${m[1].replace(/\s*→\s*/g, " · ")}`],
 ];
 const CODE = /^\s*(\[차용(\s+(ACTION|HOLD|SILENT))?\]|(ACTION|HOLD|SILENT):)\s*/;

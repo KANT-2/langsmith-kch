@@ -2,6 +2,7 @@
 // 업체 위치·전화 찾기 — 카카오 로컬 장소 검색(GET /api/public-data/local/search).
 // 누를 때만 실시간으로 찾고, 결과는 이 화면에만 보여 줘요. 이용권·기억·판단 근거에 저장하지 않아요(카카오 운영정책).
 import { useEffect, useRef, useState } from "react";
+import { Fold } from "@/components/td/flow";
 import { Guard } from "@/components/td/ui";
 import { ApiError, wave } from "@/lib/api";
 import { kakaoMapSearch, placeErrorText, placeLink, placeQuery, telLink, type Place } from "@/lib/places";
@@ -26,9 +27,8 @@ export function PlaceFinder({ name, branch }: { name: string; branch?: string | 
     } finally { if (!ac.signal.aborted) setBusy(false); }
   }
 
-  return <section className="card mt-16" aria-label="업체 위치·전화 찾기">
-    <b style={{ fontSize: 15 }}>업체 위치·전화 찾기</b>
-    <p className="cap mt-8">‘{query}’로 카카오맵에서 찾아요. 찾은 내용은 저장하지 않아요.</p>
+  return <Fold title="업체 위치·전화 찾기">
+    <p className="cap">‘{query}’로 카카오맵에서 찾아요. 찾은 내용은 저장하지 않아요.</p>
     <div aria-live="polite">
       {error && <p className="cap mt-12" role="alert">{error}</p>}
       {places?.length === 0 && <p className="cap mt-12">검색된 곳이 없어요. 이용권에 적은 업체 이름과 지점을 확인해 주세요.</p>}
@@ -51,5 +51,5 @@ export function PlaceFinder({ name, branch }: { name: string; branch?: string | 
       <button type="button" className="btn sec sm" disabled={busy} onClick={search}>{busy ? "찾고 있어요…" : places || error ? "다시 찾기" : "업체 찾기"}</button>
       {(error || places) && <a className="btn ghost sm" href={kakaoMapSearch(query)} target="_blank" rel="noopener noreferrer">카카오맵 열기</a>}
     </div>
-  </section>;
+  </Fold>;
 }

@@ -1,20 +1,24 @@
-// A2-1 약속 등록 방법 고르기 (v1.5). 이용권 직접 입력(POST /api/passes), 사진·문서 인식(intake → 확인 후 저장),
-// 빌려준 돈 직접 입력, 공지 붙여넣기는 서버와 연결돼 있어요. 말로 등록(V1)은 아직 화면을 붙이지 않았어요.
+// 약속 등록: 종류 → 사진/직접. 이용권 직접 입력(POST /api/passes), 사진·문서 인식(intake → 확인 후 저장),
+// 빌려준 돈, 받은 소식은 서버와 연결돼 있어요. 말로 등록(V1)은 아직 화면을 붙이지 않았어요.
 import Link from "next/link";
 import { ProductShell } from "@/components/product-shell";
+import { Band, Lead, RowLink } from "@/components/td/flow";
 import { TdIcon } from "@/components/td/icon";
-import { Chip, Hdr } from "@/components/td/ui";
+import { Chip } from "@/components/td/ui";
 
 export default function Register() {
   return <ProductShell current="/passes" back="/passes" title="약속 등록">
-    <Hdr face="E06" eyebrow="약속 등록" title="어떤 자료가 있어요?" sub="종류는 제가 알아서 나눌게요." sm />
-    <div className="mt-16">
-      <Link className="choice" href="/register/upload"><span className="em"><TdIcon name="camera" /></span><span><b>사진·문서로 이용권 등록</b><span>계약서 · 영수증 · 결제 문자 캡처 (JPG·PNG·WEBP·PDF)</span></span></Link>
-      <Link className="choice" href="/register/pass"><span className="em"><TdIcon name="ticket" /></span><span><b>이용권 직접 입력</b><span>업체 · 상품 · 결제 방식</span></span></Link>
-      <Link className="choice" href="/loans/new"><span className="em"><TdIcon name="edit" /></span><span><b>빌려준 돈 직접 입력</b><span>누구에게 · 얼마 · 언제까지</span></span></Link>
-      <Link className="choice" href="/notices/new"><span className="em"><TdIcon name="paste" /></span><span><b>받은 공지 붙여 넣기</b><span>등록된 이용권과 대조해요</span></span></Link>
-      <div className="choice" aria-disabled="true" style={{ opacity: 0.55 }}><span className="em"><TdIcon name="mic" /></span><span><b>말로 등록 <Chip tone="amber" sm>준비 중</Chip></b><span>“헬스장 3개월권 등록해 줘”</span></span></div>
-    </div>
-    <p className="cap mt-16">사진은 읽은 값만 초안으로 보여 드리고, 직접 확인한 뒤에 저장해요. 원본 파일은 서버에 남기지 않아요.</p>
+    <Lead face="E04" title={<>계약서 한 장이면<br />시작할 수 있어요.</>}>등록하면 기한과 소식을 떼돈이 챙겨요.</Lead>
+    <h2 className="lbl-s">이용권 · 회원권</h2>
+    <Link className="btn pri" href="/register/upload"><TdIcon name="camera" />사진 찍기 · 파일 선택</Link>
+    <Link className="btn sec mt-8" href="/register/pass">직접 입력하기</Link>
+    <p className="help mt-8">계약서, 영수증, 결제 문자 캡처를 읽을 수 있어요. 원본 파일은 서버에 남기지 않아요.</p>
+    <h2 className="lbl-s">다른 약속</h2>
+    <RowLink href="/loans/new" title="빌려준 돈" sub="누구에게, 얼마를, 언제까지" />
+    <RowLink href="/notices/new" title="가게에서 받은 소식" sub="등록한 이용권과 대조해요" />
+    <Band label="아직 결제 전">
+      <RowLink href="/register/pass?before=1" title="아직 결제 전이에요" sub="계약하기 전에 가게에 물어볼 질문을 챙겨 드려요" />
+    </Band>
+    <div className="rowlink" aria-disabled="true"><span className="t"><b className="dim">말로 등록하기</b><span>“헬스장 3개월권 등록해 줘”</span></span><Chip tone="amber">준비 중</Chip></div>
   </ProductShell>;
 }

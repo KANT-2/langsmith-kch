@@ -353,6 +353,8 @@ def impact(
         if k in new_by
     ]
 
+    # 만료일이 없는 이용권(None)도 미리보기가 돼야 한다
+    old_expires = p.contract.expires_on.isoformat() if p.contract.expires_on else None
     goals = []
     for g in lc.list_goals(store):
         if g.get("pass_id") != pass_id or g["status"] in ("completed", "cancelled"):
@@ -363,12 +365,10 @@ def impact(
                 "goal_id": g["goal_id"],
                 "status": g["status"],
                 "next_check_on": next_check,
-                "affected": bool(
-                    next_check and next_check == (p.contract.expires_on or "").isoformat()
-                ),
+                "affected": bool(next_check and next_check == old_expires),
                 "note": (
                     "다음 확인일이 옛 만료일과 같아 새 날짜로 다시 계산해야 해요"
-                    if next_check and next_check == (p.contract.expires_on or "").isoformat()
+                    if next_check and next_check == old_expires
                     else "다음 확인일은 환불 예정일 등 다른 날짜 기준이라 그대로예요"
                 ),
             }

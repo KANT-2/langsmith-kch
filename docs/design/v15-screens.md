@@ -1,5 +1,7 @@
 # v1.5 화면 이식 현황 (브랜치 `design/v15-soft-forest`, 제출본과 별개)
 
+> 2026-12-22 개편으로 메뉴와 화면 구성이 바뀌었어요. 최신 자리는 [UX_MAPPING_1222.md](UX_MAPPING_1222.md)를 보세요. 아래는 그 전 이식 기록이에요.
+
 떼돈 v1.5 스튜디오 프로토타입(PM 반영본 HTML, 80개 화면)의 앱 화면을 Next.js로 옮긴 현황입니다.
 화면 CSS는 `frontend/styles/v15-app.css`(`.td` 범위), 조각은 `frontend/components/td/`, 캐릭터 24종은 `frontend/public/characters/`.
 앱 이름은 `frontend/lib/brand.ts` 한곳에서 바꿉니다(지금 "떼돈").

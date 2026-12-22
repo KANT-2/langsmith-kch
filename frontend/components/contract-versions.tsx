@@ -1,7 +1,9 @@
 "use client";
 // 01-07 계약 버전 비교 — 버전이 2개 이상일 때만 최신 두 버전의 바뀐 필드·조항을 보여 준다.
 import { useEffect, useState } from "react";
+import { Fold } from "@/components/td/flow";
 import { p0b } from "@/lib/api";
+import { Dropdown } from "@/components/ui";
 
 type Ver = { version: number; saved_at?: string | null; product_name?: string | null; price?: number | null };
 type Diff = { field_changes?: { field: string; before: unknown; after: unknown }[]; clauses?: { added: unknown[]; removed: unknown[]; changed: unknown[]; unchanged: number; unpaired_note: string }; identical?: boolean };
@@ -30,12 +32,12 @@ export function ContractVersions({ passId }: { passId: string }) {
     return () => ac.abort();
   }, [passId, from, to]);
   if (versions.length < 2) return null;
-  return <section className="card tight mt-12" aria-label="계약 버전 비교">
-    <h3 style={{ fontSize: 15 }}>계약 버전 비교 · 지금 v{versions[versions.length - 1].version}</h3>
-    <div className="row mt-8" style={{ gap: 8 }}>
-      <label className="cap">이전 <select className="inp" aria-label="이전 버전" value={from ?? ""} onChange={(e) => setFrom(Number(e.target.value))}>{versions.map((v) => <option key={v.version} value={v.version}>v{v.version}</option>)}</select></label>
-      <label className="cap">이후 <select className="inp" aria-label="이후 버전" value={to ?? ""} onChange={(e) => setTo(Number(e.target.value))}>{versions.map((v) => <option key={v.version} value={v.version}>v{v.version}</option>)}</select></label>
+  return <Fold title="계약이 바뀐 내용" sub={`지금 ${versions[versions.length - 1].version}번째 판`}>
+    <div className="sj td-dd btn-row mt-8">
+      <Dropdown label="이전 판" value={String(from ?? "")} onChange={(v) => setFrom(Number(v))} options={versions.map((v) => ({ value: String(v.version), label: `${v.version}번째 판`, description: v.saved_at ? new Date(v.saved_at).toLocaleDateString("ko-KR", { timeZone: "Asia/Seoul" }) : undefined }))} />
+      <Dropdown label="이후 판" value={String(to ?? "")} onChange={(v) => setTo(Number(v))} options={versions.map((v) => ({ value: String(v.version), label: `${v.version}번째 판`, description: v.saved_at ? new Date(v.saved_at).toLocaleDateString("ko-KR", { timeZone: "Asia/Seoul" }) : undefined }))} />
     </div>
+    {from != null && to != null && from >= to && <p className="help err" role="alert">이전 판은 이후 판보다 앞선 판이어야 해요.</p>}
     {diff && <div className="cap mt-8">
       {diff.identical ? <p>두 버전의 계약 내용은 같아요.</p> : <>
         {(diff.field_changes ?? []).map((c) => <p key={c.field}>{c.field}: {String(c.before ?? "없음")} → {String(c.after ?? "없음")}</p>)}
@@ -43,5 +45,5 @@ export function ContractVersions({ passId }: { passId: string }) {
         {diff.clauses && <p>{diff.clauses.unpaired_note}</p>}
       </>}
     </div>}
-  </section>;
+  </Fold>;
 }

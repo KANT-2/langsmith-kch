@@ -29,18 +29,18 @@ export function LoanRelation({ loanId }: { loanId: string }) {
       setMsg(`관계를 '${r.label ?? value}'로 저장했어요.`);
     } catch (e) { setFail(errorMessage(e)); } finally { setBusy(false); }
   }
-  return <section className="card tight mt-12" aria-label="차용 관계와 말투">
-    <h3 style={{ fontSize: 15 }}>이 사람과의 관계 · 말투</h3>
-    <p className="cap mt-8">{known ? `저장된 관계: ${REL.find((r) => r.value === rel)?.label ?? rel}` : "관계를 아직 몰라요. 추측하지 않고 기본 말투를 써요."}</p>
-    <div className="opts c4 mt-8" role="group" aria-label="차용 관계">
+  return <section aria-label="차용 관계와 말투">
+    <h3 className="lbl-s">어떤 사이인가요?</h3>
+    <p className="cap">{known ? `저장된 관계: ${REL.find((r) => r.value === rel)?.label ?? rel}` : "관계를 아직 몰라요. 추측하지 않고 기본 말투를 써요."}</p>
+    <div className="opts mt-8" role="group" aria-label="차용 관계">
       {REL.map((r) => <button key={r.value} type="button" className="opt" disabled={busy} aria-pressed={rel === r.value} onClick={() => pick(r.value)}>{r.label}</button>)}
     </div>
     {msg && <p className="cap mt-8" role="status">{msg}</p>}
     {fail && <div className="td-err mt-8" role="alert">{fail}</div>}
-    {preview && <div className="mt-8">
+    {preview && <div className="mt-16">
       <p className="cap">{preview.rule}</p>
       <p className="sub mt-4" style={{ fontWeight: 700 }}>{preview.draft_lines[0]}</p>
-      <p className="cap mt-4">{preview.note}</p>
+      <p className="cap mt-4">미리보기예요. 실제로 보내지 않아요.</p>
     </div>}
   </section>;
 }
