@@ -10,7 +10,7 @@ from app.graph.classify import classify_rules, closure_hint
 from app.graph.notice_graph import _seen
 from app.main import app
 from app.schemas import NoticeType
-from app.voice.assistant import _loans_reply
+from app.voice.assistant import _loans_reply, _money_reply
 from tests.test_deep_agents_main import RecordingModel, _ai
 from tests.test_flow import drafts, notice
 
@@ -141,5 +141,74 @@ def test_unknown_question_says_so_and_refund_question_reads_cases(client):
     weather = _ask(client, "오늘 날씨 어때?")
     assert weather["intent"] == "unknown" and weather["tool_calls"] == []
     assert "답할 수 없어요" in weather["reply"] and "이용권은" not in weather["reply"]
+    assert _ask(client, "안녕")["reply"].startswith("안녕하세요.")
     assert _ask(client, "환불 언제 와?")["intent"] == "cases"
     assert _ask(client, "지금 뭐 있어?")["intent"] == "overview"
+
+
+# --- U5 대화 되풀이와 금액 질문 (여름 점검 12/22) ---
+
+
+def _follow(question: str, *turns: tuple[str, str]) -> str:
+    """화면(frontend/lib/voice-agent.ts contextual)이 보내는 모양 그대로."""
+    before = "\n".join(f"이전 질문: {me} / 답: {reply}" for me, reply in turns)
+    return f"{before}\n지금 질문: {question}"
+
+
+def test_amount_question_answers_both_amounts_without_a_promise(client):
+    question = "센터가 문 닫는다는데 얼마 돌려받아?"
+    before = _ask(client, question)
+    assert before["intent"] == "money"
+    assert "1,920,000원" in before["reply"] and "1,600,000원" in before["reply"]
+    assert "다음 결제일은 2026-12-25" in before["reply"]
+    assert "센터 공지를 넣어" in before["reply"] and "달라져요" in before["reply"]
+    sentences = [s for s in before["reply"].split(". ") if s]
+    assert len(sentences) == len(set(sentences))  # 같은 문장을 되풀이하지 않는다
+
+    case = notice(client)["case"]
+    after = _ask(client, question)
+    assert [a["pass_id"] for a in after["data"]["amounts"]] == [case["pass_id"]]
+    assert after["data"]["amounts"][0]["unused_value"] == case["money"]["unused_value"]
+    assert "센터 공지를 넣어" not in after["reply"]
+    assert client.get("/api/outbox").json() == []
+
+
+def test_same_named_passes_are_said_once(client):
+    reply = _ask(client, "내 이용권 남은 횟수 알려줘")["reply"]
+    assert reply.count("A필라테스 연남점") == 1 and "32회, 32회, 0회, 기록 없음" in reply
+
+
+def test_unknown_amount_is_not_made_up():
+    row = {"label": "가상 센터", "paid_by": "", "settled": False, "basis": ""}
+    row |= {"unused_value": None, "remaining_installment_principal": None}
+    reply = _money_reply([row], "얼마야?", prepared=False)
+    assert "계산하지 않았어요" in reply and "원이에요" not in reply
+
+
+def test_follow_up_reads_only_the_current_question(client):
+    alarm = ("새 알림 있어?", "지금은 알림이 없어요.")
+    assert _ask(client, _follow("내 이용권 알려줘", alarm))["intent"] == "passes"
+    assert _ask(client, _follow("오늘 날씨 어때?", alarm))["intent"] == "unknown"
+    # 앞에서 막힌 말이 뒤 질문까지 막지 않는다. 지금 막힐 말은 그대로 막는다
+    blocked = ("카톡 보내줘", "외부로 나가는 메시지 발송은 제가 바로 실행하지 않아요.")
+    assert _ask(client, _follow("내 이용권 알려줘", blocked))["blocked"] is None
+    assert _ask(client, _follow("50만원 송금해줘", alarm))["intent"] == "blocked_payment"
+
+
+def test_follow_up_keeps_the_person_but_never_an_action(client):
+    _loan(client, "lender", "친구 B", 300_000)
+    _loan(client, "borrower", "친구 C", 50_000)
+    turn = ("친구 B 언제 갚기로 했지?", "친구 B에게 받을 돈은 300,000원이에요.")
+    out = _ask(client, _follow("그럼 지금 얼마 남았어?", turn))
+    assert out["intent"] == "loans"
+    assert "친구 B" in out["reply"] and "친구 C" not in out["reply"]
+    # '승인해줘' 다음의 짧은 말이 승인으로 이어지지 않는다
+    out = _ask(client, _follow("그럼 그렇게", ("요청서 승인해줘", "확인 카드를 봐 주세요.")))
+    assert out["intent"] == "unknown" and out["pending_confirmation"] is None
+
+
+def test_confirmation_card_shows_only_the_current_request(client):
+    turn = ("새 알림 있어?", "지금은 알림이 없어요.")
+    card = _ask(client, _follow("이용권 사용 1회 기록해줘", turn))["pending_confirmation"]
+    assert card["details"]["message"] == "이용권 사용 1회 기록해줘"
+    assert "이전 질문" not in card["summary"]
