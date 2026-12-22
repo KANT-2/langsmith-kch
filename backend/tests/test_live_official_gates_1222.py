@@ -100,3 +100,30 @@ def test_long_notice_keeps_default_budget_capacity_with_short_prompt():
     long = Spy(candidate(excerpt="폐업"))
     personal_classifier.classify_message("폐업" + "가" * 5998, long, budget=ExecutionBudget())
     assert seen == [personal_classifier.SYSTEM_PROMPT, personal_classifier.SHORT_SYSTEM_PROMPT]
+
+
+def test_output_cut_at_ceiling_is_retried_once_then_uncertain():
+    from test_personal_checklist import candidate
+
+    class LengthFinishReasonError(Exception):
+        pass
+
+    class CutThenOk:
+        def __init__(self, cuts):
+            self.cuts, self.calls = cuts, 0
+
+        def with_structured_output(self, *_a, **_k):
+            return self
+
+        def invoke(self, *_a, **_k):
+            self.calls += 1
+            if self.calls <= self.cuts:
+                raise LengthFinishReasonError("length")
+            return candidate(category="closure", excerpt="폐업")
+
+    once = CutThenOk(1)
+    got = personal_classifier.classify_with_retry("폐업합니다", once)
+    assert once.calls == 2 and got.category == "closure"
+    always = CutThenOk(5)
+    got = personal_classifier.classify_with_retry("폐업합니다", always)
+    assert always.calls == 2 and got.category == "uncertain"
