@@ -167,28 +167,33 @@ def transfer_review(store, pass_id: str, *, as_of: date | None = None) -> dict[s
         )
     deadline_rows = deadline_mod.compute_deadlines(store, p, as_of=today)
     transfer_deadline = next((d for d in deadline_rows if d["kind"] == "transfer_apply"), None)
+    if not canonical["transferability"]["basis"]:
+        transfer_deadline = None
     remaining_block = canonical.get("remaining") or {}
+    decision = canonical["transferability"]
+    proof = next(iter(decision["basis"]), {})
     remaining = remaining_block.get("remaining_sessions")
     expires_on = remaining_block.get("expires_on")
 
     checklist = [
         {
             "id": "contract_allows",
-            "question": "계약서에 양도·승계를 허용하거나 사업자 동의를 받으면 가능하다고"
-            " 적혀 있나요?",
-            "answer_from_record": bool(transfer_clauses),
-            "evidence": transfer_clauses[0]["quote"] if transfer_clauses else None,
-            "clause_id": transfer_clauses[0]["clause_id"] if transfer_clauses else None,
+            "question": "계약서에 개인 간 양도를 허용한다고 적혀 있나요?",
+            "answer_from_record": decision["permission"],
+            "evidence": proof.get("text"),
+            "clause_id": proof.get("clause_id"),
             "note": (
-                "계약서 양도 조항을 찾았어요"
-                if transfer_clauses
-                else "계약서에서 양도 조항을 찾지 못했어요 — 사업자에게 서면으로 확인이 필요해요"
+                decision["label"]
+                if proof
+                else "개인 간 양도 조항을 찾지 못했어요 — 사업자에게 서면으로 확인이 필요해요"
             ),
         },
         {
             "id": "remaining",
             "question": "남은 횟수와 만료일이 있는지 확인했나요?",
-            "answer_from_record": remaining is not None,
+            "answer_from_record": remaining > 0 and remaining_block["days_left"] >= 0
+            if remaining is not None and expires_on
+            else None,
             "evidence": f"남은 {remaining}회 · 만료일 " + (expires_on or "미확인")
             if remaining is not None
             else None,

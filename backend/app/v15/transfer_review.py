@@ -1,17 +1,4 @@
-"""H. 중고 이용권 양수 검토 (읽기 전용 안전 검토).
-
-중고로 남의 이용권을 넘겨받기 전에 확인할 것을 정리한다. **아무것도 실행하지 않는다**:
-양도·결제·송금·계약 변경 없음. 기존 OCR 조항 분석(contract_ops)·사업자 상태 조회(bizstatus)·
-표준약관 기준일 연결을 재사용한다.
-
-- 양도 가능 조건: 계약서의 양도 조항 + 표준약관 제4조 제6항(사업자 동의를 받아 양도)
-- 잔여 횟수·만료일: OCR/입력 값 그대로 계산 (모르면 None)
-- 양도 수수료: 계약서 문구에 있을 때만 찾는다 (없으면 '발견되지 않음', 0원으로 단정하지 않음)
-- 사업자 상태: 기존 조회기(가짜 명부 또는 국세청). 폐업·휴업이면 경고
-- 계약 승계 여부: 승계 조건 조항은 수집 자료에 없음 → 확인 필요로 둔다
-- 추가 확인 사항 목록
-- 시세 비교·가족 관리는 로드맵 (available=False 로 표시)
-"""
+"""이용권 양도·양수 사전 검토. 거래 실행 없이 선택적으로 검토 결과만 저장한다."""
 
 from __future__ import annotations
 
@@ -24,7 +11,8 @@ from app.bizstatus import get_provider as default_status_provider
 from app.bizstatus.lookup import BizStatus
 from app.bizstatus.lookup import normalize as normalize_biz_no
 from app.v15 import contract_ops as cops
-from app.v15.common import as_date, biz_digits, law_ref, now_kst
+from app.v15.common import as_date, biz_digits, now_kst
+from app.v15.transfer_guidance import guidance
 
 TRANSFER_REVIEW = "transfer_review"  # doc_id = review_id
 
@@ -34,8 +22,47 @@ _STATUS_LABEL = {
     BizStatus.CLOSED: "폐업",
     BizStatus.UNREGISTERED: "국세청에 없는 번호",
 }
-_FEE_WON = re.compile(r"수수료[^.\n]{0,20}?([0-9][0-9,]{2,})\s*원")
-_FEE_PCT = re.compile(r"수수료[^.\n]{0,20}?(\d{1,3}(?:\.\d+)?)\s*%")
+_BUSINESS = re.compile(
+    r"(영업|사업|시설|센터|업체)(장|자)?(을|를|의|이|가)?(포괄)?(양도|양수|승계|인수)|운영자변경|승계업체"
+)
+_DENY = re.compile(
+    r"(불가|금지|허용하지|할수없|할수는없|는불가|되지않|안[돼됨되]|못한|불허|인정하지)"
+)
+_ALLOW = re.compile(r"(양도|명의변경)(를|을|가|이|는)?(할수있|가능|허용|할수있습니다)")
+_FEE = re.compile(
+    r"(?:양도|명의변경)(?:시|의)?수수료(?:는|가|:|금액)?(?:이용료의|결제금액의|잔액의)?(\d+(?:,\d{3})*(?:\.\d+)?)(%|만(?:\d천)?원|천원|원)"
+)
+
+
+def _personal(clauses):
+    evidence = []
+    for row in clauses:
+        for line in re.split(r"(?<!\d)[.!?。\n;]", str(row.get("text") or "")):
+            compact = re.sub(r"\s+", "", line)
+            if not re.search("양도|명의변경", compact) or _BUSINESS.search(compact):
+                continue
+            # "환불 불가, 양도 가능"처럼 서로 다른 조항이 한 줄에 있을 수 있다.
+            parts = re.split(r"(?<!\d)[,，]", compact)
+            relevant = "".join(part for part in parts if re.search("양도|명의변경", part))
+            deny = bool(_DENY.search(relevant))
+            if re.search("동의없이|동의없이는|미동의|동의가없|승인없이|승인없이는", compact):
+                deny = False
+                compact = "조건" + compact
+            allow = bool(_ALLOW.search(compact)) and not re.search(
+                (
+                    "조건|이내|경우|한해|한하여|제한|아니|않|가족|직계|불가능|만가능|예외|타인에게만|[0-9]회|전까지"
+                ),
+                compact,
+            )
+            evidence.append(
+                {
+                    "clause_id": row.get("clause_id"),
+                    "text": line.strip(),
+                    "permission": False if deny else True if allow else None,
+                }
+            )
+    evidence.sort(key=lambda row: {False: 0, True: 1, None: 2}[row["permission"]])
+    return evidence
 
 
 class TransferError(Exception):
@@ -48,42 +75,45 @@ def _iso(dt: datetime | None = None) -> str:
     return (dt or now_kst()).isoformat()
 
 
-def _fee_from_clauses(analyzed: list[dict[str, Any]]) -> dict[str, Any]:
-    for c in analyzed:
-        if "transfer" not in c["categories"]:
+def _fee_from_clauses(evidence):
+    hits = []
+    for row in evidence:
+        compact = re.sub(r"\s+", "", row["text"])
+        if not re.search(r"(양도|명의변경)(시|의)?수수료", compact):
             continue
-        text = c["text_excerpt"]
-        pct = _FEE_PCT.search(text)
-        won = _FEE_WON.search(text)
-        if pct:
-            return {
-                "found": True,
-                "clause_id": c["clause_id"],
-                "type": "percent",
-                "percent": float(pct.group(1)),
-                "text": text,
-            }
-        if won:
-            digits = re.sub(r"\D", "", won.group(1))
-            return {
-                "found": True,
-                "clause_id": c["clause_id"],
-                "type": "amount",
-                "amount": int(digits),
-                "text": text,
-            }
-        if "수수료" in text:
-            return {
-                "found": True,
-                "clause_id": c["clause_id"],
-                "type": "mentioned",
-                "text": text,
-                "note": "수수료가 있다고만 적혀 있고 금액·비율은 확인되지 않았어요",
-            }
-    return {
-        "found": False,
-        "note": "계약서 문구에서 양도 수수료를 찾지 못했어요 (없다는 뜻은 아니에요)",
-    }
+        hit = {
+            "found": True,
+            "clause_id": row["clause_id"],
+            "text": row["text"],
+            "type": "mentioned",
+            "note": "수수료 금액과 부담할 사람을 센터에 확인해 주세요.",
+        }
+        matches = list(_FEE.finditer(compact))
+        if (
+            len(matches) == 1
+            and compact.count("수수료") == 1
+            and not re.search(r"\d+(?:원|만원|천원|%)", compact[matches[0].end() :])
+            and not re.search("면제|별도|또는|~|최대|최소|이상|이하", compact)
+        ):
+            value, unit = matches[0].groups()
+            number = value.replace(",", "")
+            if len(number) <= 12:
+                if unit == "%" and float(number) <= 100:
+                    hit.update(type="percent", percent=float(number))
+                elif unit != "%" and ("." not in number or unit in ("만원", "천원")):
+                    multiplier = 10000 if unit.startswith("만") else 1000 if unit == "천원" else 1
+                    extra = int(unit[1]) * 1000 if len(unit) == 4 else 0
+                    hit.update(type="amount", amount=round(float(number) * multiplier) + extra)
+        hits.append(hit)
+    if not hits:
+        return {"found": False, "note": "양도 수수료를 찾지 못했어요. 없다는 뜻은 아니에요."}
+    if len(hits) > 1:
+        return {
+            "found": True,
+            "type": "mentioned",
+            "note": "수수료 조항이 여러 개예요. 적용 금액을 확인해 주세요.",
+        }
+    return hits[0]
 
 
 def review(
@@ -91,6 +121,10 @@ def review(
     *,
     pass_id: str | None = None,
     payload: dict[str, Any] | None = None,
+    role: str = "buyer",
+    situation: str = "normal",
+    payment_made: bool | None = None,
+    listing_only: bool = False,
     seller_name: str | None = None,
     seller_is_contract_member: bool | None = None,
     business_consent_confirmed: bool | None = None,
@@ -120,6 +154,12 @@ def review(
     else:
         text = payload.get("text") or ""
         clauses = payload.get("clauses") or []
+        if (
+            not isinstance(text, str)
+            or not isinstance(clauses, list)
+            or any(not isinstance(c, dict) for c in clauses)
+        ):
+            raise TransferError(422, "invalid_contract", "계약 문구를 다시 확인해 주세요.")
         if not clauses and text:
             clauses = [
                 {"clause_id": f"c{i}", "title": "", "text": line}
@@ -128,65 +168,45 @@ def review(
             ]
         analyzed = cops.analyze_clauses(clauses)
         business_name = payload.get("business_name")
+        if not isinstance(payload.get("biz_reg_no") or "", str):
+            raise TransferError(422, "invalid_business", "사업자등록번호를 다시 확인해 주세요.")
         biz_no = biz_digits(payload.get("biz_reg_no"))
         total = payload.get("total_sessions")
         used = payload.get("used_sessions")
         expires_on = as_date(payload.get("expires_on"))
         price = payload.get("price")
         member_name = payload.get("member_name")
-        pass_id = payload.get("pass_id")
         source = "listing_input"
 
-    grouped = cops.clauses_by_category(analyzed)
-    has_transfer = bool(grouped["transfer"])
-    transfer_clause_texts = [
-        {"clause_id": c["clause_id"], "text": c["text_excerpt"]} for c in grouped["transfer"]
-    ]
-    prohibited = any(
-        flag["kind"] == "transfer_not_allowed" for c in grouped["transfer"] for flag in c["flags"]
-    )
-
-    # 양도 가능 조건
-    terms_ref = law_ref("yoga_pilates_terms", ["yoga_pilates_terms:art4-p6"], as_of=as_of_d)
-    if prohibited:
-        transferability = {
-            "status": "prohibited_by_clause",
-            "label": "계약서에 양도 불가 문구가 있어요",
-            "basis": transfer_clause_texts,
-            "requires_business_consent": True,
-            "note": (
-                "표준약관은 사업자 동의를 받아 양도할 수 있다고 정하지만, "
-                "계약서 문구가 더 불리할 수 있어 확인이 필요해요"
-            ),
-        }
-    elif business_consent_confirmed is True:
-        transferability = {
-            "status": "allowed_with_consent",
-            "label": "계약서 양도 조항·사업자 동의가 확인됐어요"
-            if has_transfer
-            else "사업자 동의가 확인됐어요 (계약서 양도 조항은 확인 필요)",
-            "basis": transfer_clause_texts,
-            "requires_business_consent": False,
-        }
-    elif has_transfer:
-        transferability = {
-            "status": "needs_business_consent",
-            "label": "양도 조항은 있지만 사업자 동의가 필요해요",
-            "basis": transfer_clause_texts,
-            "requires_business_consent": True,
-        }
-    else:
-        transferability = {
-            "status": "needs_confirmation",
-            "label": "계약서에 양도 조항이 없어 표준약관 기준(사업자 동의)으로 확인이 필요해요",
-            "basis": terms_ref.get("articles", []),
-            "requires_business_consent": True,
-        }
-
+    if any(x is not None and (type(x) is not int or x < 0) for x in (total, used, price)) or (
+        total is not None and used is not None and used > total
+    ):
+        raise TransferError(422, "invalid_usage", "총 횟수와 사용 횟수를 다시 확인해 주세요.")
+    personal = _personal(clauses)
+    permission = personal[0]["permission"] if personal else None
+    if permission is True and any(
+        row["permission"] is None
+        and re.search("한해|조건|가족|한정|제한|전까지|이내|횟수|1회", row["text"])
+        for row in personal
+    ):
+        permission = None
+    if listing_only:
+        permission = None
+        for item in personal:
+            item["permission"] = None
+        warnings.append("판매글은 계약서와 다를 수 있어요. 원계약서를 확인해 주세요.")
     # 잔여 횟수·만료일 (모르면 None)
     remaining_sessions = total - used if isinstance(total, int) and isinstance(used, int) else None
-    if remaining_sessions is not None and remaining_sessions < 0:
-        remaining_sessions = 0
+    if source == "listing_input" and payload.get("remaining_sessions") is not None:
+        count = payload["remaining_sessions"]
+        if (
+            type(count) is not int
+            or count < 0
+            or (total is not None and count > total)
+            or (remaining_sessions is not None and remaining_sessions != count)
+        ):
+            raise TransferError(422, "invalid_remaining", "남은 횟수를 다시 확인해 주세요.")
+        remaining_sessions = count
     days_left = (expires_on - as_of_d).days if expires_on else None
     remaining: dict[str, Any] = {
         "total_sessions": total,
@@ -207,7 +227,7 @@ def review(
         )
 
     # 양도 수수료
-    fee = _fee_from_clauses(analyzed)
+    fee = _fee_from_clauses(personal)
 
     # 사업자 상태
     biz_status: dict[str, Any]
@@ -239,9 +259,9 @@ def review(
                 "biz_reg_no": biz_no,
             }
             if biz_status["ok"] and status_val != BizStatus.ACTIVE.value:
-                warnings.append(
-                    f"사업자 상태가 '{label}'예요 — 양수 전에 사업자에게 직접 확인해 주세요"
-                )
+                if biz_status.get("source") == "fake":
+                    label = f"연습용 조회 · {label}"
+                warnings.append(f"사업자 상태가 '{label}'예요 — 센터에 확인해 주세요")
         except Exception as e:  # noqa: BLE001 — 조회 실패도 예외를 던지지 않고 기록
             biz_status = {
                 "ok": False,
@@ -251,34 +271,86 @@ def review(
                 "label": "사업자 상태를 조회하지 못했어요",
             }
 
-    # 계약 승계
-    succession = {
-        "status": "needs_confirmation",
-        "label": "계약 승계 가능 여부는 확인이 필요해요",
-        "basis_note": (
-            "회원권 승계 조건 조항은 수집한 근거 자료에 없어요. "
-            "계약서의 양도·승계 문구와 사업자 확인이 필요해요"
-        ),
-        "clause_basis": transfer_clause_texts,
+    if (
+        biz_status["ok"]
+        and biz_status.get("source") == "nts"
+        and biz_status["status"] == BizStatus.CLOSED.value
+    ):
+        situation = "closed"
+    if situation != "normal":
+        warnings.append(
+            {
+                "closed": "폐업한 센터예요. 추가 입금은 멈추고 공지와 입금 내역을 보관해 주세요.",
+                "refused": "명의 변경이 거절됐어요. 거절 답변과 거래 조건을 보관해 주세요.",
+                "business_transfer": "운영자 변경은 회원 간 양도와 달라요.",
+                "refund": "환불을 요청하기 전에 양도계약서와 결제 기록을 대조해 주세요.",
+            }[situation]
+        )
+    if payment_made is True and situation != "business_transfer":
+        warnings.append("이미 거래한 금액과 입금일을 확인하고 이체 내역을 보관해 주세요.")
+    if biz_status.get("source") == "fake":
+        biz_status["demo"] = True
+    if not remaining_sessions:
+        warnings.append(
+            "남은 횟수가 없어요." if remaining_sessions == 0 else "남은 횟수를 확인해 주세요."
+        )
+    if days_left is None:
+        warnings.append("만료일을 확인해 주세요.")
+    ready = (
+        permission is True
+        and business_consent_confirmed is True
+        and seller_is_contract_member is True
+        and situation == "normal"
+        and bool(remaining_sessions)
+        and days_left is not None
+        and days_left > 0
+        and biz_status.get("source") == "nts"
+        and biz_status["ok"]
+        and biz_status["status"] == BizStatus.ACTIVE.value
+    )
+    status, label = "needs_confirmation", "개인 간 양도가 가능한지 센터에 서면으로 확인해 주세요."
+    if permission is False:
+        status, label = "prohibited_by_clause", "계약서에 양도를 제한하는 문구가 있어요."
+    elif ready:
+        status, label = (
+            "allowed_with_consent",
+            "입력한 조건상 양도 가능성이 있어요. 명의 이전은 아직이에요.",
+        )
+    elif personal and business_consent_confirmed is not True and situation == "normal":
+        status, label = "needs_business_consent", "센터 동의와 개인 간 양도 조건을 확인해 주세요."
+    if situation != "normal":
+        label = {
+            "business_transfer": "기존 이용권을 어디에서 쓸 수 있는지 확인해 주세요.",
+            "refused": "명의 변경을 거절한 이유를 서면으로 받아 두세요.",
+            "closed": "폐업 공지와 명의 변경 기록을 먼저 챙겨 주세요.",
+            "refund": "환불을 신청할 사람과 받을 사람을 확인해 주세요.",
+        }[situation]
+        if permission is False:
+            warnings.append("원계약서에 양도 제한 문구도 있어요.")
+    elif permission is None and personal and not listing_only and status == "needs_confirmation":
+        label = "양도 조건을 모두 충족했는지 센터에 확인해 주세요."
+    transferability = {
+        "status": status,
+        "label": label,
+        "basis": personal,
+        "permission": permission,
+        "requires_business_consent": business_consent_confirmed is not True,
     }
-    if has_transfer and not prohibited and business_consent_confirmed is True:
-        succession = {
-            "status": "possible_with_consent",
-            "label": "양도 조항과 사업자 동의가 확인돼 승계가 가능할 수 있어요",
-            "basis_note": "최종 승계 여부는 사업자 확인이 필요해요",
-            "clause_basis": transfer_clause_texts,
-        }
+    succession = {
+        "status": "possible_with_consent" if ready else "needs_confirmation",
+        "label": label,
+        "basis_note": "최종 승계는 센터에서 명의 변경 기록을 확인해 주세요.",
+        "clause_basis": personal,
+    }
 
     if seller_is_contract_member is False:
         warnings.append("양도인이 계약 명의자와 달라요 — 명의 도용·재양도 위험을 확인해 주세요")
-    if seller_is_contract_member is None:
+    if seller_is_contract_member is None and situation != "business_transfer":
         warnings.append("양도인이 계약 명의자 본인인지 확인하지 않았어요")
     if days_left is not None and days_left < 0:
         warnings.append("이용권 유효기간이 이미 지났어요")
     if days_left is not None and 0 <= days_left <= 14:
-        warnings.append(
-            f"만료가 {days_left}일 남았어요 — 남은 기간에 다 쓸 수 있는지 확인해 주세요"
-        )
+        warnings.append(f"만료가 {days_left}일 남았어요 — 다 쓸 수 있을지 확인해 주세요")
 
     additional = [
         {
@@ -344,7 +416,11 @@ def review(
         "contract_succession": succession,
         "additional_checks": additional,
         "warnings": warnings,
-        "legal_basis": [terms_ref],
+        "role": role,
+        "situation": situation,
+        "listing_only": listing_only,
+        "payment_made": payment_made,
+        **guidance(role, situation, as_of_d, payment_made),
         "roadmap": {
             "market_price_comparison": {"available": False, "note": "시세 비교는 로드맵이에요"},
             "family_management": {

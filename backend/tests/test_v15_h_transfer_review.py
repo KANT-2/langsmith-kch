@@ -13,6 +13,13 @@ def ctx():
     passes = [
         user(
             "pass-a",
+            contract__clauses=[
+                {
+                    "clause_id": "personal",
+                    "title": "회원 양도",
+                    "text": "회원은 센터 동의를 받아 이용권을 양도할 수 있습니다.",
+                }
+            ],
             contract__expires_on="2027-03-31",
             business__biz_reg_no="000-00-00001",  # 가상 명부: 계속사업
         ),
@@ -28,7 +35,7 @@ def ctx():
         yield c, store
 
 
-def test_review_from_registered_pass_is_read_only_and_checks_consent(ctx):
+def test_review_from_registered_pass_is_read_only_and_checks_consent(ctx, monkeypatch):
     client, store = ctx
     before_outbox = len(client.get("/api/outbox").json())
     before_pass = client.get("/api/passes/pass-a").json()
@@ -83,7 +90,23 @@ def test_review_from_registered_pass_is_read_only_and_checks_consent(ctx):
     assert len(client.get("/api/outbox").json()) == before_outbox
     assert store.get_doc("transfer_review", out["review_id"]) is not None
 
-    # 동의 확인되면 가능 쪽으로 바뀐다
+    # 가상 명부는 허용 근거가 아니다. 정상 조회 형식도 네트워크 없이 대역으로 확인한다.
+    fake = client.post(
+        "/api/transfer-reviews",
+        json={
+            "pass_id": "pass-a",
+            "seller_is_contract_member": True,
+            "as_of": "2026-12-22",
+            "business_consent_confirmed": True,
+        },
+    ).json()
+    assert fake["transferability"]["status"] == "needs_confirmation"
+
+    class ActiveResponse:
+        def lookup(self, _number):
+            return {"source": "nts", "status": "active", "ok": True}
+
+    monkeypatch.setattr(client.app.state, "status_provider", ActiveResponse(), raising=False)
     ok = client.post(
         "/api/transfer-reviews",
         json={
@@ -164,3 +187,154 @@ def test_transfer_review_api_validation_list_and_get(ctx):
     got = client.get(f"/api/transfer-reviews/{created['review_id']}")
     assert got.status_code == 200 and got.json()["review_id"] == created["review_id"]
     assert client.get("/api/transfer-reviews/trv-nope").status_code == 404
+
+
+def check(client, text, **options):
+    payload = {
+        "text": text,
+        "total_sessions": 30,
+        "used_sessions": 10,
+        "expires_on": "2027-05-01",
+        "biz_reg_no": "000-00-00001",
+        **options.pop("fields", {}),
+    }
+    result = client.post(
+        "/api/transfer-reviews",
+        json={
+            "payload": payload,
+            "save": False,
+            "seller_is_contract_member": True,
+            "business_consent_confirmed": True,
+            "as_of": "2026-12-22",
+            **options,
+        },
+    )
+    assert result.status_code == 201, result.text
+    return result.json()
+
+
+@pytest.mark.parametrize(
+    ("text", "amount"),
+    [
+        ("양도 수수료 3만원", 30000),
+        ("양도 수수료 5천 원", 5000),
+        ("양도 수수료 2만 5천원", 25000),
+        ("명의 변경 수수료 35,000원", 35000),
+        ("양도 수수료 1.5만원", 15000),
+    ],
+)
+def test_fee(ctx, text, amount):
+    out = check(ctx[0], text)
+    assert out["transfer_fee"]["amount"] == amount
+    assert out["transferability"]["permission"] is None
+
+
+@pytest.mark.parametrize(
+    ("text", "permission"),
+    [
+        ("센터가 영업을 양도할 수 있습니다.", None),
+        ("이용권 양도 불가", False),
+        ("가족에 한해 양도 가능", None),
+        ("안내 " * 100 + "양도 금지", False),
+        ("양도 가능. 양도 금지.", False),
+        ("양도 신청 7일 전까지", None),
+    ],
+)
+def test_no_permission(ctx, text, permission):
+    out = check(ctx[0], text)
+    assert out["transferability"]["permission"] is permission
+    assert out["contract_succession"]["status"] == "needs_confirmation"
+
+
+@pytest.mark.parametrize(
+    "opts",
+    [
+        {"fields": {"expires_on": None}},
+        {"fields": {"used_sessions": None}},
+        {"fields": {"used_sessions": 30}},
+        {"fields": {"expires_on": "2025-12-22"}},
+        {"listing_only": True},
+        {"seller_is_contract_member": False},
+        {"fields": {"biz_reg_no": "000-00-00002"}},
+        {"business_consent_confirmed": False},
+    ],
+)
+def test_block(ctx, opts, monkeypatch):
+    class Lookup:
+        def lookup(self, number):
+            return {
+                "source": "nts",
+                "status": "closed" if number.endswith("2") else "active",
+                "ok": True,
+            }
+
+    monkeypatch.setattr(ctx[0].app.state, "status_provider", Lookup(), raising=False)
+    out = check(ctx[0], "회원권 양도 가능", **opts)
+    assert out["transferability"]["status"] != "allowed_with_consent"
+
+
+@pytest.mark.parametrize(
+    ("situation", "key"),
+    [
+        ("closed", "yoga_pilates_terms:art12-p1"),
+        ("refused", "civil:548"),
+        ("refund", "dispute_criteria_sports:art4-i2"),
+        ("business_transfer", "sports:27-1"),
+    ],
+)
+@pytest.mark.parametrize("role", ["buyer", "seller"])
+def test_incidents(ctx, role, situation, key):
+    c, store = ctx
+    out = check(c, "양도 가능", role=role, situation=situation)
+    assert out["contract_succession"]["status"] == "needs_confirmation"
+    assert key in [a["article_id"] for ref in out["legal_basis"] for a in ref["articles"]]
+    assert out["drafts"][0]["to"] == "센터"
+    if situation == "business_transfer":
+        assert len(out["drafts"]) == 1
+    else:
+        assert out["drafts"][1]["to"] == ("판매자" if role == "buyer" else "구매자")
+    assert store.get_doc("transfer_review", out["review_id"]) is None
+    assert not out["actions_performed"]
+
+
+def test_old_and_ambiguous(ctx):
+    out = check(ctx[0], "양도 수수료 3만원 또는 5만원", as_of="2024-01-01")
+    assert out["transfer_fee"]["type"] == "mentioned"
+    assert out["legal_basis"] == [] and not out["questions"]
+    assert not check(ctx[0], "양도 가능. 해지 수수료 10%")["transfer_fee"]["found"]
+    assert (
+        ctx[0]
+        .post("/api/transfer-reviews", json={"payload": {"total_sessions": 1, "used_sessions": 3}})
+        .status_code
+        == 422
+    )
+
+
+@pytest.mark.parametrize(("role", "phrase"), [("buyer", "이미 보낸"), ("seller", "이미 받은")])
+def test_paid(ctx, role, phrase):
+    out = check(ctx[0], "동의 없이 양도 금지", role=role, payment_made=True, situation="refused")
+    assert phrase in out["drafts"][1]["text"]
+    assert out["transferability"]["permission"] is None
+
+
+def test_partial_record(ctx):
+    out = check(
+        ctx[0],
+        "양도 가능",
+        fields={
+            "total_sessions": None,
+            "used_sessions": None,
+            "remaining_sessions": 12,
+            "biz_reg_no": None,
+        },
+    )
+    assert out["remaining"]["remaining_sessions"] == 12
+    assert out["remaining"]["total_sessions"] is None
+    assert out["transferability"]["status"] == "needs_confirmation"
+
+
+@pytest.mark.parametrize(
+    "clause", ["양도 가능. 가족에 한해 양도 가능.", "양도는 1회 한정. 양도 가능."]
+)
+def test_multiple_conditions(ctx, clause):
+    assert check(ctx[0], clause)["transferability"]["permission"] is None

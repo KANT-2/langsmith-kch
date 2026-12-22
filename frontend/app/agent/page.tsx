@@ -180,6 +180,7 @@ export default function Agent() {
     <TdIcon name={voice === "playing" ? "pause" : "volume"} /></button>;
   return <ProductShell current="/agent" title={BRAND_TO} action={listenBtn}>
     {!turns.length && <><Lead face="E04" title="무엇을 챙겨 드릴까요?">약속을 읽고 답해 드려요. 바꾸거나 보내는 건 항상 직접 정하세요.</Lead>
+      <RowLink href="/transfers" title="이용권을 넘기거나 넘겨받고 싶어요" sub="계약 조건을 살펴보고 물어볼 말을 준비해요" />
       <RowLink href="/passes" title="환불 끝까지 챙겨 줘" sub="약속을 고르고 맡기면 답변과 입금까지 챙겨요" />
       <ActiveGoals /></>}
     <div className="chat" ref={chat}>
@@ -196,6 +197,8 @@ export default function Agent() {
           <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21" /></svg>음성으로 말함</span>}{t.me}</div>
         <div className="botrow"><span className="av"><Face k={turnFace({ error: t.error, pending: !!t.reply?.pending_confirmation, speech: t.speech })} /></span><div className="msg bot">
           {!t.reply && !t.error && <span role="status">살펴보고 있어요…</span>}
+          {/(양도|양수|넘겨받|명의\s*변경|회원권.*넘기)/.test(t.me) && !/(영업|사업|운영자)/.test(t.me) &&
+            <RowLink href="/transfers" title="이용권 양도·양수 조건 확인하기" sub="어느 쪽인지부터 하나씩 물어볼게요" />}
           {t.error && <span role="alert">{t.error}</span>}
           {t.reply && <><div className="answer">{friendlyDates(t.reply.reply).split("\n").map((line, i) =>
               <div key={i} className={/^(근거|출처|다음 행동|기한|금액)\s*[:：]/.test(line) ? "fact" : undefined}>

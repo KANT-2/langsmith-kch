@@ -1,6 +1,7 @@
 "use client";
 // P0-02 놓친 권리·불리한 계약 조건 — GET /api/award/passes/{id}/contract-review · transfer-review(18, 읽기 전용).
 // 계약서 문장 → 왜 확인해야 하는지 → 비교한 기준 순서로 보여요. 권리가 있다고 단정하지 않아요.
+import Link from "next/link";
 import { useEffect, useState } from "react";
 import { EvidenceCard, Fold, Needs } from "@/components/td/flow";
 import { Chip, Kv } from "@/components/td/ui";
@@ -41,9 +42,10 @@ export function ContractReview({ passId }: { passId: string }) {
       {more.length > 0 && <><h3 className="lbl-s">더 확인하면 좋은 것</h3><Needs items={more.map(missingLabel)} /></>}
       <p className="cap mt-12">계약서와 기준을 나란히 보여 드릴 뿐이에요. 법적 판단이 아니에요.</p>
     </Fold>
-    {tr && <Fold title="다른 사람에게 넘길 수 있나요?" sub={tr.transfer_clause_found ? "계약서에 양도 조항이 있어요" : "계약서에서 양도 조항을 못 찾았어요"}>
+    {tr && <Fold title="다른 사람에게 넘길 수 있나요?" sub={tr.checklist.find(x => x.id === "contract_allows")?.note ?? "개인 간 양도 조건을 확인해 주세요"}>
+      <Link className="btn sec" href={'/transfers?pass=' + encodeURIComponent(passId)}>이 이용권 넘기기 전에 확인하기</Link>
       {tr.checklist.map((x) => <div className="ev" key={x.id}><p className="p">{x.question}</p>
-        <p className="sub mt-4"><b>{x.answer_from_record === true ? "네" : x.answer_from_record === false ? "계약서에 없어요" : "직접 확인해 주세요"}</b>{x.id !== "contract_allows" && x.evidence ? ` · ${x.evidence}` : ""}</p></div>)}
+        <p className="sub mt-4"><b>{x.answer_from_record === true ? "네" : x.answer_from_record === false ? x.id === "contract_allows" ? "양도 제한 문구가 있어요" : "확인되지 않았어요" : "직접 확인해 주세요"}</b>{x.evidence ? ` · ${x.evidence}` : ""}</p></div>)}
       <p className="cap mt-12">내 계약서만 읽어 봤어요. 살 사람을 찾거나 거래를 이어 주지는 않아요.</p>
     </Fold>}
   </>;

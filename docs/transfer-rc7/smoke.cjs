@@ -1,0 +1,105 @@
+// Local synthetic fixtures only. See OPERATION.md for ports and prerequisites.
+const { chromium } = require("playwright");
+const assert = require("node:assert/strict");
+const path = require("node:path");
+
+const web = "http://127.0.0.1:3862";
+const api = "http://127.0.0.1:18662";
+
+async function run(browser) {
+  const page = await browser.newPage({ viewport: { width: 375, height: 812 }, locale: "ko-KR" });
+  page.setDefaultTimeout(8000);
+  const failures = [];
+  page.on("pageerror", () => failures.push("browser exception"));
+  page.on("response", res => { if (res.status() >= 400) failures.push(res.status()); });
+  await page.route("**/*", route => {
+    const req = route.request();
+    const url = new URL(req.url());
+    if (![web, api].includes(url.origin) ||
+        (url.origin === api && !["GET","OPTIONS"].includes(req.method()) &&
+         !(req.method() === "POST" && ["/api/session","/api/transfer-reviews"].includes(url.pathname)))) {
+      failures.push("unexpected request");
+      return route.abort();
+    }
+    return route.continue();
+  });
+  const click = name => page.getByRole("button", { name, exact: true }).click();
+  async function capture(name) {
+    await page.evaluate(() => document.fonts.ready);
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth && scrollY < 5));
+    await page.screenshot({ path: path.join(__dirname, "375-" + name + ".png"), fullPage: true });
+  }
+  async function check(name, role, situation, article, phrases) {
+    const pending = page.waitForResponse(r =>
+      r.url() === api + "/api/transfer-reviews" && r.request().method() === "POST");
+    await click("조건 확인하기");
+    const response = await pending;
+    assert.equal(response.status(), 201);
+    assert.equal(response.request().postDataJSON().save, false);
+    const result = await response.json();
+    assert.equal(result.role, role);
+    assert.equal(result.situation, situation);
+    assert.deepEqual(result.actions_performed, []);
+    assert.equal(result.transaction_performed, false);
+    assert.ok(result.legal_basis.some(ref => ref.articles.some(a => a.article_id === article)));
+    assert.notEqual(result.transferability.status, "allowed_with_consent");
+    if (name === "buyer") assert.equal(result.transferability.permission, null);
+    if (name === "business") assert.equal(result.drafts.length, 1);
+    await page.getByText("답변 수정하기").waitFor();
+    await page.waitForFunction(() => window.scrollY < 5);
+    const text = await page.locator("body").innerText();
+    for (const phrase of phrases) assert.ok(text.includes(phrase), name + " missing " + phrase);
+    if (name === "business") assert.ok(!text.includes("구매자에게 물어볼 말"));
+    await capture(name);
+    assert.deepEqual(failures, []);
+    console.log("PASS", name);
+  }
+  await page.goto(web + "/passes");
+  await page.getByText("이용권 양도·양수", { exact: true }).first().click();
+  await page.getByText("어느 쪽이세요?").waitFor();
+  await capture("entry");
+  await click("다른 사람의 이용권을 넘겨받아요");
+  await click("센터가 명의 변경을 거절했어요");
+  await click("판매글만 있어요");
+  await page.locator("textarea").fill("회원권 양도 가능. 양도 수수료 3만원");
+  await click("다음");
+  await page.locator("input[type=number]").fill("12");
+  await click("다음");
+  await page.locator("input[type=date]").fill("2027-03-31");
+  await click("다음");
+  await click("아직 몰라요");
+  await click("네");
+  await click("네");
+  await check("buyer", "buyer", "refused", "civil:548",
+    ["12회 남음", "30,000원", "민법 제548조", "판매자에게", "이미 보낸 돈"]);
+  await click("답변 수정하기");
+  await page.getByText(/지금 어떤 상황인가요.*수정/).click();
+  await click("거래 직후 센터가 문을 닫았어요");
+  await click("아직 자료가 없어요");
+  for (let i = 0; i < 6; i++) await click("아직 몰라요");
+  await check("closed", "buyer", "closed", "yoga_pilates_terms:art12-p1",
+    ["횟수 미확인", "제12조 제1항", "폐업", "만료일 미확인"]);
+  await page.goto(web + "/transfers?pass=pass-a");
+  await click("거래 전에 확인하고 싶어요");
+  await click("아니요");
+  await click("네");
+  await click("네");
+  await check("seller", "seller", "normal", "yoga_pilates_terms:art4-p6",
+    ["32회 남음", "구매자에게", "서면으로 확인"]);
+  await page.goto(web + "/transfers?pass=pass-a");
+  await click("센터 운영자가 바뀌었어요");
+  await check("business", "seller", "business_transfer", "sports:27-1",
+    ["체육시설법 제27조", "운영자 변경", "센터에 물어볼 말"]);
+  await page.goto(web + "/transfers");
+  await click("내 이용권을 넘겨요");
+  await click("양도 후 환불받고 싶어요");
+  await click("아직 자료가 없어요");
+  for (let i = 0; i < 6; i++) await click("아직 몰라요");
+  await check("refund", "seller", "refund", "dispute_criteria_sports:art4-i2",
+    ["구매자에게 물어볼 말", "횟수 미확인", "따로 정산"]);
+}
+
+(async () => {
+  const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH });
+  try { await run(browser); } finally { await browser.close(); }
+})().catch(error => { console.error(error.message); process.exitCode = 1; });
