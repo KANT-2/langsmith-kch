@@ -159,8 +159,8 @@ class Settings(BaseSettings):
     # local: 로컬만 / openai: OpenAI 오디오 API / stub: 로컬·테스트용
     # remote: 독립 음성 서버만(VOICE_SERVER_URL 필요, 실패 시 502 → 화면은 브라우저 음성)
     voice_provider: Literal["auto", "openai", "local", "remote", "supertonic", "stub"] = "auto"
-    # 캐릭터 목소리 4종(Supertonic 3, CPU·무료). 모델 폴더가 비어 있으면 쓰지 않는다
-    # 받기: python scripts/voice_supertonic_setup.py --dir <폴더>
+    # 캐릭터 목소리 4종(CPU·무료). 모델 폴더가 비어 있으면 쓰지 않는다
+    # 만들기·받기: docs/voice/CHARACTER_VOICES.md
     voice_character_model_dir: str = ""
     voice_character_threads: int = Field(default=2, ge=1, le=16)
     voice_character_steps: int = Field(default=8, ge=2, le=16)

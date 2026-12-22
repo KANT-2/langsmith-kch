@@ -42,7 +42,7 @@ MAX_JOBS = 64
 SENTENCE_MAX_CHARS = 140
 SHORT_CHARS = 8  # 이보다 짧은 문장은 옆 문장에 붙여 읽는다
 FIRST_CHUNK_CHARS = 40  # 첫 소리를 빨리 내려고 첫 문장이 길면 쉼표에서 한 번 더 나눈다
-SERVER_AUDIO = ("openai", "local", "remote", "supertonic")
+SERVER_AUDIO = ("openai", "local", "remote", "supertonic", "pocket")
 FILLER_AFTER_S = 0.9  # 답이 이보다 늦으면 '확인해 볼게'를 먼저 말한다
 FILLERS = ("잠깐만, 확인해 볼게.", "응, 지금 찾아볼게.", "잠깐, 같이 살펴보자.")
 

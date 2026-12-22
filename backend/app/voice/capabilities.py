@@ -57,7 +57,7 @@ def _provider_state(provider: Any, settings: Any) -> dict[str, Any]:
             "GET /health/ready",
         ]
         info["browser_knows_server_url"] = False
-    elif name == "supertonic":
+    elif name in ("supertonic", "pocket"):
         ready = provider.available()
         info["available"] = ready["tts"]
         info["missing"] = [k for k, ok in ready.items() if not ok]

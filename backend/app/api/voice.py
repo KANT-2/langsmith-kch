@@ -62,10 +62,10 @@ def _not_configured(
     """운영에서 stub(키 없음)으로 답하지 않는다. 로컬·테스트는 stub 허용.
 
     local(오픈소스)인데 패키지가 없으면 어디서든 503 — 가짜 전사·무음으로 답하지 않는다."""
-    if getattr(provider, "name", "") in ("local", "supertonic"):
+    if getattr(provider, "name", "") in ("local", "supertonic", "pocket"):
         ready = provider.available()
         # 캐릭터 목소리는 말하기만 해도 쓸 수 있다. 듣기(STT)가 없으면 그 요청만 503
-        wanted = need if provider.name == "supertonic" else tuple(ready)
+        wanted = tuple(ready) if provider.name == "local" else need
         missing = [k for k in wanted if not ready.get(k)]
         if missing:
             return voice_error(

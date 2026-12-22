@@ -1,6 +1,8 @@
 """캐릭터 목소리 provider: 글 → 읽는 글 → 화자·감정 → 실제 오디오.
 
-- 말하기(TTS)는 Supertonic 3(CPU·무료), 듣기(STT)는 faster-whisper가 깔려 있을 때만 서버에서 한다.
+- 말하기(TTS)는 모델 폴더에 든 것으로 정한다. Pocket-TTS(직접 디자인한 캐릭터 목소리) 묶음이면
+  그것을, 아니면 Supertonic 3을 쓴다. 둘 다 CPU·무료다. Pocket은 감정에 따라 크기와 쉼만 바꾼다.
+- 듣기(STT)는 faster-whisper가 깔려 있을 때만 서버에서 한다.
 - 오디오 캐시는 **앱이 정해 둔 문장만** 담는다(미리 듣기·잠깐만 확인해 볼게 등). 사용자 이야기가 든
   문장은 담지 않으므로 사용자 사이에 섞일 것이 없다. 키에는 목소리·감정·단계 수가 모두 들어간다.
 """
@@ -13,7 +15,7 @@ from typing import Any
 
 import numpy as np
 
-from . import characters, spoken
+from . import characters, pocket, spoken
 from .adapters import FasterWhisperAdapter
 from .profiles import instruction_style
 from .provider import (
@@ -23,9 +25,14 @@ from .provider import (
     TTSProvider,
     VoiceProviderError,
 )
-from .supertonic import Style, SupertonicEngine, is_ready, to_wav
+from .supertonic import Pcm, Style, SupertonicEngine, is_ready, to_wav
 
 CACHE_MAX = 64
+
+
+def ready(model_dir: str | None) -> bool:
+    """캐릭터 목소리 모델 폴더가 갖춰졌는지. 어느 엔진 묶음이든 된다."""
+    return pocket.is_ready(model_dir) or is_ready(model_dir)
 
 
 def _fixed_lines() -> frozenset[str]:
@@ -36,31 +43,40 @@ def _fixed_lines() -> frozenset[str]:
 
 
 class CharacterVoiceProvider(STTProvider, TTSProvider):
-    name = "supertonic"
     supports_emotion = True
 
     def __init__(
         self, model_dir: str, *, threads: int = 2, steps: int = 8, stt_model: str = "small"
     ) -> None:
         self.model_dir = model_dir
-        self.engine = SupertonicEngine(model_dir, threads=threads, steps=steps)
+        self.engine: Any
+        if pocket.is_ready(model_dir):
+            self.name = "pocket"
+            self.engine = pocket.PocketEngine(model_dir, threads=threads)
+        else:
+            self.name = "supertonic"
+            self.engine = SupertonicEngine(model_dir, threads=threads, steps=steps)
         self._stt = FasterWhisperAdapter(model=stt_model, device="cpu", compute_type="int8")
         self._styles: dict[tuple[str, str], Style] = {}
         self._cache: OrderedDict[tuple, SpeechResult] = OrderedDict()
         self._lock = threading.Lock()
 
     def available(self) -> dict[str, bool]:
-        return {"stt": FasterWhisperAdapter.is_installed(), "tts": is_ready(self.model_dir)}
+        return {"stt": FasterWhisperAdapter.is_installed(), "tts": ready(self.model_dir)}
 
     def engine_info(self) -> dict[str, Any]:
+        designed = self.name == "pocket"
         return {
             "name": self.engine.name,
-            "license": "OpenRAIL-M",
+            "license": "CC-BY-4.0" if designed else "OpenRAIL-M",
             "cost_krw": 0,
             "loaded": self.engine.loaded,
             "load_ms": self.engine.load_ms,
             "steps": self.engine.steps,
-            "speakers": {c.voice_id: c.speaker for c in characters.CHARACTERS.values()},
+            "speakers": {
+                c.voice_id: c.voice_id if designed else c.speaker
+                for c in characters.CHARACTERS.values()
+            },
             "emotions": dict(characters.emotion_labels()),
         }
 
@@ -116,6 +132,24 @@ class CharacterVoiceProvider(STTProvider, TTSProvider):
                     self._cache.popitem(last=False)
         return result
 
+    def _say(
+        self,
+        say: str,
+        who: characters.Character,
+        feel: characters.Emotion,
+        *,
+        first: bool,
+        last: bool,
+    ) -> Pcm:
+        if self.name == "pocket":
+            return self.engine.synthesize(say, who.voice_id)
+        # 웃음을 앞에 두면 첫 낱말이 웃음에 묻혀(전사 측정) 마지막 문장 뒤에 붙인다
+        if feel.tag == "<laugh>":
+            say = f"{say} {feel.tag}" if last else say
+        elif feel.tag and first:
+            say = f"{feel.tag} {say}"
+        return self.engine.synthesize(say, self._style(who, feel), speed=characters.pace(who, feel))
+
     def _render(
         self, text: str, who: characters.Character, feel: characters.Emotion
     ) -> tuple[int, np.ndarray]:
@@ -129,14 +163,7 @@ class CharacterVoiceProvider(STTProvider, TTSProvider):
             say = spoken.to_spoken(chunk)
             if not any(c.isalnum() for c in say):
                 continue
-            # 웃음을 앞에 두면 첫 낱말이 웃음에 묻혀(전사 측정) 마지막 문장 뒤에 붙인다
-            if feel.tag == "<laugh>":
-                say = f"{say} {feel.tag}" if i == len(chunks) - 1 else say
-            elif feel.tag and i == 0:
-                say = f"{feel.tag} {say}"
-            pcm = self.engine.synthesize(
-                say, self._style(who, feel), speed=characters.pace(who, feel)
-            )
+            pcm = self._say(say, who, feel, first=i == 0, last=i == len(chunks) - 1)
             rate = pcm.sample_rate
             gained = np.clip(pcm.samples * 10 ** (feel.gain_db / 20), -0.98, 0.98)
             parts += [gained, np.zeros(rate * feel.gap_ms // 1000, dtype=np.float32)]

@@ -23,6 +23,7 @@ dependencies = [
     "pymupdf>=2.3",
     "numpy",
     "onnxruntime",
+    "sentencepiece",
 ]
 
 [dependency-groups]
