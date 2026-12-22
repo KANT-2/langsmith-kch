@@ -106,7 +106,10 @@ curl -sS -X POST "https://<배포 주소>/api/internal/tick" \
 
 | env | 필수? | 설명 |
 |---|---|---|
-| `OPENAI_API_KEY` | 선택 | 있으면 음성 STT/TTS(TTS는 `OPENAI_API_KEY` 필요)를 OpenAI로. 호출 실패는 502 `stt_failed`/`tts_failed`로 알리고 가짜 전사·무음으로 대체하지 않는다. 운영에서 키가 없으면 503 `voice_not_configured` |
+| `VOICE_PROVIDER` | 선택 | `auto`(기본: 로컬 오픈소스 faster-whisper+MeloTTS가 둘 다 설치됨 → `OPENAI_API_KEY` → stub) · `local` · `openai` · `stub`. **학교 키는 음성 모델이 404여서**, 로컬 패키지가 있으면 `auto`가 무료 로컬을 먼저 쓴다. `local`인데 패키지가 없으면 503 `voice_local_unavailable`, 운영에서 stub이면 503 `voice_not_configured` |
+| `OPENAI_API_KEY` | 선택 | `VOICE_PROVIDER=auto`에서 로컬 패키지가 없을 때만 OpenAI 음성 STT/TTS를 쓴다. 호출 실패(404 포함)는 502 `stt_failed`/`tts_failed`로 알리고 가짜 전사·무음으로 대체하지 않는다 → 화면이 브라우저 Web Speech로 내려간다(아래) |
+| `VOICE_LOCAL_STT_MODEL` / `VOICE_LOCAL_DEVICE` | 선택 | 로컬 STT 모델(기본 `small`, tiny·base·small·medium) / 장치(`cpu`=int8 기본, `cuda`=float16). 로컬 패키지는 `backend/requirements-voice-local.txt` 선택 설치(uv.lock·Render 이미지 미포함) |
+| `VOICE_MODEL_CACHE` · `VOICE_VAD_BACKEND` · `VOICE_OPENVOICE_REFERENCE` · `VOICE_OPENVOICE_CHECKPOINTS` | 선택 | 로컬 음성 캐시 루트(비우면 OS 캐시 폴더) · VAD 백엔드(`auto`·`energy`·`silero`) · OpenVoice V2 후보(동의 음성·체크포인트가 있을 때만, 현재 제품 경로 미연결). `os.environ` 직접 읽기 — `app/__init__.py`가 `.env`를 환경변수로 올린다 |
 | `VOICE_MAX_UPLOAD_BYTES` | 선택 | 음성 업로드 최대 크기(기본 10MB). wav/mp3/m4a/webm/ogg만, 매직 바이트까지 검증 |
 | `VOICE_MAX_REQUESTS_PER_HOUR` | 선택 | 세션마다 한 시간 창에 음성 인식·브리핑(TTS) 호출 수 제한(기본 60). 넘으면 429 `voice_budget_exceeded` |
 | `SERVICE_DAILY_LLM_CALLS` · `SERVICE_DAILY_LLM_TOKENS` · `SERVICE_DAILY_VOICE_CALLS` | 선택 | 서비스 전체 하루(KST) 한도(기본 2,000회 · 200만 토큰 · 음성 500회, 0=끔). 모델 호출 **전에** 막고 429 `service_budget_exceeded`(Retry-After 3600). 키 없는 stub은 세지 않음. 인스턴스 1대 기준 메모리 카운터 — 여러 대로 늘리면 Postgres로 옮겨야 함 |
@@ -117,6 +120,9 @@ curl -sS -X POST "https://<배포 주소>/api/internal/tick" \
 | `CONNECTOR_SUCCESS_REDIRECT` | 선택 | Google 연결 뒤 보낼 주소. 비우면 `${APP_BASE_URL}/api/connectors/status` |
 | `GMAIL_SYNC_MAX_MESSAGES` | 선택 | Gmail 동기화 1회 최대 메일 수(기본 20) |
 | `MCP_MAX_SERVERS` / `MCP_TIMEOUT_S` / `MCP_MAX_RESPONSE_BYTES` | 선택 | 세션당 MCP 서버 수(기본 10), 호출 시간제한(10초), 응답 상한(256KB) |
+
+- **음성 무료 기본/폴백 체인**(코드): 서버 Provider `auto` → 로컬(설치 시) → OpenAI → stub → 화면 ① TTS `playSpeech`: 서버 실패(404·502·503)면 브라우저 `speechSynthesis` → 글, ② STT 연속 대화: `stt_failed`(502) 2회 재시도 후·`voice_local_unavailable`/`voice_not_configured`(503)는 바로 브라우저 `SpeechRecognition` → 없으면 글. 음성 대화 응답은 규칙 기반(`voice/assistant.py`)이라 GPT-6 Luna를 부르지 않는다.
+- 음성 6종 연결 상태·모델 경로·설치 명령: [docs/voice/VOICE_6_SETUP.md](voice/VOICE_6_SETUP.md) · 전체 환경변수 분류표: [.env.example](../.env.example)
 
 - **Google Cloud Console**에서 Wave 1의 OAuth 클라이언트에 승인된 redirect URI `${APP_BASE_URL}/api/connectors/google/callback`을 추가한다. 요청 스코프는 `gmail.readonly`·`calendar.readonly`·`drive.readonly` 3개의 읽기 전용뿐이다(동의 화면에 민감 스코프로 표시될 수 있다)
 - 연결 토큰은 세션(사용자)의 `docs(kind="connector_token")`에 암호화(HMAC-SHA256 스트림 + HMAC 태그)해서만 저장한다. 응답·로그에는 마스킹 값(`ya29…9f2c`)만 나간다. 키 없이 만든 토큰은 다른 키로 복호화되지 않고 재연결을 안내한다(409 `reauth_required`)
@@ -188,11 +194,40 @@ curl -sS -b jar.txt -X POST "https://<배포 주소>/api/connectors/gmail/sync" 
   5. 로그·키: 키 값은 Render/Vercel 대시보드에만 둔다. 장애 원인이 키 노출이면 OAuth 클라이언트·`CONNECTOR_TOKEN_KEY`·`INTERNAL_TICK_TOKEN`·VAPID 키를 교체한다(토큰 키를 바꾸면 기존 연결은 409 `reauth_required`로 재연결 안내).
 - 운영 배포·계정 변경은 **영우님 담당**이다. 이 저장소에는 배포 가능한 코드·`render.yaml`·`vercel.json`·검증 명령만 둔다.
 
-## 환경변수 예시 정합성 (RC3, 2026-12-22)
+## 환경변수 예시 정합성 (RC5 최종, 2026-12-22 · main `e4c99a3`)
 
-- **`.env.example`** (레포 루트): 로컬·테스트용 전체 템플릿. `backend/app/config.py`의 `Settings` 필드 **87개**를 모두 덮는다(활성 87개 + 경로·stub 기본값처럼 비워 두면 위험한 값은 주석 예시로). RC3에서 `.env.example`에 보완한 항목: `AUTH_PROVIDER`(활성, 기본 `auto` — 운영은 `google`), `AUTH_SUCCESS_REDIRECT`·`CONNECTOR_SUCCESS_REDIRECT`(활성 빈 값, 운영은 https 절대 주소), `FIXTURES_DIR`·`RAG_SOURCES_DIR`·`PERSONAL_SKILL_ROOT`(경로 주석 예시), `STUB_OAUTH_SUBJECT`·`STUB_OAUTH_EMAIL`·`STUB_OAUTH_NAME`·`STUB_STEP_DELAY_S`(시험용 주석 예시), `APPROVAL_TTL_S`(승인 유효기간, 86400초 — `#106` `verified_at` 기준).
-- **`#104`·`#106`·RC3 단일화 코드는 새 환경변수를 추가하지 않았다**(`backend/app`에서 `os.getenv`/`Settings` 변경 없음). 그래서 `.env.example`에 새로 필요한 키는 없다.
-- **`render.yaml`**: `autoDeploy: false` 유지(PM 결정 12/22 — `main`에 머지돼도 자동 배포 안 함). Blueprint가 정의한 키는 모두 `.env.example`·이 문서에 있다(`FIXTURES_DIR=/app/data/fixtures`, `PRODUCTION_MODE=true`, `SESSION_COOKIE_SECURE=true`, `SESSION_COOKIE_SAMESITE=lax`, `CORS_ORIGINS`, `ALLOW_INCOMPLETE_APPROVAL=false`, `SESSION_CREATE_LIMIT=60`, `LANGSMITH_TRACING=false`, `LANGSMITH_PROJECT=langsmith-kch`, `AUTH_PROVIDER=google`, `SCHEDULER_ENABLED=false`, `SCHEDULER_INTERVAL_S=300`, `VOICE_*`·`AGENT_CHAT_*`, `MCP_MAX_SERVERS=10`, `VAPID_SUBJECT`). 비밀값은 `sync: false`(대시보드 입력): `OPENAI_API_KEY`, `LANGSMITH_API_KEY`, `DATABASE_URL`, `GOOGLE_OAUTH_*`, `APP_BASE_URL`, `AUTH_SUCCESS_REDIRECT`, `INTERNAL_TICK_TOKEN`, `CONNECTOR_TOKEN_KEY`, `CONNECTOR_SUCCESS_REDIRECT`, `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`.
-- **`render.yaml`에 아직 없는 키**(운영 승인 전 Blueprint 변경 보류 — 대시보드에서 직접 입력): `NTS_SERVICE_KEY`, `LAW_API_OC`, `KAKAO_REST_API_KEY`(+`KAKAO_LOGIN_ENABLED=true`·`KAKAO_CLIENT_SECRET`), `CONSUMER_AGENCY_API_URL`·`CONSUMER_AGENCY_KEY`, `OCR_*`, `VOICE_PROVIDER`·`VOICE_STT_MODEL`·`VOICE_TTS_MODEL`·`VOICE_TTS_VOICE`, `SERVICE_DAILY_LLM_*`·`SERVICE_DAILY_VOICE_CALLS`, `DEEP_AGENT_NOTICE_REVIEW`, `APPROVAL_TTL_S`, `SESSION_TTL_S`·`SESSION_FRESH_TTL_S`·`SESSION_CREATE_WINDOW_S`·`MAX_SESSIONS`, `TRUSTED_PROXY_HOPS`·`TRUSTED_PROXY_CIDRS`, `OPENAI_MODEL`·`OPENAI_VISION_MODEL`·`OPENAI_EMBEDDING_MODEL`. 값은 코드 기본값 또는 위 운영 모드 시작 조건 표를 따른다.
-- **`frontend/.env.example`**: `NEXT_PUBLIC_API_URL=http://localhost:8000` — 프론트 코드가 읽는 `process.env`는 `NEXT_PUBLIC_API_URL` 하나뿐이다(Vercel에서는 rewrites로 같은 사이트 `/api`를 쓰도록 설정).
-- 실제 API 키·기존 `.env`는 커밋하지 않는다. `.env.example`은 빈 값/예시만 둔다.
+- **`.env.example`** (레포 루트): 로컬·테스트용 전체 템플릿. `backend/app/config.py`의 `Settings` 필드 **87개**를 모두 덮고,
+  `os.environ`을 직접 읽거나 SDK가 읽는 이름(별칭·경로·음성·LIVE 단가·LangSmith 별칭·테스트 DB·QA 스크립트 전용)까지
+  같은 형식으로 적었다. **모든 변수에 4가지 분류 주석**: `[필수|선택|개발용|운영용]` · `[외부발급|자체생성|자체설정]` ·
+  `[로컬|Render|로컬·Render]` · 해당 시 `[실측대기|미연결|미구현|미신청]`.
+- 활성 대입 87개는 코드 기본값과 같은 안전값(빈칸·`localhost`·`false` 등)뿐이다. 경로·stub 기본값처럼 비워 두면 운영에서 위험한 값
+  (`RAG_SOURCES_DIR`·`FIXTURES_DIR`·`STUB_OAUTH_*`·`STUB_STEP_DELAY_S`)은 RC3처럼 주석 예시로 둔다.
+- **`.env` → `os.environ` 연결(RC5 최소 수정)**: `Settings`는 `.env`를 자기 필드로만 읽으므로, `os.environ`을 직접 읽는 값
+  (`VOICE_MODEL_CACHE`·`VOICE_VAD_BACKEND`·`VOICE_OPENVOICE_*`·`TTEDON_PDF_FONT`·`PERSONAL_SKILL_ROOT`·`MELO_CACHE_DIR`·
+  `LIVE_PRICE_PER_MTOK`·`LANGSMITH_ENDPOINT`·`LANGCHAIN_*` 별칭·`LAW_API_OC` CLI)은 `.env`에 적어도 보이지 않았다.
+  `app/__init__.py`가 import 시 `app.config.load_env_file()`(python-dotenv, `override=False`, `utf-8-sig` BOM 허용)을 불러 올린다.
+  이미 프로세스에 있는 값(빈 문자열 포함)은 덮지 않는다. 회귀: `backend/tests/test_env_example_contract.py`.
+- **`VOICE_PROVIDER=auto` 정책(RC5 최소 수정)**: 로컬 STT·TTS(faster-whisper + MeloTTS)가 둘 다 설치돼 있으면 키 유무와 무관하게
+  로컬을 먼저 고르고, 없을 때만 OpenAI 키 → stub. 학교 키의 음성 모델 404로 기본 경로가 막히지 않게 한다.
+  회귀: `backend/tests/test_voice_provider_policy.py`.
+- **`#104`·`#106`·RC3 단일화 코드는 새 환경변수를 추가하지 않았다**. RC5에서는 새 Settings 필드 없이 위 연결·정책만 고쳤다.
+- **`render.yaml`**: `autoDeploy: false` 유지(PM 결정 12/22 — `main`에 머지돼도 자동 배포 안 함). Blueprint가 정의한 30개 키는 모두
+  `.env.example`·이 문서에 있다(`FIXTURES_DIR=/app/data/fixtures`, `PRODUCTION_MODE=true`, `SESSION_COOKIE_SECURE=true`,
+  `SESSION_COOKIE_SAMESITE=lax`, `CORS_ORIGINS`, `ALLOW_INCOMPLETE_APPROVAL=false`, `SESSION_CREATE_LIMIT=60`,
+  `LANGSMITH_TRACING=false`, `LANGSMITH_PROJECT=langsmith-kch`, `AUTH_PROVIDER=google`, `SCHEDULER_ENABLED=false`,
+  `SCHEDULER_INTERVAL_S=300`, `VOICE_MAX_UPLOAD_BYTES`·`VOICE_MAX_REQUESTS_PER_HOUR`·`AGENT_CHAT_*`, `MCP_MAX_SERVERS=10`,
+  `VAPID_SUBJECT`). 비밀값은 `sync: false`(대시보드 입력): `OPENAI_API_KEY`, `LANGSMITH_API_KEY`, `DATABASE_URL`,
+  `GOOGLE_OAUTH_*`, `APP_BASE_URL`, `AUTH_SUCCESS_REDIRECT`, `INTERNAL_TICK_TOKEN`, `CONNECTOR_TOKEN_KEY`,
+  `CONNECTOR_SUCCESS_REDIRECT`, `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`.
+- **`render.yaml`에 아직 없는 키**(운영 승인 전 Blueprint 변경 보류 — 대시보드에서 직접 입력):
+  `NTS_SERVICE_KEY`, `LAW_API_OC`(eflaw 시행일 법령 본문은 미신청), `KAKAO_REST_API_KEY`(+`KAKAO_LOGIN_ENABLED=true`·`KAKAO_CLIENT_SECRET`),
+  `CONSUMER_AGENCY_API_URL`·`CONSUMER_AGENCY_KEY`, `OCR_*`, `VOICE_PROVIDER`·`VOICE_STT_MODEL`·`VOICE_TTS_MODEL`·`VOICE_TTS_VOICE`·
+  `VOICE_LOCAL_STT_MODEL`·`VOICE_LOCAL_DEVICE`, `SERVICE_DAILY_LLM_*`·`SERVICE_DAILY_VOICE_CALLS`, `DEEP_AGENT_NOTICE_REVIEW`,
+  `APPROVAL_TTL_S`, `SESSION_TTL_S`·`SESSION_FRESH_TTL_S`·`SESSION_CREATE_WINDOW_S`·`MAX_SESSIONS`, `TRUSTED_PROXY_HOPS`·
+  `TRUSTED_PROXY_CIDRS`, `OPENAI_MODEL`·`OPENAI_VISION_MODEL`·`OPENAI_EMBEDDING_MODEL`. 값은 코드 기본값 또는 위 운영 모드 시작 조건 표를 따른다.
+- **`frontend/.env.example`**: `NEXT_PUBLIC_API_URL=http://localhost:8000` — 프런트 코드가 읽는 `process.env`는 이 하나뿐이다
+  (`frontend/lib/api.ts`; 비우면 `http://localhost:8000`). Vercel에는 배포된 백엔드 주소(https)를 넣고, Render `CORS_ORIGINS`에는
+  그 프런트 origin을 정확히 넣는다(코드에 rewrites 설정은 없다).
+- 실제 API 키·기존 `.env`는 커밋하지 않는다. `.env.example`은 빈 값/예시만 둔다(정적 검사: `tests/test_env_example_contract.py`).
+- 전체 분류표·음성 6종 상태표·기존 `.env`에 빠진 키만 추가하는 Windows PowerShell 스크립트·체크리스트:
+  [docs/ENV_AND_VOICE_SETUP.md](ENV_AND_VOICE_SETUP.md) · [docs/voice/VOICE_6_SETUP.md](voice/VOICE_6_SETUP.md)

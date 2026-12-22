@@ -1,4 +1,9 @@
-"""환경 설정. 값은 레포 루트의 .env 또는 서버 환경변수에서 읽는다."""
+"""환경 설정. 값은 레포 루트의 .env 또는 서버 환경변수에서 읽는다.
+
+- ``Settings``(pydantic-settings)는 ``.env``를 자기 필드로 읽는다. 이 객체의 값은 프로세스 환경에
+  쓰이지 않으므로, ``os.environ``을 직접 읽는 값(음성 모델 캐시·VAD·PDF 폰트·LangSmith SDK 별칭
+  등)은 ``load_env_file()``로 따로 올린다(``app/__init__.py``가 import 시 한 번 부른다).
+"""
 
 from functools import lru_cache
 from pathlib import Path
@@ -8,6 +13,30 @@ from pydantic import Field, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 ROOT_DIR = Path(__file__).resolve().parents[2]
+
+
+def load_env_file(path: Path | None = None) -> bool:
+    """레포 루트 ``.env``를 프로세스 환경변수로도 올린다.
+
+    override=False · encoding="utf-8-sig"(Windows 메모장 BOM 허용).
+    ``Settings``는 ``.env``를 직접 읽지만, 코드가 ``os.environ``에서 바로 읽는 아래 값들은 이 호출이
+    없으면 ``.env``에 적어도 보이지 않는다:
+    ``VOICE_MODEL_CACHE``·``VOICE_VAD_BACKEND``·``VOICE_OPENVOICE_REFERENCE``·
+    ``VOICE_OPENVOICE_CHECKPOINTS``·``TTEDON_PDF_FONT``·``PERSONAL_SKILL_ROOT``·``MELO_CACHE_DIR``·
+    ``LIVE_PRICE_PER_MTOK``·``LANGSMITH_ENDPOINT``·SDK 별칭(``LANGCHAIN_PROJECT`` 등)·
+    ``LAW_API_OC``(CLI).
+    이미 프로세스에 있는 환경변수(빈 문자열 포함)는 덮어쓰지 않는다 — 테스트·QA가 키를 비워 두는
+    것을 존중한다.
+    """
+    try:
+        from dotenv import load_dotenv
+    except ImportError:
+        # python-dotenv는 pydantic-settings의 의존성. 없으면 Settings만 .env를 읽는다
+        return False
+    env_path = path or (ROOT_DIR / ".env")
+    if not env_path.is_file():
+        return False
+    return bool(load_dotenv(env_path, override=False, encoding="utf-8-sig"))
 
 
 class Settings(BaseSettings):
@@ -123,11 +152,12 @@ class Settings(BaseSettings):
     voice_stt_model: str = "gpt-4o-mini-transcribe"
     voice_tts_model: str = "gpt-4o-mini-tts"
     voice_tts_voice: str = "alloy"
-    # auto: 키 있으면 OpenAI·없으면 stub / local: faster-whisper + MeloTTS (선택 설치) / stub
     # 국가법령정보 Open API (DRF) OC 값. 비우면 호출하지 않고 검증 코퍼스만 쓴다
     law_api_oc: str = ""
+    # auto(기본): 로컬 오픈소스(faster-whisper+MeloTTS 설치됨) → OpenAI 키 → stub
+    # local: faster-whisper + MeloTTS (선택 설치) / openai: OpenAI 오디오 API / stub: 로컬·테스트용
     voice_provider: Literal["auto", "openai", "local", "stub"] = "auto"
-    voice_local_stt_model: str = "small"  # tiny·base·small·medium (CPU int8)
+    voice_local_stt_model: str = "small"  # tiny·base·small·medium (CPU int8, CUDA float16)
     voice_local_device: str = "cpu"
     voice_timeout_s: float = 60.0
     # 음성 인식·음성 브리핑(TTS) 호출 수 제한 (세션마다 한 시간 창). 넘으면 429
