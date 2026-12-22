@@ -264,9 +264,12 @@ def test_mcp_redirects_are_not_followed():
 
     class H(http.server.BaseHTTPRequestHandler):
         def do_POST(self):  # noqa: N802
+            # Drain the request before closing so Windows cannot reset a pending send.
+            self.rfile.read(int(self.headers.get("Content-Length", "0")))
             hits.append((self.path, self.headers.get("Authorization")))
             self.send_response(302)
             self.send_header("Location", "/stolen")
+            self.send_header("Content-Length", "0")
             self.end_headers()
 
         do_GET = do_POST  # noqa: N815
@@ -287,8 +290,11 @@ def test_mcp_redirects_are_not_followed():
         )
         with pytest.raises(urllib.error.HTTPError) as e:
             opener.open(req, timeout=5)
-        assert e.value.code == 302
+        with e.value as response:
+            assert response.code == 302
     finally:
         srv.shutdown()
+        t.join()
+        srv.server_close()
     assert hits == [("/rpc", "Bearer fake-mcp-token")]  # /stolen 으로는 가지 않았다
     assert any(isinstance(h, mcp._NoRedirect) for h in mcp._NO_REDIRECT_OPENER.handlers)
