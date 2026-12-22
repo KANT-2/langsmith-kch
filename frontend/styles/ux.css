@@ -213,6 +213,9 @@
 .td .ev .src { font-size: 13px; color: var(--ink-3); display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .td .ev blockquote { margin: 8px 0 0; font-size: 15px; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; }
 /* 없으면 다시 판단해요 목록 */
+.td .hold-guide ul { list-style: disc; padding-inline-start: 1.25em; margin: 8px 0; font-size: 15px; line-height: 1.6; overflow-wrap: anywhere; }
+.td .hold-guide li + li { margin-top: 4px; }
+.td .hold-guide li::marker { color: var(--ink-4); }
 .td .needs { list-style: none; margin: 0; padding: 0; }
 .td .needs li { display: flex; gap: 12px; padding: 12px 0; font-size: 15px; line-height: 1.5; border-top: 1px solid var(--line-2); }
 /* 눌러서 고르는 목록이 아니라 읽는 목록이라 빈 네모(체크박스 모양) 대신 작은 점을 써요. */
