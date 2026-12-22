@@ -44,6 +44,12 @@ class Settings(BaseSettings):
     # 이용권 문서 인식 (Wave 1 / 05)
     max_upload_bytes: int = 10 * 1024 * 1024  # 10MB
     openai_vision_model: str = "gpt-6-luna"
+    # 01-12 OCR 비용 한도 (세션=사용자별, 하루·월). 유료 Vision 호출만 차감하고 규칙 stub은 무료
+    ocr_daily_call_limit: int = 20
+    ocr_monthly_call_limit: int = 100
+    ocr_cost_per_call_usd: float = 0.01
+    # N08 근거 정기 재검증 주기 (일)
+    evidence_revalidation_interval_days: int = 7
 
     # 법·규정 코퍼스 폴더 (app/rag). <category>/<source_id>.json
     rag_sources_dir: Path = ROOT_DIR / "data" / "sources"
@@ -53,6 +59,9 @@ class Settings(BaseSettings):
     stub_step_delay_s: float = 0.4  # 그래프 단계 사이 쉬는 시간 (화면에서 진행 단계 확인용)
     # 근거 인용 없는 요청서도 승인 허용. 가짜 파이프라인으로 화면 만들 때만 켠다 (배포 금지)
     allow_incomplete_approval: bool = False
+    # 승인 유효기간 (PM 확정 24시간, EXEC-04). 서버 판정은 UTC, 화면 표시는 KST.
+    # 시험·브라우저 검증에서만 짧게 줄인다 (기본값이 정책값)
+    approval_ttl_s: int = 24 * 3600
 
     cors_origins: list[str] = ["http://localhost:3000"]
 

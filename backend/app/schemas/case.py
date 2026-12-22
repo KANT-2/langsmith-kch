@@ -33,6 +33,21 @@ class VersionSnapshot(Schema):
     pass_hash: str
 
 
+class DraftVerification(Schema):
+    """요청서를 마지막으로 검증할 때 본 맥락 (승인 만료 뒤 복구 재검증, EXEC-04).
+
+    계약·금액·사건 버전은 snapshot이, 확인된 목표와 사건 내용은 이 값이 맡는다.
+    24시간이 지나 복구할 때 지금 값과 다르면 새 승인 버전을 만들지 않는다.
+    - goal / goal_confirmed_at / preference_version: 이용권의 확인된 목표와 그 선호 버전
+    - case_hash: 사건 판단 내용(판정·이유·금액·경로·추천 등)의 해시
+    """
+
+    goal: str | None = None
+    goal_confirmed_at: str | None = None
+    preference_version: int = 0
+    case_hash: str
+
+
 class DraftStatus(StrEnum):
     PENDING_APPROVAL = "pending_approval"
     APPROVED = "approved"  # 승인됨, 모의 발송 직전
@@ -80,6 +95,7 @@ class Draft(Schema):
     origin: DraftOrigin = DraftOrigin.WRITER
     supersedes_draft_id: str | None = None  # 고쳐 쓴 경우 원래 요청서
     snapshot: VersionSnapshot
+    verified_context: DraftVerification | None = None  # 복구 재검증용 (목표·사건 버전)
     created_at: datetime
 
 
