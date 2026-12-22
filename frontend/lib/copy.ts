@@ -4,12 +4,12 @@ export type Decision = "ACTION" | "SILENT" | "HOLD";
 
 /** 내부 판정 이름은 화면에 쓰지 않고 이 문구로 바꿉니다. */
 export const DECISION_LABEL: Record<Decision, string> = {
-  ACTION: "준비했어요",
-  SILENT: "조용히 확인했어요",
-  HOLD: "확인이 더 필요해요",
+  ACTION: "확인할 일이 있어요",
+  SILENT: "별일 없어요",
+  HOLD: "아직 확인 중이에요",
 };
 
-/** 화면·요청서에 쓰지 않는 말. "모의 발송함"·"데모" 표시는 사실 고지라서 예외로 씁니다. */
+/** 화면·요청서에 쓰지 않는 말. "모의 보낸 편지함"·"데모" 표시는 사실 고지라서 예외로 씁니다. */
 export const BANNED_WORDS = [
   "체험",
   "예시",
@@ -28,7 +28,7 @@ export const BANNED_WORDS = [
 
 /** 모의 발송 고지 문구 (리뷰 1번). 보내기 확인 창과 처리 기록에 반드시 씁니다. */
 export const MOCK_SEND_NOTICE =
-  "모의 발송함에 저장돼요. 실제로 카드사·센터에 보내지 않아요. 제출은 직접 해 주세요.";
+  "모의 보낸 편지함에 저장돼요. 실제로 카드사·센터에 보내지 않아요. 제출은 직접 해 주세요.";
 
 /** 1920000 → "192만 원", 1600000 → "160만 원", 0 → "0원", -50000 → "-5만 원", 그 외 → "1,234,567원" */
 export function formatMoney(value: number): string {

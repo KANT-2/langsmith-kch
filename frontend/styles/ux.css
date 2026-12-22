@@ -252,3 +252,28 @@
 @media (prefers-reduced-motion: reduce) {
   .td *, .td *::before, .td *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
 }
+/* 접어 두는 묶음 */
+.td .fold { border-top: 1px solid var(--line); }
+.td .fold > summary { min-height: 60px; padding: 8px 0; }
+.td .fold > summary .t { flex: 1; min-width: 0; }
+.td .fold > summary small { display: block; font-size: 13px; font-weight: 500; color: var(--ink-3); }
+.td .fold > .in { padding: 0 0 20px; }
+.td .fold > .in > .ev:first-child { border-top: 0; padding-top: 0; }
+.td .folds { margin-top: 32px; border-bottom: 1px solid var(--line); }
+/* 내 약속 한 줄 */
+.td .prow { display: block; }
+.td .prow .top { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.td .prow .nm { font-size: 15px; font-weight: 600; color: var(--ink-2); min-width: 0; overflow-wrap: anywhere; }
+.td .prow .fig { display: block; font-size: 22px; font-weight: 800; letter-spacing: -0.03em; margin-top: 4px; }
+.td .prow .fig small { font-size: 15px; font-weight: 600; color: var(--ink-3); letter-spacing: 0; }
+.td .prow .mp .bar { margin-top: 8px; }
+.td .stack > .prow:first-child { border-top: 0; }
+.td .stepper { display: flex; align-items: center; justify-content: space-between; border: 1px solid var(--line); border-radius: var(--r-md); padding: 4px; }
+.td .stepper button { width: 48px; height: 44px; font-size: 22px; border-radius: var(--r-sm); color: var(--forest-700); }
+.td .stepper button:disabled { color: var(--ink-5); }
+.td .stepper output { font-size: 18px; font-weight: 700; }
+.td .plain { list-style: none; margin: 0; padding: 0; }
+.td .plain li { position: relative; padding: 4px 0 4px 16px; font-size: 15px; line-height: 1.5; }
+.td .plain li::before { content: ""; position: absolute; left: 2px; top: 14px; width: 4px; height: 4px; border-radius: 50%; background: var(--ink-4); }
+.td .product-draft-body { border: 0; background: var(--bg); line-height: 1.7; font-size: 15px; color: var(--ink); overflow-wrap: anywhere; }
+.td .td-err { border-radius: var(--r-md); font-size: 15px; }

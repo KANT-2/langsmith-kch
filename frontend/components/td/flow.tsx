@@ -28,6 +28,11 @@ export function RowLink({ href, onClick, title, sub, end, chip, tone = "" }: { h
   return href ? <Link className="rowlink" href={href}>{inner}</Link> : <button type="button" className="rowlink" onClick={onClick}>{inner}</button>;
 }
 
+/** 접어 두는 묶음. 기능을 숨기지 않고, 제목과 요약을 보고 펼치게 해요. */
+export function Fold({ title, sub, open, children, id }: { title: ReactNode; sub?: ReactNode; open?: boolean; children: ReactNode; id?: string }) {
+  return <details className="fold" open={open} id={id}><summary><span className="t">{title}{sub && <small>{sub}</small>}</span></summary><div className="in">{children}</div></details>;
+}
+
 /** 회색 띠. 카드 대신 배경 한 겹으로 묶어요. */
 export function Band({ title, more, href, children, label }: { title?: string; more?: string; href?: string; children: ReactNode; label?: string }) {
   return <section className="band" aria-label={label ?? title}>

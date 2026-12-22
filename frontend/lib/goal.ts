@@ -30,7 +30,7 @@ export function stepSummary(kind: string, r: Record<string, unknown>): string | 
   if (kind === "confirm_contract") return [r.total_sessions ? `${r.total_sessions}회 중 ${r.remaining_sessions ?? "?"}회 남음` : null, won(r.unused_value) && `미사용 ${won(r.unused_value)}`].filter(Boolean).join(" · ") || null;
   if (kind === "search_evidence") return Array.isArray(r.citations) && r.citations.length ? `근거 ${r.citations.length}건 찾음` : null;
   if (kind === "agent_review") return r.reason === "no_model_key" ? "AI 키가 없어 건너뛰었어요" : typeof r.delegations === "number" ? `하위 에이전트 ${r.delegations}곳에 맡겨 확인` : null;
-  if (kind === "await_approval") return Array.isArray(r.mock_sent) && r.mock_sent.length ? `${r.mock_sent.length}건 모의 발송함에 저장` : null;
+  if (kind === "await_approval") return Array.isArray(r.mock_sent) && r.mock_sent.length ? `${r.mock_sent.length}건 모의 보낸 편지함에 저장` : null;
   if (kind === "track_refund") {
     if (r.need === "check_reply") return "업체 답변을 확인해 주세요. 답이 없다면 요청 기록을 보관하고 상담을 검토하세요.";
     if (r.need === "refund_plan") return "환불 예정일을 알려 주시면 그날까지 지켜볼게요";

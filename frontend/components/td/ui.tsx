@@ -27,7 +27,7 @@ export function Chip({ tone = "", sm, children }: { tone?: ChipTone; sm?: boolea
   return <span className={`chip ${tone} ${sm ? "sm" : ""}`}>{children}</span>;
 }
 // 판단 딱지. 화면에는 개발용 코드(ACTION 등) 대신 처리 기록 거르기와 같은 말로 보여요.
-export const DEC_SHORT = { ACTION: "알림 보냄", HOLD: "보류", SILENT: "조용히 지나감" } as const;
+export const DEC_SHORT = { ACTION: "확인할 일", HOLD: "아직 확인 중", SILENT: "별일 없음" } as const;
 export function Dec({ d }: { d: "ACTION" | "HOLD" | "SILENT" }) {
   return <span className={`dec ${d}`} data-decision={d}>{DEC_SHORT[d] ?? d}</span>;
 }

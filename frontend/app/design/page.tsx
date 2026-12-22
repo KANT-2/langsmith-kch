@@ -117,7 +117,7 @@ const DESTS = [
 ];
 
 const DRAFTS: Rec2[] = [
-  { to: "카드사 고객센터", kind: "할부 항변 요청서", state: "모의 발송함", at: "12월 14일 18:20" },
+  { to: "카드사 고객센터", kind: "할부 항변 요청서", state: "모의 보낸 편지함", at: "12월 14일 18:20" },
   { to: "A필라테스 연남점", kind: "환급 요청서", state: "작성 중", at: "12월 14일 18:12" },
 ];
 type Rec2 = { to: string; kind: string; state: string; at: string };
@@ -253,7 +253,7 @@ export default function DesignPage() {
             <DecisionChip decision="HOLD" />
             <Chip tone="due">12월 25일 청구 전</Chip>
             <Chip tone="hold">보류</Chip>
-            <Chip tone="silent">모의 발송함</Chip>
+            <Chip tone="silent">모의 보낸 편지함</Chip>
           </div>
         </Section>
 
@@ -272,7 +272,7 @@ export default function DesignPage() {
           </div>
           <div style={{ display: "grid", gap: 12, marginTop: 12 }}>
             <Banner title="새 공지가 들어와 준비한 내용을 다시 계산했어요.">이전 요청서는 보내지 않도록 멈췄어요.</Banner>
-            <Banner tone="done" title="모의 발송함에 저장했어요.">{MOCK_SEND_NOTICE}</Banner>
+            <Banner tone="done" title="모의 보낸 편지함에 저장했어요.">{MOCK_SEND_NOTICE}</Banner>
             <Banner tone="quiet" title="알릴 일이 없어 조용히 확인했어요.">남은 회차가 없어 준비할 일이 없었어요.</Banner>
           </div>
         </Section>
@@ -417,7 +417,7 @@ export default function DesignPage() {
         <Section id="overlay" eyebrow="12 / 시트 · 토스트 · 업로드" title="외부로 나가는 행동은 시트를 거칩니다">
           <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
             <Button onClick={() => setSheet(true)} icon="send">모의 발송 확인 창 열기</Button>
-            <Button variant="secondary" onClick={() => showToast("모의 발송함에 저장했어요.")}>토스트 보기</Button>
+            <Button variant="secondary" onClick={() => showToast("모의 보낸 편지함에 저장했어요.")}>토스트 보기</Button>
           </div>
           <div style={{ marginTop: 16 }}>
             <Upload onFiles={(f) => showToast(`${f.length}개 파일을 받았어요.`)} notice="데모: 계약서 인식 대신 미리 입력된 값이 채워져요." />
@@ -433,7 +433,7 @@ export default function DesignPage() {
                   style={{ flex: 1 }}
                   onClick={() => {
                     setSheet(false);
-                    showToast("모의 발송함에 저장했어요. 처리 기록에서 확인할 수 있어요.");
+                    showToast("모의 보낸 편지함에 저장했어요. 처리 기록에서 확인할 수 있어요.");
                   }}
                 >
                   모의 발송하기

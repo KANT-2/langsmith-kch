@@ -25,6 +25,6 @@ test("findBannedWords: 금지어를 찾는다", () => {
 test("findBannedWords: 정상 표현은 걸리지 않는다", () => {
   assert.deepEqual(findBannedWords("가상계좌로 결제했습니다"), []);
   assert.deepEqual(findBannedWords("STORAGE 용량과 THRESHOLD 값"), []);
-  assert.deepEqual(findBannedWords("모의 발송함에 저장돼요"), []);
+  assert.deepEqual(findBannedWords("모의 보낸 편지함에 저장돼요"), []);
   assert.deepEqual(findBannedWords("체험 수업", ["체험 수업"]), []);
 });

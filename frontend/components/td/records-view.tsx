@@ -59,14 +59,14 @@ export function RecordsView({ initial }: { initial: F }) {
     </div>
     <ApprovalBundles />
     <div className="filters wrap mt-24" role="tablist" aria-label="기록 종류">
-      {([["all", "전체 기록"], ["ACTION", "알림 보냄"], ["HOLD", "보류"], ["SILENT", "조용히 지나감"], ["outbox", `모의 발송함 ${data.outbox.length}`]] as [F, string][])
+      {([["all", "전체 기록"], ["ACTION", "알림 보냄"], ["HOLD", "보류"], ["SILENT", "조용히 지나감"], ["outbox", `모의 보낸 편지함 ${data.outbox.length}`]] as [F, string][])
         .map(([v, l]) => <button key={v} type="button" role="tab" aria-selected={f === v} onClick={() => setF(v)}>{l}</button>)}
     </div>
     {f === "outbox" ? <>
       <p className="sub mt-12">{MOCK_SEND_NOTICE}</p>
-      {data.outbox.length ? data.outbox.map((o) => <div key={o.outbox_id} className="outbox mt-12"><div className="row between"><b>{ROUTE_LABEL[o.route]} 요청서</b><Chip tone="forest">모의 발송함에 저장됨</Chip></div>
+      {data.outbox.length ? data.outbox.map((o) => <div key={o.outbox_id} className="outbox mt-12"><div className="row between"><b>{ROUTE_LABEL[o.route]} 요청서</b><Chip tone="forest">모의 보낸 편지함에 저장됨</Chip></div>
         <p className="sub mt-8">{new Date(o.saved_at).toLocaleString("ko-KR", { timeZone: "Asia/Seoul" })} 저장</p></div>)
-        : <p className="td-empty">모의 발송함에 저장된 요청서가 없어요.</p>}
+        : <p className="td-empty">모의 보낸 편지함에 저장된 요청서가 없어요.</p>}
     </> : <div className="card mt-12" style={{ padding: "6px 20px" }}>
       {rows.length ? <ul className="audit">{rows.map((r, i) => { const d = day(r.at); const head = i === 0 || d !== day(rows[i - 1].at); const k = r.case_id ? dec.get(r.case_id) : undefined;
         return <li key={r.record_id} style={{ display: "contents" }}>

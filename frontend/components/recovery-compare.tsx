@@ -17,16 +17,15 @@ export function RecoveryCompare({ caseId }: { caseId: string }) {
     return () => ac.abort();
   }, [caseId]);
   if (gone || !d) return null;
-  return <section className="mt-16" aria-label="경로별 회수 가능액 비교">
-    <h3 className="sj-subtitle">경로별로 돌려받을 수 있는 금액</h3>
-    <p className="cap mt-8">{d.sum_note}</p>
-    <div className="stack mt-8" style={{ gap: 8 }}>
-      {d.routes.map((r) => <div key={r.route} className="card tight">
+  return <section aria-label="경로별 회수 가능액 비교">
+    <p className="sub">{d.sum_note}</p>
+    <div className="mt-8">
+      {d.routes.map((r) => <div key={r.route} className="ev">
         <div className="row between" style={{ gap: 8 }}>
           <b style={{ fontSize: 15 }}>{r.label}</b>
-          <span className="sub" style={{ fontWeight: 700 }}>{r.value_kind === "sessions" && r.remaining_sessions != null ? `남은 ${r.remaining_sessions}회` : r.known ? man(r.amount) : "미확인"}</span>
+          <span className="num" style={{ fontWeight: 700 }}>{r.value_kind === "sessions" && r.remaining_sessions != null ? `남은 ${r.remaining_sessions}회` : r.known ? man(r.amount) : "미확인"}</span>
         </div>
-        <p className="cap mt-8">{r.in_case ? "이 사건의 경로" : "이용할 수 있는 다른 경로"} · 예상 {r.time_cost.minutes}분 (시간 비용 약 {man(r.time_cost.time_cost_krw)})</p>
+        <p className="cap mt-8">{r.in_case ? "요청서를 준비했어요" : "따로 이용할 수 있어요"} · 예상 {r.time_cost.minutes}분</p>
         {r.reason && <p className="cap mt-4">{r.reason}</p>}
         {r.excluded_reason && <p className="cap mt-4">{r.excluded_reason}</p>}
         <p className="cap mt-4">{r.basis}</p>

@@ -3,6 +3,7 @@
 // GET /api/passes/{id}/ocr-record (원문은 서버에서 이미 마스킹된 것만 온다).
 import { useEffect, useState } from "react";
 import { p0b, type OcrRecord } from "@/lib/api";
+import { Fold } from "@/components/td/flow";
 import { Chip } from "@/components/td/ui";
 import { FIELD_TITLE, ocrStatusInfo, qualitySummary } from "@/lib/ocr-compare";
 
@@ -21,9 +22,8 @@ export function OcrRecordPanel({ passId }: { passId: string }) {
   const st = ocrStatusInfo({ ocr_status: rec.ocr?.status, ocr_engine: rec.ocr?.engine, ocr_measured: rec.ocr?.measured, ocr: rec.ocr as never });
   const quality = qualitySummary(rec.quality);
   const edits = rec.edits ?? [];
-  return <section className="card tight mt-12" aria-label="계약서 OCR 기록과 수정 이력">
+  return <Fold title="계약서 읽기 기록" sub={edits.length ? `고친 값 ${edits.length}건` : undefined}>
     <div className="row between" style={{ gap: 8, flexWrap: "wrap" }}>
-      <h3 style={{ fontSize: 15 }}>계약서 읽기 기록</h3>
       <Chip tone={st.tone} sm>{st.label}</Chip>
     </div>
     <p className="cap mt-8">{st.honest}</p>
@@ -56,5 +56,5 @@ export function OcrRecordPanel({ passId }: { passId: string }) {
       </article>)}
       {rec.clauses.filter((c) => c.bbox).length > 0 ? <p className="cap mt-8">조항 좌표: {rec.clauses.filter((c) => c.bbox).map((c) => `${c.title} (${c.bbox!.map((v) => Math.round(v)).join(", ")})`).join(" · ")}</p> : null}
     </div> : null}
-  </section>;
+  </Fold>;
 }

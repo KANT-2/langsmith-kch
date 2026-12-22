@@ -18,7 +18,7 @@ export function ImpactSummary() {
     <h3 style={{ fontSize: 16 }}>AI 수행 성과 · 실측만</h3>
     {s.empty_state ? <p className="sub mt-8">{s.message}</p> : <>
       <p className="sub mt-8">맡긴 일 {a.tasks_tracked}건 중 {a.tasks_completed}건 완료 · 완료 단계 {a.steps_done}개 · 도구 호출 {a.tool_calls}회 (성공 {a.tool_success} · 실패 {a.tool_failures}) · 재계획 {a.replans}회</p>
-      <p className="sub mt-8">준비한 요청서 {a.drafts_prepared}건 · 모의 발송함 {a.mock_outbox_items}건</p>
+      <p className="sub mt-8">준비한 요청서 {a.drafts_prepared}건 · 모의 보낸 편지함 {a.mock_outbox_items}건</p>
       {!s.work_reduction.available && <p className="cap mt-8">{s.work_reduction.reason}</p>}
     </>}
     <p className="cap mt-8">{s.note}</p>
