@@ -1,0 +1,53 @@
+name: RC5 browser evidence
+on: pull_request
+permissions:
+  contents: read
+jobs:
+  browser:
+    if: github.head_ref == 'feat/v15-rc5-ui' && github.event.pull_request.number == 115
+    runs-on: ubuntu-latest
+    timeout-minutes: 24
+    env:
+      CORS_ORIGINS: '["http://127.0.0.1:13106"]'
+      NEXT_PUBLIC_API_URL: http://127.0.0.1:18106
+      CLOCK_FILE: /tmp/rc5-clock
+      AXE: /tmp/browser/node_modules/axe-core/axe.min.js
+      NODE_PATH: /tmp/browser/node_modules
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: astral-sh/setup-uv@v6
+      - run: |
+          cd frontend
+          npm ci
+          npm test
+          npm run build
+          npm install --prefix /tmp/browser --ignore-scripts playwright@1.56.1 axe-core@4.10.3
+          /tmp/browser/node_modules/.bin/playwright install --with-deps chromium
+      - run: |
+          cd backend
+          uv sync --frozen
+          uv run --no-sync python ../frontend/e2e/approval_clock_server.py 18106 &
+          cd ../frontend
+          npm run start -- --hostname 127.0.0.1 --port 13106 &
+          for url in http://127.0.0.1:18106/ http://127.0.0.1:13106/; do
+            curl --retry 15 --retry-connrefused --retry-delay 2 -sS "$url" -o /dev/null
+          done
+          failures=0
+          for suite in fields access deep approval tour; do
+            export OUT=/tmp/rc5-shots/$suite
+            mkdir -p "$OUT"
+            echo 0 > "$CLOCK_FILE"
+            timeout 480 node "e2e/ux-$suite.mjs" || failures=1
+          done
+          exit "$failures"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: rc5-ui
+          path: /tmp/rc5-shots
+          retention-days: 5
