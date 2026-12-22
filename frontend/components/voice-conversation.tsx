@@ -13,9 +13,10 @@ import { VoiceAvatar } from "@/components/voice-avatar";
 import { API_BASE, ApiError, errorMessage, wave, type AgentReply, type VoiceCapabilities } from "@/lib/api";
 import { audioSrc } from "@/lib/agent";
 import { recognitionCtor, savedBrowserVoice } from "@/lib/browser-voice";
-import { playSpeech, stopSpeech } from "@/lib/voice-play";
+import { characterVoice, playSpeech, stopSpeech } from "@/lib/voice-play";
+import { allClipUrls, clipUrls } from "@/lib/voice-lines";
 import { Listener, isIOS, isStopOnly, saveTalkOver, separateEcho, talkOverDefault } from "@/lib/voice-listen";
-import { duck, playClip, resumeAudio, setAudioSession, unlockAudio } from "@/lib/voice-output";
+import { clipReady, duck, playClip, preloadClips, resumeAudio, setAudioSession, unlockAudio } from "@/lib/voice-output";
 import { afterReply } from "@/lib/voice-avatar";
 import { AudioChunkQueue, StreamError, cancelVoiceStream, consumeVoiceStream, streamSupported,
   type StreamDoneEvent } from "@/lib/voice-stream";
@@ -35,6 +36,7 @@ const mark = (name: string, start: number) => { try { performance.measure(`td-vo
 
 // 마이크·분석기·녹음기·재생·스트림을 한곳에서 관리하는 엔진 (화면 렌더와 분리)
 class ConversationEngine {
+  private voice: string | null = null;
   private stream: MediaStream | null = null;
   private ctx: AudioContext | null = null;
   private analyser: AnalyserNode | null = null;
@@ -150,6 +152,18 @@ class ConversationEngine {
 
   end(message?: string) {
     this.mode = "server"; this.cleanup(); this.set("idle"); this.ui.heard(""); this.ui.partial(""); this.ui.saying(""); this.ui.ended(); setAudioSession("auto"); if (message) this.ui.note(message);
+  }
+
+  /** 정해 둔 말의 파일을 미리 받아 둔다. 대화 중에는 다 받은 것만 쓴다. */
+  async warmClips() {
+    this.voice = await characterVoice();
+    if (this.voice) await preloadClips(allClipUrls(this.voice));
+  }
+
+  /** 이 문장을 미리 만든 소리로 틀 수 있으면 그 파일 주소. */
+  private clipFor(text: string): string | null {
+    const srcs = clipUrls(this.voice, text);
+    return srcs?.length === 1 && clipReady(srcs[0]) ? srcs[0] : null;
   }
 
   /** 브라우저 음성 인식으로 계속 듣는다. 말하는 중에도 들어서 끼어들면 바로 멈춘다(자기 목소리는 거른다). */
@@ -320,22 +334,25 @@ class ConversationEngine {
     const queue = this.getQueue();
     let gotAudio = false, lastEmotion: string | null = null;
     let doneEv: StreamDoneEvent | null = null;
-    let replySoFar = "";
+    let replySoFar = "", serverSpeaks = false;
     try {
       const result = await consumeVoiceStream({
         baseUrl: API_BASE, message: contextual(this.history, text), channel: "voice", signal: ac.signal,
         onEvent: (ev) => {
           if (!alive()) return; // 끊긴 답의 늦은 글·소리는 버린다
-          if (ev.event === "start") { this.streamId = ev.stream_id; }
+          if (ev.event === "start") { this.streamId = ev.stream_id; serverSpeaks = ev.tts; }
           else if (ev.event === "text") {
             if (!replySoFar) mark("first-text", this.askedAt);
             replySoFar = `${replySoFar} ${ev.text}`.trim(); this.said.push(ev.text, ev.spoken ?? "");
             if (ev.emotion) { this.emotions.set(ev.index, ev.emotion); lastEmotion = ev.emotion; }
             this.ui.saying(replySoFar);
+            // 정해 둔 말은 서버 소리를 기다리지 않고 바로. 서버가 말하지 못할 때는 목소리가 섞이지 않게 readAloud에 맡긴다
+            const clip = serverSpeaks ? this.clipFor(ev.text) : null;
+            if (clip && queue.enqueue(ev.index, clip)) { gotAudio = true; this.ui.engine("character"); }
           }
           else if (ev.event === "audio") {
             if (ev.provider === "stub" || !ev.audio_base64) return; // stub 무음은 재생하지 않는다
-            const src = audioSrc(ev.content_type, ev.audio_base64);
+            const src = (ev.filler && this.clipFor(ev.spoken ?? "")) || audioSrc(ev.content_type, ev.audio_base64);
             if (ev.filler) { this.said.push(ev.spoken ?? ""); this.emotions.set(ev.index, ev.emotion ?? "progress"); }
             if (src && queue.enqueue(ev.index, src) && !ev.filler) { gotAudio = true; this.ui.engine("character"); }
           } else if (ev.event === "done") { doneEv = ev; }
@@ -550,6 +567,7 @@ export function VoiceConversation({ onTurn, onClose }: Props) {
     const e = new ConversationEngine({ state: setState, note: setNote, heard: setHeard, partial: setPartial, emotion: setEmotion, saying: setSaying, engine: setVoiced,
       ended: () => setActive(false), turn: (me, reply) => turnRef.current(me, reply) });
     engine.current = e;
+    void e.warmClips();
     // 서버가 들을 수 없으면 실패를 겪지 않고 처음부터 브라우저 인식으로 듣는다
     const browser = savedBrowserVoice().pref === "browser" || (caps !== null && !caps.server_stt && !!recognitionCtor());
     setEars(browser ? "browser" : "server");

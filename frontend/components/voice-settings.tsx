@@ -7,11 +7,16 @@ import { Chip } from "@/components/td/ui";
 import { ApiError, errorMessage, wave, type VoiceCapabilities, type VoicePrefs, type VoicePrefsPatch } from "@/lib/api";
 import { audioSrc } from "@/lib/agent";
 import { speechOutcome } from "@/lib/voice";
-import { playClip, setAudioSession, unlockAudio } from "@/lib/voice-output";
+import { clipReady, playAll, preloadClips, setAudioSession, unlockAudio } from "@/lib/voice-output";
+import { clipUrls } from "@/lib/voice-lines";
+import { rememberVoice } from "@/lib/voice-play";
 import type { PlaybackHandle } from "@/lib/voice-stream";
 
 // 떼돈 목소리를 만들지 못하면 다른 소리로 대신하지 않는다. 네 개를 같은 기기 목소리로 들려주면 고를 수가 없다.
 const CANNOT = "지금은 떼돈 목소리를 만들 수 없어요. 네 목소리는 나중에 다시 들어 보세요. 그동안 답변은 이 기기 목소리로 읽어요.";
+
+const PARTLY = "미리 듣기와 인사 같은 정해진 말은 떼돈 목소리로 나와요. 그 밖의 답변은 지금 이 기기 목소리로 읽어요.";
+const HELLO = "안녕! 나 떼돈이야. 앞으로 네 돈은 나랑 같이 챙기자."; // 서버 preferences.PREVIEW_SCRIPT와 같은 말
 
 export function VoiceSettings({ compact = false, onSaved }: { compact?: boolean; onSaved?: (p: VoicePrefs) => void }) {
   const [prefs, setPrefs] = useState<VoicePrefs | null>(null);
@@ -23,7 +28,7 @@ export function VoiceSettings({ compact = false, onSaved }: { compact?: boolean;
   const [playing, setPlaying] = useState<string | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
   const clip = useRef<PlaybackHandle | null>(null);
-  const kept = useRef(new Map<string, string>()); // 한 번 받은 미리 듣기는 바로 다시 튼다
+  const kept = useRef(new Map<string, string[]>()); // 한 번 받은 미리 듣기는 바로 다시 튼다
   const previewSeq = useRef(0); // 미리 듣기 연타 시 늦게 도착한 이전 응답이 겹쳐 재생되지 않게
 
   useEffect(() => {
@@ -44,13 +49,19 @@ export function VoiceSettings({ compact = false, onSaved }: { compact?: boolean;
       let src = kept.current.get(voice) ?? null;
       if (!src) {
         setBusy(`pv-${voice}`);
-        const b = await wave.voicePreview(voice);
+        const made = clipUrls(voice, HELLO);
+        if (made) await preloadClips(made);
+        if (made?.every(clipReady)) src = made;
+        else {
+          const b = await wave.voicePreview(voice);
+          const one = speechOutcome(b).kind === "real" ? audioSrc(b.audio_content_type, b.audio_base64) : null;
+          src = one ? [one] : null;
+        }
         if (my !== previewSeq.current) return; // 다른 미리 듣기가 먼저 시작됨 → 이 응답은 버린다
-        src = speechOutcome(b).kind === "real" ? audioSrc(b.audio_content_type, b.audio_base64) : null;
         if (!src) { setFailed(voice); setNote(CANNOT); return; }
         kept.current.set(voice, src);
       }
-      const h = playClip(src); clip.current = h;
+      const h = playAll(src); clip.current = h;
       void h.started.then(() => { if (my === previewSeq.current) { setBusy(null); setPlaying(voice); } }, () => {});
       await h.promise;
     } catch (e) {
@@ -72,7 +83,7 @@ export function VoiceSettings({ compact = false, onSaved }: { compact?: boolean;
     setSaving(true); setNote(""); setError("");
     try {
       const next = await wave.saveVoicePrefs(patch, prefs.version);
-      setPrefs(next); setNote(done); onSaved?.(next);
+      setPrefs(next); rememberVoice(next.voice); setNote(done); onSaved?.(next);
     } catch (e) {
       if (e instanceof ApiError && e.data.error === "stale" && e.data.latest) {
         setPrefs(e.data.latest as VoicePrefs);
@@ -89,7 +100,7 @@ export function VoiceSettings({ compact = false, onSaved }: { compact?: boolean;
 
   return <div>
     {!compact && <p className="sub">지금 목소리는 <b>{current?.label ?? prefs.voice}</b>이에요. 고르면 바로 저장하고 같은 문장으로 들려 드려요.</p>}
-    {real === false && <p className="td-err mt-8" role="status">{CANNOT}</p>}
+    {real === false && <p className="cap mt-8" role="status">{PARTLY}</p>}
     <div role="radiogroup" aria-label="떼돈 목소리" className="stack mt-12" style={{ gap: 8 }}>
       {prefs.voices.map((v) => {
         const on = v.voice_id === prefs.voice, loading = busy === `pv-${v.voice_id}`, now = playing === v.voice_id;

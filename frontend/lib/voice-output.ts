@@ -65,7 +65,39 @@ function toBytes(dataUrl: string): ArrayBuffer {
   return out.buffer;
 }
 
-/** data: 주소의 소리 하나를 튼다. started는 실제로 소리가 나기 시작한 때, promise는 끝났거나 멈춘 때. */
+const files = new Map<string, ArrayBuffer>();
+async function bytesOf(src: string): Promise<ArrayBuffer> {
+  if (src.startsWith("data:")) return toBytes(src);
+  let hit = files.get(src);
+  if (!hit) {
+    const r = await fetch(src);
+    if (!r.ok) throw new Error(`clip_${r.status}`);
+    hit = await r.arrayBuffer(); files.set(src, hit);
+  }
+  return hit.slice(0); // decodeAudioData가 원본을 비워 버린다
+}
+/** 미리 받아 둔 파일인지. 대화 중에는 받아 둔 것만 써서 기다리거나 빠지는 말이 없게 한다. */
+export const clipReady = (src: string) => files.has(src);
+/** 대화를 시작할 때 조용히 받아 둔다. 실패한 것은 서버 소리를 쓰면 되므로 넘어간다. */
+export async function preloadClips(srcs: string[]): Promise<void> {
+  const left = srcs.filter((s) => !files.has(s));
+  await Promise.all(Array.from({ length: 4 }, async () => { while (left.length) await bytesOf(left.shift()!).catch(() => {}); }));
+}
+
+/** 여러 소리를 숨 쉴 틈만 두고 이어 튼다. */
+export function playAll(srcs: string[], gapMs = 180): PlaybackHandle & { started: Promise<void> } {
+  let now: ReturnType<typeof playClip> | null = playClip(srcs[0]), halted = false;
+  const { started } = now;
+  const promise = (async () => {
+    for (let i = 0; i < srcs.length && !halted; i++) {
+      if (i) { await new Promise((r) => setTimeout(r, gapMs)); if (halted) return; now = playClip(srcs[i]); }
+      await now!.promise;
+    }
+  })();
+  return { promise, started, stop: () => { halted = true; now?.stop(); now = null; } };
+}
+
+/** 소리 하나(data: 주소나 앱에 든 파일)를 튼다. started는 실제로 소리가 나기 시작한 때, promise는 끝났거나 멈춘 때. */
 export function playClip(src: string): PlaybackHandle & { started: Promise<void> } {
   let stop = () => {};
   let begin: () => void = () => {}, blocked: (e: unknown) => void = () => {};
@@ -77,7 +109,7 @@ export function playClip(src: string): PlaybackHandle & { started: Promise<void>
       if (!ctx) unlockAudio();
       const c = ctx, out = gain;
       if (!c || !out) throw new Error("no_audio_context");
-      const [clip, running] = await Promise.all([c.decodeAudioData(toBytes(src)), resumeAudio()]);
+      const [clip, running] = await Promise.all([bytesOf(src).then((b) => c.decodeAudioData(b)), resumeAudio()]);
       if (halted) return;
       if (!running) throw new DOMException("audio locked", "NotAllowedError");
       await new Promise<void>((resolve) => {
