@@ -270,7 +270,7 @@ export const wave = {
     if (opts.consentExternal) form.append("consent_external", "true");
     return request<Intake>("/api/passes/intake/uploads", { method: "POST", body: form }); },
   confirmIntake: (id: string, body: PassDraft) => request<Pass>(`/api/passes/intake/${enc(id)}/confirm`, send("POST", body)),
-  chat: (message: string, channel: "text" | "voice" = "text") => request<AgentReply>("/api/agent/chat", send("POST", { message, channel })),
+  chat: (message: string, channel: "text" | "voice" = "text", passId?: string) => request<AgentReply>("/api/agent/chat", send("POST", { message, channel, ...(passId ? { pass_id: passId } : {}) })),
   voiceBriefing: () => request<VoiceBriefing>("/api/voice/briefing", send("POST", { scope: "today", focus: "full", include_audio: true, response_format: "json" })),
   // 답변 읽어 주기: 같은 TTS 경로에 대본(script)만 넘겨요.
   speak: (script: string) => request<VoiceBriefing>("/api/voice/briefing", send("POST", { script: script.slice(0, 4000), include_audio: true, response_format: "json" })),

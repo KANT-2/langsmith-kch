@@ -1,116 +1,101 @@
 "use client";
-// 환불 달력 — 종이 장부 달력을 손안의 장부로. GET /api/passes/refund-checks + GET /api/passes(이름)만 읽어요.
-// 상태 바꾸기(받았어요·일부·새 예정일)는 여기서 하지 않고, 날짜를 누르면 H9 환불 확인 화면(/cases/{id}/refund)으로 가요.
-import { passTag, placeOf } from "@/lib/today";
+// 환불 달력. 환불뿐 아니라 갚는 날 · 할부 청구일 · 만료일까지 돈과 얽힌 날짜를 한 달력에 모아요 (lib/money-calendar).
+// 한 칸에는 이름 2개까지, 3개부터는 '+n 더 보기'. 칸을 누르면 그날 일정이 아래에서 모두 올라와요.
+// 상태 바꾸기는 여기서 하지 않고, 일정을 누르면 해당 화면으로 가요.
 import Link from "next/link";
 import { useState } from "react";
 import { ProductShell } from "@/components/product-shell";
+import { CrayonCircle, CrayonLine } from "@/components/td/crayon";
+import { State } from "@/components/td/flow";
 import { TdIcon } from "@/components/td/icon";
 import { Failed, Loading, useServer } from "@/components/td/state";
-import { Band, RowLink, State } from "@/components/td/flow";
-import { Chip, man } from "@/components/td/ui";
-import { api, wave } from "@/lib/api";
-import { calendarEntries, initialMonth, kstDay, ledgerSummary, monthGrid, shiftMonth, type CalEntry } from "@/lib/refund-calendar";
+import { Face, SCENE, man } from "@/components/td/ui";
+import { Sheet } from "@/components/ui";
+import { api, v15, wave, type LoanView } from "@/lib/api";
+import { KIND_LABEL, dayCell, moneyEvents, whenLabel, type MoneyEvent, type MoneyKind } from "@/lib/money-calendar";
+import { calendarEntries, kstDay, ledgerSummary, monthGrid, shiftMonth } from "@/lib/refund-calendar";
+import { passTag, placeOf } from "@/lib/today";
 import type { Pass } from "@/lib/types";
 import s from "./calendar.module.css";
 
 const WEEK = ["일", "월", "화", "수", "목", "금", "토"];
-const dot = (d: string) => d.replaceAll("-", ".");
+const KINDS = Object.keys(KIND_LABEL) as MoneyKind[];
+const dayName = (d: string) => `${Number(d.slice(5, 7))}월 ${Number(d.slice(8))}일 ${WEEK[new Date(`${d}T00:00:00Z`).getUTCDay()]}요일`;
 
 export function RefundCalendar() {
   const { data, error, reload } = useServer(async (signal) => {
-    const [checks, passes] = await Promise.all([wave.refundChecks(signal), api.passes(signal).catch(() => [] as Pass[])]);
+    const [checks, passes, loans] = await Promise.all([wave.refundChecks(signal), api.passes(signal).catch(() => [] as Pass[]), v15.loans(signal).catch(() => [] as LoanView[])]);
+    const nameOf = (id: string) => { const p = passes.find((x) => x.pass_id === id); if (!p) return "이용권"; const t = passTag(p, passes); return t ? `${placeOf(p)} (${t})` : placeOf(p); };
+    const refunds = calendarEntries(checks.checks);
     // 오늘(KST)은 불러올 때 계산해요 — 렌더 중 new Date()는 미리 렌더에 굳어 버려요.
-    return { entries: calendarEntries(checks.checks), passes, today: kstDay(new Date().toISOString()) };
+    return { events: moneyEvents(refunds, passes, loans, nameOf), sum: ledgerSummary(refunds), refunds: refunds.length, today: kstDay(new Date().toISOString()) };
   });
   const [ym, setYm] = useState<{ y: number; m: number } | null>(null);
-  const [picked, setPicked] = useState<string | null>(null);
+  const [day, setDay] = useState<string | null>(null);
+  const [only, setOnly] = useState<MoneyKind | null>(null);
 
-  const shell = (body: React.ReactNode) => <ProductShell current="/passes" back="/passes" title="환불 달력">{body}</ProductShell>;
+  const shell = (body: React.ReactNode) => <ProductShell current="/refunds" title="환불 달력">{body}</ProductShell>;
   if (error) return shell(<Failed message={error} onRetry={reload} />);
-  if (!data) return shell(<Loading>환불 달력을 불러오고 있어요.</Loading>);
+  if (!data) return shell(<Loading>달력을 펼치고 있어요.</Loading>);
+  const { events, sum, today } = data;
+  if (!events.length) return shell(<State face={SCENE.wait} title="달력이 아직 하얘요" action={<Link className="btn pri" href="/register">약속 등록하기</Link>}>환불 날짜나 갚기로 한 날을 적으면 여기에 표시해 둘게요.</State>);
 
-  const { entries, passes, today } = data;
-  const nameOf = (id: string) => { const p = passes.find((x) => x.pass_id === id); if (!p) return "이용권"; const t = passTag(p, passes); return t ? `${placeOf(p)} (${t})` : placeOf(p); };
-  if (!entries.length) return shell(<>
-    <State face="E16" title="아직 적어 둔 환불이 없어요" action={<Link className="btn sec" href="/passes">내 약속 보러 가기</Link>}>가게가 약속한 환불 날짜를 적으면 이 달력에 올라와요.</State>
-  </>);
-
-  const cur = ym ?? initialMonth(entries, today);
+  const [ty, tm] = today.split("-").map(Number), cur = ym ?? { y: ty, m: tm };
   const prefix = `${cur.y}-${String(cur.m).padStart(2, "0")}-`;
-  const byDay = new Map<string, CalEntry[]>();
-  for (const e of entries) byDay.set(e.date, [...(byDay.get(e.date) ?? []), e]);
-  const sum = ledgerSummary(entries);
-  const attention = entries.filter((e) => e.kind === "asking" || e.kind === "not_received" || e.kind === "partial");
-  const shown = picked ? byDay.get(picked) ?? [] : entries.filter((e) => e.date.startsWith(prefix));
-  const move = (by: number) => { setYm(shiftMonth(cur, by)); setPicked(null); };
+  const month = events.filter((e) => e.date.startsWith(prefix)), used = KINDS.filter((k) => month.some((e) => e.kind === k));
+  const pick = only && used.includes(only) ? only : null;
+  const seen = month.filter((e) => !pick || e.kind === pick);
+  const byDay = new Map<string, MoneyEvent[]>();
+  for (const e of seen) byDay.set(e.date, [...(byDay.get(e.date) ?? []), e]);
+  const move = (by: number) => { setYm(shiftMonth(cur, by)); setDay(null); };
+  const list = day ? byDay.get(day) ?? [] : [];
 
   return shell(<>
-    <div className="row between" style={{ alignItems: "flex-end", padding: "12px 0 4px" }}>
-      <div><span className="cap">아직 받을 돈</span><div className="amt">{sum.due ? <>{sum.due.toLocaleString("ko-KR")}<small>원</small></> : sum.unknownDue ? "확인 필요" : <>0<small>원</small></>}</div></div></div>
-    <p className="sub">{sum.open}건 진행 중 · 받은 돈 {man(sum.received)}{sum.unknownDue && sum.due ? " · 금액 모르는 건 제외" : ""}</p>
+    <div className={s.top}><div>{data.refunds ? <>
+      <span className="cap">아직 못 받은 환불</span>
+      <div className="amt">{sum.due ? <>{sum.due.toLocaleString("ko-KR")}<small>원</small></> : sum.unknownDue ? "확인 필요" : <>0<small>원</small></>}</div>
+      <p className="sub">{sum.open}건 기다리는 중 · 받은 돈 {man(sum.received)}{sum.unknownDue && sum.due ? " · 금액을 모르는 건 뺐어요" : ""}</p></>
+      : <><h2 className="h-xl">돈 얽힌 날,<br />여기 다 있어요.</h2></>}</div></div>
 
-    {attention.length > 0 && <Band title="받았는지 알려 주세요">
-      {attention.map((e) => <RowLink key={e.key} href={`/cases/${encodeURIComponent(e.case_id)}/refund`} title={nameOf(e.pass_id)} sub={e.label} end={e.due != null ? `남은 ${man(e.due)}` : undefined} />)}
-    </Band>}
-
-    <div className={`mt-24 ${s.cal}`}>
+    <section className={s.cal} aria-label="달력">
+      <span className={s.peek} aria-hidden="true"><Face k={month.some((e) => !e.done) ? SCENE.speak : SCENE.empty} /></span>
       <div className={s.head}>
         <button type="button" className="ib" aria-label="이전 달" onClick={() => move(-1)}><TdIcon name="back" /></button>
-        <h2 aria-live="polite">{cur.y}년 {cur.m}월</h2>
+        <h2 aria-live="polite"><span className="sr">{cur.y}년 </span><span className="cr crayon-type">{cur.m}월<CrayonLine /></span>{cur.y !== ty && <small>{cur.y}</small>}</h2>
         <button type="button" className="ib" aria-label="다음 달" onClick={() => move(1)}><TdIcon name="right" /></button>
+        {(cur.y !== ty || cur.m !== tm) && <button type="button" className={s.now} onClick={() => setYm(null)}>오늘로</button>}
       </div>
-      <div className={s.grid} role="group" aria-label={`${cur.y}년 ${cur.m}월 환불 달력`}>
-        <div className={s.week} aria-hidden="true">{WEEK.map((w, i) => <span key={w} className={i === 0 ? s.sun : i === 6 ? s.sat : ""}>{w}</span>)}</div>
-        {monthGrid(cur.y, cur.m).map((wk, i) => <div key={i} className={s.week}>
-          {wk.map((d, j) => {
-            if (!d) return <span key={j} className={s.blank} />;
-            const list = byDay.get(d) ?? [];
-            const open = list.filter((e) => !e.resolved);
-            const cls = [s.day, d === today ? s.today : "", picked === d ? s.on : "", list.length && !open.length ? s.done : ""].join(" ");
-            const label = `${cur.m}월 ${Number(d.slice(8))}일${list.length ? `, 환불 ${list.length}건` : ""}${open[0]?.due != null ? `, 첫 미완료 건 ${open[0].due.toLocaleString("ko-KR")}원` : ""}`;
-            return list.length
-              ? <button key={d} type="button" className={cls} aria-label={label} aria-pressed={picked === d} onClick={() => setPicked(picked === d ? null : d)}>
-                  <span className={s.n}>{Number(d.slice(8))}</span>
-                  <span className={s.dots}>{list.slice(0, 3).map((e) => <i key={e.key} className={`${s.dot} ${s[e.tone]} ${e.kind === "prior" ? s.ghost : ""}`} />)}</span>
-                  {open.length === 1 && open[0]?.due != null && <span className={s.amt}>{short(open[0].due)}</span>}
-                </button>
-              : <span key={d} className={cls} aria-label={label}><span className={s.n}>{Number(d.slice(8))}</span></span>;
-          })}
-        </div>)}
-      </div>
-      <div className={s.legend} aria-hidden="true">
-        <span><i className={`${s.dot} ${s.ink}`} />예정</span><span><i className={`${s.dot} ${s.amber}`} />확인·일부</span>
-        <span><i className={`${s.dot} ${s.coral}`} />못 받음</span><span><i className={`${s.dot} ${s.forest}`} />받음</span>
-        <span><i className={`${s.dot} ${s.line} ${s.ghost}`} />바뀐 날</span>
-      </div>
-    </div>
+      {used.length > 1 && <div className={s.kinds} role="group" aria-label="일정 종류">{used.map((k) =>
+        <button key={k} type="button" aria-pressed={pick === k} onClick={() => setOnly(pick === k ? null : k)}><i className={s[k]} aria-hidden="true" />{KIND_LABEL[k]}</button>)}</div>}
+      <div className={s.week} aria-hidden="true">{WEEK.map((w, i) => <span key={w} className={i === 0 ? s.sun : ""}>{w}</span>)}</div>
+      <div role="group" aria-label={`${cur.y}년 ${cur.m}월`}>{monthGrid(cur.y, cur.m).map((wk, i) => <div key={i} className={s.row}>
+        {wk.map((d, j) => {
+          if (!d) return <span key={j} className={s.day} />;
+          const all = byDay.get(d) ?? [], { show, more } = dayCell(all), isToday = d === today;
+          const inner = <><span className={`${s.n} ${isToday ? s.today : ""} ${j === 0 ? s.sun : ""}`}>{isToday && <CrayonCircle />}<b>{Number(d.slice(8))}</b></span>
+            {show.map((e) => <span key={e.key} className={`${s.tag} ${s[e.kind]} ${e.done ? s.over : ""}`}>{e.short}</span>)}
+            {more > 0 && <span className={s.more}>+{more} 더 보기</span>}</>;
+          return all.length ? <button key={d} type="button" className={s.day} aria-label={`${dayName(d)}${isToday ? ", 오늘" : ""}, 일정 ${all.length}개: ${all.map((e) => e.title).join(", ")}`} onClick={() => setDay(d)}>{inner}</button>
+            : <span key={d} className={s.day} aria-label={isToday ? `${dayName(d)}, 오늘` : undefined}>{inner}</span>;
+        })}
+      </div>)}</div>
+    </section>
 
-    <div className="sec-t"><h2>{picked ? `${dot(picked)} 환불` : `${cur.m}월 환불`}</h2>
-      {picked && <button type="button" className="more" onClick={() => setPicked(null)}>{cur.m}월 전체</button>}</div>
-    {shown.length ? <div className="list">{shown.map((e) => <Row key={e.key} e={e} name={nameOf(e.pass_id)} />)}</div>
-      : <p className="td-empty">{picked ? "이 날은 적힌 환불이 없어요." : "이 달에는 적힌 환불이 없어요. 화살표로 다른 달을 볼 수 있어요."}</p>}
+    <section aria-label={`${cur.m}월 일정`}><h2 className="lbl-s">{cur.m}월에 챙길 날</h2>
+      {byDay.size ? [...byDay].map(([d, l]) => <div className={s.agenda} key={d}>
+        <div className={`${s.date} ${d === today ? s.isToday : ""}`}><b>{Number(d.slice(8))}</b><span>{WEEK[new Date(`${d}T00:00:00Z`).getUTCDay()]}</span></div>
+        <div className={s.items}>{l.map((e) => <Item key={e.key} e={e} />)}</div></div>)
+        : <p className="p dim">{cur.m}월은 아직 하얘요. 옆으로 넘겨 다른 달을 볼 수 있어요.</p>}</section>
+    <p className="help mt-24">계좌는 보지 않아요. 직접 알려 준 날짜와 금액만 표시해요.</p>
 
-    <p className="help mt-16">계좌는 보지 않아요. 직접 적은 날짜와 답한 금액만 올라와요.</p>
+    <div className="sj"><Sheet open={!!day && list.length > 0} title={day ? dayName(day) : ""} onClose={() => setDay(null)}>
+      <div className="td"><p className={s.when}><span className="crayon-type">{day && whenLabel(day, today)}</span>일정 {list.length}개</p>{list.map((e) => <Item key={e.key} e={e} />)}</div>
+    </Sheet></div>
   </>);
 }
 
-function Row({ e, name }: { e: CalEntry; name: string }) {
-  const sub = e.kind === "prior" ? `${dot(e.date)} → 새 예정일로 바뀌었어요`
-    : e.kind === "later" ? `약속일 ${dot(e.promised_on)} · 이날 다시 여쭤봐요`
-    : e.kind === "received" ? `받은 금액 ${man(e.received)}`
-    : e.carried ? `${man(e.received)} 받음 · 남은 돈 새 예정일 ${dot(e.date)}`
-    : e.kind === "partial" ? `${man(e.received)} 받음 · 새 예정일을 받으면 적어 주세요`
-    : `예정일 ${dot(e.date)}`;
-  return <Link className={`li ${e.resolved ? s.faded : ""}`} href={`/cases/${encodeURIComponent(e.case_id)}/refund`}>
-    <span className="tx"><b className={e.kind === "prior" ? s.strike : ""}>{name}</b><span>{sub}</span></span>
-    <span className="end"><span className={s.endcol}><Chip tone={e.tone === "ink" ? "" : e.tone} sm>{e.label}</Chip>
-      {e.due != null && e.due > 0 && <b className="num">{man(e.due)}</b>}</span><TdIcon name="right" /></span>
-  </Link>;
-}
-
-/** 칸 안에 들어갈 짧은 금액 (예: 40만, 3.5만) */
-function short(n: number): string {
-  if (n >= 10000 && n % 1000 === 0) return `${n / 10000}만`;
-  return n.toLocaleString("ko-KR");
+function Item({ e }: { e: MoneyEvent }) {
+  return <Link className={`${s.item} ${e.done ? s.over : ""}`} href={e.href}>
+    <i className={s[e.kind]} aria-hidden="true" /><span className={s.tx}><b>{e.title}</b><span>{e.sub}</span></span>
+    {e.amount != null && e.amount > 0 && <span className={`${s.won} num`}>{man(e.amount)}</span>}<TdIcon name="right" /></Link>;
 }

@@ -92,7 +92,7 @@ export function PushSettings() {
     try {
       const st = await load();
       if (!st || !st.configured || !st.public_key) {
-        setFail("기기 알림은 아직 준비 중이라 지금은 켤 수 없어요.");
+        setFail("지금 서버에서는 기기 알림을 보낼 수 없어요. 앱 안 알림함으로 알려 드릴게요.");
         return;
       }
       let permission = typeof Notification !== "undefined" ? Notification.permission : "denied";

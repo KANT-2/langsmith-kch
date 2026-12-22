@@ -1,10 +1,11 @@
 "use client";
 // LOAN 빌려준 돈 등록 (v1.5 · 직접 입력). POST /api/loans. 상대 이름 대신 별칭만 적어요(실명·연락처 저장 안 함).
 import { useRouter } from "next/navigation";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ProductShell } from "@/components/product-shell";
 import { Lead } from "@/components/td/flow";
 import { errorMessage, v15 } from "@/lib/api";
+import { takeTalk } from "@/lib/talk";
 import { AmountField, DateField } from "@/components/ui/fields";
 
 export default function NewLoan() {
@@ -16,7 +17,10 @@ export default function NewLoan() {
   const [basis, setBasis] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [heard, setHeard] = useState<string[] | null>(null);
   const lock = useRef(false);
+  // 말로 등록하기에서 넘어온 값. 한 번만 채우고, 저장은 아래 버튼으로 직접 해요.
+  useEffect(() => { const t = setTimeout(() => { const r = takeTalk("loan"); if (!r) return; setWho(r.loan.who); setAmount(r.loan.amount); setDue(r.loan.due); setInterest(r.loan.interest); setHeard(r.found); }, 0); return () => clearTimeout(t); }, []);
   const won = Number(amount.replace(/\D/g, "")) || 0;
   const ok = who.trim() && won > 0 && due && (interest === "unknown" || basis.trim());
   async function save() {
@@ -30,6 +34,7 @@ export default function NewLoan() {
   return <ProductShell current="/passes" back="/register" title="빌려준 돈 등록"
     cta={<button type="button" className="btn pri" disabled={busy || !ok} onClick={save}>{busy ? "저장하고 있어요…" : "약속 저장하기"}</button>}>
     <Lead title="둘이 정한 약속을 적어 주세요.">돈은 옮기지 않고, 적어 주신 약속만 챙겨요.</Lead>
+    {heard && <div className="guard mt-8" role="status"><div><b>{heard.length ? `${heard.join(", ")} 칸을 채워 뒀어요.` : "말에서 찾은 값이 없어요."}</b> 맞는지 보고 빈칸을 채워 주세요. 아직 저장하지 않았어요.</div></div>}
     {error && <div className="td-err mt-12" role="alert">{error}</div>}
     <section className="loan-part"><h2 className="lbl-s">상대와 금액</h2>
     <div className="field mt-16"><label htmlFor="who">누구에게 빌려줬나요?</label><input id="who" className="inp" maxLength={40} placeholder="예: 친구 B" value={who} onChange={(e) => setWho(e.target.value)} />

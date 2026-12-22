@@ -9,7 +9,7 @@ mkdirSync(OUT, { recursive: true });
 const day = (n) => new Date(Date.now() + 9 * 3600e3 + n * 864e5).toISOString().slice(0, 10), rows = [];
 const browser = await chromium.launch({ args: ["--lang=ko-KR"], ...(process.env.CHROMIUM ? { executablePath: process.env.CHROMIUM } : {}) });
 const client = async () => {
-  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, reducedMotion: "reduce" }); ctx.setDefaultTimeout(6000); await ctx.request.post(`${API}/api/session`);
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, reducedMotion: "reduce" }); ctx.setDefaultTimeout(6000); await ctx.request.post(`${API}/api/session`); await ctx.request.patch(`${API}/api/profile`, { data: { display_name: "민지", expected_version: 0 } });
   const call = async (method, path, data) => { const r = await ctx.request.fetch(API + path, { method, data }); const j = await r.json().catch(() => null); if (r.status() >= 400) rows.push({ name: `준비 ${method} ${path}`, ok: false, detail: `${r.status()} ${JSON.stringify(j).slice(0, 200)}` }); return j; };
   const notice = async (body, extra = {}) => { const n = await call("POST", "/api/notices", { pass_id: "pass-a", body, source_trust: "official", channel: "manual", ...extra }); for (let i = 0; i < 80; i++) { if ((await call("GET", `/api/cases/${n.case_id}`))?.decision) break; await new Promise((r) => setTimeout(r, 100)); } return n; };
   const page = await ctx.newPage();
@@ -64,7 +64,7 @@ await Promise.all([
     await c.call("PUT", `/api/loans/${id}/preference`, { reminder: "d3", tone: "warm", goal: "flexible" });
     await c.see("빌려준돈_펼침", `/loans/${id}`, ["어떤 말투로 쓸까요?", "상대가 보낸 말", "떼돈에게 끝까지 맡기기", /관계/]);
     await c.see("기억", "/memory", ["새로 기억할 것"]); await c.see("실험실", "/lab", ["같은 공지, 다른 선택"]); await c.see("기록_성과", "/records", [/떼돈이 한 일|아직 없어요|줄어든|기록/]);
-    await c.see("설정_펼침", "/settings", ["떼돈 목소리", "맞춤 추천", "잠금화면", "심사"]); await c.see("계약전확인", "/register/pass?before=1", ["결제하기 전에 물어보세요."]);
+    await c.see("설정_펼침", "/settings", ["떼돈 목소리", "맞춤 추천", "잠금화면", "판단 방식", "나가기"]); await c.see("계약전확인", "/register/pass?before=1", ["결제하기 전에 물어보세요."]);
     await c.ctx.close(); })(),
 ]);
 await browser.close();

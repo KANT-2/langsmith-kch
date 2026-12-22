@@ -12,6 +12,11 @@ export const FACE: Record<string, [string, string]> = {
   E21: ["반짝", "첫 발견"], E22: ["환호", "약속 완료"], E23: ["경례", "설정 완료"], E24: ["배웅", "종료"],
 };
 
+/** 상황 → 표정. 화면은 표정 번호 대신 상황 이름을 써요. 새 원화가 오면 이 표와 아래 artwork 표만 바꾸면 돼요. */
+export const SCENE = {
+  greet: "E15", hello: "E01", listen: "E06", think: "E07", speak: "E04", work: "E07", news: "E08", check: "E14",
+  done: "E22", ready: "E23", empty: "E10", calm: "E11", wait: "E16", error: "E13", recover: "E19", bye: "E24", search: "E12",
+} as const;
 // 새 원화는 이 표에서만 교체한다. 미등록 파일은 기존 표정을 유지한다.
 const artwork: Partial<Record<string, string>> = {};
 export function Face({ k, className = "", alt = "" }: { k: string; className?: string; alt?: string }) {

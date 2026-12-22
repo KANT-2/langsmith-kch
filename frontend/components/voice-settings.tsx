@@ -76,7 +76,7 @@ export function VoiceSettings({ compact = false, onSaved }: { compact?: boolean;
             <b style={{ display: "flex", alignItems: "center", gap: 6 }}>{v.label}{on && <Chip tone="forest" sm>사용 중</Chip>}</b><span className="cap">{v.description}</span>
           </button>
           <button type="button" className="btn xs sec" style={{ flex: "none" }} disabled={busy === `pv-${v.voice_id}`} aria-label={playing === v.voice_id ? `${v.label} 미리 듣기 멈추기` : `${v.label} 미리 듣기`}
-            onClick={() => preview(v.voice_id)}>{busy === `pv-${v.voice_id}` ? "준비 중…" : playing === v.voice_id ? "멈추기" : "미리 듣기"}</button>
+            onClick={() => preview(v.voice_id)}>{busy === `pv-${v.voice_id}` ? "불러오는 중…" : playing === v.voice_id ? "멈추기" : "미리 듣기"}</button>
         </div>;
       })}
     </div>
