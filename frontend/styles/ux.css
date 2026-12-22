@@ -353,3 +353,9 @@
 }
 .sheet-foot > :last-child { flex: 1; }
 .td .offline { position: sticky; top: 56px; z-index: 20; margin: 0; padding: 10px 20px; background: var(--amber-100); color: var(--ink); font-size: 14px; }
+
+/* 번호가 뜻이 있는 목록: 내는 순서, 먼저 쓸 이용권 순서 */
+.td .steps-n, .td .rank { list-style: decimal; margin: 0; padding: 0 0 0 20px; font-size: 15px; line-height: 1.6; }
+.td .steps-n li + li { margin-top: 4px; }
+.td .rank li { padding: 12px 0; }
+.td .rank li + li { border-top: 1px solid var(--line-2); }

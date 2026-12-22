@@ -103,6 +103,7 @@ try {
     const goal = await call("POST", "/api/goals", { case_id: act.case_id });
     await shot(main, "goal-approval", `/goals/${goal.goal_id}`);
     for (const d of await call("GET", `/api/cases/${act.case_id}/drafts`)) await call("POST", `/api/drafts/${d.draft_id}/approve`);
+    await shot(main, "case-approved", `/cases/${act.case_id}?view=drafts`);
     await call("PUT", `/api/cases/${act.case_id}/refund-plan`, { expected_refund_on: day(-1) });
     await shot(main, "refund-scheduled", `/cases/${act.case_id}/refund`);
     await call("POST", "/api/passes/refund-checks", {});
@@ -125,6 +126,14 @@ try {
     // 5. 완료·기록·알림·보조
     await shot(main, "refunds", "/refunds"); await shot(main, "notifications", "/notifications"); await shot(main, "notices", "/notices"); await shot(main, "notices-new", "/notices/new");
     await shot(main, "records", "/records"); await shot(main, "outbox", "/records?f=outbox");
+    // 12/22 새 통합본에서 온 기능: 접힌 칸을 열고 한 번씩 눌러 본 상태
+    const open = (...names) => async (p) => { for (const n of names) await p.locator("details.fold > summary", { hasText: n }).first().click(); };
+    await shot(main, "outbox-open", "/records?f=outbox", { act: async (p) => { await p.getByRole("button", { name: "글 보고 직접 내기" }).first().click(); await p.getByText("이렇게 직접 내요").waitFor(); } });
+    await shot(main, "records-month", "/records", { act: open("이번 달 돈 정리") });
+    await shot(main, "pass-review", "/passes/pass-a", { act: async (p) => { await open("놓치면 안 되는 날짜", "내게 불리한 조건이 있나요?", "다른 사람에게 넘길 수 있나요?", "이런 건 확인해 보셨나요?")(p);
+      await p.getByLabel("바뀐 만료일").fill("2027-03-31"); await p.getByRole("button", { name: "미리 보기" }).click(); await p.getByText("미리 보기만 했어요").waitFor(); } });
+    await shot(main, "goal-reply", `/goals/${goal.goal_id}`, { act: async (p) => { await open("답장이 왔나요?")(p); await p.getByLabel("받은 답장 붙여 넣기").fill("30만 원만 1월 5일까지 입금해 드리겠습니다.");
+      await p.getByRole("button", { name: "내 요청과 비교하기" }).click(); await p.getByText("상대가 말한 금액").waitFor(); } });
     await call("POST", `/api/cases/${act.case_id}/refund-check`, { response: "received", client_request_id: "tour-received-1" });
     await shot(main, "refund-done", `/cases/${act.case_id}/refund`);
     await shot(main, "agent", "/agent");

@@ -2,6 +2,7 @@
 // 차용: 상대가 보낸 말 붙여 넣기(POST /api/loans/{id}/messages) · 목표(기한 중요/일정 유연) · 말 꺼낼 문구 승인/거절.
 // 대화에서는 상환일 변경 요청과 날짜만 뽑아요. 금액·이자는 약속 조건으로 쓰지 않아요. 승인은 모의 보낸 편지함에만 저장해요.
 import { useEffect, useState } from "react";
+import { CopyButton } from "@/components/submit-guide";
 import { Fold } from "@/components/td/flow";
 import { Dec, Guard } from "@/components/td/ui";
 import { DECISION_LABEL } from "@/lib/copy";
@@ -21,7 +22,7 @@ export function LoanTalk({ v, onChange }: { v: LoanView; onChange: () => void })
   useEffect(() => {
     const ac = new AbortController();
     Promise.all(artifactIds.split(",").filter(Boolean).map((id) => v15.loanArtifact(id, ac.signal).catch(() => null)))
-      .then((list) => { if (!ac.signal.aborted) setArts(list.filter((a): a is LoanArtifact => !!a && a.status === "pending_approval")); });
+      .then((list) => { if (!ac.signal.aborted) setArts(list.filter((a): a is LoanArtifact => !!a && ["pending_approval", "mock_sent"].includes(a.status))); });
     return () => ac.abort();
   }, [artifactIds]);
   async function go(fn: () => Promise<unknown>, ok: (r: unknown) => string) {
@@ -29,9 +30,9 @@ export function LoanTalk({ v, onChange }: { v: LoanView; onChange: () => void })
     setBusy(true); setErr(""); setNote("");
     try { const r = await fn(); setNote(ok(r)); setText(""); onChange(); } catch (e) { setErr(errorMessage(e)); } finally { setBusy(false); }
   }
-  const goal = v.preference.goal ?? null;
+  const goal = v.preference.goal ?? null, wait = arts.filter((a) => a.status === "pending_approval");
   return <>
-    <Fold title="상대가 보낸 말" sub={arts.length ? `준비한 답장 ${arts.length}건을 봐 주세요` : "날짜를 바꾸자는 말이 왔나요?"} open={arts.length > 0 || !!note || !!err}>
+    <Fold title="상대가 보낸 말" sub={wait.length ? `준비한 답장 ${wait.length}건을 봐 주세요` : "날짜를 바꾸자는 말이 왔나요?"} open={wait.length > 0 || !!note || !!err}>
     <h3 className="lbl-s" style={{ marginTop: 0 }}>나는 이 약속이</h3>
     <div className="seg" role="group" aria-label="차용 목표">
       {(Object.keys(GOAL) as (keyof typeof GOAL)[]).map((k) => <button key={k} type="button" disabled={busy} aria-pressed={goal === k}
@@ -55,10 +56,10 @@ export function LoanTalk({ v, onChange }: { v: LoanView; onChange: () => void })
     <h3 className="lbl-s">준비한 문구</h3>
     {arts.length ? arts.map((a) => <div key={a.artifact_id} className="card tight mt-8">
       <b>{a.title}</b><p className="sub mt-8" style={{ whiteSpace: "pre-wrap" }}>{a.body}</p>
-      <div className="btn-row mt-12">
+      {a.status === "mock_sent" ? <CopyButton text={a.body} label="문구 복사하기" /> : <div className="btn-row mt-12">
         <button type="button" className="btn sec sm" disabled={busy} onClick={() => go(() => v15.loanArtifactAct(a.artifact_id, "decline"), () => "이 문구는 쓰지 않을게요.")}>안 쓸래요</button>
         <button type="button" className="btn pri sm" disabled={busy} onClick={() => go(() => v15.loanArtifactAct(a.artifact_id, "approve"), () => "승인했어요. 실제로 보내지 않고 모의 보낸 편지함에만 저장했어요.")}>승인</button>
-      </div></div>)
+      </div>}</div>)
       : <p className="sub">아직 없어요. 약속한 날이 다가오거나 상대의 말을 넣으면 여기에 준비해 둘게요.</p>}
     </Fold>
   </>;

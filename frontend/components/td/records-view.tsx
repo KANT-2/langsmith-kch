@@ -5,6 +5,8 @@ import { useEffect, useState } from "react";
 import { ProductShell } from "@/components/product-shell";
 import { ImpactSummary } from "@/components/impact-summary";
 import { ApprovalBundles } from "@/components/approval-bundles";
+import { OutboxCopy } from "@/components/submit-guide";
+import { ResultReportCard } from "@/components/result-report-card";
 import { TdIcon } from "./icon";
 import { Fold, State } from "./flow";
 import { NoticeList } from "./notice-list";
@@ -69,7 +71,7 @@ export function RecordsView({ initial }: { initial: F }) {
 f === "outbox" ? <>
       <p className="sub mt-12">{MOCK_SEND_NOTICE}</p>
       {data.outbox.length ? data.outbox.map((o) => <div key={o.outbox_id} className="ev"><div className="row between"><b>{ROUTE_LABEL[o.route]} 요청서</b><Chip tone="forest">모의 보낸 편지함에 저장됨</Chip></div>
-        <p className="sub mt-8">{new Date(o.saved_at).toLocaleString("ko-KR", { timeZone: "Asia/Seoul" })} 저장</p></div>)
+        <p className="sub mt-8">{new Date(o.saved_at).toLocaleString("ko-KR", { timeZone: "Asia/Seoul" })} 저장</p><OutboxCopy draftId={o.draft_id} /></div>)
         : <State face="E16" title="아직 저장한 요청서가 없어요">요청서를 승인하면 여기에 모여요. 실제로 보내지는 않아요.</State>}
     </> : <div className="mt-8">
       {rows.length ? <ul className="audit">{rows.map((r, i) => { const d = day(r.at); const head = i === 0 || d !== day(rows[i - 1].at); const k = r.case_id ? dec.get(r.case_id) : undefined;
@@ -83,6 +85,6 @@ f === "outbox" ? <>
           </div></li>; })}</ul>
         : <State face="E11" title={data.logs.length ? "여기에 맞는 기록이 없어요" : "아직 기록이 없어요"}>{data.logs.length ? "다른 종류를 골라 보세요." : "약속을 등록하면 떼돈이 한 일을 시간순으로 남겨요."}</State>}
     </div>}
-    {f === "all" && !!data.logs.length && <div className="folds"><Fold title="떼돈이 실제로 한 일" sub="센 것만 보여 드려요"><ImpactSummary plain /></Fold></div>}
+    {f === "all" && <div className="folds">{!!data.logs.length && <Fold title="떼돈이 실제로 한 일" sub="센 것만 보여 드려요"><ImpactSummary plain /></Fold>}<ResultReportCard /></div>}
   </>);
 }

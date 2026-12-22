@@ -13,6 +13,7 @@ import { won } from "@/components/td/promise-card";
 import { Chip } from "@/components/td/ui";
 import { ProductShell } from "./product-shell";
 import { NoticeForm } from "./notice-form";
+import { SubmitGuide } from "@/components/submit-guide";
 import { GoalEntry } from "./goal-entry";
 import { api, API_BASE, ApiError, errorMessage, getCase, v15 } from "@/lib/api";
 import { monitorCase, STEPS } from "@/lib/case-monitor";
@@ -39,6 +40,7 @@ export function CaseScreen({ id }: { id: string }) {
   const [pending, setPending] = useState(false);
   const [reload, setReload] = useState(0);
   const [latestCase, setLatestCase] = useState<string | null>(null);
+  const [expired, setExpired] = useState<string | null>(null);
   const lock = useRef(false);
   useEffect(() => {
     const abort = new AbortController();
@@ -58,6 +60,16 @@ export function CaseScreen({ id }: { id: string }) {
   }, [id, reload]);
   const pass = passes.find((p) => p.pass_id === data?.pass_id);
   function retry() { setError(""); setFallback(false); setReload((n) => n + 1); }
+  // 승인 기간이 지난 요청서: 서버가 새 자료로 다시 검증한 요청서를 새로 줘요. 자동으로 승인하지 않아요.
+  async function reverify(draft: Draft) {
+    if (lock.current) return;
+    lock.current = true; setPending(true); setError(""); setNotice("");
+    try {
+      const next = await api.reverify(draft.draft_id);
+      setDrafts((old) => old.map((d) => d.draft_id === draft.draft_id ? next : d)); setExpired(null);
+      setNotice("지금 자료로 다시 확인했어요. 내용을 보고 승인해 주세요.");
+    } catch (e) { setError(errorMessage(e)); } finally { lock.current = false; setPending(false); }
+  }
   async function act(draft: Draft, action: "approve" | "reject" | "edit") {
     if (lock.current || latestCase || (action === "approve" && !canApprove(draft)) || !isPending(draft) || data?.decision !== "ACTION") return;
     lock.current = true; setPending(true); setError(""); setNotice(""); setMissing([]); setLatestCase(null);
@@ -68,7 +80,9 @@ export function CaseScreen({ id }: { id: string }) {
       setEditing(null);
       setNotice(action === "edit" ? "새 버전으로 저장했어요. 내용을 다시 확인해 주세요." : action === "approve" ? "모의 보낸 편지함에 저장했어요. 실제 제출은 직접 해 주세요." : "요청서를 거절했어요. 모의 보낸 편지함에는 저장하지 않았어요.");
     } catch (e) {
-      setSelected(null); setError(errorMessage(e));
+      setSelected(null);
+      if (e instanceof ApiError && e.data.error === "approval_expired") { setExpired(draft.draft_id); return; }
+      setError(errorMessage(e));
       if (e instanceof ApiError) {
         const fail = e.data;
         if (fail.error === "banned_words" && fail.words?.length) {
@@ -149,7 +163,7 @@ export function CaseScreen({ id }: { id: string }) {
   </div></ProductShell>;
 
   if (view === "drafts") return <ProductShell current="/cases" back={`/cases/${encodeURIComponent(id)}`} title="요청서 검토"><div className="td-case">
-    <Lead title={waiting ? `요청서 ${waiting}건을 봐 주세요.` : "검토할 요청서가 없어요."}>{MOCK_SEND_NOTICE}</Lead>
+    <Lead title={waiting ? `요청서 ${waiting}건을 봐 주세요.` : sent && !latestCase ? "이제 복사해서 직접 내면 돼요." : "검토할 요청서가 없어요."}>{MOCK_SEND_NOTICE}</Lead>
     {feedback}{corrected}
     {drafts.map((draft) => { const open = isPending(draft); return <article className="ev" style={{ paddingBottom: 24 }} key={draft.draft_id} aria-label={draft.title}>
       <div className="row between"><span className="who">{ROUTE_LABEL[draft.route]}에 보낼 요청서</span><Chip tone={draft.status === "mock_sent" ? "forest" : open ? "amber" : ""}>{DRAFT_LABEL[draft.status ?? "pending_approval"]}</Chip></div>
@@ -159,11 +173,14 @@ export function CaseScreen({ id }: { id: string }) {
         <div className="btn-row mt-12"><button type="button" className="btn sec" disabled={pending} onClick={() => setEditing(null)}>수정 취소</button>
           <button type="button" className="btn pri" disabled={pending || !body.trim() || body.trim() === draft.body} onClick={() => act(draft, "edit")}>{pending ? "저장 중…" : "새 버전 저장"}</button></div>
       </div> : <div className="paper product-draft-body mt-8">{draft.body}</div>}
+      {draft.status === "mock_sent" && !latestCase && <SubmitGuide text={draft.body} route={draft.route} primary={!waiting && draft === drafts.find((d) => d.status === "mock_sent")} />}
+      {open && expired === draft.draft_id && <div className="guard amber mt-12"><div><b>승인할 수 있는 24시간이 지났어요.</b> 지금 자료로 다시 확인한 새 요청서를 받아 주세요.<br />
+        <button type="button" className="btn sec sm mt-12" disabled={pending} onClick={() => reverify(draft)}>{pending ? "다시 확인하고 있어요…" : "지금 자료로 다시 확인하기"}</button></div></div>}
       {open && !draft.citations?.length && <p className="guard amber mt-12">근거를 확인할 때까지 승인할 수 없어요.</p>}
       {!!draft.missing_info?.length && <><h3 className="lbl-s">채워야 할 것</h3><Needs items={draft.missing_info.map(missingLabel)} /></>}
       {(draft.evidence || []).length > 0 && <p className="cap mt-8">함께 볼 자료 · {draft.evidence!.map((e) => e.label).join(", ")}</p>}
       {open && editing !== draft.draft_id && <>
-        <button type="button" className="btn pri mt-16" disabled={pending || !!editing || !canApprove(draft)} onClick={() => setSelected(draft)}>내용 확인했어요</button>
+        <button type="button" className="btn pri mt-16" disabled={pending || !!editing || expired === draft.draft_id || !canApprove(draft)} onClick={() => setSelected(draft)}>내용 확인했어요</button>
         <div className="btn-row"><button type="button" className="btn text" disabled={pending || !!editing} onClick={() => { setBody(draft.body); setEditing(draft.draft_id); }}>본문 수정</button>
           <button type="button" className="btn text" style={{ color: "var(--ink-3)" }} disabled={pending || !!editing} onClick={() => act(draft, "reject")}>이 요청서 거절하기</button></div></>}
     </article>; })}

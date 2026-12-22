@@ -3,6 +3,9 @@
 // 계약·결제·이용 기록은 /api/passes, 이 이용권의 판단 기록은 /api/cases, 이용 기록 추가는 POST /api/passes/{id}/usage.
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
+import { ActionDeadlines } from "@/components/action-deadlines";
+import { ContractReview } from "@/components/contract-review";
+import { RecommendationFeedback } from "@/components/recommendation-feedback";
 import { ContractVersions } from "@/components/contract-versions";
 import { OcrRecordPanel } from "@/components/ocr-record";
 import { PassClauses } from "@/components/pass-clauses";
@@ -67,10 +70,13 @@ export function PassDetail({ id }: { id: string }) {
     <div className="folds">
       <UsagePace p={p} today={data.today} />
       {left ? <PassOptions p={p} left={left} /> : null}
+      <ActionDeadlines passId={p.pass_id} expiresOn={p.contract.expires_on ?? null} />
+      <ContractReview passId={p.pass_id} />
       <SourceClaims passId={p.pass_id} />
       <PassClauses passId={p.pass_id} />
       <OcrRecordPanel passId={p.pass_id} />
       <ContractVersions passId={p.pass_id} />
+      <RecommendationFeedback passId={p.pass_id} />
       <PlaceFinder name={p.business.name} branch={p.business.branch} />
       <Fold title="이 약속의 기록" sub={data.cases.length ? `${data.cases.length}건` : "아직 없어요"}>
         {data.cases.length ? data.cases.slice().reverse().map(c => <RowLink key={c.case_id} href={`/cases/${encodeURIComponent(c.case_id)}`} title={c.summary} sub={`${formatDate(c.created_at)} · ${DECISION_LABEL[c.decision]}`} />)

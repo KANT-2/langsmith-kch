@@ -6,6 +6,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { GoalControls } from "./goal-controls";
 import { GoalTools } from "./goal-tools";
+import { ReplyFollowups } from "./reply-followups";
 import { ProductShell } from "@/components/product-shell";
 import { Fold, Lead, PlanDiff, RowLink, TaskTimeline, type FlowStep, type StepState } from "@/components/td/flow";
 import { TdIcon } from "@/components/td/icon";
@@ -72,6 +73,7 @@ export function GoalScreen({ id }: { id: string }) {
     <RowLink href={caseHref} title="어떤 일 때문인지 보기" sub="확인 결과와 근거" />
     {(g.kind === "refund_recovery" || !g.kind) && <RowLink href={`${caseHref}/refund`} title="환불 진행 보기" sub="예정일과 받은 금액" />}
     <div className="folds">
+      {(g.kind === "refund_recovery" || !g.kind) && <ReplyFollowups goalId={g.goal_id} caseId={caseId} />}
       <GoalControls g={g} update={setData} />
       <GoalTools goalId={g.goal_id} version={g.version} status={g.status} onChanged={reload} />
       <Fold title="지나온 기록" sub={`${g.history.length}건`}>
