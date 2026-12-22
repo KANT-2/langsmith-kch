@@ -31,6 +31,7 @@ from app.api import (
     refunds,
     session,
     stream,
+    v15,
     voice,
 )
 from app.auth import make_kakao_provider, make_provider
@@ -160,6 +161,7 @@ for r in (
     p0b.router,
     publicdata.router,
     award_api.router,
+    v15.router,
 ):
     app.include_router(r)
 
