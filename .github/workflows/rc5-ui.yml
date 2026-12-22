@@ -29,6 +29,8 @@ jobs:
         with:
           node-version: 24
       - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: false
       - run: |
           cd frontend
           npm ci
@@ -40,7 +42,9 @@ jobs:
           cd backend
           uv sync --frozen
           uv run --no-sync pytest -q tests/test_voice_{adapters_v2,local_provider,streaming,api,personalization,quality,hardening,local_metrics}.py
-          uv run --no-sync python ../frontend/e2e/approval_clock_server.py 18106 &
+          .venv/bin/python ../frontend/e2e/approval_clock_server.py 18106 &
+          server_pid=$!
+          trap 'kill "$server_pid" 2>/dev/null || true' EXIT
           cd ../frontend
           npm run start -- --hostname 127.0.0.1 --port 13106 &
           for url in http://127.0.0.1:18106/ http://127.0.0.1:13106/; do
