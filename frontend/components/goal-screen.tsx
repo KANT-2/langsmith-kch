@@ -2,6 +2,7 @@
 // 맡긴 일 상세 (후속 고도화 04·05). 모든 진행 상태는 GET /api/goals/{id}의 서버 단계 상태 그대로예요(화면이 꾸미지 않음).
 // 승인은 여기서 하지 않고 사건의 요청서 검토 화면으로 보내요. 다시 확인·멈춤·재개·취소만 이 화면에서 해요.
 import { GoalControls } from "./goal-controls";
+import { GoalTools } from "./goal-tools";
 import Link from "next/link";
 import { useState } from "react";
 import { ProductShell } from "@/components/product-shell";
@@ -45,6 +46,7 @@ export function GoalScreen({ id }: { id: string }) {
     </div>
 
     <GoalControls g={g} update={setData}/>
+    <GoalTools goalId={g.goal_id} version={g.version} status={g.status} onChanged={reload}/>
     {g.needs_approval && <Guard tone="amber" icon="lock">승인이 필요해요. <Link href={`/cases/${encodeURIComponent(caseId)}`}>요청서 검토하러 가기</Link></Guard>}
     {fail && <div className="td-err mt-12" role="alert">{fail}</div>}
 

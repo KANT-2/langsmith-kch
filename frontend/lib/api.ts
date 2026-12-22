@@ -172,7 +172,9 @@ export type RefundCheck = { case_id: string; pass_id: string; expected_refund_on
 export type RefundReply = "received" | "partial" | "not_received" | "later";
 export type PassDraft = { business?: { name?: string; branch?: string | null }; contract?: { product_name?: string; total_sessions?: number | null; price?: number | null; signed_on?: string; expires_on?: string | null };
   payment?: { method?: Pass["payment"]["method"]; amount?: number; paid_on?: string; installment?: { months: number; paid_count: number; next_billing_on?: string | null } | null }; usage?: { used_sessions?: number | null } };
-export type Intake = { intake_id: string; status: string; filename: string; parser: string; draft: PassDraft; missing_fields: string[]; warnings: string[]; text_preview: string };
+export type Intake = { intake_id: string; status: string; filename: string; parser: string; draft: PassDraft; missing_fields: string[]; warnings: string[]; text_preview: string;
+  pages?: { page: number; text: string }[]; page_count?: number | null; page_source?: string; clauses?: { clause_id: string; title: string; text: string; page: number | null; page_known: boolean }[];
+  source_text_masked?: string | null; privacy?: { masked: number; kinds?: string[] } | null; ocr?: { charged: boolean; day_limit: number; month_limit: number } | null };
 export type PendingConfirmation = { confirmation_id: string; action: string; summary: string; requires_confirmation: boolean; status: string; expires_at: string };
 export type AgentReply = { reply: string; intent: string; pending_confirmation: PendingConfirmation | null; blocked: { reason: string; detail: string } | null;
   budget: { requests_used: number; requests_limit: number } };
@@ -245,4 +247,77 @@ export const wave = {
   disconnect: (provider: string) => request<{ disconnected: boolean }>(`/api/connectors/${enc(provider)}`, send("DELETE")),
   weekly: (signal?: AbortSignal) => request<WeeklyBriefing>("/api/briefings/weekly", { signal }),
 };
+// 파일 내려받기(세션 쿠키 포함). 서버가 오류 JSON을 주면 ApiError로 바꿔요.
+export async function downloadFromApi(path: string, filename: string) {
+  await ensureSession();
+  const res = await fetch(`${API_BASE}${path}`, { credentials: "include", cache: "no-store" });
+  if (!res.ok) {
+    const data = await res.json().catch(() => ({}));
+    throw new ApiError(res.status, data);
+  }
+  const blob = await res.blob();
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url; a.download = filename; document.body.appendChild(a); a.click(); a.remove();
+  URL.revokeObjectURL(url);
+}
+
+// P0-B 고도화(판단 비교 실험실·성과 실측·근거 재검증·OCR 보완·예방·경로 비교·목표 도구).
+// 응답 모양은 backend/app/api/p0b.py 와 각 모듈 그대로예요. 표시만 하고 저장은 서버가 해요.
+export type DecisionSide = { decision: "ACTION" | "HOLD" | "SILENT"; reason: string; route: string | null; goal: string | null; goal_confirmed: boolean };
+export type DecisionPair = { pair_id: string; description: string; only_changed: string[]; same_input: boolean; same_evidence: boolean;
+  evidence_hash: string; left: DecisionSide; right: DecisionSide; outcome_differs: boolean; matches_expected: boolean };
+export type DecisionPairs = { fixture_version: number; notice_type: string; notice: string; read_only: boolean;
+  side_effects: { outbox: number; notifications: number; records: number }; pairs: DecisionPair[] };
+export type ImpactSummary = { mode: string; generated_at: string; has_data: boolean; empty_state: boolean; message: string;
+  samples: { total: number; sample_counts: { manual: number; assisted: number }; by_arm: Record<string, unknown> };
+  ai_observed: { has_data: boolean; tasks_tracked: number; tasks_completed: number; steps_done: number; tool_calls: number; tool_success: number; tool_failures: number; replans: number; drafts_prepared: number; mock_outbox_items: number; source: string };
+  work_reduction: { available: boolean; reason: string; sample_counts: { manual: number; assisted: number } };
+  claimed_savings: unknown; note: string };
+export type EvidenceStatus = { as_of: string; refs: number; findings: number; open_findings: number; last_run_on: string | null; next_due_on: string | null; interval_days: number; due: boolean; auto_applied: boolean; note: string };
+export type RecoveryRoute = { route: string; label: string; in_case: boolean; available: boolean; resolved: boolean; filed: boolean; excluded_reason: string | null;
+  amount: number | null; known: boolean; value_kind: string; remaining_sessions?: number; reason: string | null; basis: string; time_cost: { minutes: number; time_cost_krw: number } };
+export type RecoveryComparison = { case_id: string; pass_id: string; decision: string; routes: RecoveryRoute[]; sum_allowed: boolean; sum_note: string;
+  time_cost: { hourly_value_krw: number; recommendation: string; best_route: string | null; max_known_amount: number | null; message: string; user_choice_remains: boolean } };
+export type DisputeRoute = { route: string; title: string; available: boolean; already_filed: boolean; unavailable_reason: string | null; basis: string[];
+  steps: { step: number; title: string; detail: string }[]; contacts: { name: string; number: string }[]; required_docs: string[]; note?: string };
+export type DisputeRoutes = { case_id: string; pass_id: string; settled: boolean; decision: string; routes: DisputeRoute[] };
+export type GiveUpCriteria = { goal_id: string; version: number; criteria: { deadline?: string | null; max_follow_ups?: number | null; stop_below_amount?: number | null; no_response_days?: number | null } | null;
+  give_up: { triggered?: boolean; status?: string; reasons?: { code: string; message?: string }[] } | null; status: string };
+export type ApprovalBundle = { bundle_id: string; kind: string; goal_id: string | null; case_id: string | null; counts: { total: number; ready: number; blocked: number };
+  drafts: { draft_id: string; case_id: string; route: string; title: string; status: string; missing_info: string[]; ready: boolean }[];
+  approve_individually_only: boolean; review_note: string };
+export const p0b = {
+  pairs: (signal?: AbortSignal) => request<DecisionPairs>("/api/decision-lab/pairs", { signal }),
+  impact: (signal?: AbortSignal) => request<ImpactSummary>("/api/impact/summary", { signal }),
+  evidenceStatus: (signal?: AbortSignal) => request<EvidenceStatus>("/api/evidence/status", { signal }),
+  evidenceRevalidations: (signal?: AbortSignal) => request<{ items: Record<string, unknown>[]; total: number }>("/api/evidence/revalidations", { signal }),
+  evidenceRevalidate: () => request<{ ran: boolean; new_findings: number; checked: number }>("/api/evidence/revalidate", send("POST", { force: true })),
+  evidenceSync: () => request<{ added: number; refs: number }>("/api/evidence/references/sync", send("POST")),
+  clauses: (passId: string, signal?: AbortSignal) => request<{ pass_id: string; page_count: number | null; page_source: string; clauses: { clause_id: string; title: string; text: string; page: number | null; page_known: boolean }[] }>(`/api/passes/${enc(passId)}/clauses`, { signal }),
+  clauseVerify: (passId: string, signal?: AbortSignal) => request<{ pass_id: string; clauses: { clause_id: string; title: string; text: string; page: number | null; page_known: boolean; quote_verified: boolean | null }[] }>(`/api/passes/${enc(passId)}/clauses/verify`, { signal }),
+  usagePace: (passId: string, signal?: AbortSignal) => request<{ pass_id: string; status: string; message: string; reason?: string; basis?: string; method?: string | null }>(`/api/passes/${enc(passId)}/usage-pace`, { signal }),
+  versions: (passId: string, signal?: AbortSignal) => request<{ pass_id: string; current_version: number; versions: { version: number; saved_at?: string }[] }>(`/api/passes/${enc(passId)}/versions`, { signal }),
+  compareVersions: (passId: string, from: number, to: number, signal?: AbortSignal) => request<Record<string, unknown>>(`/api/passes/${enc(passId)}/versions/compare?from=${from}&to=${to}`, { signal }),
+  recoveryComparison: (caseId: string, signal?: AbortSignal) => request<RecoveryComparison>(`/api/cases/${enc(caseId)}/recovery-comparison`, { signal }),
+  disputeRoutes: (caseId: string, signal?: AbortSignal) => request<DisputeRoutes>(`/api/cases/${enc(caseId)}/dispute-routes`, { signal }),
+  prepayChecklist: (params: { business_name?: string; biz_reg_no?: string; price?: number; months?: number; method?: string } = {}, signal?: AbortSignal) => {
+    const q = new URLSearchParams();
+    for (const [k, v] of Object.entries(params)) if (v !== undefined && v !== "" && v !== null) q.set(k, String(v));
+    const tail = q.toString();
+    return request<{ business_name: string | null; count: number; items: { id: string; required: boolean; question: string; why: string }[]; note: string; biz_status?: Record<string, unknown> | null }>(`/api/prepay/checklist${tail ? `?${tail}` : ""}`, { signal });
+  },
+  loanRelation: (loanId: string, signal?: AbortSignal) => request<{ loan_id: string; relation: string | null; relation_known: boolean; label: string | null; updated_at: string | null }>(`/api/loans/${enc(loanId)}/relation`, { signal }),
+  setLoanRelation: (loanId: string, relation: string) => request<{ loan_id: string; relation: string | null; relation_known: boolean; label: string | null; updated_at: string | null }>(`/api/loans/${enc(loanId)}/relation`, send("PUT", { relation })),
+  tonePreview: (loanId: string, tone?: string, signal?: AbortSignal) => request<{ relation: string; relation_known: boolean; relation_label: string | null; tone_used: string; rule: string; guidance: string; draft_lines: string[]; sent: boolean; note: string }>(`/api/loans/${enc(loanId)}/tone-preview${tone ? `?tone=${enc(tone)}` : ""}`, { signal }),
+  recommendationSetting: (signal?: AbortSignal) => request<{ enabled: boolean; explicit: boolean; updated_at: string | null }>("/api/recommendations/setting", { signal }),
+  setRecommendationEnabled: (enabled: boolean) => request<{ enabled: boolean; explicit: boolean; updated_at: string | null }>("/api/recommendations/setting", send("PUT", { enabled })),
+  approvalBundles: (signal?: AbortSignal) => request<{ bundles: ApprovalBundle[]; total: number; approve_individually_only: boolean }>("/api/approval-bundles", { signal }),
+  calendarDraft: (goalId: string, signal?: AbortSignal) => request<{ draft_only: boolean; written_to_calendar: boolean; date: string; title: string; description: string }>(`/api/goals/${enc(goalId)}/calendar-draft`, { signal }),
+  giveUpCriteria: (goalId: string, signal?: AbortSignal) => request<GiveUpCriteria>(`/api/goals/${enc(goalId)}/give-up-criteria`, { signal }),
+  setGiveUpCriteria: (goalId: string, body: { version: number; confirmed: boolean; deadline?: string | null; max_follow_ups?: number | null; stop_below_amount?: number | null; no_response_days?: number | null }) => request<GiveUpCriteria>(`/api/goals/${enc(goalId)}/give-up-criteria`, send("PUT", body)),
+  evaluateGiveUp: (goalId: string) => request<{ triggered: boolean; reasons: { code: string; message?: string }[] }>(`/api/goals/${enc(goalId)}/give-up/evaluate`, send("POST", {})),
+  confirmGiveUp: (goalId: string, accept: boolean, version?: number) => request<Goal>(`/api/goals/${enc(goalId)}/give-up/confirm`, send("POST", { accept, ...(version !== undefined ? { version } : {}) })),
+};
+
 export const loginUrl = `${API_BASE}/api/auth/google/login`;

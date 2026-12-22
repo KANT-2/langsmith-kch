@@ -2,6 +2,9 @@
 
 import { ProductShell } from "@/components/product-shell";
 import { Failed, Loading, useServer } from "@/components/td/state";
+import { LabPairs } from "@/components/lab-pairs";
+import { ImpactSummary } from "@/components/impact-summary";
+import { EvidenceStatusCard } from "@/components/evidence-status";
 import { request } from "@/lib/api";
 
 type Row = {
@@ -33,6 +36,9 @@ export default function Lab() {
           <p className="sub mt-8">{reasons[r.reason] ?? "추가 확인이 필요해요."}</p>
         </section>)}
         <button className="btn sec" onClick={reload}>다시 판단하기</button>
+        <LabPairs />
+        <ImpactSummary />
+        <EvidenceStatusCard />
       </div>}
   </ProductShell>;
 }

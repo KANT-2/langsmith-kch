@@ -3,6 +3,7 @@
 import { useRef, useState } from "react";
 import { ProductShell } from "@/components/product-shell";
 import { PassFields, RegisterDone } from "@/components/td/pass-form";
+import { PrepayChecklist } from "@/components/prepay-checklist";
 import { Guard, Hdr } from "@/components/td/ui";
 import { ApiError, errorMessage, wave } from "@/lib/api";
 import { emptyForm, formErrors, toPayload } from "@/lib/pass-form";
@@ -33,6 +34,7 @@ export default function NewPass() {
     {error && <div className="td-err mt-12" role="alert">{error}</div>}
     {show && Object.keys(errors).length > 0 && <p className="help err mt-12" role="alert">빨갛게 표시한 칸을 채워 주세요.</p>}
     <PassFields f={f} set={setF} errors={errors} show={show} disabled={busy} />
+    <PrepayChecklist price={Number(f.price.replace(/\D/g, "")) || undefined} />
     <Guard icon="shield">카드 번호·계좌 번호는 적지 않아요. 결제 방식과 금액만 있으면 돼요.</Guard>
   </ProductShell>;
 }

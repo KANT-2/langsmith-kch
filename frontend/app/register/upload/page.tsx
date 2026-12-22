@@ -43,6 +43,8 @@ export default function UploadPass() {
     </div>
     {intake.missing_fields.length > 0 && <Guard tone="amber" icon="alert">못 읽은 칸: {intake.missing_fields.map(fieldLabel).join(" · ")}. 직접 채워 주세요.</Guard>}
     {intake.warnings.map((w) => <Guard key={w} tone="amber" icon="alert">{w}</Guard>)}
+    {(intake.clauses?.length ?? 0) > 0 && <p className="cap mt-8">문서에서 조항 {intake.clauses!.length}개{intake.page_count ? ` · ${intake.page_count}쪽` : ""}를 읽었어요. 쪽 번호는 저장한 원문으로 확인해요.</p>}
+    {(intake.privacy?.masked ?? 0) > 0 && <Guard tone="amber" icon="lock">개인정보 {intake.privacy!.masked}곳을 가리고 저장했어요. 원본 파일은 남기지 않아요.</Guard>}
     {error && <div className="td-err mt-12" role="alert">{error}</div>}
     <PassFields f={f} set={setF} errors={errors} show={show} missing={missingKeys(intake.missing_fields)} disabled={!!busy} />
     <button type="button" className="btn text mt-12" disabled={!!busy} onClick={() => { setIntake(null); setF(null); setFile(null); }}>다른 파일로 다시 읽기</button>

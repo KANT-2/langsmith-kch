@@ -1,6 +1,8 @@
 "use client";
 import { changeConditions } from "@/lib/decision-change";
 import { CorrectionImpact } from "@/components/correction-impact";
+import { RecoveryCompare } from "@/components/recovery-compare";
+import { DisputeRoutes } from "@/components/dispute-routes";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
@@ -128,6 +130,8 @@ export function CaseScreen({ id }: { id: string }) {
             <SectionHeader title="준비한 경로와 제외한 이유" />
             <Checklist items={(data.routes || []).map((route) => ({ label: `${ROUTE_LABEL[route]} 요청서`, checked: true }))} />
             {(data.excluded_routes || []).map((r) => <p key={r.route}>{ROUTE_LABEL[r.route]} · {r.reason}</p>)}
+            <RecoveryCompare caseId={id} />
+            <DisputeRoutes caseId={id} />
             <div className="product-actions"><Button onClick={() => setTab("drafts")}>요청서 검토하기</Button><Button variant="outline" onClick={() => setTab("consult")}>계약서 확인하기</Button></div><SectionHeader title="확인할 자료" /><Checklist items={(data.checklist || []).map((label) => ({ label: missingLabel(label), checked: false }))} />
             <SectionHeader title="요청서에 연결된 근거" />{cites.length ? cites.map((c) => <article key={c.citation_id} className="product-document"><h3 className="sj-subtitle">{c.article}</h3><p>{c.quote}</p><p className="sj-caption">출처 {c.source_id} {c.source_version || ""}</p></article>) : <Callout>검증된 근거 인용이 아직 연결되지 않았어요.</Callout>}
           </>}
