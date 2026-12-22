@@ -227,6 +227,19 @@ def view(goal: dict) -> dict:
         "done": sum(s["status"] == "done" for s in goal["steps"]),
         "total": len(goal["steps"]),
     }
+    blocked = next((s for s in goal["steps"] if s["status"] == "blocked"), None)
+    out["needs_user_confirmation"] = goal["status"] == "on_hold"
+    if goal["status"] == "on_hold":
+        need = (blocked or {}).get("result", {}).get("need") or "약속 조건을 확인해 주세요"
+        out["next_action"] = {
+            "kind": "resolve_blocker",
+            "label": str(need),
+            "loan_id": goal.get("loan_id"),
+            "step_id": (blocked or {}).get("kind"),
+            "href": f"/loans/{goal['loan_id']}" if goal.get("loan_id") else None,
+        }
+    else:
+        out["next_action"] = None
     return out
 
 

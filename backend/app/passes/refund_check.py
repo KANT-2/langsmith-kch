@@ -10,7 +10,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable
-from datetime import datetime
+from datetime import date, datetime
 
 from app.approval.store import InMemoryStore, now
 from app.events.deadline import KST
@@ -22,12 +22,40 @@ REFUND_SEEN = "refund_seen"
 EVENTS = "events"
 
 
+def derive_check(chk: RefundCheck) -> RefundCheck:
+    """화면 계약용 서버 계산값: 진행률(progress_pct)과 다음 확인일(next_check_on).
+
+    - progress_pct: RECEIVED면 100. 그 외에는 최초 예상액(expected_refund_amount)과
+      누적 수령액(received_amount)이 모두 알려진 경우에만 floor(받은/예상*100).
+      예상액을 모르거나 받은 기록이 없으면 None (0으로 채우지 않는다).
+    - next_check_on: WAITING이면 expected_refund_on(그날이 지나면 확인을 여쭤봄),
+      LATER면 snooze_until(다시 여쭤볼 날). 그 외에는 아직 정해진 다음 확인일이 없어 None.
+    """
+    if chk.status is RefundCheckStatus.RECEIVED:
+        pct: int | None = 100
+    elif (
+        chk.expected_refund_amount is not None
+        and chk.expected_refund_amount > 0
+        and chk.received_amount is not None
+    ):
+        pct = min(100, (chk.received_amount * 100) // chk.expected_refund_amount)
+    else:
+        pct = None
+    if chk.status is RefundCheckStatus.WAITING:
+        nxt: date | None = chk.expected_refund_on
+    elif chk.status is RefundCheckStatus.LATER:
+        nxt = chk.snooze_until
+    else:
+        nxt = None
+    return chk.model_copy(update={"progress_pct": pct, "next_check_on": nxt})
+
+
 def get_check(store: InMemoryStore, case_id: str) -> RefundCheck | None:
     hit = store.get_doc(REFUND_CHECK, case_id)
     if hit is None:
         return None
     try:
-        return RefundCheck.model_validate(hit[1])
+        return derive_check(RefundCheck.model_validate(hit[1]))
     except Exception:  # 깨진 문서는 없는 것으로 본다
         return None
 
@@ -38,13 +66,14 @@ def list_checks(store: InMemoryStore) -> list[RefundCheck]:
         rows = store.list_docs(REFUND_CHECK)
     for _, _, body in rows:
         try:
-            out.append(RefundCheck.model_validate(body))
+            out.append(derive_check(RefundCheck.model_validate(body)))
         except Exception:  # 깨진 문서는 무시 (다른 환불 건이 계속 돌도록)
             continue
     return sorted(out, key=lambda c: c.case_id)
 
 
 def save_check(store: InMemoryStore, check: RefundCheck) -> None:
+    check = derive_check(check)
     with store.lock:
         store.put_doc(REFUND_CHECK, check.case_id, check.model_dump(mode="json"))
 

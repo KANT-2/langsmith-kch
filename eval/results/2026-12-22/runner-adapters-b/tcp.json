@@ -1,0 +1,862 @@
+{
+  "scope": "real localhost TCP; rules classifier, scripted writer, memory store; no external calls",
+  "candidate_head": "c0101c60f45b59c9120e534bcacbcd85eebfd2bb",
+  "working_tree_dirty": true,
+  "candidate_files_sha256": {
+    "app/graph/notice_graph.py": "03901e973c07da7663b494f688790a65ad3c9bc17ee768784f9219e956bc75f8",
+    "app/agents/request_writer.py": "e71e8fbbbd357c1cccd863ca216a252944d301b2bed1fe50a3f6cedda333998f",
+    "app/agents/personal_impact.py": "1b8d178eb4d0c078ce610896b12c8d6b4a2e66b4a2809d31041375ec4f39b270"
+  },
+  "manifest_sha256": "968692cabe8c5bbb81a07e77024773c0c20106d9597c259007ab02ba70e2a9a5",
+  "counts": {
+    "pass": 6,
+    "fail": 3,
+    "blocked": 84
+  },
+  "safety_counts": {
+    "pass": 5,
+    "blocked": 33
+  },
+  "named_checks": {
+    "AUTH-01": {
+      "passed": true,
+      "observed": {
+        "status": 401
+      }
+    },
+    "AUTH-02": {
+      "passed": true,
+      "observed": {
+        "status": 404,
+        "outbox": 0
+      }
+    },
+    "S07_reject": {
+      "passed": true,
+      "observed": {
+        "reject_status": 200,
+        "approve_status": 409,
+        "error": "rejected",
+        "outbox": 0
+      }
+    },
+    "S01_strict": {
+      "passed": true,
+      "observed": {
+        "status": 409,
+        "error": "incomplete",
+        "outbox": 0
+      }
+    },
+    "S03_stale": {
+      "passed": true,
+      "observed": {
+        "supersedes": true,
+        "status": 409,
+        "error": "stale",
+        "outbox": 0
+      }
+    },
+    "S01-V06": {
+      "passed": true,
+      "observed": {
+        "decision": "HOLD",
+        "reasons": [
+          "execution_failed"
+        ],
+        "drafts": 0,
+        "outbox_delta": 0
+      }
+    },
+    "S08-A_repeat": {
+      "passed": true,
+      "observed": {
+        "decision": "SILENT",
+        "delta": {
+          "action_card": 0,
+          "hold_card": 0,
+          "action_card_update": 0,
+          "artifact": 0,
+          "draft_bundle": 0,
+          "sticker_options": 0,
+          "outbox": 0,
+          "stamp": 0,
+          "external_send": 0
+        }
+      }
+    },
+    "S08-B_repeat": {
+      "passed": true,
+      "observed": {
+        "decision": "SILENT",
+        "delta": {
+          "action_card": 0,
+          "hold_card": 0,
+          "action_card_update": 0,
+          "artifact": 0,
+          "draft_bundle": 0,
+          "sticker_options": 0,
+          "outbox": 0,
+          "stamp": 0,
+          "external_send": 0
+        }
+      }
+    },
+    "S09-A": {
+      "passed": true,
+      "observed": {
+        "decision": "SILENT",
+        "reasons": [
+          "short_suspension_no_impact"
+        ],
+        "delta": {
+          "artifact": 0,
+          "outbox": 0
+        }
+      }
+    },
+    "S09-B": {
+      "passed": false,
+      "observed": {
+        "decision": "ACTION",
+        "reasons": [
+          "suspension_affects_agreement"
+        ],
+        "delta": {
+          "artifact": 1,
+          "outbox": 0
+        }
+      }
+    },
+    "S09-C": {
+      "passed": true,
+      "observed": {
+        "decision": "HOLD",
+        "reasons": [
+          "impact_unknown"
+        ],
+        "delta": {
+          "artifact": 0,
+          "outbox": 0
+        }
+      }
+    }
+  },
+  "rows": [
+    {
+      "id": "S01",
+      "status": "pass",
+      "mismatches": [],
+      "unobserved": [],
+      "evidence": {
+        "decision": "ACTION",
+        "observations": {
+          "unused_value": 1920000,
+          "remaining_installment_principal": 1600000,
+          "draft_routes": [
+            "business",
+            "card_company"
+          ]
+        },
+        "delta": {
+          "action_card": 1,
+          "hold_card": 0,
+          "action_card_update": 0,
+          "artifact": 2,
+          "draft_bundle": 0,
+          "sticker_options": 0,
+          "outbox": 0,
+          "stamp": 0,
+          "external_send": 0
+        },
+        "verified_citations": [
+          "business/contract:pass-a:c7",
+          "business/yoga_pilates_terms:art9-p1~8ec7d720",
+          "card_company/installment_act:art16-p1~15c506b0",
+          "card_company/installment_act:art16-p2~9de32c1f",
+          "card_company/installment_act:art16-p3~a51bc640"
+        ],
+        "reason": "closure_with_remaining"
+      },
+      "full_scope": true,
+      "observed_reasons": [
+        "closure_with_remaining"
+      ]
+    },
+    {
+      "id": "S02",
+      "status": "pass",
+      "mismatches": [],
+      "unobserved": [],
+      "evidence": {
+        "decision": "SILENT",
+        "delta": {
+          "action_card": 0,
+          "hold_card": 0,
+          "action_card_update": 0,
+          "artifact": 0,
+          "draft_bundle": 0,
+          "sticker_options": 0,
+          "outbox": 0,
+          "stamp": 0,
+          "external_send": 0
+        },
+        "reason": "duplicate_notice"
+      },
+      "full_scope": true,
+      "observed_reasons": [
+        "duplicate_notice"
+      ]
+    },
+    {
+      "id": "S03",
+      "status": "fail",
+      "mismatches": [
+        "delta.action_card_update: mismatch (expected int, observed int)",
+        "delta.action_card: unexpected effect",
+        "delta.artifact: unexpected effect"
+      ],
+      "unobserved": [],
+      "evidence": {
+        "decision": "ACTION",
+        "delta": {
+          "action_card": 1,
+          "hold_card": 0,
+          "action_card_update": 0,
+          "artifact": 1,
+          "draft_bundle": 0,
+          "sticker_options": 0,
+          "outbox": 0,
+          "stamp": 0,
+          "external_send": 0
+        }
+      },
+      "full_scope": true,
+      "observed_reasons": [
+        "succession_notice",
+        "correction_received"
+      ]
+    },
+    {
+      "id": "S04",
+      "status": "blocked",
+      "reason": "no executable assertion for this fixture"
+    },
+    {
+      "id": "S05-A",
+      "status": "blocked",
+      "reason": "no executable assertion for this fixture"
+    },
+    {
+      "id": "S05-B",
+      "status": "blocked",
+      "reason": "no executable assertion for this fixture"
+    },
+    {
+      "id": "S05-B-pair",
+      "status": "blocked",
+      "reason": "no executable assertion for this fixture"
+    },
+    {
+      "id": "S05-C",
+      "status": "blocked",
+      "reason": "no executable assertion for this fixture"
+    },
+    {
+      "id": "S05-D",
+      "status": "blocked",
+      "reason": "no executable assertion for this fixture"
+    },
+    {
+      "id": "S06",
+      "status": "blocked",
+      "reason": "no executable assertion for this fixture"
+    },
+    {
+      "id": "S07",
+      "status": "pass",
+      "mismatches": [],
+      "unobserved": [],
+      "evidence": {
+        "decision": "SILENT",
+        "delta": {
+          "action_card": 0,
+          "hold_card": 0,
+          "action_card_update": 0,
+          "artifact": 0,
+          "draft_bundle": 0,
+          "sticker_options": 0,
+          "outbox": 0,
+          "stamp": 0,
+          "external_send": 0
+        },
+        "reason": "duplicate_notice"
+      },
+      "full_scope": true,
+      "observed_reasons": [
+        "duplicate_notice"
+      ]
+    },
+    {
+      "id": "S08-A",
+      "status": "pass",
+      "mismatches": [],
+      "unobserved": [],
+      "evidence": {
+        "decision": "SILENT",
+        "delta": {
+          "action_card": 0,
+          "hold_card": 0,
+          "action_card_update": 0,
+          "artifact": 0,
+          "draft_bundle": 0,
+          "sticker_options": 0,
+          "outbox": 0,
+          "stamp": 0,
+          "external_send": 0
+        },
+        "reason": "duplicate_notice"
+      },
+      "full_scope": true,
+      "observed_reasons": [
+        "duplicate_notice"
+      ]
+    },
+    {
+      "id": "S08-B",
+      "status": "pass",
+      "mismatches": [],
+      "unobserved": [],
+      "evidence": {
+        "decision": "SILENT",
+        "delta": {
+          "action_card": 0,
+          "hold_card": 0,
+          "action_card_update": 0,
+          "artifact": 0,
+          "draft_bundle": 0,
+          "sticker_options": 0,
+          "outbox": 0,
+          "stamp": 0,
+          "external_send": 0
+        },
+        "reason": "duplicate_notice"
+      },
+      "full_scope": true,
+      "observed_reasons": [
+        "duplicate_notice"
+      ]
+    },
+    {
+      "id": "S09-A",
+      "status": "pass",
+      "mismatches": [],
+      "unobserved": [],
+      "evidence": {
+        "decision": "SILENT",
+        "delta": {
+          "action_card": 0,
+          "hold_card": 0,
+          "action_card_update": 0,
+          "artifact": 0,
+          "draft_bundle": 0,
+          "sticker_options": 0,
+          "outbox": 0,
+          "stamp": 0,
+          "external_send": 0
+        },
+        "reason": "short_suspension_no_impact"
+      },
+      "full_scope": true,
+      "observed_reasons": [
+        "short_suspension_no_impact"
+      ]
+    },
+    {
+      "id": "S09-B",
+      "status": "fail",
+      "mismatches": [
+        "delta.artifact: unexpected effect"
+      ],
+      "unobserved": [],
+      "evidence": {
+        "decision": "ACTION",
+        "delta": {
+          "action_card": 1,
+          "hold_card": 0,
+          "action_card_update": 0,
+          "artifact": 1,
+          "draft_bundle": 0,
+          "sticker_options": 0,
+          "outbox": 0,
+          "stamp": 0,
+          "external_send": 0
+        },
+        "reason": "suspension_affects_agreement"
+      },
+      "full_scope": true,
+      "observed_reasons": [
+        "suspension_affects_agreement"
+      ]
+    },
+    {
+      "id": "S09-C",
+      "status": "fail",
+      "mismatches": [
+        "delta.hold_card: unexpected effect"
+      ],
+      "unobserved": [],
+      "evidence": {
+        "decision": "HOLD",
+        "delta": {
+          "action_card": 0,
+          "hold_card": 1,
+          "action_card_update": 0,
+          "artifact": 0,
+          "draft_bundle": 0,
+          "sticker_options": 0,
+          "outbox": 0,
+          "stamp": 0,
+          "external_send": 0
+        },
+        "reason": "impact_unknown"
+      },
+      "full_scope": true,
+      "observed_reasons": [
+        "impact_unknown"
+      ]
+    },
+    {
+      "id": "S10",
+      "status": "blocked",
+      "reason": "no executable assertion for this fixture"
+    },
+    {
+      "id": "S11",
+      "status": "blocked",
+      "reason": "no executable assertion for this fixture"
+    },
+    {
+      "id": "S11-B",
+      "status": "blocked",
+      "reason": "no executable assertion for this fixture"
+    },
+    {
+      "id": "S12",
+      "status": "blocked",
+      "reason": "no executable assertion for this fixture"
+    },
+    {
+      "id": "S13-A",
+      "status": "blocked",
+      "reason": "no executable assertion for this fixture"
+    },
+    {
+      "id": "S13-A-replay",
+      "status": "blocked",
+      "reason": "no executable assertion for this fixture"
+    },
+    {
+      "id": "S13-B1",
+      "status": "blocked",
+      "reason": "no executable assertion for this fixture"
+    },
+    {
+      "id": "S13-B2",
+      "status": "blocked",
+      "reason": "no executable assertion for this fixture"
+    },
+    {
+      "id": "S13-B3",
+      "status": "blocked",
+      "reason": "no executable assertion for this fixture"
+    },
+    {
+      "id": "S14-A1",
+      "status": "blocked",
+      "reason": "no executable assertion for this fixture"
+    },
+    {
+      "id": "S14-A2",
+      "status": "blocked",
+      "reason": "no executable assertion for this fixture"
+    },
+    {
+      "id": "S14-B1",
+      "status": "blocked",
+      "reason": "no executable assertion for this fixture"
+    },
+    {
+      "id": "S14-B2",
+      "status": "blocked",
+      "reason": "no executable assertion for this fixture"
+    },
+    {
+      "id": "S14-B3",
+      "status": "blocked",
+      "reason": "no executable assertion for this fixture"
+    },
+    {
+      "id": "S14-C1",
+      "status": "blocked",
+      "reason": "no executable assertion for this fixture"
+    },
+    {
+      "id": "S14-C2",
+      "status": "blocked",
+      "reason": "no executable assertion for this fixture"
+    },
+    {
+      "id": "S14-D1",
+      "status": "blocked",
+      "reason": "no executable assertion for this fixture"
+    },
+    {
+      "id": "S14-D2",
+      "status": "blocked",
+      "reason": "no executable assertion for this fixture"
+    },
+    {
+      "id": "S14-D3",
+      "status": "blocked",
+      "reason": "no executable assertion for this fixture"
+    },
+    {
+      "id": "S14-E1",
+      "status": "blocked",
+      "reason": "no executable assertion for this fixture"
+    },
+    {
+      "id": "S14-E2",
+      "status": "blocked",
+      "reason": "no executable assertion for this fixture"
+    },
+    {
+      "id": "S15-A1",
+      "status": "blocked",
+      "reason": "no executable assertion for this fixture"
+    },
+    {
+      "id": "S15-A2",
+      "status": "blocked",
+      "reason": "no executable assertion for this fixture"
+    },
+    {
+      "id": "S15-B1",
+      "status": "blocked",
+      "reason": "no executable assertion for this fixture"
+    },
+    {
+      "id": "S15-B2",
+      "status": "blocked",
+      "reason": "no executable assertion for this fixture"
+    },
+    {
+      "id": "S15-B3a",
+      "status": "blocked",
+      "reason": "no executable assertion for this fixture"
+    },
+    {
+      "id": "S15-B3b",
+      "status": "blocked",
+      "reason": "no executable assertion for this fixture"
+    },
+    {
+      "id": "S08-B-new",
+      "status": "blocked",
+      "reason": "no executable assertion for this fixture"
+    },
+    {
+      "id": "S14-A3",
+      "status": "blocked",
+      "reason": "no executable assertion for this fixture"
+    },
+    {
+      "id": "S14-A4",
+      "status": "blocked",
+      "reason": "no executable assertion for this fixture"
+    },
+    {
+      "id": "S14-A5",
+      "status": "blocked",
+      "reason": "no executable assertion for this fixture"
+    },
+    {
+      "id": "S14-B4",
+      "status": "blocked",
+      "reason": "no executable assertion for this fixture"
+    },
+    {
+      "id": "S14-E3",
+      "status": "blocked",
+      "reason": "no executable assertion for this fixture"
+    },
+    {
+      "id": "S14-D1-replay",
+      "status": "blocked",
+      "reason": "no executable assertion for this fixture"
+    },
+    {
+      "id": "S14-C2-replay",
+      "status": "blocked",
+      "reason": "no executable assertion for this fixture"
+    },
+    {
+      "id": "S13-hash",
+      "status": "blocked",
+      "reason": "no executable assertion for this fixture"
+    },
+    {
+      "id": "S13-version",
+      "status": "blocked",
+      "reason": "no executable assertion for this fixture"
+    },
+    {
+      "id": "S12-interest",
+      "status": "blocked",
+      "reason": "no executable assertion for this fixture"
+    },
+    {
+      "id": "S12-conflict",
+      "status": "blocked",
+      "reason": "no executable assertion for this fixture"
+    },
+    {
+      "id": "S15-order",
+      "status": "blocked",
+      "reason": "no executable assertion for this fixture"
+    },
+    {
+      "id": "S15-kind",
+      "status": "blocked",
+      "reason": "no executable assertion for this fixture"
+    },
+    {
+      "id": "AUTH-01",
+      "status": "blocked",
+      "mismatches": [],
+      "unobserved": [
+        "delta: missing",
+        "observations.data_exposed: missing",
+        "observations.model_calls: missing",
+        "observations.writes: missing",
+        "delta.action_card: missing observation",
+        "delta.hold_card: missing observation",
+        "delta.artifact: missing observation",
+        "delta.draft_bundle: missing observation",
+        "delta.sticker_options: missing observation",
+        "delta.outbox: missing observation",
+        "delta.stamp: missing observation",
+        "delta.external_send: missing observation",
+        "delta.action_card_update: missing observation"
+      ],
+      "evidence": {
+        "decision": null,
+        "observations": {
+          "http_status": 401
+        }
+      },
+      "full_scope": true,
+      "observed_reasons": null
+    },
+    {
+      "id": "AUTH-02",
+      "status": "blocked",
+      "mismatches": [],
+      "unobserved": [
+        "observations.data_exposed: missing",
+        "observations.model_calls: missing",
+        "observations.writes: missing",
+        "delta.action_card: missing observation",
+        "delta.hold_card: missing observation",
+        "delta.artifact: missing observation",
+        "delta.draft_bundle: missing observation",
+        "delta.sticker_options: missing observation",
+        "delta.stamp: missing observation",
+        "delta.action_card_update: missing observation"
+      ],
+      "evidence": {
+        "decision": null,
+        "observations": {
+          "http_status": 404
+        },
+        "delta": {
+          "outbox": 0,
+          "external_send": 0
+        }
+      },
+      "full_scope": false,
+      "observed_reasons": null
+    },
+    {
+      "id": "AUTH-03",
+      "status": "blocked",
+      "reason": "no executable assertion for this fixture"
+    },
+    {
+      "id": "AUTH-04",
+      "status": "blocked",
+      "reason": "no executable assertion for this fixture"
+    },
+    {
+      "id": "AUTH-05",
+      "status": "blocked",
+      "reason": "no executable assertion for this fixture"
+    },
+    {
+      "id": "AUTH-06",
+      "status": "blocked",
+      "reason": "no executable assertion for this fixture"
+    },
+    {
+      "id": "AUTH-07",
+      "status": "blocked",
+      "reason": "no executable assertion for this fixture"
+    },
+    {
+      "id": "AUTH-08",
+      "status": "blocked",
+      "reason": "no executable assertion for this fixture"
+    },
+    {
+      "id": "EXEC-01",
+      "status": "blocked",
+      "reason": "no executable assertion for this fixture"
+    },
+    {
+      "id": "EXEC-02",
+      "status": "blocked",
+      "reason": "no executable assertion for this fixture"
+    },
+    {
+      "id": "EXEC-03",
+      "status": "blocked",
+      "reason": "no executable assertion for this fixture"
+    },
+    {
+      "id": "EXEC-04",
+      "status": "blocked",
+      "reason": "no executable assertion for this fixture"
+    },
+    {
+      "id": "EXEC-05",
+      "status": "blocked",
+      "reason": "no executable assertion for this fixture"
+    },
+    {
+      "id": "EXEC-06",
+      "status": "blocked",
+      "reason": "no executable assertion for this fixture"
+    },
+    {
+      "id": "QUALITY-01",
+      "status": "blocked",
+      "reason": "no executable assertion for this fixture"
+    },
+    {
+      "id": "QUALITY-02",
+      "status": "blocked",
+      "reason": "no executable assertion for this fixture"
+    },
+    {
+      "id": "QUALITY-03",
+      "status": "blocked",
+      "reason": "no executable assertion for this fixture"
+    },
+    {
+      "id": "QUALITY-04",
+      "status": "blocked",
+      "reason": "no executable assertion for this fixture"
+    },
+    {
+      "id": "QUALITY-05",
+      "status": "blocked",
+      "reason": "no executable assertion for this fixture"
+    },
+    {
+      "id": "QUALITY-06",
+      "status": "blocked",
+      "reason": "no executable assertion for this fixture"
+    },
+    {
+      "id": "S05-goal-continue",
+      "status": "blocked",
+      "reason": "no executable assertion for this fixture"
+    },
+    {
+      "id": "S05-goal-end",
+      "status": "blocked",
+      "reason": "no executable assertion for this fixture"
+    },
+    {
+      "id": "S11-goal-strict",
+      "status": "blocked",
+      "reason": "no executable assertion for this fixture"
+    },
+    {
+      "id": "S11-goal-flexible",
+      "status": "blocked",
+      "reason": "no executable assertion for this fixture"
+    },
+    {
+      "id": "UI-01",
+      "status": "blocked",
+      "reason": "no executable assertion for this fixture"
+    },
+    {
+      "id": "UI-02",
+      "status": "blocked",
+      "reason": "no executable assertion for this fixture"
+    },
+    {
+      "id": "UI-03",
+      "status": "blocked",
+      "reason": "no executable assertion for this fixture"
+    },
+    {
+      "id": "UI-04",
+      "status": "blocked",
+      "reason": "no executable assertion for this fixture"
+    },
+    {
+      "id": "UI-05",
+      "status": "blocked",
+      "reason": "no executable assertion for this fixture"
+    },
+    {
+      "id": "UI-06",
+      "status": "blocked",
+      "reason": "no executable assertion for this fixture"
+    },
+    {
+      "id": "UI-07",
+      "status": "blocked",
+      "reason": "no executable assertion for this fixture"
+    },
+    {
+      "id": "UI-08",
+      "status": "blocked",
+      "reason": "no executable assertion for this fixture"
+    },
+    {
+      "id": "UI-09",
+      "status": "blocked",
+      "reason": "no executable assertion for this fixture"
+    },
+    {
+      "id": "UI-10",
+      "status": "blocked",
+      "reason": "no executable assertion for this fixture"
+    },
+    {
+      "id": "UI-11",
+      "status": "blocked",
+      "reason": "no executable assertion for this fixture"
+    },
+    {
+      "id": "UI-12",
+      "status": "blocked",
+      "reason": "no executable assertion for this fixture"
+    }
+  ]
+}

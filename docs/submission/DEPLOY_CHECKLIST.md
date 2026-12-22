@@ -20,20 +20,22 @@
 
 `OPENAI_API_KEY`, `OPENAI_MODEL`(기본 `gpt-6-luna`), `LANGSMITH_API_KEY`, `LANGSMITH_TRACING`, `LANGSMITH_PROJECT`, `DEEP_AGENT_NOTICE_REVIEW`(기본 `true`), 선택 `OPENAI_EMBEDDING_MODEL`
 
-### 로그인·외부 연결 (Google 앱이 있을 때만, 없으면 stub로 돌아요)
+### 로그인·외부 연결 (운영 모드에서는 필수)
+
+`render.yaml`의 `PRODUCTION_MODE=true`에서는 아래 Google OAuth 두 값, `CONNECTOR_TOKEN_KEY`(32바이트 이상, OAuth 비밀과 다른 값), https `APP_BASE_URL`이 없으면 **서버가 시작하지 않아요**(12/22 확인, `docs/deploy.md` "운영 모드 시작 조건"). stub 로그인은 로컬·`PRODUCTION_MODE=false`에서만이에요.
 
 | 변수 | 비고 |
 |---|---|
-| `GOOGLE_OAUTH_CLIENT_ID`, `GOOGLE_OAUTH_CLIENT_SECRET` | 비우면 로컬용 stub 로그인 |
+| `GOOGLE_OAUTH_CLIENT_ID`, `GOOGLE_OAUTH_CLIENT_SECRET` | 운영 필수. 로컬에서만 비우면 stub 로그인 |
 | `APP_BASE_URL` | 공개 API 주소. redirect URI 계산에 써요 |
 | `AUTH_SUCCESS_REDIRECT`, `CONNECTOR_SUCCESS_REDIRECT` | 로그인·연결 뒤 돌아갈 프론트 주소 |
-| `CONNECTOR_TOKEN_KEY` | 연결 토큰 암호화 키. 따로 넣는 걸 권해요. 비우면 `GOOGLE_OAUTH_CLIENT_SECRET`에서 만들고, 둘 다 없으면 로컬 고정 키라 운영에서는 쓰면 안 돼요 |
+| `CONNECTOR_TOKEN_KEY` | 운영 필수. 32바이트 이상 무작위 값, OAuth 비밀과 달라야 해요. 로컬에서만 비우면 `GOOGLE_OAUTH_CLIENT_SECRET`에서 만들어요 |
 
 Google Cloud Console redirect URI 두 개: `${APP_BASE_URL}/api/auth/google/callback`, `${APP_BASE_URL}/api/connectors/google/callback`
 
 ### 선택
 
-`SCHEDULER_ENABLED`(웹 프로세스 안 루프) 또는 Render Cron으로 `POST /api/internal/tick`(헤더 `X-Internal-Tick-Token`) 중 하나만, `SCHEDULER_INTERVAL_S`, `VAPID_PUBLIC_KEY`·`VAPID_PRIVATE_KEY`·`VAPID_SUBJECT`(비우면 Web Push 대신 앱 안 알림함), `NTS_SERVICE_KEY`(비우면 가짜 사업자 명부), `TRUSTED_PROXY_HOPS`·`TRUSTED_PROXY_CIDRS`(확인 후 `SESSION_CREATE_LIMIT`를 기본 10으로), 음성·대화 한도 `VOICE_*`·`AGENT_CHAT_*`, `MCP_*`
+`SCHEDULER_ENABLED`(웹 프로세스 안 루프) 또는 Render Cron으로 `POST /api/internal/tick`(헤더 `X-Internal-Tick-Token`) 중 하나만, `SCHEDULER_INTERVAL_S`, `VAPID_PUBLIC_KEY`·`VAPID_PRIVATE_KEY`·`VAPID_SUBJECT`(비우면 Web Push 대신 앱 안 알림함), `NTS_SERVICE_KEY`(비우면 가짜 사업자 명부, render.yaml에 아직 없어 대시보드에서 직접 추가), `LAW_API_OC`(법령 조회, 비우면 미설정 응답, render.yaml에 아직 없음), `TRUSTED_PROXY_HOPS`·`TRUSTED_PROXY_CIDRS`(확인 후 `SESSION_CREATE_LIMIT`를 기본 10으로), 음성·대화 한도 `VOICE_*`·`AGENT_CHAT_*`, `MCP_*`
 
 ## 2. 프론트엔드
 

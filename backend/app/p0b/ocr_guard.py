@@ -809,6 +809,7 @@ def get_pass_ocr_record(store, pass_) -> dict[str, Any]:
             "ocr": None,
             "edits": [],
             "revisions": [],
+            "editable": True,  # 등록된 이용권은 PATCH /api/passes/{id}로 고칠 수 있다
             "privacy": {},
         }
     _, body = hit
@@ -836,6 +837,7 @@ def get_pass_ocr_record(store, pass_) -> dict[str, Any]:
         "revisions": body.get("revisions") or [],
         "source_text_masked": body.get("source_text_masked"),
         "source_text_sha256": body.get("source_text_sha256"),
+        "editable": True,  # 등록된 이용권은 PATCH /api/passes/{id}로 고칠 수 있다
         "privacy": body.get("privacy") or {},
     }
 

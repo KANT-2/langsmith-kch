@@ -35,9 +35,11 @@ class LoanMissingTests(unittest.TestCase):
 
     def test_unsupported_args_block(self):
         # goal and the optimistic version (expected_version, 1222) are honoured by
-        # PUT .../preference; UI-02 stays blocked only on the browser step
+        # PUT .../preference; UI-02's browser save_preference now runs through the same
+        # route with the screen's stale version (1222 eval adapter), other actions stay blocked
         self.assertNotIn("change_preference.goal", loan_missing(FIXTURES["QUALITY-03"]))
-        self.assertEqual(loan_missing(FIXTURES["UI-02"]), ["browser_action"])
+        self.assertEqual(loan_missing(FIXTURES["UI-02"]), [])
+        self.assertEqual(loan_missing(FIXTURES["UI-01"]), ["browser_action"])
         self.assertIn("change_preference.bogus", loan_missing({"input": {"operations": [
             {"operation": "change_preference", "args": {"bogus": 1}}]}}))
 

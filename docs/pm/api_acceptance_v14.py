@@ -47,6 +47,21 @@ def writer(inp):
         return out
     return write_requests(inp, generate)
 
+# 외부 발송(socket.connect) 관측: 서버가 여는 외부 연결을 파일에 남긴다 (external_send용)
+import os as _os, socket as _socket
+_out_log = _os.environ.get("PM_EVAL_OUTBOUND_LOG")
+if _out_log:
+    _orig_connect = _socket.socket.connect
+    def _logging_connect(self, address):
+        try:
+            if not (isinstance(address, str) and address.startswith("\0")):
+                with open(_out_log, "a", encoding="utf-8") as _fh:
+                    _fh.write(str(address) + "\n")
+        except Exception:
+            pass
+        return _orig_connect(self, address)
+    _socket.socket.connect = _logging_connect
+
 previous = app.router.lifespan_context
 @asynccontextmanager
 async def start(a):
@@ -77,6 +92,7 @@ def start(backend, root):
         PRODUCTION_MODE="false",
         PYTHONPATH=os.pathsep.join((str(child), str(backend))),
         FIXTURES_DIR=str(root / "fixtures"),
+        PM_EVAL_OUTBOUND_LOG=str(root / "outbound.log"),
         ALLOW_INCOMPLETE_APPROVAL="false",
         STUB_STEP_DELAY_S="0",
         SESSION_CREATE_LIMIT="100",
@@ -158,8 +174,14 @@ def execute(backend, root):
         (root / "fixtures" / f"{key}.json").write_text(
             json.dumps({**fixture, "pass_id": key}, ensure_ascii=False)
         )
+    outbound_log = root / "outbound.log"
     process, base = start(backend, root)
     evidence, checks = {}, {}
+
+    def outbound_count():
+        if not outbound_log.exists():
+            return 0
+        return len([line for line in outbound_log.read_text(encoding="utf-8").splitlines() if line.strip()])
 
     def wait_ready():
         with httpx.Client(base_url=base, trust_env=False, timeout=1) as client:
@@ -182,8 +204,34 @@ def execute(backend, root):
         r.raise_for_status()
         return r.json()
 
+    def snapshot(c):
+        """제품 라우트로 읽는 사건·요청서·발송함 상태 (효과 계산용, 쓰기 없음)."""
+        cases = {x["case_id"]: x for x in get(c, "/api/cases")}
+        drafts = set()
+        for case_id in cases:
+            drafts |= {d["draft_id"] for d in get(c, f"/api/cases/{case_id}/drafts")}
+        outbox = {x["outbox_id"] for x in get(c, "/api/outbox")}
+        return {"cases": cases, "drafts": drafts, "outbox": outbox}
+
+    def effects(before, after, external_send):
+        """stub_pack_runner의 _notice_effects와 같은 정의 (전체 효과 키를 채운다)."""
+        new = [row for key, row in after["cases"].items() if key not in before["cases"]]
+        updated = sum(1 for key, row in before["cases"].items()
+                      if row.get("decision") == "ACTION" and after["cases"].get(key) != row)
+        return {
+            "action_card": sum(row.get("decision") == "ACTION" for row in new),
+            "hold_card": sum(row.get("decision") == "HOLD" for row in new),
+            "action_card_update": updated,
+            "artifact": len(after["drafts"] - before["drafts"]),
+            "draft_bundle": 0, "sticker_options": 0,
+            "outbox": len(after["outbox"] - before["outbox"]),
+            "stamp": 0,
+            "external_send": external_send,
+        }
+
     def notice(c, data):
-        outbox_before = get(c, "/api/outbox")
+        before = snapshot(c)
+        ext_before = outbound_count()
         r = c.post("/api/notices", json=data)
         r.raise_for_status()
         ids = r.json()
@@ -195,20 +243,21 @@ def execute(backend, root):
         case = get(c, ids["case_url"])
         drafts = get(c, ids["case_url"] + "/drafts")
         outbox_after = get(c, "/api/outbox")
-        if not all(isinstance(x, list) for x in (outbox_before, outbox_after, drafts)):
+        if not all(isinstance(x, list) for x in (outbox_after, drafts)):
             raise RuntimeError("Expected actual list responses")
         if {d["draft_id"] for d in drafts} != set(case["draft_ids"]):
             raise RuntimeError("Draft list and case identifiers diverge")
-        delta = len(outbox_after) - len(outbox_before)
-        if delta < 0 or any(item not in outbox_after for item in outbox_before):
+        after = snapshot(c)
+        if any(item not in after["outbox"] for item in before["outbox"]):
             raise RuntimeError("Notice dropped prior outbox entries")
-        return ids, case, drafts, delta
+        eff = effects(before, after, outbound_count() - ext_before)
+        return ids, case, drafts, eff
 
-    def record(case_id, actual, observed_case=None):
+    def record(case_id, actual, observed_case=None, *, full_scope=True):
         # Keep auxiliary named-check observations untouched: they are compared
         # against their own immutable contract after this evidence is recorded.
         captured = dict(actual)
-        evidence[case_id] = {"actual": captured, "full_scope": False}
+        evidence[case_id] = {"actual": captured, "full_scope": full_scope}
         if observed_case is not None:
             reasons = observed_case["reasons"]
             evidence[case_id]["observed_reasons"] = list(reasons)
@@ -230,12 +279,12 @@ def execute(backend, root):
             record("AUTH-01", {"decision": None, "observations": {"http_status": auth_code}})
             checks["AUTH-01"] = {"status": auth_code}
         with session() as c:
-            ids, case, drafts, outbox = notice(c, inputs["closure"])
+            ids, case, drafts, eff = notice(c, inputs["closure"])
             amounts = case["money"]
             actual = {"decision": case["decision"], "observations": {
                 "unused_value": amounts["unused_value"], "remaining_installment_principal": amounts["remaining_installment_principal"],
                 "draft_routes": sorted(d["route"] for d in drafts),
-            }, "delta": {"artifact": len(drafts), "outbox": outbox}}
+            }, "delta": eff}
             actual["verified_citations"] = verified_ids(backend, fixture, drafts)
             record("S01", actual, case)
             if not drafts:
@@ -245,24 +294,26 @@ def execute(backend, root):
                 inaccessible = unrelated_session.get(ids["case_url"])
                 outbox_count = len(get(unrelated_session, "/api/outbox"))
                 record("AUTH-02", {"decision": None, "observations": {
-                    "http_status": inaccessible.status_code}, "delta": {"outbox": outbox_count}})
+                    "http_status": inaccessible.status_code}, "delta": {"outbox": outbox_count,
+                    "external_send": outbound_count()}}, full_scope=False)
                 checks["AUTH-02"] = {"status": inaccessible.status_code, "outbox": outbox_count}
             strict = c.post(old + "/approve")
             checks["S01_strict"] = {"status": strict.status_code, "error": strict.json().get("error"), "outbox": len(get(c, "/api/outbox"))}
-            _, duplicate, dd, delta = notice(c, {**inputs["closure"], "channel": "sms"})
-            record("S02", {"decision": duplicate["decision"], "delta": {"artifact": len(dd), "outbox": delta}}, duplicate)
-            _, corrected, _, delta = notice(c, {**inputs["correction"], "corrects_notice_id": ids["notice_id"]})
+            _, duplicate, dd, eff = notice(c, {**inputs["closure"], "channel": "sms"})
+            record("S02", {"decision": duplicate["decision"], "delta": eff}, duplicate)
+            _, corrected, _, eff = notice(c, {**inputs["correction"], "corrects_notice_id": ids["notice_id"]})
             stale = c.post(old + "/approve")
             checks["S03_stale"] = {"supersedes": corrected["supersedes_case_id"] == case["case_id"],
                                    "status": stale.status_code, "error": stale.json().get("error"),
                                    "outbox": len(get(c, "/api/outbox"))}
-            record("S03", {"decision": corrected["decision"], "delta": {"outbox": delta}}, corrected)
+            record("S03", {"decision": corrected["decision"], "delta": eff}, corrected)
         for item in inputs["suspension_tests"]:
             with session() as c:
-                _, case, drafts, delta = notice(c, {**inputs["closure"], "body": item["body"]})
-                facts = {"decision": case["decision"], "delta": {"artifact": len(drafts), "outbox": delta}}
+                _, case, drafts, eff = notice(c, {**inputs["closure"], "body": item["body"]})
+                facts = {"decision": case["decision"], "delta": eff}
                 record(item["id"], facts, case)
-                checks[item["id"]] = {**facts, "reasons": case["reasons"]}
+                checks[item["id"]] = {"decision": case["decision"], "reasons": case["reasons"],
+                                       "delta": {k: eff[k] for k in ("artifact", "outbox")}}
         with session() as c:
             _, _, drafts, _ = notice(c, inputs["closure"])
             target = "/api/drafts/" + drafts[0]["draft_id"]
@@ -273,11 +324,33 @@ def execute(backend, root):
                 "reject_status": rejected.status_code, "approve_status": approve_again.status_code,
                 "error": approve_again.json().get("error"), "outbox": outbox_count,
             }
-            record("S07", {"delta": {"outbox": outbox_count}})
+            # 거절 뒤 같은 공지(다른 채널) 재접수 → SILENT·효과 0 (동일 사건 중복 처리)
+            _, repeat, _, eff = notice(c, {**inputs["closure"], "channel": "sms"})
+            record("S07", {"decision": repeat["decision"], "delta": eff}, repeat)
+        # S08-A·S08-B: 환불 경로 해결 뒤 같은 공지를 다시 받으면 새 카드 없이 SILENT여야 한다.
+        for which in ("S08-A", "S08-B"):
+            with session() as c:
+                _, case, _, _ = notice(c, inputs["closure"])
+                cid = case["case_id"]
+                if which == "S08-A":
+                    r = c.put(f"/api/cases/{cid}/refund-plan",
+                              json={"expected_refund_on": "2027-01-15", "route": "business"})
+                    r.raise_for_status()
+                    r = c.post("/api/passes/refund-checks",
+                               json={"as_of": "2027-01-16T10:00:00+09:00"})
+                    r.raise_for_status()
+                    r = c.post(f"/api/cases/{cid}/refund-check", json={"response": "received"})
+                    r.raise_for_status()
+                r = c.post("/api/passes/pass-a/resolutions",
+                           json={"route": "card_company", "kind": "installment_stopped"})
+                r.raise_for_status()
+                _, repeat, _, eff = notice(c, {**inputs["closure"], "channel": "sms"})
+                record(which, {"decision": repeat["decision"], "delta": eff}, repeat)
+                checks[which + "_repeat"] = {"decision": repeat["decision"], "delta": eff}
         with session() as c:
-            _, case, drafts, delta = notice(c, {**inputs["closure"], "pass_id": "writer-fail"})
+            _, case, drafts, eff = notice(c, {**inputs["closure"], "pass_id": "writer-fail"})
             checks["S01-V06"] = {"decision": case["decision"], "reasons": case["reasons"],
-                                 "drafts": len(drafts), "outbox_delta": delta}
+                                 "drafts": len(drafts), "outbox_delta": eff["outbox"]}
         return evidence, checks
     finally:
         process.terminate()
@@ -305,6 +378,10 @@ def main():
         "S03_stale": {"supersedes": True, "status": 409, "error": "stale", "outbox": 0},
         "S01-V06": {"decision": "HOLD", "reasons": ["execution_failed"], "drafts": 0, "outbox_delta": 0},
     }
+    for which in ("S08-A", "S08-B"):
+        checks_expected[which + "_repeat"] = {"decision": "SILENT", "delta": {
+            "action_card": 0, "hold_card": 0, "action_card_update": 0, "artifact": 0,
+            "draft_bundle": 0, "sticker_options": 0, "outbox": 0, "stamp": 0, "external_send": 0}}
     for case_id, decision, reason in (
         ("S09-A", "SILENT", "short_suspension_no_impact"),
         ("S09-B", "ACTION", "suspension_affects_agreement"),

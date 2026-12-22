@@ -39,15 +39,38 @@ cd backend && uv run python scripts/smoke.py https://<배포 주소>
 - 프론트(Vercel)는 `/api`를 Render로 **rewrites**해서 같은 사이트로 부르는 쪽이 쿠키에 안전 (`SESSION_COOKIE_SAMESITE=lax` 유지). 이때 Vercel이 프록시 한 칸 더 → IP 설정 다시 확인
 - 키는 Render 대시보드에만. 레포·PR·Slack에 쓰지 않는다
 
+## 운영 모드 시작 조건 (12/22 확인)
+
+`render.yaml`은 `PRODUCTION_MODE=true`로 둔다. 이때 서버는 **시작할 때** `Settings.validate_deployment()`로 아래를
+모두 확인하고, 하나라도 없으면 시작하지 않는다(`RuntimeError`). "비우면 stub"은 로컬·`PRODUCTION_MODE=false`에서만이다.
+
+| 조건 | 없을 때 오류 |
+|---|---|
+| `SESSION_COOKIE_SECURE=true` | `SESSION_COOKIE_SECURE required` |
+| `AUTH_PROVIDER=google` + `GOOGLE_OAUTH_CLIENT_ID` | `Google OAuth client required for secure deployment` |
+| `GOOGLE_OAUTH_CLIENT_SECRET` | `GOOGLE_OAUTH_CLIENT_SECRET required` |
+| `CONNECTOR_TOKEN_KEY` 32바이트 이상, OAuth 비밀과 다른 값 | `Independent CONNECTOR_TOKEN_KEY required (32+ bytes)` |
+| `APP_BASE_URL` = 공개 https origin(경로·쿼리 없이) | `APP_BASE_URL must be the public HTTPS origin` |
+| `CORS_ORIGINS` = 정확한 origin만(`*`·와일드카드 금지) | `CORS_ORIGINS must list exact origins` |
+| `ALLOW_INCOMPLETE_APPROVAL=false` | `ALLOW_INCOMPLETE_APPROVAL must be false in production` |
+
+- 12/22 #92(`80b0f38`)에서 직접 확인: OpenAI 키만 넣으면 시작 실패, Google OAuth 없이 토큰 키·주소만 넣어도 실패,
+  토큰 키가 없어도 실패, 위 조건을 모두 넣으면 시작한다
+- 즉 **실제 배포 전에 Google OAuth 클라이언트와 `CONNECTOR_TOKEN_KEY`가 먼저 준비돼야 한다.** 준비 전에 키 없이
+  화면만 보여 줄 거라면 `PRODUCTION_MODE`를 끄는 것은 보안 완화라서 PM 결정이 필요하다
+- `render.yaml`에 아직 없는 키(대시보드에서 직접 넣는다, 값은 레포에 쓰지 않는다):
+  `NTS_SERVICE_KEY`(국세청 사업자 상태, 없으면 가짜 명부), `LAW_API_OC`(법령 조회, 없으면 `/api/law/*` 미설정 응답).
+  Blueprint 변경은 운영 승인 전 보류라(나경 12/22) 파일에는 넣지 않았다
+
 ## Wave 1 배포 환경변수 (계정·이용권 등록·Personal)
 
 | env | 필수? | 설명 |
 |---|---|---|
 | `DATABASE_URL` | 운영 필수 | Postgres 연결 문자열. 비우면 예전처럼 메모리 세션(재시작 시 사라짐). `users`·`oauth_accounts`·`sessions.user_id`까지 시작 시 자동 생성된다 |
-| `GOOGLE_OAUTH_CLIENT_ID` / `GOOGLE_OAUTH_CLIENT_SECRET` | 운영 필수 | Google Cloud Console의 OAuth 2.0 웹 클라이언트. 승인된 redirect URI: `${APP_BASE_URL}/api/auth/google/callback` |
-| `APP_BASE_URL` | 운영 필수 | 공개 API 주소(끝 `/` 없이). OAuth callback·로그인 뒤 이동 주소를 만든다. 비우면 요청의 base URL을 쓴다 |
+| `GOOGLE_OAUTH_CLIENT_ID` / `GOOGLE_OAUTH_CLIENT_SECRET` | 운영 필수 (없으면 운영 모드 시작 실패) | Google Cloud Console의 OAuth 2.0 웹 클라이언트. 승인된 redirect URI: `${APP_BASE_URL}/api/auth/google/callback` |
+| `APP_BASE_URL` | 운영 필수 (https origin이 아니면 운영 모드 시작 실패) | 공개 API 주소(끝 `/` 없이). OAuth callback·로그인 뒤 이동 주소를 만든다. 로컬에서 비우면 요청의 base URL을 쓴다 |
 | `AUTH_SUCCESS_REDIRECT` | 선택 | 로그인 뒤 보낼 화면 주소. 비우면 `/api/me`(JSON)로 보낸다. 프론트가 있으면 `https://<front>/`로 설정 |
-| `AUTH_PROVIDER` | 선택 | `auto`(기본: Google 키가 모두 있으면 Google, 없으면 stub) · `google` · `stub`. 운영에서는 `auto` 그대로 두고 키를 넣는다 |
+| `AUTH_PROVIDER` | 운영 필수(`google`) | `auto`(기본: Google 키가 모두 있으면 Google, 없으면 stub) · `google` · `stub`. 운영 모드는 `google`이어야 시작한다(render.yaml 값) |
 | `MAX_UPLOAD_BYTES` | 선택 | 이용권 문서 업로드 최대 크기(기본 10MB). 확장자는 JPG/PNG/WEBP/PDF만 받는다 |
 | `OPENAI_VISION_MODEL` | 선택 | 문서 인식 Vision 모델(기본 `gpt-6-luna`, 이미지 입력 지원 여부 미확인). `OPENAI_API_KEY`가 없으면 규칙 기반 추출 stub으로 돌아간다 |
 
@@ -89,8 +112,8 @@ curl -sS -X POST "https://<배포 주소>/api/internal/tick" \
 | `SERVICE_DAILY_LLM_CALLS` · `SERVICE_DAILY_LLM_TOKENS` · `SERVICE_DAILY_VOICE_CALLS` | 선택 | 서비스 전체 하루(KST) 한도(기본 2,000회 · 200만 토큰 · 음성 500회, 0=끔). 모델 호출 **전에** 막고 429 `service_budget_exceeded`(Retry-After 3600). 키 없는 stub은 세지 않음. 인스턴스 1대 기준 메모리 카운터 — 여러 대로 늘리면 Postgres로 옮겨야 함 |
 | `VOICE_STT_MODEL` / `VOICE_TTS_MODEL` / `VOICE_TTS_VOICE` | 선택 | 기본 `gpt-4o-mini-transcribe` / `gpt-4o-mini-tts` / `alloy` |
 | `AGENT_CHAT_MAX_REQUESTS_PER_HOUR` / `AGENT_CHAT_MAX_TOKENS_PER_HOUR` | 선택 | `/api/agent/chat` 한 세션·한 시간 창 예산(기본 120회 / 60,000토큰 추정) |
-| `GOOGLE_OAUTH_CLIENT_ID` / `GOOGLE_OAUTH_CLIENT_SECRET` | 선택 | Wave 1 로그인과 같은 OAuth 클라이언트 공유. 비우면 Google 연결은 stub으로 돈다 |
-| `CONNECTOR_TOKEN_KEY` | 운영 필수 | 사용자별 연결 토큰 암호화 키. 비우면 `GOOGLE_OAUTH_CLIENT_SECRET`에서 파생, 둘 다 없으면 로컬 고정 키(운영 금지) |
+| `GOOGLE_OAUTH_CLIENT_ID` / `GOOGLE_OAUTH_CLIENT_SECRET` | 운영 필수 | Wave 1 로그인과 같은 OAuth 클라이언트 공유. 로컬에서 비우면 Google 연결은 stub으로 돈다(운영 모드는 시작 실패) |
+| `CONNECTOR_TOKEN_KEY` | 운영 필수 (32바이트 미만이거나 OAuth 비밀과 같으면 운영 모드 시작 실패) | 사용자별 연결 토큰 암호화 키. 로컬에서 비우면 `GOOGLE_OAUTH_CLIENT_SECRET`에서 파생, 둘 다 없으면 로컬 고정 키 |
 | `CONNECTOR_SUCCESS_REDIRECT` | 선택 | Google 연결 뒤 보낼 주소. 비우면 `${APP_BASE_URL}/api/connectors/status` |
 | `GMAIL_SYNC_MAX_MESSAGES` | 선택 | Gmail 동기화 1회 최대 메일 수(기본 20) |
 | `MCP_MAX_SERVERS` / `MCP_TIMEOUT_S` / `MCP_MAX_RESPONSE_BYTES` | 선택 | 세션당 MCP 서버 수(기본 10), 호출 시간제한(10초), 응답 상한(256KB) |

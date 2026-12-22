@@ -37,6 +37,7 @@ from app.events.refund_check import (
 from app.notifications import emit as notify_emit
 from app.passes.refund_check import (
     REFUND_SEEN,
+    derive_check,
     get_check,
     list_checks,
     run_refund_checks,
@@ -223,6 +224,7 @@ def put_refund_plan(case_id: str, body: RefundPlanIn, store: Store):
             reask_count=reask_count,
             history=history,
         )
+        check = derive_check(check)
         save_check(store, check)
         if not same_waiting_plan:  # 같은 예정일을 다시 보내면 기록을 또 남기지 않는다
             left = check.remaining_amount if check.remaining_amount is not None else expected
@@ -296,6 +298,8 @@ def _result(
         "expected_refund_amount": chk.expected_refund_amount,
         "received_amount": chk.received_amount,
         "remaining_amount": chk.remaining_amount,
+        "progress_pct": chk.progress_pct,
+        "next_check_on": chk.next_check_on.isoformat() if chk.next_check_on else None,
         "snooze_until": chk.snooze_until.isoformat() if chk.snooze_until else None,
         "responded_at": chk.responded_at.isoformat() if chk.responded_at else None,
         "notifications": codes,
@@ -421,6 +425,7 @@ def respond_refund_check(case_id: str, body: RefundCheckIn, store: Store):
                     "history": history,
                 }
             )
+            chk = derive_check(chk)
             save_check(store, chk)
             store.record(
                 RecordKind.DECIDED,
@@ -491,6 +496,7 @@ def respond_refund_check(case_id: str, body: RefundCheckIn, store: Store):
                     "history": history,
                 }
             )
+            chk = derive_check(chk)
             save_check(store, chk)
             store.record(
                 RecordKind.DECIDED,
@@ -535,6 +541,7 @@ def respond_refund_check(case_id: str, body: RefundCheckIn, store: Store):
                     "history": history,
                 }
             )
+            chk = derive_check(chk)
             save_check(store, chk)
             store.record(
                 RecordKind.DECIDED,
@@ -569,6 +576,7 @@ def respond_refund_check(case_id: str, body: RefundCheckIn, store: Store):
                 "history": history,
             }
         )
+        chk = derive_check(chk)
         save_check(store, chk)
         store.record(
             RecordKind.DECIDED,

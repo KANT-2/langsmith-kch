@@ -18,9 +18,9 @@ dependencies = [
     "kiwipiepy>=0.26.0",
     "python-multipart>=0.0.37",
     "pywebpush>=2.5.0",
+    "fpdf2>=2.9.0",
     "pillow>=13.0.0",
     "pymupdf>=2.3",
-    "fpdf2>=2.9.0",
 ]
 
 [dependency-groups]
