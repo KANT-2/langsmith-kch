@@ -293,6 +293,7 @@ def _make_remote(settings: Any, *, chain: bool):
         timeout_s=float(getattr(settings, "voice_server_timeout_s", 60.0)),
         profile_default=str(getattr(settings, "voice_profile_default", "calm") or "calm"),
         openvoice_enabled=str(getattr(settings, "openvoice_enabled", "auto") or "auto"),
+        api_mode=str(getattr(settings, "voice_server_api", "auto") or "auto"),
     )
     if not chain:
         return primary

@@ -163,6 +163,10 @@ class Settings(BaseSettings):
     voice_server_url: str = ""
     voice_server_token: str = ""
     voice_server_timeout_s: float = 60.0
+    # 독립 음성 서버의 API 모양: auto(HF *.hf.space → gradio, 그 외 → fastapi) · fastapi(/v1/*)
+    # · gradio(HF 무료 Gradio Space의 REST /synthesize·/transcribe·/health)
+    # · gradio_call(HF Gradio REST /gradio_api/call/{api_name} → SSE event_id)
+    voice_server_api: Literal["auto", "fastapi", "gradio", "gradio_call"] = "auto"
     # OpenVoice V2 톤 변환: auto(패키지·체크포인트·동의 기준 음성이 모두 있을 때만) · true · false
     # 실패·타임아웃 시 자동으로 MeloTTS 원본 → 브라우저 TTS → 글로 복구(유료 OpenAI 자동 전환 없음)
     openvoice_enabled: Literal["auto", "true", "false"] = "auto"

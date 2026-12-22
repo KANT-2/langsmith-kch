@@ -1,0 +1,9 @@
+# HF Gradio Space 빌드에서 apt-get으로 설치하는 시스템 패키지 (비용 0원)
+# - ffmpeg/libsoX: 오디오 변환(MeloTTS·OpenVoice·faster-whisper 디코딩)
+# - libsndfile1: soundfile
+# - build-essential: mecab-python3 등 일부 의존성 소스 빌드
+# - git: requirements.txt의 git+... MeloTTS 고정 커밋 설치
+git
+ffmpeg
+libsndfile1
+build-essential
