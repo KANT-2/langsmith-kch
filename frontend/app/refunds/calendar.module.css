@@ -44,4 +44,4 @@ button.day:hover { background: #fff; }
 .when { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; font-size: 14px; color: var(--ink-3); }
 .when > span { font-size: 24px; color: var(--red); }
 .when ~ .item + .item { margin-top: 6px; }
-@media (max-width: 359px) { .tag, .more { font-size: 9.5px; } .cal { margin-inline: calc(var(--g) * -1 + 4px); padding-inline: 4px; } }
+@media (max-width: 359px) { .tag, .more { font-size: 9.5px; } .cal { margin-inline: calc(var(--g) * -1); padding-inline: 2px; border-radius: 0; } .week, .row { gap: 0; } .peek { right: 16px; } }
