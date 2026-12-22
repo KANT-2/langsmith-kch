@@ -27,14 +27,14 @@
 그래서 로컬용 키만 넣어 둔 상태에서 로그인 버튼이 잘못 켜지지 않도록 `KAKAO_LOGIN_ENABLED`를 따로 둬요.
 
 카카오 디벨로퍼스(developers.kakao.com) → 내 애플리케이션 → (로컬에 쓰는 그 앱)
-1. 앱 키: **REST API 키** → `KAKAO_REST_API_KEY` (로컬과 같은 값)
+1. [앱] > [플랫폼 키] > **REST API 키** → `KAKAO_REST_API_KEY` (로컬과 같은 값)
 2. 카카오 로그인 → 활성화 설정 **ON**
-3. 카카오 로그인 → **Redirect URI** 등록: `{APP_BASE_URL}/api/auth/kakao/callback`
+3. [앱] > [플랫폼 키] > [REST API 키] 안의 **리다이렉트 URI**에 `{APP_BASE_URL}/api/auth/kakao/callback` 등록
    (로컬 시험이면 `http://localhost:8000/api/auth/kakao/callback`도 함께)
-4. 앱 설정 → 플랫폼 → Web 사이트 도메인에 프런트 주소 등록
+4. 플랫폼 Web 사이트 도메인에 프런트 주소 등록
 5. 동의 항목: **닉네임**(필수 또는 선택), 프로필 사진(선택). 카카오계정(이메일)은 비즈 앱이 아니면 필수로 못 받아요.
    이메일이 없어도 카카오 회원번호(`id`)로 계정을 만들어요.
-6. 카카오 로그인 → 보안 → **Client Secret** 코드 생성·활성화 → `KAKAO_CLIENT_SECRET`
+6. [앱] > [플랫폼 키] > [REST API 키] 안의 **클라이언트 시크릿** 생성·활성화 → `KAKAO_CLIENT_SECRET`
 7. 서버 환경 변수: `KAKAO_REST_API_KEY`, `KAKAO_CLIENT_SECRET`, `KAKAO_LOGIN_ENABLED=true`
    (`APP_BASE_URL`, `AUTH_SUCCESS_REDIRECT`는 Google과 같이 씀)
 
