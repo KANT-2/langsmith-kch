@@ -26,6 +26,9 @@ function recordHref(caseId: string | null | undefined, loanOf: Map<string, strin
   return loanId ? `/loans/${encodeURIComponent(loanId)}` : null;
 }
 
+// 고른 종류가 화면 밖에 있으면 보이게 옆으로 밀어요.
+function showTab(el: HTMLButtonElement | null) { const box = el?.parentElement; if (el && box) box.scrollLeft = Math.max(0, el.offsetLeft - box.offsetLeft - 20); }
+
 export function RecordsView({ initial }: { initial: F }) {
   const [data, setData] = useState<{ logs: Log[]; cases: Case[]; outbox: OutboxItem[]; loanOf: Map<string, string> } | null>(null);
   const [error, setError] = useState("");
@@ -56,12 +59,12 @@ export function RecordsView({ initial }: { initial: F }) {
   return shell(<>
     <div className="filters" role="tablist" aria-label="기록 종류">
       {([["all", "전체"], ["notices", "받은 소식"], ["ACTION", "확인할 일"], ["HOLD", "아직 확인 중"], ["SILENT", "별일 없음"], ["outbox", `모의 보낸 편지함 ${data.outbox.length}`]] as [F, string][])
-        .map(([v, l]) => <button key={v} type="button" role="tab" aria-selected={f === v} onClick={() => setF(v)}>{l}</button>)}
+        .map(([v, l]) => <button key={v} type="button" role="tab" aria-selected={f === v} ref={f === v ? showTab : undefined} onClick={() => setF(v)}>{l}</button>)}
     </div>
     {f === "all" && <><p className="sub mt-16">확인한 일 {data.cases.length}건 · <b>실제로 보낸 것 0건</b></p><ApprovalBundles /></>}
     {f === "HOLD" && <p className="sub mt-16">자료가 더 있어야 판단할 수 있는 일이에요. 요청서는 만들지 않았어요.</p>}
     {f === "SILENT" && <p className="sub mt-16">알릴 만한 새 일이 아니라서 조용히 지나갔어요.</p>}
-    {f === "notices" ? <NoticeList cases={data.cases} /> :
+    {f === "notices" ? <NoticeList cases={data.cases} inTab /> :
 f === "outbox" ? <>
       <p className="sub mt-12">{MOCK_SEND_NOTICE}</p>
       {data.outbox.length ? data.outbox.map((o) => <div key={o.outbox_id} className="ev"><div className="row between"><b>{ROUTE_LABEL[o.route]} 요청서</b><Chip tone="forest">모의 보낸 편지함에 저장됨</Chip></div>

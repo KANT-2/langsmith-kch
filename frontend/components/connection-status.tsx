@@ -16,14 +16,14 @@ export function ConnectionStatus({ conn, stub }: { conn: ConnectorStatus | null;
   return (
     <>
       {rows.map((r) => (
-        <div className="sr2" key={r.capability}>
-          <span className="tx"><b>{r.label} · 읽기 전용</b><span>{r.granted ? `${r.use} · ${r.never}` : r.never}</span></span>
+        <div className="tgl" key={r.capability}>
+          <span className="t"><b>{r.label} · 읽기 전용</b><span>{r.granted ? `${r.use} · ${r.never}` : r.never}</span></span>
           {r.granted ? <span className="cap">연결됨</span>
-            : stub ? <span className="cap">키 없음</span>
+            : stub ? <span className="cap">준비 중</span>
             : <a className="btn xs sec" href={connectHref(API_BASE, r.capability)}>{r.label} 연결</a>}
         </div>
       ))}
-      <div className="sr2"><span className="tx"><b>법령 근거</b><span>{lawLine(law)}</span></span></div>
+      <div className="tgl"><span className="t"><b>법령 자료</b><span>{lawLine(law)}</span></span></div>
     </>
   );
 }

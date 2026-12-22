@@ -321,3 +321,22 @@
 .td .nt .open .sub { display: block; }
 .td .nt .un { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--coral); margin-left: 6px; vertical-align: middle; }
 .td .nt .btn.text { padding: 0; }
+.td .nt .go { display: block; margin-top: 8px; font-size: 14px; font-weight: 700; color: var(--forest-700); }
+
+/* ───── 설정 ───── */
+.td .grp { font-size: 18px; font-weight: 800; margin: 0; padding: 28px 0 8px; scroll-margin-top: 64px; }
+.td section:first-of-type > .grp { padding-top: 8px; }
+.td .tgl { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 12px 0; min-height: 56px; }
+.td .tgl + .tgl, .td .fold + .tgl { border-top: 1px solid var(--line-2); }
+.td .tgl .t { flex: 1; min-width: 0; }
+.td .tgl .t b { display: block; font-size: 15px; line-height: 1.4; }
+.td .tgl .t span { display: block; font-size: 13px; line-height: 1.5; color: var(--ink-3); }
+.td .tgl > .cap { flex: none; color: var(--ink-3); font-weight: 600; }
+.td .tgl .btn { flex: none; width: auto; padding: 0 14px; }
+
+/* ───── 간격 다듬기 ───── */
+.td .help.mt-8 { margin-top: 8px; } .td .help.mt-12 { margin-top: 12px; } .td .help.mt-16 { margin-top: 16px; } .td .cap.mt-12 { margin-top: 12px; }
+.td .help { color: var(--ink-3); }
+.td .notice-hint { font-size: 13px; line-height: 1.5; color: var(--ink-3); }
+.td .state h2 { font-size: 20px; font-weight: 700; }
+.td .btn.text.later { width: auto; margin-left: auto; color: var(--ink-3); font-size: 14px; font-weight: 600; }

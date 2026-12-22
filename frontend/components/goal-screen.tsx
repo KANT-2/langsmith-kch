@@ -11,17 +11,25 @@ import { Fold, Lead, PlanDiff, RowLink, TaskTimeline, type FlowStep, type StepSt
 import { TdIcon } from "@/components/td/icon";
 import { Failed, Loading, useServer } from "@/components/td/state";
 import { Button, Sheet } from "@/components/ui";
-import { errorMessage, wave, type Goal, type GoalStep } from "@/lib/api";
+import { api, errorMessage, wave, type Goal, type GoalStep } from "@/lib/api";
 import { formatDate } from "@/lib/copy";
+import { isPending } from "@/lib/presentation";
 import { STEP_MARK, TOOL_LABEL, goalStatus, stepSummary, stepTitle } from "@/lib/goal";
 
 const when = (iso: string) => new Date(iso).toLocaleString("ko-KR", { timeZone: "Asia/Seoul", month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" });
+const isPast = (day: string) => day < new Date().toLocaleDateString("sv-SE", { timeZone: "Asia/Seoul" });
 const stateOf = (s: GoalStep["status"]): StepState => s === "done" ? "done" : s === "waiting_approval" ? "mine" : s === "waiting_external" || s === "running" ? "wait"
   : s === "failed" || s === "blocked" ? "fail" : s === "skipped" || s === "cancelled" ? "skip" : "next";
 const LEFT = ["pending", "running", "waiting_approval", "waiting_external", "blocked", "failed"];
 
 export function GoalScreen({ id }: { id: string }) {
-  const { data, setData, error, reload } = useServer<Goal>((signal) => wave.goal(id, signal));
+  const { data, setData, error, reload } = useServer<Goal>(async (signal) => {
+    const g = await wave.goal(id, signal);
+    if (!g.needs_approval) return g;
+    // 요청서를 이미 다 보고 왔는데 '내가 볼 차례'로 남지 않게, 서버에 지금 상태를 한 번 확인시켜요.
+    const drafts = await api.drafts(g.case_ids[g.case_ids.length - 1], signal).catch(() => null);
+    return drafts?.length && !drafts.some(isPending) ? wave.goalAction(id, "advance").catch(() => g) : g;
+  });
   const [busy, setBusy] = useState<string | null>(null);
   const [fail, setFail] = useState("");
   const [ask, setAsk] = useState<"pause" | "cancel" | null>(null);
@@ -48,7 +56,7 @@ export function GoalScreen({ id }: { id: string }) {
     : <button type="button" className="btn sec" disabled={!!busy} onClick={() => act("advance")}>{busy === "advance" ? "확인하고 있어요…" : "지금 다시 확인하기"}</button>;
 
   return shell(<>
-    <Lead face={st.face} chip={st.label} tone={st.tone} title={g.title}>{st.line}{g.next_check_on && !final && <> 다음 확인은 <b>{formatDate(g.next_check_on)}</b>이에요.</>}</Lead>
+    <Lead face={st.face} chip={st.label} tone={st.tone} title={g.title}>{st.line}{g.next_action?.kind === "resolve_blocker" && <b> {g.next_action.label}</b>}{g.next_check_on && !final && (isPast(g.next_check_on) ? <> 약속한 <b>{formatDate(g.next_check_on)}</b>이 지났어요.</> : <> 다음 확인은 <b>{formatDate(g.next_check_on)}</b>이에요.</>)}</Lead>
     {fail && <div className="td-err mt-12" role="alert">{fail}</div>}
 
     {last && !final && <><h2 className="lbl-s">다음 계획을 바꿨어요</h2>

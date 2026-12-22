@@ -14,8 +14,8 @@ export function ImpactSummary() {
   if (error) return <div className="td-err mt-12" role="alert">{error}</div>;
   if (!s) return <p className="sub mt-12" role="status">실측 기록을 세고 있어요.</p>;
   const a = s.ai_observed;
-  return <section className="card tight mt-16" aria-label="AI 수행 성과 실측">
-    <h3 style={{ fontSize: 16 }}>AI 수행 성과 · 실측만</h3>
+  return <section className="mt-24" aria-label="AI 수행 성과 실측">
+    <h3 className="h-md">AI 수행 성과 · 실측만</h3>
     {s.empty_state ? <p className="sub mt-8">{s.message}</p> : <>
       <p className="sub mt-8">맡긴 일 {a.tasks_tracked}건 중 {a.tasks_completed}건 완료 · 완료 단계 {a.steps_done}개 · 도구 호출 {a.tool_calls}회 (성공 {a.tool_success} · 실패 {a.tool_failures}) · 재계획 {a.replans}회</p>
       <p className="sub mt-8">준비한 요청서 {a.drafts_prepared}건 · 모의 보낸 편지함 {a.mock_outbox_items}건</p>

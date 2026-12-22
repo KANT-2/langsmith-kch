@@ -5,7 +5,7 @@ import type { Case, Pass } from "./types.ts";
 
 export type TodayItem = { key: string; bucket: 0 | 1 | 2 | 3; rank: number; due: string | null;
   tone: "coral" | "amber" | "forest"; chip: string; title: string; reason: string; href: string; action: string; meta: string; face: string };
-export type Priority = { kind: "pass_goal" | "loan_goal" | "case"; id: string; rank: number; why: string[] };
+export type Priority = { kind: "pass_goal" | "loan_goal" | "case"; id: string; rank: number; why: string[]; title?: string; href?: string; action_label?: string };
 
 const short = (iso: string | null | undefined) => { if (!iso) return ""; const [, m, d] = iso.slice(0, 10).split("-").map(Number); return `${m}월 ${d}일`; };
 const enc = encodeURIComponent;

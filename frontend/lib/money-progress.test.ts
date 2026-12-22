@@ -20,7 +20,7 @@ test("받은 돈이 기준보다 크면 오류로 알리고 비율을 만들지 
   assert.equal(p.state, "error"); assert.equal(ratioOf(p), null);
 });
 test("예정일이 지나도 받은 돈을 채우지 않음", () => {
-  assert.deepEqual([refundProgress(refund({})).confirmed_received, refundProgress(refund({})).state], [0, "waiting"]);
+  assert.deepEqual([refundProgress(refund({})).confirmed_received, refundProgress(refund({})).state], [null, "waiting"]);
 });
 test("차용: 다 갚아도 완료 확인 전이면 완료가 아님", () => {
   assert.equal(loanProgress(loan({}, 700000)).confirmed_received, 300000);
@@ -29,3 +29,9 @@ test("차용: 다 갚아도 완료 확인 전이면 완료가 아님", () => {
   assert.deepEqual([done.state, done.evidence_status, done.next_check_at], ["done", "both_confirmed", null]);
 });
 test("차용: 원금을 모르면 확인 필요", () => { assert.equal(ratioOf(loanProgress(loan({ principal: null }, null))), null); });
+
+test("서버가 준 progress_pct를 그대로 쓰고, 없으면 0%로 채우지 않는다 (UI API 계약 V15)", () => {
+  assert.equal(ratioOf(refundProgress(refund({ received_amount: 300000, remaining_amount: 1620000, status: "partial", progress_pct: 15 }))), 0.15);
+  const none = refundProgress(refund({ progress_pct: null }));
+  assert.equal(ratioOf(none), null); assert.match(progressText(none), /아직 받은 기록이 없어요/);
+});

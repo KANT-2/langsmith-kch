@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { errorMessage, p0b, type DecisionPair, type DecisionPairs } from "@/lib/api";
 
-const DEC: Record<string, string> = { ACTION: "조치 (ACTION)", HOLD: "보류 (HOLD)", SILENT: "조용히 (SILENT)" };
+const DEC: Record<string, string> = { ACTION: "바로 챙길게요", HOLD: "확인이 필요해요", SILENT: "조용히 지나가요" };
 const ROUTE: Record<string, string> = { continuation_terms: "이용 조건 확인", refund_review: "환불 검토" };
 const CHANGE: Record<string, string> = { "preference.goal": "확인한 목표", "preference.confirmed": "선호 확인 여부" };
 const GOAL: Record<string, string> = { continue_using: "계속 이용", want_to_end: "이용 종료" };
@@ -30,8 +30,8 @@ export function LabPairs() {
   return <section className="stack mt-16" style={{ gap: 12 }} aria-label="같은 공지 다른 사용자 판단 비교">
     <h3 className="h-md">같은 공지, 다른 사용자</h3>
     <p className="sub">{data.notice}</p>
-    <p className="cap">합성 fixture로 이용권·공지·근거는 같고 사용자 조건 하나만 바꿔 기존 결정 함수에 넣어요. 저장·발송·알림은 0건이에요 (기록 {data.side_effects.records} · 발송함 {data.side_effects.outbox} · 알림 {data.side_effects.notifications}).</p>
-    {data.pairs.map((p) => <article className="card tight" key={p.pair_id}>
+    <p className="cap">가상 자료로 이용권·공지·근거는 같게 두고, 사용자 조건 하나만 바꿔 같은 규칙으로 판단해요. 저장·발송·알림은 0건이에요 (기록 {data.side_effects.records} · 발송함 {data.side_effects.outbox} · 알림 {data.side_effects.notifications}).</p>
+    {data.pairs.map((p) => <article className="ev" key={p.pair_id}>
       <p className="cap">{p.only_changed.length ? `바뀐 조건 · ${p.only_changed.map((c) => CHANGE[c] ?? c).join(", ")}` : "대조군 · 바뀐 조건 없음"}</p>
       <p className="sub mt-8">{p.description}</p>
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(120px, 1fr))", gap: 12, marginTop: 12 }}>

@@ -62,7 +62,7 @@ const audit = () => {
 };
 
 const rows = [];
-const browser = await chromium.launch(process.env.CHROMIUM ? { executablePath: process.env.CHROMIUM } : {});
+const browser = await chromium.launch({ args: ["--lang=ko-KR"], env: { ...process.env, LANGUAGE: "ko", LANG: "ko_KR.UTF-8" }, ...(process.env.CHROMIUM ? { executablePath: process.env.CHROMIUM } : {}) });
 try {
   await Promise.all(WIDTHS.map(async (width) => {
     const main = await client(browser, width);

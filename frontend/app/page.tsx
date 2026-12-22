@@ -113,7 +113,7 @@ export default function Home() {
     <ProactiveVoiceCard />
     <div className="mt-16">
       {!empty && <RowLink href="/register" title="약속 등록하기" sub="이용권 · 빌려준 돈" />}
-      <RowLink href="/notices" title="받은 소식 확인하기" sub="가게 문자나 공지를 넣으면 내 약속과 대조해요" />
+      <RowLink href="/notices/new" title="받은 소식 넣기" sub="가게 문자나 공지를 넣으면 내 약속과 대조해요" />
     </div>
 
     <div className="sj"><Sheet open={week} title="이번 주 일정" onClose={() => setWeek(false)}

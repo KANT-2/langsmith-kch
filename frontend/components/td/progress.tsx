@@ -16,7 +16,8 @@ export function MoneyProgress({ p, label, got = "받음", base = "예정", show 
     {!compact && <><span className="l">{label}</span><Amount value={show === "received" ? p.confirmed_received : p.remaining} /></>}
     <div className="bar" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={r == null ? undefined : Math.floor(r * 100)} aria-valuetext={progressText(p)}
       aria-label={typeof label === "string" ? label : "받은 금액"}>{r != null && <i style={{ width: `${r * 100}%` }} />}</div>
-    {r == null ? <div className="ends"><span>{PROGRESS_LABEL[p.state === "error" ? "error" : "unknown"]}</span><span>기준 금액을 알면 진행률을 보여 드려요</span></div>
+    {p.state === "waiting" && p.total ? <div className="ends"><span>{got === "갚음" ? "갚은" : "받은"} 기록이 아직 없어요</span><span>{base} <b>{won(p.total)}원</b></span></div>
+      : r == null ? <div className="ends"><span>{PROGRESS_LABEL[p.state === "error" ? "error" : "unknown"]}</span><span>기준 금액을 알면 진행률을 보여 드려요</span></div>
       : <div className="ends"><span>{got} <b>{won(p.confirmed_received!)}원</b></span><span>{base} <b>{won(p.total!)}원</b></span></div>}
   </div>;
 }

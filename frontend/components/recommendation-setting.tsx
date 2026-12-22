@@ -23,13 +23,10 @@ export function RecommendationSetting() {
     } catch (e) { setFail(errorMessage(e)); } finally { setBusy(false); }
   }
   if (enabled === null) return null;
-  return <div className="card tight mt-12">
-    <div className="row between" style={{ gap: 12 }}>
-      <div style={{ minWidth: 0 }}><b style={{ fontSize: 15 }}>맞춤 추천 보여 주기</b>
-        <p className="cap mt-4">{enabled ? "이용권 목표에 맞는 추천을 보여 줘요." : "추천 문구를 숨기고 있어요. 판단(조치·보류·조용히)과 경로는 그대로예요."}{explicit ? "" : " (아직 직접 바꾸지 않음)"}</p></div>
-      <button type="button" className="btn sec sm" disabled={busy} aria-pressed={enabled} onClick={() => toggle(!enabled)}>{enabled ? "끄기" : "켜기"}</button>
-    </div>
-    {msg && <p className="cap mt-8" role="status">{msg}</p>}
+  return <>
+    <div className="tgl"><span className="t"><b id="rec-l">맞춤 추천</b><span>{enabled ? `내 이용 목표에 맞는 제안을 보여 줘요${explicit ? "" : " · 기본값"}` : "제안만 숨겨요. 확인 결과와 요청서는 그대로예요"}</span></span>
+      <button type="button" role="switch" className="switch" aria-checked={enabled} aria-labelledby="rec-l" disabled={busy} onClick={() => toggle(!enabled)} /></div>
+    {msg && <p className="cap" role="status">{msg}</p>}
     {fail && <div className="td-err mt-8" role="alert">{fail}</div>}
-  </div>;
+  </>;
 }

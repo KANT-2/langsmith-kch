@@ -18,7 +18,7 @@ export function ActiveGoals() {
     return () => abort.abort();
   }, []);
   if (!goals.length && !loans.length) return null;
-  return <section id="goals" aria-label="맡긴 일"><h2 className="lbl-s" style={{ marginTop: 0 }}>맡긴 일 {goals.length + loans.length}개</h2>
+  return <section id="goals" aria-label="맡긴 일"><h2 className="lbl-s">맡긴 일 {goals.length + loans.length}개</h2>
     {goals.map((g) => { const st = goalStatus(g.status);
       return <RowLink key={g.goal_id} href={`/goals/${encodeURIComponent(g.goal_id)}`} title={g.title} end={st.label}
         sub={g.needs_approval ? "요청서를 보고 승인해 주세요" : g.next_check_on ? `다음 확인 ${formatDate(g.next_check_on)}` : st.line} />; })}

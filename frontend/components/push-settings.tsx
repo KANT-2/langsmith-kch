@@ -1,6 +1,7 @@
 "use client";
 // G04 웹 푸시 설정 — VAPID 공개키·서비스 워커 등록·브라우저 권한·구독/해제.
 // 권한 상태는 브라우저(Notification.permission), 구독 상태는 서버(GET /api/push/subscriptions)가 원본이에요.
+import { pushDetailShown, setPushDetail } from "@/lib/push-privacy";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { errorMessage, wave } from "@/lib/api";
 import {
@@ -47,6 +48,8 @@ export function PushSettings() {
     }
   }, []);
 
+  const [hide, setHide] = useState(true);
+  useEffect(() => { pushDetailShown().then((show) => setHide(!show)).catch(() => {}); }, []);
   useEffect(() => {
     const ac = new AbortController();
     wave
@@ -89,7 +92,7 @@ export function PushSettings() {
     try {
       const st = await load();
       if (!st || !st.configured || !st.public_key) {
-        setFail("서버에 알림 발송 키(VAPID)가 없어 지금은 켤 수 없어요.");
+        setFail("기기 알림은 아직 준비 중이라 지금은 켤 수 없어요.");
         return;
       }
       let permission = typeof Notification !== "undefined" ? Notification.permission : "denied";
@@ -140,8 +143,8 @@ export function PushSettings() {
 
   if (!status && fail) {
     return (
-      <div className="card tight mt-12">
-        <b style={{ fontSize: 15 }}>기기 알림 (웹 푸시)</b>
+      <div className="ev">
+        <b style={{ fontSize: 15 }}>이 기기로 알림 받기</b>
         <div className="td-err mt-8" role="alert">{fail}</div>
         <button type="button" className="btn ghost sm mt-8" onClick={() => void load()}>다시 불러오기</button>
       </div>
@@ -155,10 +158,10 @@ export function PushSettings() {
     subscriptionCount: subs.length,
   });
   return (
-    <div className="card tight mt-12">
+    <div className="ev">
       <div className="row between" style={{ gap: 12, alignItems: "flex-start" }}>
         <div style={{ minWidth: 0 }}>
-          <b style={{ fontSize: 15 }}>기기 알림 (웹 푸시)</b>
+          <b style={{ fontSize: 15 }}>이 기기로 알림 받기</b>
           <p className="cap mt-4">{permissionLabel(perm)} · 연결된 기기 {subs.length}대</p>
         </div>
         {state === "subscribed" ? (
@@ -172,6 +175,8 @@ export function PushSettings() {
         ) : null}
       </div>
       <p className="help mt-8">{pushUiMessage(state)}</p>
+      <div className="tgl"><span className="t"><b id="lock-l">잠금화면에서 금액과 이름 숨기기</b><span>{hide ? "“확인할 알림이 있어요”라고만 보여요" : "제목과 내용이 그대로 보여요"}</span></span>
+        <button type="button" role="switch" className="switch" aria-checked={hide} aria-labelledby="lock-l" onClick={() => { const show = hide; setHide(!hide); void setPushDetail(show).catch(() => setHide(hide)); }} /></div>
       {msg && <p className="cap mt-8" role="status">{msg}</p>}
       {fail && <div className="td-err mt-8" role="alert">{fail}</div>}
     </div>

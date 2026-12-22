@@ -12,7 +12,7 @@ import { Guard } from "@/components/td/ui";
 import { errorMessage, v15, wave, type Notification } from "@/lib/api";
 import { targetHref, untilLabel } from "@/lib/notify";
 
-const KIND: Record<string, string> = { action: "꼭 필요한 알림", confirm: "확인할 것" };
+const KIND: Record<string, string> = { action: "할 일", confirm: "확인할 것" };
 const ago = (iso: string) => new Date(iso).toLocaleString("ko-KR", { timeZone: "Asia/Seoul", month: "long", day: "numeric", hour: "numeric", minute: "2-digit" });
 type Snoozed = { notification_id: string; defer_until: string; title?: string; body?: string };
 type Data = { items: Notification[]; snoozed: Snoozed[] };
@@ -28,7 +28,7 @@ export default function Notifications() {
   const [msg, setMsg] = useState("");
   const [fail, setFail] = useState("");
   async function open(n: Notification) {
-    const href = targetHref(n.target);
+    const href = n.route ?? targetHref(n.target);
     if (!n.read) await v15.read(n.notification_id).catch(() => {});
     if (href) router.push(href); else reload();
   }
@@ -51,10 +51,10 @@ export default function Notifications() {
       </div>
       {data.items.length ? <div className="mt-8">{data.items.filter((n) => f === "all" || (f === "confirm") === (n.kind === "confirm")).map((n) => <article key={n.notification_id} className="ev nt">
         <button type="button" className="open" onClick={() => open(n)}>
-          <span className="cap">{KIND[n.kind] ?? "안내"} · {ago(n.created_at)}{!n.read && <i className="un" aria-label="안 읽음" />}</span>
-          <b>{n.title}</b><span className="sub">{n.body}</span>
+          <span className="cap">{n.classification === "risk" ? "꼭 필요한 알림" : KIND[n.kind] ?? "안내"} · {ago(n.created_at)}{!n.read && <i className="un" aria-label="안 읽음" />}</span>
+          <b>{n.title}</b><span className="sub">{n.body}</span>{n.action_label && <span className="go">{n.action_label}</span>}
         </button>
-        <button type="button" className="btn text" style={{ color: "var(--ink-3)" }} disabled={!!busy} aria-label={`${n.title} 7일 미루기`} onClick={() => snooze(n)}>{busy === `s-${n.notification_id}` ? "미루는 중…" : "7일 미루기"}</button>
+        <button type="button" className="btn text later" disabled={!!busy} aria-label={`${n.title} 7일 미루기`} onClick={() => snooze(n)}>{busy === `s-${n.notification_id}` ? "미루는 중…" : "7일 미루기"}</button>
       </article>)}</div> : <State face="E11" title="알림이 없어요">꼭 필요한 일이 생기면 여기에 모아 둘게요.</State>}
       {data.snoozed.length > 0 && <>
         <h2 className="lbl-s">미뤄 둔 알림 {data.snoozed.length}개</h2>

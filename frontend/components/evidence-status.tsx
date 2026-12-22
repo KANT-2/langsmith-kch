@@ -21,8 +21,8 @@ export function EvidenceStatusCard() {
   }
   if (error && !s) return <div className="td-err mt-12" role="alert">{error}</div>;
   if (!s) return <p className="sub mt-12" role="status">근거 유효기간을 확인하고 있어요.</p>;
-  return <section className="card tight mt-16" aria-label="근거 유효기간과 재검증">
-    <h3 style={{ fontSize: 16 }}>근거 유효기간 · 재검증</h3>
+  return <section className="mt-24" aria-label="근거 유효기간과 재검증">
+    <h3 className="h-md">근거 유효기간 · 재검증</h3>
     <p className="sub mt-8">기록된 근거 {s.refs}개 · 검토할 변경 {s.open_findings}건 (전체 {s.findings}건) · 주기 {s.interval_days}일</p>
     <p className="cap mt-8">{s.last_run_on ? `마지막 확인 ${s.last_run_on}` : "아직 재검증한 기록이 없어요"} · {s.next_due_on ? `다음 확인 ${s.next_due_on}` : "다음 확인일 없음"}{s.due ? " · 지금 확인할 때예요" : ""}</p>
     <p className="cap mt-8">{s.note}</p>

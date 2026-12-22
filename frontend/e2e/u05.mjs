@@ -6,9 +6,10 @@ const UI = process.env.UI_URL || "http://127.0.0.1:13106";
 const API = process.env.API_URL || "http://127.0.0.1:18106";
 for (const url of [UI, API]) assert.match(url, /^http:\/\/(localhost|127\.0\.0\.1):\d+$/);
 const button = (p, name) => p.getByRole("button", {name, exact: true}).first();
-const drafts = p => p.getByRole("tab", {name: /^요청서/}).click();
-const review = p => button(p, "내용 확인 후 모의 발송하기").click();
-const approve = p => button(p, "승인하고 모의 발송함에 저장").click();
+// ?view=drafts 주소로 바로 열면 이미 요청서 화면이에요
+const drafts = async p => p.url().includes("view=drafts") ? undefined : p.getByRole("button", {name: /^요청서 \d+건 검토하기/}).click();
+const review = p => button(p, "내용 확인했어요").click();
+const approve = p => button(p, "승인하고 모의 저장").click();
 const read = async (p, path) => {
   const r = await p.request.get(API + "/api/" + path);
   assert.equal(r.status(), 200, path);
@@ -26,7 +27,7 @@ async function start(browser, mobile=false) {
   p.on("response",r=>{if(r.url().endsWith("/stream") && r.status()===200) events.add(r.url())});
   p.on("pageerror",e=>console.error("page error",e.message));
   await p.goto(UI);
-  await p.getByRole("link",{name:/받은 소식 확인하기/}).click();
+  await p.getByRole("link",{name:/받은 소식 넣기/}).click();
   return p;
 }
 async function submit(p, who, decision, correction) {
@@ -38,13 +39,18 @@ async function submit(p, who, decision, correction) {
     await p.getByRole("option",{name:new RegExp("사용자 "+who)}).click();
     await button(p,"연습용 공지 채우기").click();
   }
+  {
+    // 출처를 고르기 전에는 전달할 수 없어요
+    await p.locator('button[aria-haspopup="listbox"]').last().click();
+    await p.getByRole("option",{name:/센터/}).first().click();
+  }
   const result=p.waitForResponse(r=>r.url()===API+"/api/notices"&&r.request().method()==="POST");
   await button(p,correction?"정정 공지 확인하기":"내 이용권과 대조하기").click();
   const resp=await result;
   assert.equal(resp.status(),202);
   const {case_id}=await resp.json();
   await p.waitForURL("**/cases/"+case_id);
-  await p.getByText(/아직 받지 못한 수업|새 할 일을 만들지 않았어요|확인할 자료가 더 필요해요|승인하거나 보낼 수 없어요/).first().waitFor();
+  await p.getByText(/떼돈이 준비한 것|왜 알리지 않았나요\?|왜 보류했나요\?/).first().waitFor();
   const c=await read(p,"cases/"+case_id);
   const ds=await read(p,"cases/"+case_id+"/drafts");
   console.log(who,case_id,c.decision,c.reasons,ds.map(d=>[d.route,d.citations.length,d.missing_info]));
@@ -60,8 +66,8 @@ async function run(browser){
   assert.deepEqual(ds.map(d=>d.route).sort(),["business","card_company"]);
   assert.ok(ds.every(d=>d.citations.length>0));
   console.log("unique citations",new Set(ds.flatMap(d=>d.citations.map(t=>t.citation_id))).size);
-  assert.match(await p.locator("body").innerText(),/192만 원/);
-  assert.match(await p.locator("body").innerText(),/160만 원/);
+  assert.match(await p.locator("body").innerText(),/1,920,000원/);
+  assert.match(await p.locator("body").innerText(),/1,600,000원/);
   await box(p,0);
   await drafts(p);
   const wrongPass=await p.request.post(API+"/api/notices",{
@@ -98,11 +104,11 @@ async function run(browser){
   }));
   await box(p,1);
   await p.getByRole("link",{name:"처리 기록 보기"}).first().click();
-  await p.getByRole("tab",{name:/모의 발송함/}).click();
-  await p.getByText("모의 발송함에 저장됨",{exact:true}).first().waitFor();
+  await p.getByRole("tab",{name:/모의 보낸 편지함/}).click();
+  await p.getByText("모의 보낸 편지함에 저장됨",{exact:true}).first().waitFor();
   await capture(p,"outbox");
   console.log("S06 edited and approved from two tabs, outbox 1");
-  await p.goto(UI+"/notices");
+  await p.goto(UI+"/notices/new");
   const dup=await submit(p,"A","SILENT");
   assert.ok(dup.c.reasons.includes("duplicate_notice"));
   await box(p,1);
@@ -114,7 +120,7 @@ async function run(browser){
   await button(b,"이 요청서 거절하기").click();
   await b.getByText(/요청서를 거절했어요/).first().waitFor();
   await box(b,0);
-  await b.goto(UI+"/notices");
+  await b.goto(UI+"/notices/new");
   await submit(b,"B","SILENT");
   await box(b,0);
   console.log("S07 rejected, replay silent, outbox 0 and cross-session 404");
@@ -142,7 +148,7 @@ async function run(browser){
     await button(old,"최신 사건 확인하기").waitFor();
     await capture(old,"stale");
     console.log("S03 stale 409, outbox 0",decision);
-    assert.equal(await old.getByRole("button",{name:"내용 확인 후 모의 발송하기",disabled:false}).count(),0);
+    assert.equal(await old.getByRole("button",{name:"내용 확인했어요",disabled:false}).count(),0);
     await button(old,"최신 사건 확인하기").click();
     await old.waitForURL("**/cases/"+next.c.case_id);
   }

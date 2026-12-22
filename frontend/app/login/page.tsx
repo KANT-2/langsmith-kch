@@ -57,7 +57,7 @@ export default function Login() {
           <KakaoLoginButton onClick={() => start("kakao")} disabled={going} />
           <GoogleLoginButton onClick={() => start("google")} busy={going} disabled={going} />
           <Link className="btn text" href="/">로그인 없이 둘러보기</Link>
-          <Guard icon="shield">로그인할 때는 이름과 이메일만 받아요. 메일·캘린더는 설정에서 따로 동의할 때만 읽어요.</Guard>
+          <p className="help">로그인할 때는 이름과 이메일만 받아요. 메일과 캘린더는 설정에서 따로 동의할 때만 읽어요.</p>
           <p className="cap lg-legal">로그인하지 않으면 이 브라우저에서만 기록이 남고, 24시간이 지나면 사라져요.</p>
         </div>}
       </main>
