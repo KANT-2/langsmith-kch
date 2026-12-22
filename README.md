@@ -189,12 +189,12 @@ cd frontend && npm test && npm run lint && npm run build
 
 ## 키 없이 확인한 것 (모의)
 
-모델을 부르지 않는 규칙 모드 결과입니다. "최종 합본"은 [#124](https://github.com/KANT-2/langsmith-kch/pull/124) `4e40d0f`에 [#125](https://github.com/KANT-2/langsmith-kch/pull/125) `c95f400`과 [#126](https://github.com/KANT-2/langsmith-kch/pull/126) `15f5d0a`를 합친 코드입니다.
+모델을 부르지 않는 규칙 모드 결과입니다. "최종 합본"은 [#124](https://github.com/KANT-2/langsmith-kch/pull/124) `4e40d0f`(RC7)에 팀원 PR [#125](https://github.com/KANT-2/langsmith-kch/pull/125)~[#132](https://github.com/KANT-2/langsmith-kch/pull/132) 8건을 합친 RC8 코드입니다.
 
 | 항목 | 결과 | 잰 코드 |
 |---|---|---|
-| 백엔드 자동 검사 (Postgres 16 포함) | 2,930건 통과, 실패 0 | 최종 합본 |
-| 화면 자동 검사 | 138건 통과, 실패 0 | `4e40d0f` + 90초 안내 수정 |
+| 백엔드 자동 검사 (Postgres 16 포함) | 2,933건 통과, 실패 0 | 최종 합본 |
+| 화면 자동 검사 | 141건 통과, 실패 0 | 최종 합본 |
 | 전체 기대값 93건 (통과 · 실패 · 차단) | 기존 기준 54 · 29 · 10 / 개정 기준 56 · 27 · 10 | 최종 합본 |
 | 필수 안전성 38건 | 기존 기준 36 / 개정 기준 38 | 최종 합본 |
 | 심사 장면 | S1~S6, S8, S9 통과. S7과 Deep Agents 장면은 미실행 | `4e40d0f` |
