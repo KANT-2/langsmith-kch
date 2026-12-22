@@ -20,6 +20,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from app.voice.metrics import (  # noqa: E402
+    cer,  # noqa: F401  (tests/test_voice_local_metrics.py 가 v.cer 로 직접 확인한다)
     entity_report,
     evaluate_transcript,
     key_numbers_match,
