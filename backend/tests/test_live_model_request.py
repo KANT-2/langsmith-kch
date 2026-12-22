@@ -4,7 +4,10 @@
 2. 교차 검토 한도(18번·20,000)가 세 역할의 정상 호출보다 작았다 → 전용 한도
 3. draft_request의 경로 이름이 도구 설명에 없어 모델이 지어내면 검토 전체가 죽었다
 4. 답변 길이 512에 약관 보고가 끊겨 메인이 같은 역할을 다시 불렀고, 위임 3번을 다 썼다
-5. 공지에 없는 연도를 모델이 지어냈다 (12월 15일 → 1212-12-15)
+5. 0건 결과가 모델에게 빈 답으로 보여 같은 도구를 되풀이해 불렀고, 암호화된 생각 블록까지 세는
+   토큰 예약이 한도를 넘었다
+6. 마지막 답이 글자가 아니라 블록 목록이면(Responses API) 빈 답으로 보고 HOLD로 닫았다
+7. 공지에 없는 연도를 모델이 지어냈다 (12월 15일 → 1212-12-15)
 """
 
 import asyncio
@@ -184,7 +187,7 @@ def test_review_output_limit_reaches_the_request_and_personal_keeps_512():
 
 
 def test_review_reserves_the_larger_output_before_sending():
-    small, large = ExecutionBudget(max_calls=48, max_tokens=60_000), main_agent.review_budget()
+    small, large = ExecutionBudget(max_calls=48, max_tokens=100_000), main_agent.review_budget()
     peaks = []
     for budget in (small, large):
         seen, reserve = [], budget.reserve
@@ -217,3 +220,47 @@ def test_ai_classifier_drops_years_the_notice_does_not_state(body, answered, exp
     cls, by = asyncio.run(classify.LLMClassifier(Model())(body))
     assert by == classify.ClassifiedBy.AI
     assert cls.effective_on == expected
+
+
+def test_empty_tool_result_is_visible_to_the_model():
+    seen = []
+
+    class Model(RecordingModel):
+        def _generate(self, messages, stop=None, run_manager=None, **kwargs):
+            seen.extend(m for m in messages if m.type == "tool" and m.name != "task")
+            return super()._generate(messages, stop, run_manager, **kwargs)
+
+    agent = main_agent.build_main_agent(
+        Model(responses=_live_like_review()), _store(), "pass-a", searcher=FakeSearcher()
+    )
+    assert main_agent.run_main_agent(agent, "검토해 주세요")["failure"] is None
+    empty = [m for m in seen if m.name in ("get_memories", "build_evidence_list")]
+    assert {m.name for m in empty} == {"get_memories", "build_evidence_list"}
+    assert all(m.content == main_agent.EMPTY_RESULT and m.status == "success" for m in empty)
+    assert all(m.content for m in seen)
+
+
+def test_encrypted_reasoning_blocks_fit_the_review_budget():
+    """생각 블록(한 번에 3~11KB)이 쌓여도 정상 흐름이 토큰 예약에 막히지 않는다."""
+    responses = _live_like_review()
+    for i, message in enumerate(responses):
+        block = {"type": "reasoning", "id": f"r{i}", "summary": [], "encrypted_content": "x" * 6000}
+        text = [{"type": "text", "text": message.content}] if message.content else []
+        responses[i] = message.model_copy(update={"content": [block, *text]})
+    agent = main_agent.build_main_agent(
+        RecordingModel(responses=responses), _store(), "pass-a", searcher=FakeSearcher()
+    )
+    out = main_agent.run_main_agent(agent, "검토해 주세요")
+    assert out["failure"] is None
+    assert out["answer"] == "세 결과 요약"  # 블록 목록에서 글자만 꺼낸다 (생각 블록 제외)
+
+
+def test_answer_with_only_reasoning_blocks_is_still_hold():
+    block = {"type": "reasoning", "id": "r0", "summary": [], "encrypted_content": "x"}
+    responses = _live_like_review()
+    responses[-1] = responses[-1].model_copy(update={"content": [block]})
+    agent = main_agent.build_main_agent(
+        RecordingModel(responses=responses), _store(), "pass-a", searcher=FakeSearcher()
+    )
+    out = main_agent.run_main_agent(agent, "검토해 주세요")
+    assert out["failure"] == "invalid_agent_response" and out["plan"]["decision"] == "HOLD"
