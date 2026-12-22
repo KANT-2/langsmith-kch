@@ -224,7 +224,7 @@ export default function Agent() {
           </>}
         </div></div>
       </div>)}
-      <div ref={end} />
+      <div ref={end} style={{ scrollMarginBottom: "var(--input-space, 240px)" }} />
     </div>
     <div className="composer" ref={composer}>
       {talk && <VoiceConversation onClose={() => setTalk(false)} onTurn={(me, reply) => { stopAll(); const id = ++seq.current; setTurns((t) => [...t, { id, me, voice: true, reply }]); }} />}

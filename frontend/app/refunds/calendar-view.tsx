@@ -67,12 +67,12 @@ export function RefundCalendar() {
             const list = byDay.get(d) ?? [];
             const open = list.filter((e) => !e.resolved);
             const cls = [s.day, d === today ? s.today : "", picked === d ? s.on : "", list.length && !open.length ? s.done : ""].join(" ");
-            const label = `${cur.m}월 ${Number(d.slice(8))}일${list.length ? `, 환불 ${list.length}건` : ""}`;
+            const label = `${cur.m}월 ${Number(d.slice(8))}일${list.length ? `, 환불 ${list.length}건` : ""}${open[0]?.due != null ? `, 첫 미완료 건 ${open[0].due.toLocaleString("ko-KR")}원` : ""}`;
             return list.length
               ? <button key={d} type="button" className={cls} aria-label={label} aria-pressed={picked === d} onClick={() => setPicked(picked === d ? null : d)}>
                   <span className={s.n}>{Number(d.slice(8))}</span>
                   <span className={s.dots}>{list.slice(0, 3).map((e) => <i key={e.key} className={`${s.dot} ${s[e.tone]} ${e.kind === "prior" ? s.ghost : ""}`} />)}</span>
-                  {open[0]?.due != null && <span className={s.amt}>{short(open[0].due)}</span>}
+                  {open.length === 1 && open[0]?.due != null && <span className={s.amt}>{short(open[0].due)}</span>}
                 </button>
               : <span key={d} className={cls} aria-label={label}><span className={s.n}>{Number(d.slice(8))}</span></span>;
           })}
@@ -110,6 +110,6 @@ function Row({ e, name }: { e: CalEntry; name: string }) {
 
 /** 칸 안에 들어갈 짧은 금액 (예: 40만, 3.5만) */
 function short(n: number): string {
-  if (n >= 10000) { const m = n / 10000; return `${Number.isInteger(m) ? m : m.toFixed(1)}만`; }
+  if (n >= 10000 && n % 1000 === 0) return `${n / 10000}만`;
   return n.toLocaleString("ko-KR");
 }

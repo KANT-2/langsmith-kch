@@ -23,7 +23,7 @@
 .day { display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 6px 0 4px; background: var(--bg); border: 1.5px solid transparent; font: inherit; color: var(--ink-2); min-width: 0; }
 button.day { background: var(--mint-50); border-color: var(--mint-200); cursor: pointer; }
 button.day:focus-visible { outline: 2px solid var(--forest-600); outline-offset: 1px; }
-.n { font-size: 13px; font-weight: 700; line-height: 1; }
+.n { font-size: 15px; font-weight: 700; line-height: 1; }
 .today { border-color: var(--forest-600) !important; }
 .today .n { color: var(--forest-700); }
 .on { background: var(--forest-700) !important; border-color: var(--forest-700) !important; color: #fff; }
@@ -38,9 +38,9 @@ button.day:focus-visible { outline: 2px solid var(--forest-600); outline-offset:
 .line { background: var(--ink-5); }
 .ghost { background: transparent; box-shadow: inset 0 0 0 1.5px var(--ink-5); }
 .on .ghost { box-shadow: inset 0 0 0 1.5px #fff; }
-.amt { font-size: 10px; font-weight: 700; color: var(--forest-800); line-height: 1; white-space: nowrap; }
+.amt { max-width: 100%; overflow-wrap: anywhere; font-size: 12px; font-weight: 700; color: var(--forest-800); line-height: 1.2; white-space: normal; }
 
-.legend { display: flex; flex-wrap: wrap; gap: 6px 12px; padding: 12px 4px 0; font-size: 11px; color: var(--ink-4); }
+.legend { display: flex; flex-wrap: wrap; gap: 6px 12px; padding: 12px 4px 0; font-size: 13px; color: var(--ink-4); }
 .legend span { display: inline-flex; align-items: center; gap: 4px; }
 
 .faded { opacity: .6; }

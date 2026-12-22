@@ -61,6 +61,12 @@ html { scroll-padding-block: 80px 160px; }
 .td .body .prow .fig { color: var(--ink); overflow-wrap: anywhere; }
 .td .body .amt { color: var(--ink); font-size: clamp(30px,8.6vw,36px); overflow-wrap: anywhere; }
 .td .mp .ends { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 14px; }
+.td .report-ledger > .kv:first-child { display: grid; gap: 4px; padding-block: 16px; }
+.td .report-ledger > .kv:first-child .v { font-size: 30px; text-align: left; line-height: 1.3; }
+.td .report-ledger > .kv:first-child small { font-size: 14px; font-weight: 500; }
+.td .body .sec-t h2 { font-size: 18px; color: var(--ink); }
+.td .body .rec-detail summary { padding-block: 12px; line-height: 1.5; }
+.td .filters, .td .composer .sugg { mask-image: none; }
 .td .mp .ends b { color: var(--ink); }
 .td .mp .bar { border-radius: 4px; background-color: var(--line); }
 .td .body .kv { gap: 12px; padding-block: 12px; }

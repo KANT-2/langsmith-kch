@@ -119,6 +119,7 @@ export function RefundScreen({ id }: { id: string }) {
     <div className="who mt-8">{name}</div>
     <Chip tone={chip[1]}>{chip[0]}</Chip>
     <div className="mt-12"><MoneyProgress p={p} label="남은 환불 예정액" /></div>
+    {v.stage === "partial" && <div style={{ width: 64, marginTop: 16 }}><Face k="E07" /></div>}
     <h2 className="h-lg mt-20">{v.stage === "asking" ? "환불 받으셨나요?" : v.title}</h2>
     <p className="sub">{v.sub}</p>
     {status}

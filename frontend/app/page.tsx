@@ -91,8 +91,8 @@ export default function Home() {
       </TodayAction>
       {rest.length > 0 && <section className="mt-24" aria-label="다른 할 일">
         <div className="band-h"><span>다른 할 일 {rest.length}개</span><button type="button" className="link" aria-expanded={more} onClick={() => setMore(!more)}>{more ? "접기" : "펼치기"}</button></div>
-        {(more ? rest : rest.slice(0, 2)).map(x => <RowLink key={x.key} href={x.href} chip={x.chip} tone={x.tone} title={x.title} end={x.meta} />)}
-        {!more && rest.length > 2 && <p className="cap">외 {rest.length - 2}개도 그대로 챙기고 있어요.</p>}
+        {more && rest.map(x => <RowLink key={x.key} href={x.href} chip={x.chip} tone={x.tone} title={x.title} end={x.meta} />)}
+
       </section>}
     </> : <>
       <h2 className="h-xl">{empty ? "아직 챙길 약속이 없어요." : "오늘은 마음 놓으세요."}</h2>

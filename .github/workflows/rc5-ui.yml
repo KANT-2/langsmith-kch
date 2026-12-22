@@ -5,10 +5,10 @@ permissions:
 jobs:
   browser:
     if: github.head_ref == 'feat/v15-rc5-ui' && github.event.pull_request.number == 115
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 24
     env:
-      CORS_ORIGINS: '["http://127.0.0.1:13106"]'
+      CORS_ORIGINS: '["http://127.0.0.1:13106","http://127.0.0.1:13107"]'
       NEXT_PUBLIC_API_URL: http://127.0.0.1:18106
       CLOCK_FILE: /tmp/rc5-clock
       AXE: /tmp/browser/node_modules/axe-core/axe.min.js
@@ -17,6 +17,11 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          ref: 70ca7b4bda050b10652a54b9535a0e3e7a324a72
+          path: baseline
       - uses: actions/setup-node@v4
         with:
           node-version: 24
@@ -44,6 +49,13 @@ jobs:
             echo 0 > "$CLOCK_FILE"
             timeout 480 node "e2e/ux-$suite.mjs" || failures=1
           done
+          echo 0 > "$CLOCK_FILE"
+          cd ../baseline/frontend
+          npm ci
+          npm run build
+          npm run start -- --hostname 127.0.0.1 --port 13107 &
+          curl --retry 12 --retry-connrefused --retry-delay 2 -sS http://127.0.0.1:13107/ -o /dev/null
+          UI_URL=http://127.0.0.1:13107 WIDTHS=390 OUT=/tmp/rc5-shots/before node e2e/ux-tour.mjs || failures=1
           exit "$failures"
       - uses: actions/upload-artifact@v4
         if: always()
