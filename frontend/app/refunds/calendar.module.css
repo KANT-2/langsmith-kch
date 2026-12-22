@@ -11,6 +11,10 @@
 .attn svg { margin-left: auto; width: 16px; height: 16px; flex: none; }
 
 .cal { padding: 12px 0 16px; }
+@media (max-width: 339px) {
+  /* 320 - 2 × 6 = 308, so each of the seven date targets gets 44px. */
+  .grid { margin-inline: -10px; }
+}
 .head { display: flex; align-items: center; justify-content: space-between; padding: 0 2px 8px; }
 .head h2 { font-size: 17px; font-weight: 700; margin: 0; color: var(--forest-900); }
 .grid { display: flex; flex-direction: column; gap: 4px; }

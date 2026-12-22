@@ -46,12 +46,13 @@ jobs:
           for url in http://127.0.0.1:18106/ http://127.0.0.1:13106/; do
             curl --retry 15 --retry-connrefused --retry-delay 2 -sS "$url" -o /dev/null
           done
+          set -o pipefail
           failures=0
-          for suite in fields access deep approval tour; do
+          for suite in access fields deep approval tour; do
             export OUT=/tmp/rc5-shots/$suite
             mkdir -p "$OUT"
             echo 0 > "$CLOCK_FILE"
-            timeout 480 node "e2e/ux-$suite.mjs" || failures=1
+            timeout 480 node "e2e/ux-$suite.mjs" | tee "$OUT/summary.txt" || failures=1
           done
           echo 0 > "$CLOCK_FILE"
           OUT=/tmp/rc5-shots/voice node e2e/rc5-voice.mjs || failures=1

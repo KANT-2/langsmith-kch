@@ -123,8 +123,12 @@ html { scroll-padding-block: 80px 160px; }
 .td .answer strong { color: var(--brand); }
 .td .composer { max-height: 60dvh; overflow-y: auto; border-top: 1px solid var(--line); }
 .td .demo-tools { width: 100%; text-align: left; }
-.td.td-app :is(a,button,summary,input,select,textarea,[tabindex]):focus-visible {
-  outline: 3px solid var(--focus) !important; outline-offset: -3px;
+.sj .sj-brand, .sj .sj-nav a, .sj .sj-tabbar a { min-width: 44px; min-height: 44px; }
+.td.td-app :focus:not(#main-content) {
+  outline: 3px solid #155a3c !important;
+  outline-offset: -3px;
+  box-shadow: inset 0 0 0 5px #fff !important;
+  transition: none !important;
 }
 .td .demo-tools summary { cursor: pointer; padding-block: 12px; color: var(--ink-3); font-size: 14px; }
 @media (max-width: 359px) {

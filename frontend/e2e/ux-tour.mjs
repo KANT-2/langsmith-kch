@@ -153,7 +153,7 @@ try {
   }));
 } finally { await browser.close(); }
 writeFileSync(`${OUT}/tour.json`, JSON.stringify({ at: new Date().toISOString(), rows }, null, 1));
-const sum = { captured: rows.filter((r) => !r.failed).length, failed: rows.filter((r) => r.failed), overflow: rows.filter((r) => r.overflow).map((r) => `${r.width} ${r.name} ${r.bad.join(" | ")}`),
+const sum = { captured: rows.filter((r) => r.name !== "_seed" && !r.failed).length, failed: rows.filter((r) => r.failed), overflow: rows.filter((r) => r.overflow).map((r) => `${r.width} ${r.name} ${r.bad.join(" | ")}`),
   unnamed: rows.filter((r) => r.unnamed?.length).map((r) => `${r.width} ${r.name} ${r.unnamed}`), broken: rows.filter((r) => r.broken).length, issues: rows.filter((r) => r.issues.length).map((r) => `${r.width} ${r.name} ${r.issues.join(" | ")}`),
   small: [...new Set(rows.flatMap((r) => (r.small ?? []).map((s) => `${r.name}: ${s}`)))] };
 console.log(JSON.stringify({ ...sum, small: process.env.SMALL ? sum.small : sum.small.length }, null, 1));

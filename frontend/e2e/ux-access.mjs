@@ -34,7 +34,9 @@ try {
     await step(`${w} 키보드만으로 Tab 이동·포커스 표시`, async () => {
       await go("/"); const seen = []; let ring = true;
       for (let i = 0; i < 14; i++) { await page.keyboard.press("Tab"); seen.push((await active(page)).text);
-        ring &&= await page.evaluate(() => { const e = document.activeElement; if (!e || e === document.body) return true; const c = getComputedStyle(e); return (c.outlineStyle !== "none" && parseFloat(c.outlineWidth) > 0) || c.boxShadow !== "none"; }); }
+        const visibleFocus = await page.evaluate(() => { const e = document.activeElement; if (!e || e === document.body) return true; const c = getComputedStyle(e); return (c.outlineStyle !== "none" && parseFloat(c.outlineWidth) > 0) || c.boxShadow !== "none"; });
+        if (!visibleFocus) { ring = false; console.error("Missing focus ring", w, await active(page)); }
+      }
       check(`${w} 키보드만으로 Tab 이동·포커스 표시`, ring && new Set(seen).size > 7, seen.join(" > "));
     });
     await step(`${w} 승인 창 키보드 열기·가두기·Esc·포커스 복귀`, async () => {

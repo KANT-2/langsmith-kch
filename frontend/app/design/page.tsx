@@ -34,7 +34,7 @@ import { type Decision, MOCK_SEND_NOTICE, formatMoney } from "@/lib/copy";
 // 살아 있는 스타일 가이드. 화면을 만들 때 여기서 컴포넌트를 골라 씁니다.
 // 아래 숫자·업체는 모두 가상 예제(민지, A필라테스 연남점)입니다.
 
-// v1.5 · 소프트 포레스트 팔레트. 떼돈 v1.5 프로토타입(PM 반영본) "디자인 시스템" 탭과 같은 14색입니다.
+// RC5 공통 토큰은 styles/rc5.css에서 최종 적용합니다.
 const COLORS = [
   ["forest-700", "Forest 700", "브랜드 · 주요 버튼"],
   ["forest-950", "Forest 950", "다크 카드"],
@@ -47,7 +47,10 @@ const COLORS = [
   ["amber", "Amber", "보류 · HOLD"],
   ["amber-ink", "Amber ink", "보류 글자 (AA)"],
   ["red", "Red", "오류 · P0"],
-  ["bg", "Background", "앱 배경"],
+   ["bg", "Background", "앱 배경"],
+  ["bg-2", "보조 배경", "요약 · 입력 영역"],
+  ["line", "구분선", "목록 · 섹션"],
+  ["amber-100", "보류 배경", "확인 대기"],
   ["ink", "Ink", "본문"],
   ["ink-3", "Ink 3", "보조 글자"],
 ] as const;
@@ -58,25 +61,25 @@ const ALIASES = [
   ["--brand-strong", "--forest-800", "주 버튼 hover"],
   ["--brand-tint", "--mint-100", "준비했어요 칩 · 완료 배너"],
   ["--surface", "--card (#FFFFFF)", "카드 · 표"],
-  ["--surface-2", "--bg (#F5F6F1)", "표 머리칸 · 강조 박스"],
+  ["--surface-2", "--bg-2 (#F7F8F5)", "표 머리칸 · 강조 박스"],
   ["--ink-sub", "--ink-3", "설명문 · 비활성 탭"],
   ["--ink-mute", "--ink-4", "시각 · 쪽 번호"],
-  ["--line", "#E3E7DD", "괘선 · 테두리"],
+  ["--line", "#E6E9E3", "괘선 · 테두리"],
   ["--due / --due-tint", "--coral-ink / --coral-100", "기한 · 위험"],
   ["--hold / --hold-tint", "--amber-ink / --amber-100", "보류 · 확인 필요 (새 이름)"],
   ["--quiet / --quiet-tint", "--ink-3 / --bg-2", "조용히 확인했어요 칩"],
   ["--danger", "--red", "오류"],
   ["--highlight", "#FFE3A3", "근거 문장 형광펜"],
-  ["--radius-sm · md · lg · xl · sheet", "8 · 12 · 16 · 20 · 28px", "v1.2의 4~12px에서 커졌어요"],
+  ["--radius-sm · md · lg · xl · sheet", "4 · 4 · 8 · 8 · 8px", "목록은 구분선으로 나눠요"],
   ["--shadow-pop / --shadow-sheet", "--sh-2 / --sh-3", "드롭다운 · 시트"],
 ] as const;
 
 const RADII = [
-  ["--r-xs", "8px", "작은 칩 · 입력 안 요소"],
-  ["--r-sm", "12px", "작은 카드"],
-  ["--r-md", "16px", "버튼 · 원문 종이"],
-  ["--r-lg", "20px", "카드 · 목록"],
-  ["--r-xl", "28px", "바텀시트 위 모서리"],
+  ["--r-xs", "4px", "작은 칩 · 입력 안 요소"],
+  ["--r-sm", "4px", "작은 카드"],
+  ["--r-md", "8px", "버튼 · 원문 종이"],
+  ["--r-lg", "8px", "카드 · 목록"],
+  ["--r-xl", "8px", "바텀시트 위 모서리"],
 ] as const;
 
 const SHADOWS = [
@@ -88,10 +91,10 @@ const SHADOWS = [
 const SPACING = [
   ["4px 그리드", "모든 간격은 4의 배수"],
   ["화면 좌우 20", "--g"],
-  ["카드 안 20", "--sp"],
+  ["카드 안 16", "--sp"],
   ["카드 사이 12", "--gap"],
   ["섹션 사이 28", "--section-gap"],
-  ["주 버튼 높이 56", "--btn-h · 작은 버튼 46"],
+  ["주 버튼 높이 52", "--btn-h · 작은 버튼 최소 44"],
   ["하단 고정 버튼", "홈 인디케이터 위 34"],
 ] as const;
 
@@ -162,9 +165,9 @@ export default function DesignPage() {
       <main style={{ maxWidth: 1120, margin: "0 auto", padding: "32px 24px 64px" }}>
         <SectionHeader
           level="display"
-          eyebrow="디자인 시스템 / v1.5 · 소프트 포레스트"
+          eyebrow="디자인 시스템 / v1.5 · RC5"
           title="떼돈 디자인 시스템"
-          lead="따뜻한 세이지 면 위에 포레스트 그린을 주색으로 써요. 코랄은 기한·위험에만, 앰버는 보류에만, 빨강은 오류에만 써요. 본문·보조·주의·보류 글자색은 흰 바탕과 앱 바탕에서 모두 대비 4.5:1 이상이에요. 토큰은 styles/tokens.css, 컴포넌트는 components/ui, 규칙은 docs/design/design-system.md에 있어요."
+          lead="흰 바탕에 중요한 행동만 진한 녹색으로 표시해요. 코랄은 기한·위험에만, 앰버는 보류에만, 빨강은 오류에만 써요. 본문·보조·주의·보류 글자색은 흰 바탕과 앱 바탕에서 모두 대비 4.5:1 이상이에요. 토큰은 styles/tokens.css와 styles/rc5.css, 컴포넌트는 components/ui, 규칙은 docs/design/design-system.md에 있어요."
         />
 
         <Section id="color" eyebrow="01 / 색" title="색은 의미로만 씁니다">
@@ -205,7 +208,7 @@ export default function DesignPage() {
           />
         </Section>
 
-        <Section id="space" eyebrow="04 / 여백 · 모서리 · 그림자" title="4px 그리드, 둥근 카드, 옅은 초록 그림자">
+        <Section id="space" eyebrow="04 / 여백 · 모서리 · 그림자" title="4px 그리드와 구분선 중심의 화면">
           <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(min(300px,100%),1fr))", gap: 24 }}>
             <DataTable
               columns={[
