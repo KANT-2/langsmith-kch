@@ -280,9 +280,28 @@ def tick_store(
         replan_bundle = p0b_goals.dispatch_replan_bundle(store, as_of=as_of)
         evidence_rep = p0b_evr.revalidation_tick(store, as_of=as_of)
         routed = route_pending(store)
+        from app.notifications import store as nstore
+
+        expired_subs = nstore.cleanup_expired_subscriptions(store)
         _briefing, briefing_saved = briefing_mod.save_weekly_briefing(
             store, as_of=as_of, now_fn=now
         )
+        try:
+            # 재시작 복구용 마지막 tick 기록 (어느 시점까지 돌았는지)
+            store.put_doc(
+                "scheduler_state",
+                "last_tick",
+                {
+                    "as_of": as_of.isoformat(),
+                    "ran_at": now().isoformat(),
+                    "replay_id": replay_id,
+                    "notifications_new": routed["notifications_new"],
+                    "events_scanned": routed["events_scanned"],
+                },
+                expected_version=None,
+            )
+        except Exception:  # 기록 실패가 tick 결과를 막지 않는다
+            log.exception("scheduler_state 기록 실패")
     events_new = (
         len(deadline_events)
         + len(expiry_events)
@@ -307,6 +326,7 @@ def tick_store(
         "replan_bundled": replan_bundle["bundled"],
         "evidence_revalidation_ran": bool(evidence_rep["ran"]),
         "evidence_revalidations_new": evidence_rep["new_findings"],
+        "push_subscriptions_expired": expired_subs,
     }
 
 

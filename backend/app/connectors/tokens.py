@@ -139,6 +139,8 @@ def save_token(store, provider: str, bundle: TokenBundle, key_material: str) -> 
         "connected_at": _to_iso(moment),
         "expires_at": _to_iso(bundle.expires_at),
         "has_refresh_token": bool(bundle.refresh_token),
+        "reauth_required": False,
+        "reauth_reason": None,
     }
     with store.lock:
         store.put_doc(TOKEN_KIND, provider, body)
@@ -186,8 +188,29 @@ def token_status(store, provider: str, *, now: datetime | None = None) -> dict[s
         "expires_at": body.get("expires_at"),
         "token_masked": body.get("token_masked"),
         "has_refresh_token": bool(body.get("has_refresh_token")),
-        "needs_reauth": bool(expired and not body.get("has_refresh_token")),
+        "needs_reauth": bool(
+            (expired and not body.get("has_refresh_token")) or body.get("reauth_required")
+        ),
+        "reauth_reason": body.get("reauth_reason"),
     }
+
+
+def mark_reauth(store, provider: str, reason: str = "refresh_failed") -> bool:
+    """토큰을 지우지 않고 '다시 연결 필요' 표시만 남긴다 (사용자가 재연결할 수 있게).
+
+    권한이 철회·만료되면 Google이 invalid_grant를 돌려준다. 토큰을 지우면 status가
+    not_connected로 보여 재인증 안내를 구분할 수 없으므로 reauth_required 를 세운다.
+    """
+    hit = store.get_doc(TOKEN_KIND, provider)
+    if hit is None:
+        return False
+    body = dict(hit[1])
+    body["reauth_required"] = True
+    body["reauth_reason"] = reason
+    body["reauth_at"] = datetime.now(UTC).isoformat()
+    with store.lock:
+        store.put_doc(TOKEN_KIND, provider, body, expected_version=None)
+    return True
 
 
 def delete_token(store, provider: str) -> bool:

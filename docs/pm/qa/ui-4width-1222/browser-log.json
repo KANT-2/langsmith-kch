@@ -1,0 +1,1425 @@
+{
+ "scope": "H01-H04 4-width UI QA (stub backend, no keys, no external send)",
+ "widths": [
+  {
+   "width": 320,
+   "checks": {
+    "korean_font_loaded": {
+     "ok": true,
+     "detail": "{'loaded': 'loaded', 'hasPretendard': True, 'body': 'pretendard, \"pretendard Fallback\", -apple-system, \"Apple SD Gothic Neo\", sans-serif', 'viewport': 'width=device-width, initial-scale=1'}"
+    },
+    "viewport_meta": {
+     "ok": true,
+     "detail": "width=device-width, initial-scale=1"
+    },
+    "home_overflow_free": {
+     "ok": true,
+     "detail": ""
+    },
+    "home_no_broken_korean": {
+     "ok": true,
+     "detail": ""
+    },
+    "home_a11y_names": {
+     "ok": true,
+     "detail": ""
+    },
+    "home_briefing": {
+     "ok": true,
+     "detail": ""
+    },
+    "register_overflow_free": {
+     "ok": true,
+     "detail": ""
+    },
+    "register_no_broken_korean": {
+     "ok": true,
+     "detail": ""
+    },
+    "register_a11y_names": {
+     "ok": true,
+     "detail": ""
+    },
+    "register_pass_overflow_free": {
+     "ok": true,
+     "detail": ""
+    },
+    "register_pass_no_broken_korean": {
+     "ok": true,
+     "detail": ""
+    },
+    "register_pass_a11y_names": {
+     "ok": true,
+     "detail": ""
+    },
+    "register_upload_overflow_free": {
+     "ok": true,
+     "detail": ""
+    },
+    "register_upload_no_broken_korean": {
+     "ok": true,
+     "detail": ""
+    },
+    "register_upload_a11y_names": {
+     "ok": true,
+     "detail": ""
+    },
+    "passes_overflow_free": {
+     "ok": true,
+     "detail": ""
+    },
+    "passes_no_broken_korean": {
+     "ok": true,
+     "detail": ""
+    },
+    "passes_a11y_names": {
+     "ok": true,
+     "detail": ""
+    },
+    "pass_clauses_page_info": {
+     "ok": true,
+     "detail": ""
+    },
+    "pass_overflow_free": {
+     "ok": true,
+     "detail": ""
+    },
+    "pass_no_broken_korean": {
+     "ok": true,
+     "detail": ""
+    },
+    "pass_a11y_names": {
+     "ok": true,
+     "detail": ""
+    },
+    "notice_accepted": {
+     "ok": true,
+     "detail": "202"
+    },
+    "case_overflow_free": {
+     "ok": true,
+     "detail": ""
+    },
+    "case_no_broken_korean": {
+     "ok": true,
+     "detail": ""
+    },
+    "case_a11y_names": {
+     "ok": true,
+     "detail": ""
+    },
+    "case_sheet_interaction": {
+     "ok": true,
+     "detail": "approve disabled (incomplete approval blocked)"
+    },
+    "goal_overflow_free": {
+     "ok": true,
+     "detail": ""
+    },
+    "goal_no_broken_korean": {
+     "ok": true,
+     "detail": ""
+    },
+    "goal_a11y_names": {
+     "ok": true,
+     "detail": ""
+    },
+    "loan_created": {
+     "ok": true,
+     "detail": "201"
+    },
+    "loan_new_overflow_free": {
+     "ok": true,
+     "detail": ""
+    },
+    "loan_new_no_broken_korean": {
+     "ok": true,
+     "detail": ""
+    },
+    "loan_new_a11y_names": {
+     "ok": true,
+     "detail": ""
+    },
+    "loan_overflow_free": {
+     "ok": true,
+     "detail": ""
+    },
+    "loan_no_broken_korean": {
+     "ok": true,
+     "detail": ""
+    },
+    "loan_a11y_names": {
+     "ok": true,
+     "detail": ""
+    },
+    "refunds_overflow_free": {
+     "ok": true,
+     "detail": ""
+    },
+    "refunds_no_broken_korean": {
+     "ok": true,
+     "detail": ""
+    },
+    "refunds_a11y_names": {
+     "ok": true,
+     "detail": ""
+    },
+    "records_overflow_free": {
+     "ok": true,
+     "detail": ""
+    },
+    "records_no_broken_korean": {
+     "ok": true,
+     "detail": ""
+    },
+    "records_a11y_names": {
+     "ok": true,
+     "detail": ""
+    },
+    "notifications_overflow_free": {
+     "ok": true,
+     "detail": ""
+    },
+    "notifications_no_broken_korean": {
+     "ok": true,
+     "detail": ""
+    },
+    "notifications_a11y_names": {
+     "ok": true,
+     "detail": ""
+    },
+    "settings_push_card": {
+     "ok": true,
+     "detail": ""
+    },
+    "settings_push_unconfigured_notice": {
+     "ok": true,
+     "detail": ""
+    },
+    "settings_overflow_free": {
+     "ok": true,
+     "detail": ""
+    },
+    "settings_no_broken_korean": {
+     "ok": true,
+     "detail": ""
+    },
+    "settings_a11y_names": {
+     "ok": true,
+     "detail": ""
+    },
+    "settings_dropdown_opens": {
+     "ok": true,
+     "detail": ""
+    },
+    "settings_dropdown_esc_closes_and_focus_returns": {
+     "ok": true,
+     "detail": ""
+    },
+    "settings_dropdown_keyboard_select": {
+     "ok": true,
+     "detail": "하루 2번까지"
+    },
+    "lab_pairs_expected": {
+     "ok": true,
+     "detail": ""
+    },
+    "lab_impact_present": {
+     "ok": true,
+     "detail": "AI 수행 성과 · 실측만\n\n맡긴 일 1건 중 0건 완료 · 완료 단계 5개 · 도구 호출 7회 (성공 7 · 실패 0) · 재계획 0회\n\n준비한 요청서 2건 · 모의 발송함 0건\n\nmanual과 assisted 두 팔의 실측 표본이 모두 있어야 비교해요\n\n합성·추정 표본은 받지 않아요. 실사용 데이터가 없으면 수치를 비워 둡니다\n\n근거 유효기간 · 재검증"
+    },
+    "lab_overflow_free": {
+     "ok": true,
+     "detail": ""
+    },
+    "lab_no_broken_korean": {
+     "ok": true,
+     "detail": ""
+    },
+    "lab_a11y_names": {
+     "ok": true,
+     "detail": ""
+    },
+    "memory_overflow_free": {
+     "ok": true,
+     "detail": ""
+    },
+    "memory_no_broken_korean": {
+     "ok": true,
+     "detail": ""
+    },
+    "memory_a11y_names": {
+     "ok": true,
+     "detail": ""
+    },
+    "agent_overflow_free": {
+     "ok": true,
+     "detail": ""
+    },
+    "agent_no_broken_korean": {
+     "ok": true,
+     "detail": ""
+    },
+    "agent_a11y_names": {
+     "ok": true,
+     "detail": ""
+    },
+    "notices_overflow_free": {
+     "ok": true,
+     "detail": ""
+    },
+    "notices_no_broken_korean": {
+     "ok": true,
+     "detail": ""
+    },
+    "notices_a11y_names": {
+     "ok": true,
+     "detail": ""
+    },
+    "notices_new_overflow_free": {
+     "ok": true,
+     "detail": ""
+    },
+    "notices_new_no_broken_korean": {
+     "ok": true,
+     "detail": ""
+    },
+    "notices_new_a11y_names": {
+     "ok": true,
+     "detail": ""
+    },
+    "login_overflow_free": {
+     "ok": true,
+     "detail": ""
+    },
+    "login_no_broken_korean": {
+     "ok": true,
+     "detail": ""
+    },
+    "login_a11y_names": {
+     "ok": true,
+     "detail": ""
+    },
+    "login_sheet_opens": {
+     "ok": true,
+     "detail": ""
+    },
+    "login_sheet_overflow_free": {
+     "ok": true,
+     "detail": "{\"docOver\": false, \"bodyOver\": false, \"bad\": []}"
+    },
+    "login_sheet_esc_closes_and_focus_returns": {
+     "ok": true,
+     "detail": "카카오 로그인"
+    },
+    "login_sheet_close_button": {
+     "ok": true,
+     "detail": ""
+    },
+    "design_overflow_free": {
+     "ok": true,
+     "detail": ""
+    },
+    "design_no_broken_korean": {
+     "ok": true,
+     "detail": ""
+    },
+    "design_a11y_names": {
+     "ok": true,
+     "detail": ""
+    },
+    "empty_state_notifications": {
+     "ok": true,
+     "detail": ""
+    },
+    "empty_state_overflow_free": {
+     "ok": true,
+     "detail": ""
+    },
+    "error_state_visible_with_retry": {
+     "ok": true,
+     "detail": ""
+    },
+    "error_state_overflow_free": {
+     "ok": true,
+     "detail": ""
+    },
+    "error_state_retry_button": {
+     "ok": true,
+     "detail": ""
+    },
+    "error_state_recovers_on_retry": {
+     "ok": true,
+     "detail": ""
+    }
+   },
+   "errors": [],
+   "console_errors": []
+  },
+  {
+   "width": 390,
+   "checks": {
+    "korean_font_loaded": {
+     "ok": true,
+     "detail": "{'loaded': 'loaded', 'hasPretendard': True, 'body': 'pretendard, \"pretendard Fallback\", -apple-system, \"Apple SD Gothic Neo\", sans-serif', 'viewport': 'width=device-width, initial-scale=1'}"
+    },
+    "viewport_meta": {
+     "ok": true,
+     "detail": "width=device-width, initial-scale=1"
+    },
+    "home_overflow_free": {
+     "ok": true,
+     "detail": ""
+    },
+    "home_no_broken_korean": {
+     "ok": true,
+     "detail": ""
+    },
+    "home_a11y_names": {
+     "ok": true,
+     "detail": ""
+    },
+    "home_briefing": {
+     "ok": true,
+     "detail": ""
+    },
+    "register_overflow_free": {
+     "ok": true,
+     "detail": ""
+    },
+    "register_no_broken_korean": {
+     "ok": true,
+     "detail": ""
+    },
+    "register_a11y_names": {
+     "ok": true,
+     "detail": ""
+    },
+    "register_pass_overflow_free": {
+     "ok": true,
+     "detail": ""
+    },
+    "register_pass_no_broken_korean": {
+     "ok": true,
+     "detail": ""
+    },
+    "register_pass_a11y_names": {
+     "ok": true,
+     "detail": ""
+    },
+    "register_upload_overflow_free": {
+     "ok": true,
+     "detail": ""
+    },
+    "register_upload_no_broken_korean": {
+     "ok": true,
+     "detail": ""
+    },
+    "register_upload_a11y_names": {
+     "ok": true,
+     "detail": ""
+    },
+    "passes_overflow_free": {
+     "ok": true,
+     "detail": ""
+    },
+    "passes_no_broken_korean": {
+     "ok": true,
+     "detail": ""
+    },
+    "passes_a11y_names": {
+     "ok": true,
+     "detail": ""
+    },
+    "pass_clauses_page_info": {
+     "ok": true,
+     "detail": ""
+    },
+    "pass_overflow_free": {
+     "ok": true,
+     "detail": ""
+    },
+    "pass_no_broken_korean": {
+     "ok": true,
+     "detail": ""
+    },
+    "pass_a11y_names": {
+     "ok": true,
+     "detail": ""
+    },
+    "notice_accepted": {
+     "ok": true,
+     "detail": "202"
+    },
+    "case_overflow_free": {
+     "ok": true,
+     "detail": ""
+    },
+    "case_no_broken_korean": {
+     "ok": true,
+     "detail": ""
+    },
+    "case_a11y_names": {
+     "ok": true,
+     "detail": ""
+    },
+    "case_sheet_interaction": {
+     "ok": true,
+     "detail": "approve disabled (incomplete approval blocked)"
+    },
+    "goal_overflow_free": {
+     "ok": true,
+     "detail": ""
+    },
+    "goal_no_broken_korean": {
+     "ok": true,
+     "detail": ""
+    },
+    "goal_a11y_names": {
+     "ok": true,
+     "detail": ""
+    },
+    "loan_created": {
+     "ok": true,
+     "detail": "201"
+    },
+    "loan_new_overflow_free": {
+     "ok": true,
+     "detail": ""
+    },
+    "loan_new_no_broken_korean": {
+     "ok": true,
+     "detail": ""
+    },
+    "loan_new_a11y_names": {
+     "ok": true,
+     "detail": ""
+    },
+    "loan_overflow_free": {
+     "ok": true,
+     "detail": ""
+    },
+    "loan_no_broken_korean": {
+     "ok": true,
+     "detail": ""
+    },
+    "loan_a11y_names": {
+     "ok": true,
+     "detail": ""
+    },
+    "refunds_overflow_free": {
+     "ok": true,
+     "detail": ""
+    },
+    "refunds_no_broken_korean": {
+     "ok": true,
+     "detail": ""
+    },
+    "refunds_a11y_names": {
+     "ok": true,
+     "detail": ""
+    },
+    "records_overflow_free": {
+     "ok": true,
+     "detail": ""
+    },
+    "records_no_broken_korean": {
+     "ok": true,
+     "detail": ""
+    },
+    "records_a11y_names": {
+     "ok": true,
+     "detail": ""
+    },
+    "notifications_overflow_free": {
+     "ok": true,
+     "detail": ""
+    },
+    "notifications_no_broken_korean": {
+     "ok": true,
+     "detail": ""
+    },
+    "notifications_a11y_names": {
+     "ok": true,
+     "detail": ""
+    },
+    "settings_push_card": {
+     "ok": true,
+     "detail": ""
+    },
+    "settings_push_unconfigured_notice": {
+     "ok": true,
+     "detail": ""
+    },
+    "settings_overflow_free": {
+     "ok": true,
+     "detail": ""
+    },
+    "settings_no_broken_korean": {
+     "ok": true,
+     "detail": ""
+    },
+    "settings_a11y_names": {
+     "ok": true,
+     "detail": ""
+    },
+    "settings_dropdown_opens": {
+     "ok": true,
+     "detail": ""
+    },
+    "settings_dropdown_esc_closes_and_focus_returns": {
+     "ok": true,
+     "detail": ""
+    },
+    "settings_dropdown_keyboard_select": {
+     "ok": true,
+     "detail": "하루 2번까지"
+    },
+    "lab_pairs_expected": {
+     "ok": true,
+     "detail": ""
+    },
+    "lab_impact_present": {
+     "ok": true,
+     "detail": "AI 수행 성과 · 실측만\n\n맡긴 일 1건 중 0건 완료 · 완료 단계 5개 · 도구 호출 7회 (성공 7 · 실패 0) · 재계획 0회\n\n준비한 요청서 2건 · 모의 발송함 0건\n\nmanual과 assisted 두 팔의 실측 표본이 모두 있어야 비교해요\n\n합성·추정 표본은 받지 않아요. 실사용 데이터가 없으면 수치를 비워 둡니다\n\n근거 유효기간 · 재검증"
+    },
+    "lab_overflow_free": {
+     "ok": true,
+     "detail": ""
+    },
+    "lab_no_broken_korean": {
+     "ok": true,
+     "detail": ""
+    },
+    "lab_a11y_names": {
+     "ok": true,
+     "detail": ""
+    },
+    "memory_overflow_free": {
+     "ok": true,
+     "detail": ""
+    },
+    "memory_no_broken_korean": {
+     "ok": true,
+     "detail": ""
+    },
+    "memory_a11y_names": {
+     "ok": true,
+     "detail": ""
+    },
+    "agent_overflow_free": {
+     "ok": true,
+     "detail": ""
+    },
+    "agent_no_broken_korean": {
+     "ok": true,
+     "detail": ""
+    },
+    "agent_a11y_names": {
+     "ok": true,
+     "detail": ""
+    },
+    "notices_overflow_free": {
+     "ok": true,
+     "detail": ""
+    },
+    "notices_no_broken_korean": {
+     "ok": true,
+     "detail": ""
+    },
+    "notices_a11y_names": {
+     "ok": true,
+     "detail": ""
+    },
+    "notices_new_overflow_free": {
+     "ok": true,
+     "detail": ""
+    },
+    "notices_new_no_broken_korean": {
+     "ok": true,
+     "detail": ""
+    },
+    "notices_new_a11y_names": {
+     "ok": true,
+     "detail": ""
+    },
+    "login_overflow_free": {
+     "ok": true,
+     "detail": ""
+    },
+    "login_no_broken_korean": {
+     "ok": true,
+     "detail": ""
+    },
+    "login_a11y_names": {
+     "ok": true,
+     "detail": ""
+    },
+    "login_sheet_opens": {
+     "ok": true,
+     "detail": ""
+    },
+    "login_sheet_overflow_free": {
+     "ok": true,
+     "detail": "{\"docOver\": false, \"bodyOver\": false, \"bad\": []}"
+    },
+    "login_sheet_esc_closes_and_focus_returns": {
+     "ok": true,
+     "detail": "카카오 로그인"
+    },
+    "login_sheet_close_button": {
+     "ok": true,
+     "detail": ""
+    },
+    "design_overflow_free": {
+     "ok": true,
+     "detail": ""
+    },
+    "design_no_broken_korean": {
+     "ok": true,
+     "detail": ""
+    },
+    "design_a11y_names": {
+     "ok": true,
+     "detail": ""
+    },
+    "empty_state_notifications": {
+     "ok": true,
+     "detail": ""
+    },
+    "empty_state_overflow_free": {
+     "ok": true,
+     "detail": ""
+    },
+    "error_state_visible_with_retry": {
+     "ok": true,
+     "detail": ""
+    },
+    "error_state_overflow_free": {
+     "ok": true,
+     "detail": ""
+    },
+    "error_state_retry_button": {
+     "ok": true,
+     "detail": ""
+    },
+    "error_state_recovers_on_retry": {
+     "ok": true,
+     "detail": ""
+    }
+   },
+   "errors": [],
+   "console_errors": []
+  },
+  {
+   "width": 768,
+   "checks": {
+    "korean_font_loaded": {
+     "ok": true,
+     "detail": "{'loaded': 'loaded', 'hasPretendard': True, 'body': 'pretendard, \"pretendard Fallback\", -apple-system, \"Apple SD Gothic Neo\", sans-serif', 'viewport': 'width=device-width, initial-scale=1'}"
+    },
+    "viewport_meta": {
+     "ok": true,
+     "detail": "width=device-width, initial-scale=1"
+    },
+    "home_overflow_free": {
+     "ok": true,
+     "detail": ""
+    },
+    "home_no_broken_korean": {
+     "ok": true,
+     "detail": ""
+    },
+    "home_a11y_names": {
+     "ok": true,
+     "detail": ""
+    },
+    "home_briefing": {
+     "ok": true,
+     "detail": ""
+    },
+    "register_overflow_free": {
+     "ok": true,
+     "detail": ""
+    },
+    "register_no_broken_korean": {
+     "ok": true,
+     "detail": ""
+    },
+    "register_a11y_names": {
+     "ok": true,
+     "detail": ""
+    },
+    "register_pass_overflow_free": {
+     "ok": true,
+     "detail": ""
+    },
+    "register_pass_no_broken_korean": {
+     "ok": true,
+     "detail": ""
+    },
+    "register_pass_a11y_names": {
+     "ok": true,
+     "detail": ""
+    },
+    "register_upload_overflow_free": {
+     "ok": true,
+     "detail": ""
+    },
+    "register_upload_no_broken_korean": {
+     "ok": true,
+     "detail": ""
+    },
+    "register_upload_a11y_names": {
+     "ok": true,
+     "detail": ""
+    },
+    "passes_overflow_free": {
+     "ok": true,
+     "detail": ""
+    },
+    "passes_no_broken_korean": {
+     "ok": true,
+     "detail": ""
+    },
+    "passes_a11y_names": {
+     "ok": true,
+     "detail": ""
+    },
+    "pass_clauses_page_info": {
+     "ok": true,
+     "detail": ""
+    },
+    "pass_overflow_free": {
+     "ok": true,
+     "detail": ""
+    },
+    "pass_no_broken_korean": {
+     "ok": true,
+     "detail": ""
+    },
+    "pass_a11y_names": {
+     "ok": true,
+     "detail": ""
+    },
+    "notice_accepted": {
+     "ok": true,
+     "detail": "202"
+    },
+    "case_overflow_free": {
+     "ok": true,
+     "detail": ""
+    },
+    "case_no_broken_korean": {
+     "ok": true,
+     "detail": ""
+    },
+    "case_a11y_names": {
+     "ok": true,
+     "detail": ""
+    },
+    "case_sheet_interaction": {
+     "ok": true,
+     "detail": "approve disabled (incomplete approval blocked)"
+    },
+    "goal_overflow_free": {
+     "ok": true,
+     "detail": ""
+    },
+    "goal_no_broken_korean": {
+     "ok": true,
+     "detail": ""
+    },
+    "goal_a11y_names": {
+     "ok": true,
+     "detail": ""
+    },
+    "loan_created": {
+     "ok": true,
+     "detail": "201"
+    },
+    "loan_new_overflow_free": {
+     "ok": true,
+     "detail": ""
+    },
+    "loan_new_no_broken_korean": {
+     "ok": true,
+     "detail": ""
+    },
+    "loan_new_a11y_names": {
+     "ok": true,
+     "detail": ""
+    },
+    "loan_overflow_free": {
+     "ok": true,
+     "detail": ""
+    },
+    "loan_no_broken_korean": {
+     "ok": true,
+     "detail": ""
+    },
+    "loan_a11y_names": {
+     "ok": true,
+     "detail": ""
+    },
+    "refunds_overflow_free": {
+     "ok": true,
+     "detail": ""
+    },
+    "refunds_no_broken_korean": {
+     "ok": true,
+     "detail": ""
+    },
+    "refunds_a11y_names": {
+     "ok": true,
+     "detail": ""
+    },
+    "records_overflow_free": {
+     "ok": true,
+     "detail": ""
+    },
+    "records_no_broken_korean": {
+     "ok": true,
+     "detail": ""
+    },
+    "records_a11y_names": {
+     "ok": true,
+     "detail": ""
+    },
+    "notifications_overflow_free": {
+     "ok": true,
+     "detail": ""
+    },
+    "notifications_no_broken_korean": {
+     "ok": true,
+     "detail": ""
+    },
+    "notifications_a11y_names": {
+     "ok": true,
+     "detail": ""
+    },
+    "settings_push_card": {
+     "ok": true,
+     "detail": ""
+    },
+    "settings_push_unconfigured_notice": {
+     "ok": true,
+     "detail": ""
+    },
+    "settings_overflow_free": {
+     "ok": true,
+     "detail": ""
+    },
+    "settings_no_broken_korean": {
+     "ok": true,
+     "detail": ""
+    },
+    "settings_a11y_names": {
+     "ok": true,
+     "detail": ""
+    },
+    "settings_dropdown_opens": {
+     "ok": true,
+     "detail": ""
+    },
+    "settings_dropdown_esc_closes_and_focus_returns": {
+     "ok": true,
+     "detail": ""
+    },
+    "settings_dropdown_keyboard_select": {
+     "ok": true,
+     "detail": "하루 2번까지"
+    },
+    "lab_pairs_expected": {
+     "ok": true,
+     "detail": ""
+    },
+    "lab_impact_present": {
+     "ok": true,
+     "detail": "AI 수행 성과 · 실측만\n\n맡긴 일 1건 중 0건 완료 · 완료 단계 5개 · 도구 호출 7회 (성공 7 · 실패 0) · 재계획 0회\n\n준비한 요청서 2건 · 모의 발송함 0건\n\nmanual과 assisted 두 팔의 실측 표본이 모두 있어야 비교해요\n\n합성·추정 표본은 받지 않아요. 실사용 데이터가 없으면 수치를 비워 둡니다\n\n근거 유효기간 · 재검증"
+    },
+    "lab_overflow_free": {
+     "ok": true,
+     "detail": ""
+    },
+    "lab_no_broken_korean": {
+     "ok": true,
+     "detail": ""
+    },
+    "lab_a11y_names": {
+     "ok": true,
+     "detail": ""
+    },
+    "memory_overflow_free": {
+     "ok": true,
+     "detail": ""
+    },
+    "memory_no_broken_korean": {
+     "ok": true,
+     "detail": ""
+    },
+    "memory_a11y_names": {
+     "ok": true,
+     "detail": ""
+    },
+    "agent_overflow_free": {
+     "ok": true,
+     "detail": ""
+    },
+    "agent_no_broken_korean": {
+     "ok": true,
+     "detail": ""
+    },
+    "agent_a11y_names": {
+     "ok": true,
+     "detail": ""
+    },
+    "notices_overflow_free": {
+     "ok": true,
+     "detail": ""
+    },
+    "notices_no_broken_korean": {
+     "ok": true,
+     "detail": ""
+    },
+    "notices_a11y_names": {
+     "ok": true,
+     "detail": ""
+    },
+    "notices_new_overflow_free": {
+     "ok": true,
+     "detail": ""
+    },
+    "notices_new_no_broken_korean": {
+     "ok": true,
+     "detail": ""
+    },
+    "notices_new_a11y_names": {
+     "ok": true,
+     "detail": ""
+    },
+    "login_overflow_free": {
+     "ok": true,
+     "detail": ""
+    },
+    "login_no_broken_korean": {
+     "ok": true,
+     "detail": ""
+    },
+    "login_a11y_names": {
+     "ok": true,
+     "detail": ""
+    },
+    "login_sheet_opens": {
+     "ok": true,
+     "detail": ""
+    },
+    "login_sheet_overflow_free": {
+     "ok": true,
+     "detail": "{\"docOver\": false, \"bodyOver\": false, \"bad\": []}"
+    },
+    "login_sheet_esc_closes_and_focus_returns": {
+     "ok": true,
+     "detail": "카카오 로그인"
+    },
+    "login_sheet_close_button": {
+     "ok": true,
+     "detail": ""
+    },
+    "design_overflow_free": {
+     "ok": true,
+     "detail": ""
+    },
+    "design_no_broken_korean": {
+     "ok": true,
+     "detail": ""
+    },
+    "design_a11y_names": {
+     "ok": true,
+     "detail": ""
+    },
+    "empty_state_notifications": {
+     "ok": true,
+     "detail": ""
+    },
+    "empty_state_overflow_free": {
+     "ok": true,
+     "detail": ""
+    },
+    "error_state_visible_with_retry": {
+     "ok": true,
+     "detail": ""
+    },
+    "error_state_overflow_free": {
+     "ok": true,
+     "detail": ""
+    },
+    "error_state_retry_button": {
+     "ok": true,
+     "detail": ""
+    },
+    "error_state_recovers_on_retry": {
+     "ok": true,
+     "detail": ""
+    }
+   },
+   "errors": [],
+   "console_errors": []
+  },
+  {
+   "width": 1280,
+   "checks": {
+    "korean_font_loaded": {
+     "ok": true,
+     "detail": "{'loaded': 'loaded', 'hasPretendard': True, 'body': 'pretendard, \"pretendard Fallback\", -apple-system, \"Apple SD Gothic Neo\", sans-serif', 'viewport': 'width=device-width, initial-scale=1'}"
+    },
+    "viewport_meta": {
+     "ok": true,
+     "detail": "width=device-width, initial-scale=1"
+    },
+    "home_overflow_free": {
+     "ok": true,
+     "detail": ""
+    },
+    "home_no_broken_korean": {
+     "ok": true,
+     "detail": ""
+    },
+    "home_a11y_names": {
+     "ok": true,
+     "detail": ""
+    },
+    "home_briefing": {
+     "ok": true,
+     "detail": ""
+    },
+    "register_overflow_free": {
+     "ok": true,
+     "detail": ""
+    },
+    "register_no_broken_korean": {
+     "ok": true,
+     "detail": ""
+    },
+    "register_a11y_names": {
+     "ok": true,
+     "detail": ""
+    },
+    "register_pass_overflow_free": {
+     "ok": true,
+     "detail": ""
+    },
+    "register_pass_no_broken_korean": {
+     "ok": true,
+     "detail": ""
+    },
+    "register_pass_a11y_names": {
+     "ok": true,
+     "detail": ""
+    },
+    "register_upload_overflow_free": {
+     "ok": true,
+     "detail": ""
+    },
+    "register_upload_no_broken_korean": {
+     "ok": true,
+     "detail": ""
+    },
+    "register_upload_a11y_names": {
+     "ok": true,
+     "detail": ""
+    },
+    "passes_overflow_free": {
+     "ok": true,
+     "detail": ""
+    },
+    "passes_no_broken_korean": {
+     "ok": true,
+     "detail": ""
+    },
+    "passes_a11y_names": {
+     "ok": true,
+     "detail": ""
+    },
+    "pass_clauses_page_info": {
+     "ok": true,
+     "detail": ""
+    },
+    "pass_overflow_free": {
+     "ok": true,
+     "detail": ""
+    },
+    "pass_no_broken_korean": {
+     "ok": true,
+     "detail": ""
+    },
+    "pass_a11y_names": {
+     "ok": true,
+     "detail": ""
+    },
+    "notice_accepted": {
+     "ok": true,
+     "detail": "202"
+    },
+    "case_overflow_free": {
+     "ok": true,
+     "detail": ""
+    },
+    "case_no_broken_korean": {
+     "ok": true,
+     "detail": ""
+    },
+    "case_a11y_names": {
+     "ok": true,
+     "detail": ""
+    },
+    "case_sheet_interaction": {
+     "ok": true,
+     "detail": "approve disabled (incomplete approval blocked)"
+    },
+    "goal_overflow_free": {
+     "ok": true,
+     "detail": ""
+    },
+    "goal_no_broken_korean": {
+     "ok": true,
+     "detail": ""
+    },
+    "goal_a11y_names": {
+     "ok": true,
+     "detail": ""
+    },
+    "loan_created": {
+     "ok": true,
+     "detail": "201"
+    },
+    "loan_new_overflow_free": {
+     "ok": true,
+     "detail": ""
+    },
+    "loan_new_no_broken_korean": {
+     "ok": true,
+     "detail": ""
+    },
+    "loan_new_a11y_names": {
+     "ok": true,
+     "detail": ""
+    },
+    "loan_overflow_free": {
+     "ok": true,
+     "detail": ""
+    },
+    "loan_no_broken_korean": {
+     "ok": true,
+     "detail": ""
+    },
+    "loan_a11y_names": {
+     "ok": true,
+     "detail": ""
+    },
+    "refunds_overflow_free": {
+     "ok": true,
+     "detail": ""
+    },
+    "refunds_no_broken_korean": {
+     "ok": true,
+     "detail": ""
+    },
+    "refunds_a11y_names": {
+     "ok": true,
+     "detail": ""
+    },
+    "records_overflow_free": {
+     "ok": true,
+     "detail": ""
+    },
+    "records_no_broken_korean": {
+     "ok": true,
+     "detail": ""
+    },
+    "records_a11y_names": {
+     "ok": true,
+     "detail": ""
+    },
+    "notifications_overflow_free": {
+     "ok": true,
+     "detail": ""
+    },
+    "notifications_no_broken_korean": {
+     "ok": true,
+     "detail": ""
+    },
+    "notifications_a11y_names": {
+     "ok": true,
+     "detail": ""
+    },
+    "settings_push_card": {
+     "ok": true,
+     "detail": ""
+    },
+    "settings_push_unconfigured_notice": {
+     "ok": true,
+     "detail": ""
+    },
+    "settings_overflow_free": {
+     "ok": true,
+     "detail": ""
+    },
+    "settings_no_broken_korean": {
+     "ok": true,
+     "detail": ""
+    },
+    "settings_a11y_names": {
+     "ok": true,
+     "detail": ""
+    },
+    "settings_dropdown_opens": {
+     "ok": true,
+     "detail": ""
+    },
+    "settings_dropdown_esc_closes_and_focus_returns": {
+     "ok": true,
+     "detail": ""
+    },
+    "settings_dropdown_keyboard_select": {
+     "ok": true,
+     "detail": "하루 2번까지"
+    },
+    "lab_pairs_expected": {
+     "ok": true,
+     "detail": ""
+    },
+    "lab_impact_present": {
+     "ok": true,
+     "detail": "AI 수행 성과 · 실측만\n\n맡긴 일 1건 중 0건 완료 · 완료 단계 5개 · 도구 호출 7회 (성공 7 · 실패 0) · 재계획 0회\n\n준비한 요청서 2건 · 모의 발송함 0건\n\nmanual과 assisted 두 팔의 실측 표본이 모두 있어야 비교해요\n\n합성·추정 표본은 받지 않아요. 실사용 데이터가 없으면 수치를 비워 둡니다\n\n근거 유효기간 · 재검증"
+    },
+    "lab_overflow_free": {
+     "ok": true,
+     "detail": ""
+    },
+    "lab_no_broken_korean": {
+     "ok": true,
+     "detail": ""
+    },
+    "lab_a11y_names": {
+     "ok": true,
+     "detail": ""
+    },
+    "memory_overflow_free": {
+     "ok": true,
+     "detail": ""
+    },
+    "memory_no_broken_korean": {
+     "ok": true,
+     "detail": ""
+    },
+    "memory_a11y_names": {
+     "ok": true,
+     "detail": ""
+    },
+    "agent_overflow_free": {
+     "ok": true,
+     "detail": ""
+    },
+    "agent_no_broken_korean": {
+     "ok": true,
+     "detail": ""
+    },
+    "agent_a11y_names": {
+     "ok": true,
+     "detail": ""
+    },
+    "notices_overflow_free": {
+     "ok": true,
+     "detail": ""
+    },
+    "notices_no_broken_korean": {
+     "ok": true,
+     "detail": ""
+    },
+    "notices_a11y_names": {
+     "ok": true,
+     "detail": ""
+    },
+    "notices_new_overflow_free": {
+     "ok": true,
+     "detail": ""
+    },
+    "notices_new_no_broken_korean": {
+     "ok": true,
+     "detail": ""
+    },
+    "notices_new_a11y_names": {
+     "ok": true,
+     "detail": ""
+    },
+    "login_overflow_free": {
+     "ok": true,
+     "detail": ""
+    },
+    "login_no_broken_korean": {
+     "ok": true,
+     "detail": ""
+    },
+    "login_a11y_names": {
+     "ok": true,
+     "detail": ""
+    },
+    "login_sheet_opens": {
+     "ok": true,
+     "detail": ""
+    },
+    "login_sheet_overflow_free": {
+     "ok": true,
+     "detail": "{\"docOver\": false, \"bodyOver\": false, \"bad\": []}"
+    },
+    "login_sheet_esc_closes_and_focus_returns": {
+     "ok": true,
+     "detail": "카카오 로그인"
+    },
+    "login_sheet_close_button": {
+     "ok": true,
+     "detail": ""
+    },
+    "design_overflow_free": {
+     "ok": true,
+     "detail": ""
+    },
+    "design_no_broken_korean": {
+     "ok": true,
+     "detail": ""
+    },
+    "design_a11y_names": {
+     "ok": true,
+     "detail": ""
+    },
+    "empty_state_notifications": {
+     "ok": true,
+     "detail": ""
+    },
+    "empty_state_overflow_free": {
+     "ok": true,
+     "detail": ""
+    },
+    "error_state_visible_with_retry": {
+     "ok": true,
+     "detail": ""
+    },
+    "error_state_overflow_free": {
+     "ok": true,
+     "detail": ""
+    },
+    "error_state_retry_button": {
+     "ok": true,
+     "detail": ""
+    },
+    "error_state_recovers_on_retry": {
+     "ok": true,
+     "detail": ""
+    }
+   },
+   "errors": [],
+   "console_errors": []
+  }
+ ]
+}
