@@ -364,6 +364,61 @@ def fetch_article(
                     hit = next(
                         (a for a in arts if _same_article(a.article_no or "", article_no)), None
                     )
+                    if (
+                        hit is not None
+                        and hit.verification in ("not_in_force_at_as_of", "effective_date_unknown")
+                        and target["ymd"] is None
+                    ):
+                        # 법령 전체 시행일(head)이 기준일 이전이어도, 부칙에 따라 조문별 시행일
+                        # (조문시행일자)이 기준일 뒤일 수 있다. 머리 시행일만 보고 재조회를
+                        # 건너뛰면 기준일에 실제로 시행 중인 옛 판본을 놓친다. 조문 시행일이
+                        # 미래로 판정된 경우에도 eflaw 시행일 목록에서 기준일에 시행 중인 판본을
+                        # 다시 찾아, 그 판본 조문의 실제 시행일까지 확인한다.
+                        candidates = sorted(
+                            (
+                                v
+                                for v in client.versions(law_name)
+                                if v.get("effective_date")
+                                and v["effective_date"] <= as_of.isoformat()
+                            ),
+                            key=lambda v: v["effective_date"],
+                            reverse=True,
+                        )
+                        tried = {(str(target["mst"]), target["ymd"])}
+                        if target["ymd"] is None:
+                            # 방금 받은 판본은 이미 미시행으로 확인
+                            tried_mst = {str(target["mst"])}
+                        else:
+                            tried_mst = set()
+                        for cand in candidates:
+                            ymd = cand["effective_date"].replace("-", "")
+                            key = (str(cand["mst"]), ymd)
+                            if key in tried or str(cand["mst"]) in tried_mst:
+                                continue
+                            tried.add(key)
+                            cand_arts = client.articles(
+                                cand["mst"],
+                                as_of=as_of,
+                                law_name=law_name,
+                                kind_label=cand.get("kind_label") or target["kind"],
+                                effective_ymd=ymd,
+                            )
+                            cand_hit = next(
+                                (
+                                    a
+                                    for a in cand_arts
+                                    if _same_article(a.article_no or "", article_no)
+                                ),
+                                None,
+                            )
+                            if cand_hit is not None and cand_hit.verification == "api_verified":
+                                cand_hit.extra["version_requeried"] = True
+                                cand_hit.extra["requeried_by"] = "article_effective_date"
+                                return {
+                                    "evidence": cand_hit.as_dict(),
+                                    "fallback": False,
+                                    "reason": None,
+                                }
                     if hit is None:
                         reason = "article_not_found"
                     elif hit.verification != "api_verified":

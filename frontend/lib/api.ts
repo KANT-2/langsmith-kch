@@ -126,7 +126,7 @@ export function errorMessage(error: unknown): string {
     already_resolved: "이미 다 받았다고 기록한 약속이에요.", superseded: "정정 공지로 새 사건이 생겼어요. 최신 사건에서 확인해 주세요.",
     already_answered: "이미 답한 확인이에요.", invalid_route: "이 사건에 없는 요청 경로예요.",
     not_due: "아직 예정일이 지나지 않았어요. 예정일이 지나면 여쭤볼게요.", no_refund_plan: "환불 예정일을 먼저 적어 주세요.",
-    invalid_amount: "받은 금액이 남은 금액보다 클 수 없어요.", no_sent_draft: "모의 발송함에 저장한 요청서가 없어요.",
+    invalid_amount: "받은 금액이 남은 금액보다 클 수 없어요.", no_sent_draft: "아직 보낸 요청서가 없어요. 준비된 요청서를 먼저 확인하고 보내 주세요.",
     pending_draft: "다시 준비한 요청서가 이미 있어요. 사건 화면에서 확인해 주세요.",
     pass_exists: "같은 이용권이 이미 있어요.", invalid_pass: "이용권 정보를 다시 확인해 주세요.",
     missing_fields: "비어 있거나 잘못된 항목을 채워 주세요.", invalid_usage: "사용 횟수를 다시 확인해 주세요.",

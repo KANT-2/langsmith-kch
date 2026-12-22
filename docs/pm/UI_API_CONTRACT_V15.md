@@ -58,7 +58,7 @@
 | `POST /api/passes/refund-checks` `{"as_of"?:ISO8601,"replay_id"?:str}` | `200 {as_of,count,events[],checks[{case_id,round,event_id}]}` | 예정일이 지난(당일 제외) WAITING/LATER 건에 `prepay_refund_check` 이벤트·알림 N28 생성. 같은 키는 한 번만. 정정·대체 사건 자동 제외 |
 | `GET /api/passes/refund-checks` | `200 {seen[],checks:RefundCheck[]}` | 세션의 전체 환불 확인 문서(읽기 전용) |
 | `POST /api/cases/{case_id}/refund-check` `{"response":"received"\|"partial"\|"not_received"\|"later","received_amount"?:int,"at"?:ISO8601,"client_request_id"?:str(8–80)}` | `200` (§1.1.2 결과 모양) | 409 `no_refund_plan` / `not_due`(예정일 전) / `superseded` / `already_resolved` · 422 `amount_required` / `invalid_amount`(+금액 3필드) · `partial`에 `received_amount` 없으면 422 검증 오류 |
-| `POST /api/cases/{case_id}/re-request` | `201 새 Draft`(`pending_approval`, `supersedes_draft_id`=보낸 초안) | 409 `no_sent_draft` / `pending_draft`(+`draft_id`) / `superseded` / `already_resolved` |
+| `POST /api/cases/{case_id}/re-request` | `201 새 Draft`(`pending_approval`, `supersedes_draft_id`=보낸 초안) | 409 `no_sent_draft`(첫 요청서 승인 전이면 `pending_draft_id`·`next_action{type:"approve_draft",draft_id,label,href}`, 초안 없으면 `next_action{type:"prepare_draft",label,href}`) / `pending_draft`(+`draft_id`) / `superseded` / `already_resolved` |
 
 #### 1.1.1 `RefundCheck` 필드 (GET·PUT 공통)
 
@@ -77,7 +77,7 @@
 | **`next_check_on`** *(이번 보강)* | 다음에 앱이 확인할 날. `waiting`이면 `expected_refund_on`, `later`면 `snooze_until`, 그 외(`partial`·`not_received`·`received`·`superseded`)는 `null`. 이미 확인이 나간 뒤(`checked_event_id != null`)에는 예정일이 지난 날짜가 그대로 올 수 있으니 화면은 `checked_event_id`로 "확인 필요"를 판단한다 |
 | `snooze_until` | `later` 응답 뒤 다시 여쭤볼 날(응답일 KST + 3일) |
 | `reask_count` | `later` 뒤 다시 물어본 횟수 |
-| `next_steps[]`, `next_steps_detail[]` | `not_received`/`partial` 뒤 A12/A13 후속 조치. 상세 각 항목 `{step, kind(re_request\|card_installment\|consumer_agency), code(A12\|A13), title, detail, action, available}` |
+| `next_steps[]`, `next_steps_detail[]` | `not_received`/`partial` 뒤 A12/A13 후속 조치. 상세 각 항목 `{step, kind(re_request\|card_installment\|card_dispute\|consumer_agency), code(A12\|A13 화면 묶음 코드 — 단계별 고유 ID는 kind), title, detail, action, available}` |
 | `installment_dispute` | 카드 할부 항변 정보 `{months, paid_count, remaining_count, remaining_amount, next_billing_on}` 또는 `null` |
 | `history[]` | 지난 응답(회차별). `{response, at, expected_refund_on, received_amount(그 회차에 받은 금액), remaining_amount, received_total(그 시점 누적), snooze_until, request_id}` |
 | `created_at`, `updated_at` | 시각 |

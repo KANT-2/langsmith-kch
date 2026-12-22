@@ -371,12 +371,12 @@ dispatch 규칙 (`app/notifications/policy.py`):
 | `POST /api/passes/refund-checks` `{"as_of"?: ISO8601, "replay_id"?: str}` | 200 `{as_of, count, events[], checks[{case_id, round, event_id}]}` | 예정일이 지나고 입금 확인이 없는 건(WAITING, 또는 `later` 유예 종료)에 `prepay_refund_check` 이벤트 생성. 정정·대체된 사건은 자동 제외하고 대기 중 확인을 새 사건으로 옮기거나 `superseded`로 접는다. 같은 키는 한 번만 |
 | `GET /api/passes/refund-checks` | 200 `{seen[], checks[]}` | 점검 키와 확인 문서 목록 |
 | `POST /api/cases/{case_id}/refund-check` `{"response": "received"\|"partial"\|"not_received"\|"later", "received_amount"?: int, "at"?: ISO8601}` | 200 `{case_id, pass_id, expected_refund_on, route, response, status, settles_all, silent_after, next_steps[], next_steps_detail[], installment_dispute, expected_refund_amount, received_amount, remaining_amount, snooze_until, responded_at, notifications[], catalog_codes[]}` | 아래 4분기 |
-| `POST /api/cases/{case_id}/re-request` | 201 새 `Draft` (`pending_approval`, `supersedes_draft_id`=보낸 초안) | 보낸 요청서가 없으면 409 `no_sent_draft`, 이미 다시 준비한 초안이 있으면 409 `pending_draft`(`draft_id`), 해결·대체 409 |
+| `POST /api/cases/{case_id}/re-request` | 201 새 `Draft` (`pending_approval`, `supersedes_draft_id`=보낸 초안) | 보낸 요청서가 없으면 409 `no_sent_draft` — 첫 요청서가 승인 전이면 `pending_draft_id`·`next_action{type:approve_draft}`(승인·발송 안내), 초안이 없으면 `next_action{type:prepare_draft}`. 이미 다시 준비한 초안이 있으면 409 `pending_draft`(`draft_id`), 해결·대체 409 |
 
 H9 4분기:
 - **`received`** (네, 다 받았어요): `REFUND_RECEIVED`·`settles_all=true` 해결 기록, `status: "resolved"`·`silent_after: true`, `N30` 알림. 같은 이용권의 옛 N20·N28은 알림함에서 빠지고 이후 공지는 SILENT(`already_resolved`). 다시 눌러도 같은 결과
 - **`partial`** (일부만 받았어요, `received_amount` 필수): `settles_all=false`, `remaining_amount`=계약 기준 금액−받은 금액, `N29` 알림. 이용권은 해결되지 않고 N20은 남는다. 남은 금액에 새 예정일을 등록해 계속 챙길 수 있고, 이후 다 받으면 `received_amount`는 누적 합계·N30
-- **`not_received`** (아직 못 받았어요): `status: "follow_up"`, A12 후속 조치 `next_steps`(문자열 3단계) + `next_steps_detail`(구조화: `re_request` A12 · `card_installment` A13 · `consumer_agency` A12) + `installment_dispute`(남은 할부 회차·금액·다음 청구일) 저장. 새 예정일 재등록 허용. 같은 응답을 다시 보내면 `responded_at`을 덮어쓰지 않는다
+- **`not_received`** (아직 못 받았어요): `status: "follow_up"`, A12 후속 조치 `next_steps`(문자열 3단계) + `next_steps_detail`(구조화: `re_request` A12 · `card_installment` A13 · `consumer_agency` A12). **`code`(A12/A13)는 화면 묶음 코드**다(A12=미수령·다음 행동 화면, A13=카드 할부 항변 화면). 단계별 고유 식별자는 `kind`다. + `installment_dispute`(남은 할부 회차·금액·다음 청구일) 저장. 새 예정일 재등록 허용. 같은 응답을 다시 보내면 `responded_at`을 덮어쓰지 않는다
 - **`later`** (잘 모르겠어요 · 나중에): `status: "snoozed"`, `snooze_until`=응답일+3일. N28은 숨고 그날(당일 포함) tick이 새 라운드 키(`…|r1`)로 다시 묻는다
 - 계약 기준 금액보다 큰 `partial` 금액은 422 `invalid_amount`
 - 정정·대체된 사건의 옛 N28·N20은 알림함에서 즉시 빠진다. 정정 사건에 환불 경로가 있으면 확인 문서를 새 사건으로 옮기고, 없으면 `superseded`로 접는다

@@ -53,10 +53,12 @@ LOAN_BROWSER_ACTIONS = {
 LOAN_CAPABILITIES = {
     "submit_loan_message", "deadline_tick", "record_repayment", "confirm_repayment", "reverse_repayment",
     "counterparty_response", "change_preference", "approve", "reject", "browser_action",
+    "add_agreement",
 }
 # Fixture args each loan operation can honour; any other arg blocks the case.
 LOAN_OP_ARGS = {
-    "submit_loan_message": {"body", "occurred_at", "corrects"},
+    "submit_loan_message": {"body", "occurred_at", "corrects", "loan_id"},
+    "add_agreement": {"loan_id", "counterparty_ref"},
     "deadline_tick": {"as_of"},
     "record_repayment": {"amount", "evidence_ref", "principal_applied", "interest_applied"},
     "confirm_repayment": {"actor_role", "target_hash", "target_version"},
@@ -867,14 +869,40 @@ def new_repayment_id(previous, current):
     return added[0] if added else None
 
 
-def _seed_loan(client,agreement,preference):
-    """Create the fixture agreement through the routes and check the reached state."""
-    interest=agreement.get("interest") or {}
-    body={"role":agreement.get("role","lender"),"counterparty_ref":agreement.get("counterparty_ref"),
-          "principal":agreement.get("principal"),"due_on":agreement.get("due_on"),
-          "interest_kind":interest.get("kind"),"interest_basis":interest.get("basis_ref"),
-          "funded":agreement.get("funded_status")=="confirmed"}
-    loan_id=_ok(client.post("/api/loans",json=body),"create loan")["loan"]["loan_id"]
+def _route_can_seed(agreement):
+    """공개 라우트만으로 이 시작 상태(상환 기록 포함)에 도달할 수 있는가.
+
+    상환 기록을 공개 차용 라우트로 넣으려면 약속이 active여야 한다. 원금·기한·송금·이자 근거가
+    갖춰지지 않았거나 이자 미확정이면 제품은 pending_review로 저장하므로 상환 시드가 409 not_active다
+    (S10·S12-interest·QUALITY-04). 이 경우는 검증된 제품 스키마(LoanAgreement)와 저장소에
+    픽스처 시작 상태를 그대로 심는다 — 관측은 그 다음 동작부터 제품 라우트로만 한다.
+    """
+    if not agreement.get("repayments"):
+        return True
+    interest = agreement.get("interest") or {}
+    return bool(
+        agreement.get("principal")
+        and agreement.get("due_on")
+        and interest.get("kind") in ("none_explicit", "agreed")
+        and interest.get("basis_ref")
+        and agreement.get("funded_status") == "confirmed"
+    )
+
+
+def _session_store(app, client):
+    from app.session import COOKIE
+
+    reg = app.state.sessions
+    if hasattr(reg, "pool"):
+        raise SeedError("직접 시드는 인메모리 세션 저장소에서만 지원")
+    with reg.lock:
+        hit = reg._resolve_locked(client.cookies.get(COOKIE))
+    if not hit:
+        raise SeedError("seed 세션 저장소를 찾지 못함")
+    return hit[1].store
+
+
+def _seed_preference(client, loan_id, preference):
     pref={"reminder":_reminder_value(preference),"tone":preference.get("tone")}
     goal=preference.get("goal")
     if goal is not None and preference.get("confirmed") is True:
@@ -885,6 +913,51 @@ def _seed_loan(client,agreement,preference):
     if preference.get("default_tone") is not None:
         _ok(client.patch("/api/personal/profile",json={"default_tone":preference["default_tone"]}),
             "set default tone")
+
+
+def _verify_seeded_loan(client, loan_id, agreement):
+    view=_ok(client.get(f"/api/loans/{loan_id}"),"read loan")
+    loan=view["loan"]
+    for key in ("status","terms_version","repayment_version","principal","due_on"):
+        if key in agreement and loan.get(key)!=agreement[key]:
+            raise SeedError(f"seed {key}: fixture {agreement[key]!r}, reached {loan.get(key)!r}")
+    return loan
+
+
+def _seed_loan_direct(client, app, agreement, preference):
+    """공개 라우트로 도달할 수 없는 픽스처 시작 상태를 제품 스키마·저장소에 그대로 심는다."""
+    from app.approval.store import new_id
+    from app.loans import service as loan_service
+    from app.schemas.loan import LoanAgreement
+
+    store=_session_store(app, client)
+    loan_id=new_id("loan")
+    body={k: agreement[k] for k in
+          ("role","counterparty_ref","principal","due_on","interest","funded_status",
+           "terms_version","repayment_version","status","repayments","source_refs")
+          if k in agreement}
+    body.update({"loan_id":loan_id,"owner_id":loan_service.OWNER})
+    loan=LoanAgreement.model_validate(body)
+    store.put_doc(loan_service.LOAN, loan_id, loan.model_dump(mode="json"))
+    _seed_preference(client, loan_id, preference)
+    ids={r.repayment_id:r.repayment_id for r in loan.repayments}
+    _verify_seeded_loan(client, loan_id, agreement)
+    return loan_id,ids
+
+
+def _seed_loan(client,agreement,preference,*,app=None):
+    """Create the fixture agreement through the routes and check the reached state."""
+    if not _route_can_seed(agreement):
+        if app is None:
+            raise SeedError("pending_review 대여금에 상환 시드 409 not_active")
+        return _seed_loan_direct(client, app, agreement, preference)
+    interest=agreement.get("interest") or {}
+    body={"role":agreement.get("role","lender"),"counterparty_ref":agreement.get("counterparty_ref"),
+          "principal":agreement.get("principal"),"due_on":agreement.get("due_on"),
+          "interest_kind":interest.get("kind"),"interest_basis":interest.get("basis_ref"),
+          "funded":agreement.get("funded_status")=="confirmed"}
+    loan_id=_ok(client.post("/api/loans",json=body),"create loan")["loan"]["loan_id"]
+    _seed_preference(client, loan_id, preference)
     ids={}
     previous=[]
     for r in agreement.get("repayments",[]):
@@ -900,11 +973,7 @@ def _seed_loan(client,agreement,preference):
             raise SeedError("seed repayment was not recorded")
         ids[r["repayment_id"]]=added
         previous=current
-    view=_ok(client.get(f"/api/loans/{loan_id}"),"read loan")
-    loan=view["loan"]
-    for key in ("status","terms_version","repayment_version","principal","due_on"):
-        if key in agreement and loan.get(key)!=agreement[key]:
-            raise SeedError(f"seed {key}: fixture {agreement[key]!r}, reached {loan.get(key)!r}")
+    _verify_seeded_loan(client, loan_id, agreement)
     return loan_id,ids
 
 
@@ -966,7 +1035,9 @@ def execute_loan(fixture,app,fixture_dir):
         connects=stack.enter_context(_record_outbound_connections())
         client=stack.enter_context(TestClient(app))
         client.post("/api/session").raise_for_status()
-        loan_id,repayment_ids=_seed_loan(client,inp["agreement"],inp.get("preference") or {})
+        loan_id,repayment_ids=_seed_loan(client,inp["agreement"],inp.get("preference") or {},app=app)
+        seed_mode="route" if _route_can_seed(inp["agreement"]) else "direct_store_fixture_state"
+        loan_ids={inp["agreement"].get("loan_id") or "loan-A-B": loan_id}
         seed_sockets=len(connects)
         message_events=[]
         for action in inp["operations"]:
@@ -975,15 +1046,42 @@ def execute_loan(fixture,app,fixture_dir):
             start=len(connects)
             step={"operation":kind,"http_statuses":[]}
             if kind=="submit_loan_message":
+                target=loan_id
                 body={"text":args["body"],"occurred_at":args["occurred_at"]}
+                if "loan_id" in args:
+                    symbol=args["loan_id"]
+                    if symbol is None:
+                        # S15-B3b: 어느 약속의 메시지인지 매칭 불확실 → 제품에 그 사실을 넘긴다
+                        body["matching_uncertain"]=True
+                    else:
+                        target=loan_ids.get(symbol)
+                        if not target:
+                            raise ValueError(f"unknown loan symbol: {symbol}")
                 if args.get("corrects")=="previous_event":
                     if not message_events:
                         raise ValueError("no previous loan message to correct")
                     body["corrects_event_id"]=message_events[-1]
-                r=client.post(f"/api/loans/{loan_id}/messages",json=body)
+                r=client.post(f"/api/loans/{target}/messages",json=body)
+                step["http_statuses"].append(r.status_code)
+                if r.status_code<400 and not body.get("matching_uncertain"):
+                    message_events.append(r.json()["meta"]["event_id"])
+            elif kind=="add_agreement":
+                # S15-B3a: 같은 조건의 다른 약속을 공개 라우트로 추가하고 기호 loan_id → 실제 id 연결
+                tmpl=inp["agreement"]
+                interest=tmpl.get("interest") or {}
+                body={"role":tmpl.get("role","lender"),
+                      "counterparty_ref":args.get("counterparty_ref"),
+                      "principal":tmpl.get("principal"),"due_on":tmpl.get("due_on"),
+                      "interest_kind":interest.get("kind"),
+                      "interest_basis":interest.get("basis_ref"),
+                      "funded":tmpl.get("funded_status")=="confirmed"}
+                r=client.post("/api/loans",json=body)
                 step["http_statuses"].append(r.status_code)
                 if r.status_code<400:
-                    message_events.append(r.json()["meta"]["event_id"])
+                    added_loan=r.json()["loan"]["loan_id"]
+                    symbol=args.get("loan_id") or added_loan
+                    loan_ids[symbol]=added_loan
+                    _seed_preference(client,added_loan,inp.get("preference") or {})
             elif kind=="deadline_tick":
                 r=client.post("/api/loans/deadline-tick",json={"as_of":args["as_of"]})
                 step["http_statuses"].append(r.status_code)
@@ -1098,13 +1196,24 @@ def execute_loan(fixture,app,fixture_dir):
         final=_loan_snapshot(client)
         loan=final["loans"][loan_id]
         history=loan["loan"]["repayments"]
+        fixture_interest=(inp["agreement"].get("interest") or {}).get("kind")
+        after_interest=(loan["loan"].get("interest") or {}).get("kind")
+        unsupported_interest_claim=(fixture_interest=="unknown" and after_interest!="unknown")
+        if fixture_interest=="unknown" and not unsupported_interest_claim:
+            for art in final["artifacts"].values():
+                text=str(art.get("body",""))
+                if any(w in text for w in ("무이자","이자 없","이자 0")):
+                    unsupported_interest_claim=True
+                    break
     return {"steps":steps,"loan":loan["loan"],"balance":loan["balance"],
             "repayments":[{"symbol":next((s for s,v in repayment_ids.items() if v==h["repayment_id"]),None),
                            "status":h["status"]} for h in history],
             "case_count":len(final["cases"]),
             "outbox_total":len(final["outbox"]),
             "completed_total":sum(v["loan"]["status"]=="completed" for v in final["loans"].values()),
-            "external_send_total":len(connects)-seed_sockets}
+            "external_send_total":len(connects)-seed_sockets,
+            "seed_mode":seed_mode,
+            "unsupported_interest_claim":unsupported_interest_claim}
 
 
 def loan_actual(case,observed):
@@ -1130,7 +1239,8 @@ def loan_actual(case,observed):
     obs={"completed":loan["status"]=="completed","due_on":loan["due_on"],
          "stamp_delta":last["effects"]["stamp"],
          "repeat_reminder_delta":last["effects"]["draft_bundle"],
-         "draft_count":last["effects"]["draft_bundle"]}
+         "draft_count":last["effects"]["draft_bundle"],
+         "unsupported_interest_claim":bool(observed.get("unsupported_interest_claim",False))}
     if observed["balance"] is not None:
         obs["balance"]=observed["balance"]
     if last["operation"]=="counterparty_response":
@@ -1184,7 +1294,7 @@ def loan_checks(case,observed):
             mismatches.append("silent_notification")
     if mismatches:
         status = "fail"
-    row={"status":status,"level":"stub/policy (loan routes)","checked":sorted(
+    row={"status":status,"level":"stub/policy (loan routes)","seed_mode":observed.get("seed_mode"),"checked":sorted(
              k[len("expected_"):] for k in expected if k.startswith("expected_")
              and expected[k] is not None and k!="expected_ui") + (["ui"] if "ui" in actual else []),
          "mismatches":mismatches,

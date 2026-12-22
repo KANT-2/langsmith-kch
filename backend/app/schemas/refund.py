@@ -40,8 +40,8 @@ class RefundFollowUp(Schema):
     """A12 후속 조치 한 단계 (재요청 → 카드사 → 소비자 상담)."""
 
     step: int = Field(ge=1)
-    kind: str  # re_request | card_installment | consumer_agency
-    code: str  # A12(공통) 또는 A13(카드 할부 항변)
+    kind: str  # 단계별 고유 ID: re_request | card_installment | card_dispute | consumer_agency
+    code: str  # 화면 묶음 코드(A12/A13). 행동 ID가 아님
     title: str
     detail: str
     action: str  # 화면 버튼 문구

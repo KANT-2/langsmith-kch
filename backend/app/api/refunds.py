@@ -649,7 +649,32 @@ def prepare_re_request(case_id: str, store: Store):
         drafts = store.drafts_of(case)
         sent = [d for d in drafts if d.status in (DraftStatus.MOCK_SENT, DraftStatus.APPROVED)]
         if not sent:
-            return _conflict("no_sent_draft", "먼저 보낸 요청서가 있어야 다시 준비할 수 있어요")
+            # 첫 요청서가 아직 승인 전(pending_approval)인지, 아예 없는지 구분해 다음 행동을 문다.
+            # 둘 다 정책상 409 no_sent_draft로 막는다(보낸 요청서 없이 다시 요청서 없음).
+            first_pending = next(
+                (d for d in drafts if d.status is DraftStatus.PENDING_APPROVAL), None
+            )
+            if first_pending is not None:
+                return _conflict(
+                    "no_sent_draft",
+                    "아직 보낸 요청서가 없어요. 지금 준비된 요청서를 먼저 확인하고 보내 주세요",
+                    pending_draft_id=first_pending.draft_id,
+                    next_action={
+                        "type": "approve_draft",
+                        "label": "요청서 확인하고 보내기",
+                        "draft_id": first_pending.draft_id,
+                        "href": f"/cases/{case_id}",
+                    },
+                )
+            return _conflict(
+                "no_sent_draft",
+                "보낸 요청서가 없어요. 먼저 요청서를 준비해 보내 주세요",
+                next_action={
+                    "type": "prepare_draft",
+                    "label": "사건에서 요청서 준비하기",
+                    "href": f"/cases/{case_id}",
+                },
+            )
         sent_ids = {d.draft_id for d in sent}
         pending = [
             d

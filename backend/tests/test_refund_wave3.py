@@ -566,6 +566,54 @@ def test_re_request_requires_sent_draft_and_appends_date_when_body_has_none(clie
     assert client.post("/api/cases/nope/re-request").status_code == 404
 
 
+def test_re_request_before_first_approval_guides_to_pending_draft(client):
+    """첫 요청서가 승인 전이면 409 no_sent_draft + 다음 행동(승인·발송) 안내가 명확해야 한다."""
+    case = notice(client)["case"]
+    all_drafts = client.get(f"/api/cases/{case['case_id']}/drafts").json()
+    pending_first = next(d for d in all_drafts if d["status"] == "pending_approval")
+    before_drafts = all_drafts
+    before_outbox = client.get("/api/outbox").json()
+    r = client.post(f"/api/cases/{case['case_id']}/re-request")
+    assert r.status_code == 409, r.text
+    body = r.json()
+    assert body["error"] == "no_sent_draft"
+    assert "먼저" in body["detail"] and "보내" in body["detail"]
+    assert body["pending_draft_id"] == pending_first["draft_id"]
+    assert body["next_action"] == {
+        "type": "approve_draft",
+        "label": "요청서 확인하고 보내기",
+        "draft_id": pending_first["draft_id"],
+        "href": f"/cases/{case['case_id']}",
+    }
+    # 막힌 요청은 아무것도 바꾸지 않는다
+    assert client.get(f"/api/cases/{case['case_id']}/drafts").json() == before_drafts
+    assert client.get("/api/outbox").json() == before_outbox
+    # 화면이 가리킨 초안을 승인해 보내면 그 뒤에는 다시 요청서 준비가 된다
+    ok = client.post(f"/api/drafts/{pending_first['draft_id']}/approve")
+    assert ok.status_code == 200, ok.text
+    out = client.post(f"/api/cases/{case['case_id']}/re-request")
+    assert out.status_code == 201, out.text
+    assert out.json()["supersedes_draft_id"] == pending_first["draft_id"]
+
+
+def test_re_request_without_any_pending_or_sent_draft_guides_to_prepare(client):
+    case = notice(client)["case"]
+    for d in client.get(f"/api/cases/{case['case_id']}/drafts").json():
+        if d["status"] == "pending_approval":
+            assert client.post(f"/api/drafts/{d['draft_id']}/reject").status_code == 200
+    r = client.post(f"/api/cases/{case['case_id']}/re-request")
+    assert r.status_code == 409, r.text
+    body = r.json()
+    assert body["error"] == "no_sent_draft"
+    assert "먼저" in body["detail"] and "준비" in body["detail"]
+    assert "pending_draft_id" not in body
+    assert body["next_action"] == {
+        "type": "prepare_draft",
+        "label": "사건에서 요청서 준비하기",
+        "href": f"/cases/{case['case_id']}",
+    }
+
+
 def test_shift_body_date_handles_iso_dotted_korean_and_month_day():
     from app.api.refunds import shift_body_date
 
