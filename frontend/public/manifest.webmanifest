@@ -1,0 +1,14 @@
+{
+  "name": "떼돈",
+  "short_name": "떼돈",
+  "description": "미리 낸 이용권, 남은 권리까지 챙겨요.",
+  "lang": "ko",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#F7F5EF",
+  "theme_color": "#1F4D3A",
+  "icons": [
+    { "src": "/characters/E10.webp", "sizes": "256x256", "type": "image/webp" }
+  ]
+}
