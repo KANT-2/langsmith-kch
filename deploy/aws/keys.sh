@@ -1,0 +1,23 @@
+#!/usr/bin/env bash
+# 키를 직접 입력해 /opt/ttedon/.env 에 저장하고 백엔드를 켠다. 입력값은 화면에 보이지 않는다.
+set -euo pipefail
+F="${ENV_FILE:-/opt/ttedon/.env}"
+[ "$(id -u)" = 0 ] || { echo "sudo ttedon-keys 로 실행하세요."; exit 1; }
+[ -n "${SKIP_READY:-}" ] || [ -f /opt/ttedon/ready ] || { echo "아직 준비 중입니다. 몇 분 뒤에 다시 실행하세요."; exit 1; }
+umask 077
+ask() {
+  local v
+  read -rsp "$2 (그대로 두려면 Enter): " v; echo
+  v="${v//[$'\r\n\t ']/}"; v="${v#"$1="}"
+  [ -n "$v" ] || return 0
+  { grep -v "^$1=" "$F" || true; printf '%s=%s\n' "$1" "$v"; } > "$F.new"
+  mv "$F.new" "$F"; echo "  저장했습니다 (${#v}자)"
+}
+ask OPENAI_API_KEY "OpenAI 키"
+ask GOOGLE_OAUTH_CLIENT_ID "Google 클라이언트 ID"
+ask GOOGLE_OAUTH_CLIENT_SECRET "Google 클라이언트 비밀번호"
+for k in GOOGLE_OAUTH_CLIENT_ID GOOGLE_OAUTH_CLIENT_SECRET; do
+  grep -q "^$k=." "$F" || { echo "$k 가 없어서 켜지 않았습니다."; exit 1; }
+done
+[ -n "${NO_START:-}" ] || ttedon up -d
+echo "켰습니다."
