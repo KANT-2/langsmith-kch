@@ -34,7 +34,7 @@ export function NoticeForm({ correctsNoticeId, passId }: { correctsNoticeId?: st
       <div className="product-section"><TextArea label={correctsNoticeId ? "정정 공지 원문" : "받은 공지 원문"} placeholder="센터에서 받은 공지를 그대로 붙여 넣어 주세요." value={body} onChange={(e) => setBody(e.target.value)} disabled={pending} maxLength={10000} /></div>
       <Dropdown label="어디서 받은 공지인가요?" value={source} disabled={pending} onChange={(v) => setSource(v as NoticeSourceChoice | "")}
         options={[{ value: "", label: "출처를 선택해 주세요" }, ...NOTICE_SOURCE_OPTIONS.map((o) => ({ value: o.value, label: o.label, description: o.description }))]} />
-      <p className="notice-hint" style={{ margin: "8px 4px 0", textAlign: "left" }}>직접 입력한 공지는 공식 안내를 선택해도 출처 확인이 필요할 수 있어요. 잘 모르겠다면 ‘잘 모르겠어요’를 골라 주세요.</p>
+      <p className="notice-hint" style={{ margin: "8px 4px 0", textAlign: "left" }}>잘 모르겠다면 ‘잘 모르겠어요’를 골라 주세요. 출처를 확인하지 못하면 할 일로 바로 넘기지 않아요.</p>
       {/* 두 버튼이 붙어 보이지 않게 세로로 나누고, 연습용 버튼도 버튼 모양(테두리)으로 보여요. */}
       <div className="notice-actions">
         {!correctsNoticeId && <Button variant="outline" size="sm" disabled={pending || !!body} onClick={() => setBody("A필라테스 연남점은 12월 15일부로 운영을 종료합니다.")}>연습용 공지 채우기</Button>}

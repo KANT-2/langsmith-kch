@@ -32,7 +32,7 @@ export function PassOptions({ p, left }: { p: Pass; left: number }) {
       setMsg(`‘${o.label}’로 기억했어요. 기억하는 것에서 지울 수 있어요.`);
     } catch (e) { setFail(errorMessage(e)); } finally { setBusy(false); }
   }
-  return <Fold title={`남은 ${left}회, 어떻게 할까요?`} sub="계속 이용 · 휴회 · 연장 · 환불 비교">
+  return <Fold id="options" title={`남은 ${left}회, 어떻게 할까요?`} sub="계속 이용 · 휴회 · 연장 · 환불 비교">
     <div role="radiogroup" aria-label="남은 횟수 선택지">{rows.map((o) => <label key={o.key} className="rowlink" style={{ cursor: "pointer" }}>
       <input type="radio" name="pass-option" checked={pick === o.key} disabled={busy} onChange={() => setPick(o.key)} style={{ width: 20, height: 20 }} />
       <span className="t"><b>{o.label}</b><span style={o.missing ? { color: "var(--amber-ink)" } : undefined}>{o.basis}</span></span></label>)}</div>

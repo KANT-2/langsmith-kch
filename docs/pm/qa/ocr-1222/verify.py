@@ -240,13 +240,13 @@ def run_flow(browser, pdf_path: pathlib.Path, png_path: pathlib.Path, width: int
     # 4) 사용자 수정 → 저장 (수정 이력)
     page.fill("#pf-price", "950000")
     page.screenshot(path=str(OUT / f"{width}_04_edit_field.png"), full_page=True)
-    page.get_by_role("button", name="확인했어요, 저장하고 AI 관리 시작").click()
+    page.get_by_role("button", name="확인했어요, 저장하기").click()
     page.get_by_text("AI 관리가 시작됐어요").first.wait_for()
-    res["checks"]["registration_done_ai_manage_start"] = "AI 관리 시작" in page.locator("body").inner_text()
+    res["checks"]["registration_done_ai_manage_start"] = "AI 관리가 시작됐어요" in page.locator("body").inner_text()
     page.screenshot(path=str(OUT / f"{width}_05_registered.png"), full_page=True)
 
     # 5) 이용권 상세: AI 관리 현황 · OCR 기록 · 수정 이력 · 조항/쪽
-    page.get_by_role("link", name="등록한 이용권 보기 (AI 관리 현황)").click()
+    page.get_by_role("link", name="등록한 이용권 보기").click()
     page.wait_for_url("**/passes/**")
     page.get_by_text("이용 중").first.wait_for()
     page.get_by_text("계약서 읽기 기록").first.wait_for()
