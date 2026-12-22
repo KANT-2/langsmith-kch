@@ -264,6 +264,8 @@ def _make_local(settings: Any) -> STTProvider & TTSProvider:
     return LocalVoiceProvider(
         stt_model=getattr(settings, "voice_local_stt_model", "small"),
         device=getattr(settings, "voice_local_device", "cpu"),
+        openvoice_enabled=getattr(settings, "openvoice_enabled", "auto"),
+        profile_default=getattr(settings, "voice_profile_default", "calm"),
     )
 
 
@@ -274,12 +276,43 @@ def _local_available() -> bool:
     return all(LocalVoiceProvider.available().values())
 
 
+def _voice_server_configured(settings: Any) -> bool:
+    return bool(str(getattr(settings, "voice_server_url", "") or "").strip())
+
+
+def _make_remote(settings: Any, *, chain: bool):
+    """독립 음성 서버 Provider. ``chain=True``면 remote → local(설치됨) → stub.
+
+    유료 OpenAI Provider는 절대 체인에 넣지 않는다.
+    """
+    from .remote_provider import FallbackChainProvider, RemoteVoiceProvider
+
+    primary = RemoteVoiceProvider(
+        str(getattr(settings, "voice_server_url", "") or "").strip(),
+        token=str(getattr(settings, "voice_server_token", "") or ""),
+        timeout_s=float(getattr(settings, "voice_server_timeout_s", 60.0)),
+        profile_default=str(getattr(settings, "voice_profile_default", "calm") or "calm"),
+        openvoice_enabled=str(getattr(settings, "openvoice_enabled", "auto") or "auto"),
+    )
+    if not chain:
+        return primary
+    providers: list[tuple[str, Any]] = [("remote", primary)]
+    if _local_available():
+        providers.append(("local", _make_local(settings)))
+    providers.append(("stub", StubVoiceProvider()))
+    return FallbackChainProvider(providers)
+
+
 def make_voice_provider(settings: Any) -> STTProvider & TTSProvider:
     """VOICE_PROVIDER 정책(무료 기본 → 유료 → stub).
 
-    - ``auto``(기본): 로컬 오픈소스(faster-whisper+MeloTTS가 둘 다 설치됨) → OpenAI 키 있음 → stub.
+    - ``auto``(기본): **VOICE_SERVER_URL이 있으면 remote → local(설치됨) → stub**
+      (독립 음성 서버 우선, 유료 OpenAI 자동 전환 없음).
+      URL이 없으면 예전처럼 로컬 오픈소스(faster-whisper+MeloTTS가 둘 다 설치됨) → OpenAI 키 → stub.
       학교(학원) 키처럼 음성 모델이 404인 키여도, 로컬 패키지가 있으면 무료 로컬을 먼저 쓴다.
     - ``local``: 오픈소스 로컬만(패키지가 없으면 503 voice_local_unavailable → 화면은 브라우저 음성)
+    - ``remote``: 독립 음성 서버만(URL이 없으면 stub; 운영에서는 503 voice_not_configured).
+      실패하면 VoiceProviderError → 502 → 화면은 브라우저 TTS → 글.
     - ``openai``: OpenAI 오디오 API(키가 없으면 stub; 운영에서는 503 voice_not_configured)
     - ``stub``: 로컬·테스트용
     """
@@ -288,6 +321,12 @@ def make_voice_provider(settings: Any) -> STTProvider & TTSProvider:
         return _make_local(settings)
     if choice == "stub":
         return StubVoiceProvider()
+    if choice == "remote":
+        if not _voice_server_configured(settings):
+            return StubVoiceProvider()
+        return _make_remote(settings, chain=False)
+    if choice == "auto" and _voice_server_configured(settings):
+        return _make_remote(settings, chain=True)
     if choice == "auto" and _local_available():
         return _make_local(settings)
     key = getattr(settings, "openai_api_key", "") or ""

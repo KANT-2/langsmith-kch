@@ -16,14 +16,20 @@ from typing import Any
 
 from .adapters import SileroVadAdapter, adapter_catalog
 from .errors import error_contract
+from .profiles import catalog as voice_profile_catalog
 from .vad import VadConfig, gate_mode, silero_enabled
 
 FALLBACK_ORDER = ("server", "browser", "text")
+# 소리 복구 순서(서버 쪽): OpenVoice V2 실패 → MeloTTS 원본 → (서버 실패 시) 브라우저 TTS → 글
+AUDIO_RECOVERY_CHAIN = ("openvoice_v2", "melotts", "browser_tts", "text")
 
 
 def _provider_state(provider: Any, settings: Any) -> dict[str, Any]:
     name = getattr(provider, "name", "stub")
-    info: dict[str, Any] = {"name": name, "server_audio": name in ("openai", "local")}
+    info: dict[str, Any] = {
+        "name": name,
+        "server_audio": name in ("openai", "local", "remote"),
+    }
     if name == "local":
         ready = provider.available()
         info["available"] = all(ready.values())
@@ -31,6 +37,25 @@ def _provider_state(provider: Any, settings: Any) -> dict[str, Any]:
         info["adapters"] = (
             provider.adapters() if hasattr(provider, "adapters") else adapter_catalog()
         )
+    elif name == "remote":
+        configured_fn = getattr(provider, "configured", None)
+        configured = bool(configured_fn()) if callable(configured_fn) else True
+        chain = list(getattr(provider, "chain", ["remote"]))
+        info["available"] = configured
+        info["missing"] = [] if configured else ["VOICE_SERVER_URL 없음"]
+        info["chain"] = chain
+        info["fallback_note"] = " → ".join(chain) + " (유료 OpenAI 음성 API로 자동 전환하지 않음)"
+        info["timeout_s"] = getattr(provider, "timeout_s", None)
+        info["profile_default"] = getattr(provider, "profile_default", None)
+        info["openvoice_enabled"] = getattr(provider, "openvoice_enabled", None)
+        info["endpoints"] = [
+            "POST /v1/transcribe",
+            "POST /v1/synthesize",
+            "POST /v1/synthesize/stream",
+            "POST /v1/voices/reference",
+            "GET /health/ready",
+        ]
+        info["browser_knows_server_url"] = False
     elif name == "openai":
         info["available"] = True
         info["missing"] = []
@@ -52,6 +77,13 @@ def voice_capabilities(provider: Any, settings: Any) -> dict[str, Any]:
         "provider": state,
         "fallback_plan": plan,
         "fallback_order": list(FALLBACK_ORDER),
+        "audio_recovery_chain": list(AUDIO_RECOVERY_CHAIN),
+        "voice_profiles": voice_profile_catalog(),
+        "voice_profile_default": str(getattr(settings, "voice_profile_default", "calm") or "calm"),
+        "openvoice": {
+            "enabled": str(getattr(settings, "openvoice_enabled", "auto") or "auto"),
+            "note": "실패·타임아웃 시 MeloTTS 원본으로 자동 폴백(유료 OpenAI 자동 전환 없음)",
+        },
         "browser_fallback": {
             "stt": "Web Speech SpeechRecognition (브라우저 업체 서버를 거칠 수 있음)",
             "tts": "speechSynthesis (OS 한국어 목소리)",

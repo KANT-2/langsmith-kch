@@ -201,6 +201,7 @@ class VoiceConversionAdapter(ABC):
         reference_voice: bytes | None,
         consent_record: dict[str, Any] | None = None,
         out_format: str = "wav",
+        tau: float = 0.3,
     ) -> bytes: ...
 
 
@@ -310,24 +311,31 @@ class MeloTTSAdapter(TTSAdapter):
         return self._tts, self._speaker
 
     def synthesize(
-        self, text: str, *, voice: str | None = None, instructions: str | None = None
+        self,
+        text: str,
+        *,
+        voice: str | None = None,
+        instructions: str | None = None,
+        speed: float | None = None,
     ) -> SpeechResult:
         if not self.is_installed():
             raise VoiceProviderError("tts_unavailable", "melo not installed")
         # 말하기 방식(style)은 OpenAI는 instructions로, 로컬 TTS는 속도로 반영한다.
         # 호출자는 voice=목소리 ID, instructions=preferences.STYLES 문장을 넘긴다
-        # (voice에는 style 키가 아니다).
+        # (voice에는 style 키가 아니다). 프리셋(profiles.py)을 직접 준 경우 speed로 덮어쓴다.
         style = voice if voice in LOCAL_SPEEDS else None
         if style is None and instructions:
             from .preferences import STYLES
 
             style = next((k for k, text in STYLES.items() if text == instructions), None)
-        speed = LOCAL_SPEEDS.get(style or "", self.speed)
+        resolved_speed = (
+            float(speed) if speed is not None else LOCAL_SPEEDS.get(style or "", self.speed)
+        )
         fd, path = tempfile.mkstemp(suffix=".wav")
         os.close(fd)
         try:
             model, speaker = self._melo()
-            model.tts_to_file((text or "")[:1000], speaker, path, speed=speed)
+            model.tts_to_file((text or "")[:1000], speaker, path, speed=resolved_speed)
             with open(path, "rb") as f:
                 audio = f.read()
         except Exception as e:
@@ -360,7 +368,9 @@ class OpenVoiceAdapter(VoiceConversionAdapter):
         reference_voice: bytes | None,
         consent_record: dict[str, Any] | None = None,
         out_format: str = "wav",
+        tau: float = 0.3,
     ) -> bytes:
+        """합성음의 톤을 기준 음성(동의 기록 있음)으로 바꾼다. ``tau``는 톤 강도(기본 0.3)."""
         if not self.is_installed():
             raise VoiceProviderError("tts_adapter_unavailable", "openvoice not installed")
         ckpt = (os.environ.get("VOICE_OPENVOICE_CHECKPOINTS") or "").strip()
@@ -399,12 +409,16 @@ class OpenVoiceAdapter(VoiceConversionAdapter):
                 source_se = torch.load(
                     f"{ckpt}/ses/ko.pth", map_location="cpu" if self.device == "cpu" else None
                 )
-                converter.convert(
-                    audio_src_path=src_path,
-                    src_se=source_se,
-                    tgt_se=target_se,
-                    output_path=out_path,
-                )
+                kwargs: dict[str, Any] = {
+                    "audio_src_path": src_path,
+                    "src_se": source_se,
+                    "tgt_se": target_se,
+                    "output_path": out_path,
+                }
+                # 기본값(0.3)은 넘기지 않아 기존 호출·가짜 변환기와도 호환한다
+                if abs(float(tau) - 0.3) > 1e-9:
+                    kwargs["tau"] = float(tau)
+                converter.convert(**kwargs)
                 data = pathlib.Path(out_path).read_bytes()
             except Exception as e:  # noqa: BLE001 — 모델·파일 오류는 모두 변환 실패
                 raise VoiceProviderError("tts_failed", type(e).__name__) from e
