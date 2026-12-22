@@ -1,5 +1,39 @@
 # Postgres 전환 범위와 공수 (B)
 
+## 0. 현재 상태 (12/22 갱신 · 기준 #92 `release/v15-final-candidate` `80b0f38`)
+
+아래 1~7절은 12/17에 쓴 **계획** 기록이다. 그 뒤 실제로 구현된 것은 이 절이 기준이다.
+
+**구현됨**
+- `DATABASE_URL`이 있으면 `PgStore`(`backend/app/approval/pg_store.py`) + `PgSessionRegistry`(`backend/app/session.py`),
+  없으면 예전처럼 메모리(`InMemoryStore`·`SessionRegistry`). 테스트·키 없는 시연은 메모리 그대로다
+- 표 17개(시작할 때 `CREATE TABLE IF NOT EXISTS`, 스키마 생성은 advisory lock으로 한 번만):
+  `sessions`·`passes`·`notices`·`notice_dedup`·`pass_state`·`cases`·`drafts`·`outbox`·`records`·`runs`·`docs`·`workers`
+  ·`users`·`oauth_accounts`·`session_logins` + 인덱스. 모든 세션 표는 `session_id`(세션 삭제 시 CASCADE)
+- 계획의 P1(선호·차용)은 별도 표 대신 `docs(session_id, kind, doc_id)` jsonb 한 표로 들어갔다:
+  Personal 프로필·선호(`personal_profile`·`pass_pref`·`profile`), 차용·상환·차용 산출물, 환불 확인(`refund_check`),
+  알림·이벤트 장부(`notification`·`events`), 음성·대화 사용량(`voice_usage`·`agent_chat_usage`), 확인 카드 등
+- 보장 (계획 3절 그대로 구현)
+  - 같은 공지 재처리 방지: `notice_dedup` UNIQUE(session_id, pass_id, notice_hash)
+  - 동시 승인 1건: 구간 안에서 요청서 `SELECT … FOR UPDATE` + `outbox` UNIQUE(session_id, draft_id)
+  - `with store.lock:` = 한 트랜잭션. 같은 프로세스는 RLock, 프로세스 사이는 세션별 `pg_advisory_xact_lock`.
+    구간 안 예외는 전부 되돌리고, 의도한 결과를 알리는 예외(`KeepWrites`, 예: 승인 직전 stale 409)만 남긴다
+  - 서버 재시작: 처리 중 작업에 워커 ID를 적고 `workers` 하트비트(10초)로 살아 있음을 남긴다.
+    45초 넘게 끊긴 워커의 작업만 error로 정리하고, 무중단 배포로 겹친 살아 있는 워커 작업은 건드리지 않는다
+  - 스케줄러 tick: 프로세스 lock + PG advisory lock(`kch-scheduler-tick`)으로 여러 인스턴스에서도 한 번만
+  - 로그인: 게스트 세션을 계정 기준 세션으로 합친다(`merge_sessions`)
+- 시험: `TEST_DATABASE_URL`이 있을 때만 도는 `test_pg_store`(12)·`test_pg_loans`(6)·`test_pg_refund`(3)
+  ·`test_pg_voice_budget`(2) + 세션·인증·저장소 인터페이스 시험의 PG 변형. CI는 `postgres:16` 서비스 컨테이너로 매번 돈다
+
+**아직 아님 / 확인 필요**
+- 배포 환경에서 실제 Postgres 연결·재시작 후 데이터 유지는 아직 확인 안 됨(관리형 Postgres 미생성, Render 미연결 12/22).
+  `render.yaml`에는 `DATABASE_URL`이 `sync: false`로만 있다 — 대시보드에서 넣는다
+- 마이그레이션 도구 없음: 표 추가는 `IF NOT EXISTS`로만 한다. 기존 표의 열 변경이 생기면 수동 SQL이 필요하다
+- 서비스 전체 하루 AI 사용 한도(`SERVICE_DAILY_*`)는 인스턴스 메모리 카운터라 여러 대로 늘리면 Postgres로 옮겨야 한다
+- LangGraph 체크포인트(P2)는 아직 Postgres에 두지 않는다
+
+---
+
 작성 12/17 · 기준 main `6676459` (+ #25 그래프 브랜치)
 목적: 12/18 P0 통합 게이트 전에 "무엇을 DB로 옮길지, 내일까지 어디까지 되는지"를 정해 두기.
 
