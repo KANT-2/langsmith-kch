@@ -200,7 +200,7 @@ export function CaseScreen({ id }: { id: string }) {
   if (view === "drafts") return <ProductShell current="/cases" back={`/cases/${encodeURIComponent(id)}`} title="요청서 검토"><div className="td-case">
     <Lead title={waiting ? `요청서 ${waiting}건을 봐 주세요.` : dead ? "이 요청서는 이제 쓸 수 없어요." : sent && !latestCase ? "이제 복사해서 직접 내면 돼요." : "검토할 요청서가 없어요."}>{MOCK_SEND_NOTICE}</Lead>
     {!dead && feedback}{corrected}
-    {drafts.map((draft) => { const open = isPending(draft); return <article className="ev" style={{ paddingBottom: 24 }} key={draft.draft_id} aria-label={draft.title}>
+    {drafts.map((draft) => { const open = isPending(draft); return <article className="letter-card" key={draft.draft_id} aria-label={draft.title}>
       <div className="row between"><span className="who">{ROUTE_LABEL[draft.route]}에 보낼 요청서</span><Chip tone={draft.status === "mock_sent" ? "forest" : open ? "amber" : ""}>{DRAFT_LABEL[draft.status ?? "pending_approval"]}</Chip></div>
       <h2 className="h-lg mt-8">{draft.title}</h2>
       {editing === draft.draft_id ? <div className="sj">

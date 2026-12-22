@@ -133,6 +133,11 @@ try {
     await shot(main, "loan-new-active", `/loans/${id}`);
     await call("POST", `/api/loans/${id}/repayments`, { amount: 300000, on: day(-12), evidence_ref: "계좌 입금 알림" });
     await shot(main, "loan-partial", `/loans/${id}`); await shot(main, "passes", "/passes");
+    await call("POST", "/api/loans", { counterparty_ref: "동생", principal: 50000, due_on: "2026-12-25", interest_kind: "unknown", funded: true });
+    await shot(main, "calendar-busy", "/refunds"); await shot(main, "calendar-day", "/refunds", { full: false, act: async (p) => { await p.getByRole("button", { name: /25일.*일정/ }).first().click(); await p.getByRole("dialog").waitFor(); await p.waitForTimeout(300); } });
+    await shot(main, "select-open", "/notices/new", { full: false, act: async (p) => { await p.locator(".sj-dd > button").first().click(); } });
+    await shot(main, "date-open", "/loans/new", { full: false, act: async (p) => { await p.locator("#due").click(); await p.waitForTimeout(600); } });
+    await shot(main, "time-open", "/settings#notify", { full: false, act: async (p) => { await p.getByRole("button", { name: /^시작/ }).click(); } });
     const late = await call("POST", "/api/loans", { counterparty_ref: "동료 C", principal: 200000, due_on: day(-4), interest_kind: "none_explicit", interest_basis: "메신저", funded: true });
     await shot(main, "loan-overdue", `/loans/${late.loan.loan_id}`);
     const paid = await call("POST", `/api/loans/${id}/repayments`, { amount: 700000, on: day(0), evidence_ref: "계좌 입금 알림 2" });

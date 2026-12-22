@@ -13,6 +13,7 @@ import { Sheet } from "@/components/ui";
 import { RowLink, State, TodayAction } from "@/components/td/flow";
 import { Face, SCENE } from "@/components/td/ui";
 import { TdIcon } from "@/components/td/icon";
+import { CrayonLine } from "@/components/td/crayon";
 import { api, errorMessage, getCase, request, v15, wave, type Goal, type LoanView, type RefundCheck, type WeeklyBriefing } from "@/lib/api";
 import { formatDate } from "@/lib/copy";
 import { goalStatus } from "@/lib/goal";
@@ -93,7 +94,7 @@ export default function Home() {
       <button type="button" className="btn xs ghost" onClick={() => window.location.reload()}>다시 불러오기</button></div>}
 
     {first ? <>
-      <h2 className="h-xl">{items.length === 1 ? <>{call}오늘은<br />이것만 봐 주세요.</> : <>{call}오늘 챙길 일이<br /><span className="hl-coral">{items.length}개</span> 있어요.</>}</h2>
+      <h2 className="h-xl">{items.length === 1 ? <>{call}오늘은<br />이것만 봐 주세요.</> : <>{call}오늘 챙길 일이<br /><span className="cr">{items.length}개<CrayonLine tone="red" /></span> 있어요.</>}</h2>
       <TodayAction tone={first.tone} chip={first.chip} title={first.title} reason={first.reason} face={first.face}>
         <Link className="btn pri" href={first.href}>{first.action}</Link>
       </TodayAction>
@@ -102,7 +103,7 @@ export default function Home() {
         {more && rest.map(x => <RowLink key={x.key} href={x.href} chip={x.chip} tone={x.tone} title={x.title} end={x.meta} />)}
       </section>}
     </> : <div className="calm">
-      <div><h2 className="h-xl">{data.partial ? "일부 약속을 확인하지 못했어요." : empty ? <>{call}아직<br />챙길 약속이 없어요.</> : <>{call}오늘은<br />별일 없어요.</>}</h2>
+      <div><h2 className="h-xl">{data.partial ? "일부 약속을 확인하지 못했어요." : empty ? <>{call}아직<br />챙길 약속이 없어요.</> : <>{call}오늘은<br /><span className="cr">별일 없어요.<CrayonLine /></span></>}</h2>
         <p className="p dim">{data.partial ? "빠진 일정이 있을 수 있어요. 다시 불러와 주세요." : empty ? "이용권이나 빌려준 돈을 하나만 알려 주세요." : "돈 걱정은 잠시 떼어 두세요. 새 소식이 오면 먼저 말할게요."}</p></div>
       <Face k={data.partial ? SCENE.check : empty ? SCENE.empty : SCENE.calm} />
     </div>}

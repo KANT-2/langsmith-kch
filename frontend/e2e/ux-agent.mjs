@@ -109,6 +109,18 @@ await scene("문서 읽기 모션 줄이기", async ({ page, open, press, ok }) 
   await open("/register/upload"); await read(page, press); await page.waitForTimeout(1800); ok("저절로 움직이지 않음", await page.locator(".dr-stage").getAttribute("data-zoom") === "off");
   await press("하나씩 보기"); ok("누르면 바로 이동", await page.locator(".dr-paper").evaluate((p) => new DOMMatrix(getComputedStyle(p).transform).a) === 1.25);
 }, { motion: "reduce" });
+await scene("환불 달력", async ({ page, call, open, press, ok }) => {
+  const now = (await page.evaluate(() => new Date().toLocaleDateString("sv-SE", { timeZone: "Asia/Seoul" }))), d = `${now.slice(0, 8)}25`;
+  for (const [who, n] of [["친구 B", 700000], ["동료 C", 200000], ["동생", 50000]]) await call("POST", "/api/loans", { counterparty_ref: who, principal: n, due_on: d, interest_kind: "unknown", funded: true });
+  await open("/refunds");
+  ok("오늘에 크레용 동그라미 하나", await page.locator('[aria-label="달력"] .crayon.circle').count() === 1);
+  const cell = page.getByRole("button", { name: new RegExp(`${Number(d.slice(8))}일.*일정 \\d+개`) }).first(), n = Number((await cell.getAttribute("aria-label")).match(/일정 (\d+)개/)[1]);
+  ok("한 날에 3개 이상", n >= 3, n); ok("이름은 2개, 나머지는 더 보기", (await cell.innerText()).includes(`+${n - 2} 더 보기`), await cell.innerText());
+  await cell.click(); const sheet = page.getByRole("dialog"); await sheet.waitFor(); ok("누르면 그날 일정이 모두 보임", await sheet.locator("a").count() === n, await sheet.locator("a").count());
+  await page.screenshot({ path: `${OUT}/calendar-sheet.png` });
+  await page.keyboard.press("Escape"); await press("빌린 돈·빌려준 돈"); ok("종류로 걸러 보기", (await cell.getAttribute("aria-label")).includes("일정 3개"));
+  await press("다음 달"); await press("오늘로"); ok("오늘로 돌아오기", await page.locator('[aria-label="달력"] .crayon.circle').count() === 1);
+});
 for (const width of [768, 1440]) await scene(`넓은 화면 ${width}`, async ({ page, open, press, ok }) => {
   for (const p of ["/", "/passes", "/register/upload", "/me", "/settings"]) { await open(p);
     const r = await page.evaluate(() => [...document.querySelectorAll(".td-col, .tabbar, .ctabar, .composer")].map((e) => { const b = e.getBoundingClientRect(); return [Math.round(b.width), Math.round(b.left + b.width / 2 - document.documentElement.clientWidth / 2)]; }));

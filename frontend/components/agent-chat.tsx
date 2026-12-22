@@ -10,7 +10,7 @@ import Link from "next/link";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ProductShell } from "@/components/product-shell";
 import { TdIcon } from "@/components/td/icon";
-import { Chip, Face, Guard } from "@/components/td/ui";
+import { Chip, Face, Guard, SCENE } from "@/components/td/ui";
 import { errorMessage, wave, type VoiceBriefing } from "@/lib/api";
 import { clearChat, loadChat, saveChat, type ChatTurn } from "@/lib/chat-log";
 import { MAX_RECORD_S, SPEECH_NOTE, TRANSCRIPT_NOTE, clock, formatFromMime, micErrorMessage, pickRecordingFormat, recordingBlocker,
@@ -23,7 +23,8 @@ import { friendlyDates } from "@/lib/copy";
 
 type Turn = ChatTurn;
 type Rec = "idle" | "asking" | "recording" | "transcribing";
-const SUGGEST = ["오늘 뭐 챙기면 돼?", "이용권 만료일 알려 줘", "빌려준 돈 언제 받기로 했지?", "이번 주 브리핑 해 줘"];
+// 서버가 실제로 답하는 질문만 권해요.
+const SUGGEST = ["새 알림 있어?", "빌려준 돈은?"];
 
 type Props = { current: string; title?: string; intro: ReactNode; passId?: string; about?: string; first?: string; suggest?: string[] };
 export function AgentChat({ current, title, intro, passId, about, first, suggest = SUGGEST }: Props) {
@@ -254,7 +255,8 @@ export function AgentChat({ current, title, intro, passId, about, first, suggest
         <span style={{ flex: 1, fontSize: 15.5, fontWeight: 700, color: "var(--red)" }}>● 녹음 중 {clock(elapsed)}</span>
         <button type="button" className="ib" aria-label="녹음 취소" onClick={() => stopRec(true)}><TdIcon name="x" /></button>
         <button type="button" className="send" aria-label="다 말했어요" onClick={() => stopRec()}><TdIcon name="check" /></button>
-      </div> : <form className="box" onSubmit={(e) => { e.preventDefault(); ask(text, fromVoice); }}>
+      </div> : <form className="box say" onSubmit={(e) => { e.preventDefault(); ask(text, fromVoice); }}>
+        <span className="pal" aria-hidden="true"><Face k={busy ? SCENE.think : SCENE.speak} /></span>
         <input ref={inputRef} placeholder="떼돈에게 편하게 말해 주세요" maxLength={2000} value={text} disabled={busy || rec !== "idle"} aria-label="메시지"
           onChange={(e) => { setText(e.target.value); if (!e.target.value) setFromVoice(false); }} />
         <button type="button" className="ib" aria-label="음성으로 말하기" disabled={busy || rec !== "idle" || talk} onClick={startRec}

@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useEffect, useState, type ReactNode, useSyncExternalStore } from "react";
 import { MenuSheet } from "@/components/menu-sheet";
 import { BackLink, useTrail } from "@/components/td/back-link";
+import { CrayonDefs, CrayonLine } from "@/components/td/crayon";
 import { TdIcon } from "@/components/td/icon";
 import { Face, SCENE } from "@/components/td/ui";
 import { v15 } from "@/lib/api";
@@ -24,6 +25,17 @@ const tabOf = (p: string) => /^\/(passes|loans|register|notices)/.test(p) ? "/pa
 /** 인터넷이 끊기면 바로 알려요. 적던 내용은 화면에 그대로 있어요. */
 const watchNet = (f: () => void) => { window.addEventListener("online", f); window.addEventListener("offline", f); return () => { window.removeEventListener("online", f); window.removeEventListener("offline", f); }; };
 
+/** 손가락·마우스로 누르는 동안에는 초점 테두리를 숨기고, 키보드를 쓰면 바로 다시 보여요 (styles/agent.css). */
+function useInputMode() {
+  useEffect(() => {
+    const root = document.documentElement;
+    const point = () => { root.dataset.input = "pointer"; };
+    const key = (e: KeyboardEvent) => { if (["Tab", "ArrowDown", "ArrowUp", "ArrowLeft", "ArrowRight", "Home", "End"].includes(e.key)) delete root.dataset.input; };
+    window.addEventListener("pointerdown", point, true); window.addEventListener("keydown", key, true);
+    return () => { window.removeEventListener("pointerdown", point, true); window.removeEventListener("keydown", key, true); };
+  }, []);
+}
+
 type Props = {
   current: string;
   children: ReactNode;
@@ -42,6 +54,7 @@ export function ProductShell({ current, children, title, back, cta, action }: Pr
   const [expired, setExpired] = useState(false);
   const [menu, setMenu] = useState(false);
   const [unread, setUnread] = useState(0);
+  useInputMode();
   const online = useSyncExternalStore(watchNet, () => navigator.onLine, () => true);
   useEffect(() => {
     const end = () => { setMenu(false); setExpired(true); };
@@ -52,6 +65,7 @@ export function ProductShell({ current, children, title, back, cta, action }: Pr
   }, []);
   const tab = !back;
   return <div className="td td-app">
+    <CrayonDefs />
     <a className="td-skip" href="#main-content">본문으로 건너뛰기</a>
     <div className="td-col">
       {back ? <header className="appbar">
@@ -76,7 +90,7 @@ export function ProductShell({ current, children, title, back, cta, action }: Pr
       </main>
       {cta && !expired && <div className={`ctabar ${tab ? "on-tab" : ""}`}>{cta}</div>}
       {tab && <nav className="tabbar" aria-label="주요 메뉴">
-        {TABS.map((t) => <Link key={t.href} href={t.href} aria-current={tabOf(current) === t.href ? "page" : undefined}><TdIcon name={t.icon} />{t.label}</Link>)}
+        {TABS.map((t) => <Link key={t.href} href={t.href} aria-current={tabOf(current) === t.href ? "page" : undefined}><TdIcon name={t.icon} /><span>{t.label}{tabOf(current) === t.href && <CrayonLine />}</span></Link>)}
       </nav>}
     </div>
     {tab && <MenuSheet open={menu} onClose={() => setMenu(false)} current={current} />}

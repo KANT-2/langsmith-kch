@@ -13,6 +13,7 @@ import { Guard } from "@/components/td/ui";
 import { ConnectionStatus } from "@/components/connection-status";
 import { ApiError, errorMessage, wave, type ConnectorStatus, type Me, type NotificationSettings, type PersonalProfile, type ProfilePatch } from "@/lib/api";
 import { Dropdown } from "@/components/ui";
+import { TimeField } from "@/components/ui/time-field";
 import { VoiceSettings } from "@/components/voice-settings";
 import { BrowserVoiceSettings } from "@/components/browser-voice-settings";
 import { RecommendationSetting } from "@/components/recommendation-setting";
@@ -104,8 +105,8 @@ export default function Settings() {
         <div className="tgl mt-8"><span className="t"><b id="qh-l">조용한 시간</b><span>{quietLabel(f.quiet)} · 이때 온 알림은 끝난 뒤에 보여 드려요</span></span>
           <button type="button" role="switch" className="switch" aria-checked={f.quiet.enabled} aria-labelledby="qh-l" disabled={!!busy} onClick={() => setQuiet({ enabled: !f.quiet.enabled })} /></div>
         {f.quiet.enabled && <div className="btn-row">
-          <div className="field"><label htmlFor="qh-s">시작</label><input id="qh-s" type="time" className="inp" value={f.quiet.start} disabled={!!busy} onChange={(e) => setQuiet({ start: e.target.value })} /></div>
-          <div className="field"><label htmlFor="qh-e">끝</label><input id="qh-e" type="time" className="inp" value={f.quiet.end} disabled={!!busy} onChange={(e) => setQuiet({ end: e.target.value })} /></div>
+          <TimeField label="시작" value={f.quiet.start} disabled={!!busy} onChange={(v) => setQuiet({ start: v })} />
+          <TimeField label="끝" value={f.quiet.end} disabled={!!busy} onChange={(v) => setQuiet({ end: v })} />
         </div>}
         <div className="field mt-16"><label>요청서와 메시지 말투</label><div className="seg" role="group" aria-label="기본 말투">
           {TONES.map((t) => <button key={t.value} type="button" aria-pressed={f.tone === t.value} disabled={!!busy} onClick={() => setForm({ ...f, tone: f.tone === t.value ? null : t.value })}>{t.label}</button>)}</div>

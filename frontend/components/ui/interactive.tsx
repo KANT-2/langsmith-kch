@@ -201,12 +201,15 @@ export function Dropdown({
   value,
   onChange,
   disabled,
+  search,
 }: {
   label: string;
   options: Option[];
   value: string;
   onChange: (v: string) => void;
   disabled?: boolean;
+  /** 찾기 칸. 비우면 고를 게 13개 이상일 때만 나와요. */
+  search?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const [up, setUp] = useState(false);
@@ -218,8 +221,7 @@ export function Dropdown({
   const current = options.find((o) => o.value === value) ?? options[0];
   // 설명이 하나도 없으면 한 줄형: 입력칸과 같은 높이로 맞춥니다.
   const single = options.every((o) => !o.description);
-  // 고를 게 많으면(9개 이상) 위에 찾기 칸을 둡니다.
-  const searchable = options.length > 8;
+  const searchable = search ?? options.length > 12;
   const shown = searchable && query.trim() ? options.filter((o) => `${o.label} ${o.description ?? ""}`.toLowerCase().includes(query.trim().toLowerCase())) : options;
 
   const close = (returnFocus: boolean) => {
@@ -231,8 +233,9 @@ export function Dropdown({
     if (!open && button.current) {
       // 목록 최대 높이(320px)가 아래에 안 들어가고 위가 더 넓으면 위로 엽니다.
       const r = button.current.getBoundingClientRect();
-      const below = window.innerHeight - r.bottom;
-      setUp(below < 320 && r.top > below);
+      // 아래 고정 버튼·메뉴(약 100px)에 가려지는 만큼은 빼고 계산합니다.
+      const below = window.innerHeight - r.bottom - 100, need = Math.min(320, options.length * (single ? 48 : 60) + 16);
+      setUp(below < need && r.top - 56 > below);
     }
     setQuery("");
     setOpen((o) => !o);
@@ -244,7 +247,10 @@ export function Dropdown({
       if (root.current && !root.current.contains(e.target as Node)) setOpen(false);
     };
     document.addEventListener("mousedown", onDoc);
-    (root.current?.querySelector<HTMLInputElement>(".dd-search input") ?? root.current?.querySelector<HTMLButtonElement>("li [aria-selected=true]"))?.focus();
+    (root.current?.querySelector<HTMLInputElement>(".dd-search input") ?? root.current?.querySelector<HTMLButtonElement>("li [aria-selected=true]"))?.focus({ preventScroll: true });
+    // 고른 항목이 목록 가운데에 오게. 화면은 그대로 두고 목록만 움직입니다.
+    const ul = root.current?.querySelector("ul"), on = ul?.querySelector<HTMLElement>("[aria-selected=true]");
+    if (ul && on) ul.scrollTop += on.getBoundingClientRect().top - ul.getBoundingClientRect().top - ul.clientHeight / 2 + on.offsetHeight / 2;
     return () => document.removeEventListener("mousedown", onDoc);
   }, [open]);
 
@@ -302,11 +308,11 @@ export function Dropdown({
           </span>
           <Icon name="chevron-down" />
         </button>
-        {open && searchable && (
+        {open && <div className="dd-menu">
+        {searchable && (
           <div className="dd-search"><input type="search" aria-label={`${label} 찾기`} placeholder="찾기" value={query} onChange={(e) => setQuery(e.target.value)}
             onKeyDown={(e) => { if (e.key === "ArrowDown") { e.preventDefault(); root.current?.querySelector<HTMLButtonElement>("li button")?.focus(); } }} /></div>
         )}
-        {open && (
           <ul role="listbox" id={listId} aria-labelledby={labelId}>
             {shown.length === 0 && <li role="presentation" className="dd-empty">찾는 항목이 없어요.</li>}
             {shown.map((o) => (
@@ -329,7 +335,7 @@ export function Dropdown({
               </li>
             ))}
           </ul>
-        )}
+        </div>}
       </div>
     </div>
   );

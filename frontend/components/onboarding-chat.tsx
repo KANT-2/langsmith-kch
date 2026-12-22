@@ -79,7 +79,8 @@ export function OnboardingChat({ onDone }: { onDone: (name: string | null, ask?:
       <div ref={end} style={{ scrollMarginBottom: 200 }} />
     </div>
     <div className="composer">
-      <form className="box" onSubmit={(e) => { e.preventDefault(); submit(); }}>
+      <form className="box say" onSubmit={(e) => { e.preventDefault(); submit(); }}>
+        <span className="pal" aria-hidden="true"><Face k={SCENE.speak} /></span>
         <input ref={input} aria-label="떼돈에게 답하기" maxLength={step === "goal" ? 500 : 60} value={text} disabled={busy} onChange={(e) => setText(e.target.value)}
           placeholder={step === "goal" ? "예: 헬스장이 문을 닫는대" : "예: 민지라고 불러 줘"} />
         <MicInput disabled={busy} onText={(t) => { setText(t); input.current?.focus(); }} />
