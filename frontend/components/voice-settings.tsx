@@ -15,20 +15,22 @@ export function VoiceSettings({ compact = false, onSaved }: { compact?: boolean;
   const [busy, setBusy] = useState<string | null>(null);
   const [playing, setPlaying] = useState<string | null>(null);
   const audio = useRef<HTMLAudioElement | null>(null);
+  const previewSeq = useRef(0); // 미리 듣기 연타 시 늦게 도착한 이전 응답이 겹쳐 재생되지 않게
 
   useEffect(() => {
     const abort = new AbortController();
     wave.voicePrefs(abort.signal).then(setPrefs).catch((e) => { if (!abort.signal.aborted) setError(errorMessage(e)); });
-    return () => { abort.abort(); audio.current?.pause(); audio.current = null; };
+    return () => { abort.abort(); previewSeq.current += 1; audio.current?.pause(); audio.current = null; };
   }, []);
 
-  function stopPreview() { audio.current?.pause(); audio.current = null; setPlaying(null); }
+  function stopPreview() { previewSeq.current += 1; audio.current?.pause(); audio.current = null; setPlaying(null); }
 
   async function preview(voice: string) {
     if (playing === voice) return stopPreview();
-    stopPreview(); setNote(""); setBusy(`pv-${voice}`);
+    stopPreview(); const my = previewSeq.current; setNote(""); setBusy(`pv-${voice}`);
     try {
       const b = await wave.voicePreview(voice);
+      if (my !== previewSeq.current) return; // 다른 미리 듣기가 먼저 시작됨 → 이 응답은 버린다
       const out = speechOutcome(b);
       const src = out.kind === "real" ? audioSrc(b.audio_content_type, b.audio_base64) : null;
       if (!src) { setNote(out.kind === "no_key" ? SPEECH_NOTE.no_key + " 아래 '이 기기 목소리'로 들어 볼 수 있어요." : SPEECH_NOTE.fallback); return; }
@@ -39,9 +41,10 @@ export function VoiceSettings({ compact = false, onSaved }: { compact?: boolean;
       await a.play();
       setPlaying(voice);
     } catch (e) {
+      if (my !== previewSeq.current) return;
       audio.current = null;
       setNote(e instanceof DOMException ? "브라우저가 재생을 막았어요. 다시 눌러 주세요." : errorMessage(e));
-    } finally { setBusy(null); }
+    } finally { if (my === previewSeq.current) setBusy(null); }
   }
 
   async function save(patch: VoicePrefsPatch, done: string) {
