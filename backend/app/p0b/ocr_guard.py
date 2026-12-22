@@ -1,7 +1,10 @@
-"""OCR 보완 (01-04 쪽 번호 보존 · 01-11 개인정보 마스킹 · 01-12 비용 한도).
+"""OCR 보완 (쪽 번호·개인정보 마스킹·비용 한도 · 12-22 좌표/품질/수정이력).
 
-- 쪽 경계를 먼저 나누고(폼피드·"--- 2쪽 ---"·[p.2] 표지), 쪽마다 조항을 원문 그대로 잘라
-  `page`·`page_known`과 함께 보존한다. 텍스트가 없으면 쪽을 지어내지 않는다(page=None).
+- 쪽 경계를 먼저 나누고(폼피드·"--- 2쪽 ---"·[p.2] 표지, 또는 OCR 엔진이 준 쪽 목록), 쪽마다
+  조항을 원문 그대로 잘라 `page`·`page_known`과 함께 보존한다. 텍스트가 없으면 쪽을 지어내지
+  않는다(page=None).
+- 쪽·조항·필드가 원문 어디에서 왔는지 좌표를 남긴다: `lines[].bbox`(엔진·텍스트층이 준
+  실제 좌표), 조항 `bbox`, 필드 `field_evidence`(쪽·문자 범위·bbox). 좌표가 없으면 null.
 - 원문 텍스트는 마스킹한 것만 저장한다. 주민등록번호·휴대전화·카드번호·이메일·계좌번호를
   가리고, 사업자등록번호는 개인정보가 아니므로 가리지 않는다. 마스킹 뒤에도 같은 패턴이
   남아 있으면(감지 실패) 원문 텍스트를 저장하지 않는다(fail-closed).
@@ -21,11 +24,15 @@ from app.approval.store import now as _now
 
 # ---------------------------------------------------------------- 개인정보 마스킹
 
-_RRN = re.compile(r"(?<!\d)(\d{6})\s*[-–]\s*([1-8]\d{6})(?!\d)")
-_CARD = re.compile(r"(?<!\d)(?:\d{4}[- ]?){3}\d{4}(?!\d)")
-_PHONE = re.compile(r"(?<!\d)(01[016789])[-. ]?(\d{3,4})[-. ]?(\d{4})(?!\d)")
+# 하이픈은 ASCII(-)·전각/비분리 하이픈(‐ ‑ – — −)을 모두 포함해 마스킹이 뚫리지 않게 한다
+_DASH = "[-\u2010\u2011\u2012\u2013\u2014\u2212]"
+_RRN = re.compile(rf"(?<!\d)(\d{{6}})\s*{_DASH}\s*([1-8]\d{{6}})(?!\d)")
+_CARD = re.compile(rf"(?<!\d)(?:\d{{4}}(?:{_DASH}| )?){{3}}\d{{4}}(?!\d)")
+_PHONE = re.compile(
+    rf"(?<!\d)(01[016789]){_DASH}?[ .]?{_DASH}?(\d{{3,4}}){_DASH}?[ .]?{_DASH}?(\d{{4}})(?!\d)"
+)
 _EMAIL = re.compile(r"([A-Za-z0-9._%+-]+)@([A-Za-z0-9.-]+\.[A-Za-z]{2,})")
-_ACCOUNT = re.compile(r"(?<!\d)(\d{2,6})-(\d{2,6})-(\d{3,8})(?!\d)")
+_ACCOUNT = re.compile(rf"(?<!\d)(\d{{2,6}}){_DASH}(\d{{2,6}}){_DASH}(\d{{3,8}})(?!\d)")
 _BIZ_LABEL = re.compile(r"사업자\s*(?:등록)?\s*번호")
 
 
@@ -251,24 +258,387 @@ def extract_clauses(pages: list[tuple[int, str]], page_source: str) -> list[dict
     return out
 
 
-def build_source_record(
-    *, text: str, draft: dict[str, Any], parser: str
-) -> tuple[dict[str, Any], dict[str, Any]]:
-    """파싱 결과에서 (마스킹된 원문·쪽·조항 기록, 마스킹된 draft)을 만든다."""
+# 필드 대조·좌표 기준 목록 (수정 이력 비교에도 쓴다)
+FIELD_PATHS: tuple[str, ...] = (
+    "business.name",
+    "business.branch",
+    "business.biz_reg_no",
+    "contract.product_name",
+    "contract.total_sessions",
+    "contract.price",
+    "contract.signed_on",
+    "contract.expires_on",
+    "payment.method",
+    "payment.amount",
+    "payment.paid_on",
+    "payment.card_label",
+    "payment.installment.months",
+    "payment.installment.paid_count",
+    "payment.installment.next_billing_on",
+    "usage.used_sessions",
+    "usage.last_used_on",
+)
+
+_AMOUNT_FIELDS = {"contract.price", "payment.amount"}
+_DATE_FIELDS = {
+    "contract.signed_on",
+    "contract.expires_on",
+    "payment.paid_on",
+    "payment.installment.next_billing_on",
+    "usage.last_used_on",
+}
+_METHOD_WORDS = {
+    "card_installment": ["할부"],
+    "card_lump_sum": ["일시불"],
+    "bank_transfer": ["계좌이체", "계좌 이체", "이체"],
+    "cash": ["현금"],
+}
+LOW_CONFIDENCE = 0.75
+
+
+def dotted_get(data: Any, path: str) -> Any:
+    node = data
+    for part in path.split("."):
+        if not isinstance(node, dict) or part not in node:
+            return None
+        node = node[part]
+    return node
+
+
+def flatten_draft(draft: dict[str, Any]) -> dict[str, Any]:
+    """중첩 초안을 점 표기 경로의 평면 dict로 (FIELD_PATHS만)."""
+    return {path: dotted_get(draft, path) for path in FIELD_PATHS}
+
+
+def diff_draft(before: dict[str, Any], after: dict[str, Any]) -> list[dict[str, Any]]:
+    """사용자가 초안에서 고친 필드 목록 [{field, before, after}]. 같은 값·빈→빈은 뺀다."""
+    b, a = flatten_draft(before), flatten_draft(after)
+    out: list[dict[str, Any]] = []
+    for path in FIELD_PATHS:
+        before_v, after_v = b.get(path), a.get(path)
+        if before_v in (None, "", {}, []) and after_v in (None, "", {}, []):
+            continue
+        if before_v != after_v:
+            out.append({"field": path, "before": before_v, "after": after_v})
+    return out
+
+
+def _union_bbox(boxes: list[Any]) -> list[float] | None:
+    good = [b for b in boxes if isinstance(b, (list, tuple)) and len(b) == 4]
+    if not good:
+        return None
+    return [
+        round(min(float(b[0]) for b in good), 2),
+        round(min(float(b[1]) for b in good), 2),
+        round(max(float(b[2]) for b in good), 2),
+        round(max(float(b[3]) for b in good), 2),
+    ]
+
+
+def _annotate_line_spans(page: dict[str, Any]) -> None:
+    """쪽 텍스트 안에서 줄 텍스트의 문자 범위를 찾아 둔다(bbox→조항·필드 좌표 계산용)."""
+    text = page.get("text") or ""
+    cursor = 0
+    for ln in page.get("lines") or []:
+        t = str(ln.get("text") or "").strip()
+        ln["char_start"] = None
+        ln["char_end"] = None
+        if not t:
+            continue
+        pos = text.find(t, cursor)
+        if pos < 0:
+            pos = text.find(t)
+        if pos >= 0:
+            ln["char_start"] = pos
+            ln["char_end"] = pos + len(t)
+            cursor = pos + len(t)
+
+
+def _bbox_for_range(page: dict[str, Any], start: int, end: int) -> list[float] | None:
+    boxes = []
+    confs = []
+    for ln in page.get("lines") or []:
+        cs, ce = ln.get("char_start"), ln.get("char_end")
+        if cs is None or ce is None:
+            continue
+        if cs < end and ce > start and ln.get("bbox"):
+            boxes.append(ln["bbox"])
+            if isinstance(ln.get("confidence"), (int, float)):
+                confs.append(float(ln["confidence"]))
+    box = _union_bbox(boxes)
+    conf = round(sum(confs) / len(confs), 4) if confs else None
+    return box, conf
+
+
+def _prepare_pages(
+    text: str, pages_in: list[dict[str, Any]] | None
+) -> tuple[list[dict[str, Any]], str]:
+    """쪽 목록(마스킹 전)을 만든다. 엔진이 준 쪽이 있으면 그대로, 없으면 텍스트에서 나눈다."""
+    out: list[dict[str, Any]] = []
+    if pages_in:
+        for idx, raw in enumerate(pages_in):
+            no = int(raw.get("page") or idx + 1)
+            raw_text = str(raw.get("text") or "")
+            lines = []
+            for ln in raw.get("lines") or []:
+                lines.append(
+                    {
+                        "text": str(ln.get("text") or ""),
+                        "bbox": ln.get("bbox"),
+                        "confidence": ln.get("confidence"),
+                    }
+                )
+            source = raw.get("source") or (
+                "ocr"
+                if raw.get("ocr_status") == "recognized"
+                else "text_layer"
+                if raw_text.strip()
+                else "empty"
+            )
+            out.append(
+                {
+                    "page": no,
+                    "text": raw_text,
+                    "source": source,
+                    "ocr_status": raw.get("ocr_status"),
+                    "engine": raw.get("engine"),
+                    "width": raw.get("width"),
+                    "height": raw.get("height"),
+                    "lines": lines,
+                }
+            )
+        source_name = "document_pages" if len(out) > 1 else "single_page"
+        return out, source_name
     pages, page_source = split_pages(text or "")
-    clauses = extract_clauses(pages, page_source)
-    # 원문·조항은 마스킹한 뒤에만 보관한다
+    for no, txt in pages:
+        out.append(
+            {
+                "page": no,
+                "text": txt,
+                "source": "text_layer",
+                "ocr_status": "text_layer",
+                "engine": None,
+                "width": None,
+                "height": None,
+                "lines": [],
+            }
+        )
+    return out, page_source
+
+
+def _field_search_patterns(path: str, value: Any) -> list[tuple[str, re.Pattern]]:
+    """원문에서 필드 값을 찾을 정규식 후보. (종류, 패턴)"""
+    out: list[tuple[str, re.Pattern]] = []
+    if value in (None, "", {}, []):
+        return out
+    if path in _AMOUNT_FIELDS and isinstance(value, (int, float)):
+        n = int(value)
+        for cand in {f"{n:,}", str(n)}:
+            out.append(("text", re.compile(re.escape(cand))))
+    elif path in _DATE_FIELDS and isinstance(value, str):
+        m = re.match(r"(\d{4})-(\d{2})-(\d{2})", value)
+        if m:
+            y, mo, d = m.groups()
+            out.append(
+                (
+                    "text",
+                    re.compile(rf"{y}\s*[.\-/년]\s*0?{int(mo)}\s*[.\-/월]\s*0?{int(d)}\s*일?"),
+                )
+            )
+    elif path == "payment.method":
+        for word in _METHOD_WORDS.get(str(value), [str(value)]):
+            out.append(("text", re.compile(re.escape(word))))
+    elif path == "contract.total_sessions":
+        if isinstance(value, (int, float)):
+            n = int(value)
+            out.append(
+                (
+                    "text",
+                    re.compile(
+                        rf"(?:총\s*)?(?:횟수|회차|수업\s*횟수|이용\s*횟수|사용\s*횟수)\s*[:：]?\s*{n}\s*(?:회|번)?"
+                    ),
+                )
+            )
+            out.append(("text", re.compile(rf"(?<!\d){n}\s*회")))
+            out.append(("text", re.compile(rf"(?<!\d){n}(?!\d)")))
+    elif path == "usage.used_sessions":
+        if isinstance(value, (int, float)):
+            n = int(value)
+            out.append(
+                (
+                    "text",
+                    re.compile(
+                        rf"(?:사용\s*횟수|이용\s*횟수|사용\s*회차|이용\s*회차)\s*[:：]?\s*{n}"
+                    ),
+                )
+            )
+            out.append(("text", re.compile(rf"(?<!\d){n}\s*회")))
+            out.append(("text", re.compile(rf"(?<!\d){n}(?!\d)")))
+    elif isinstance(value, (int, float)):
+        out.append(("text", re.compile(re.escape(str(int(value))))))
+    else:
+        text = str(value).strip()
+        if text:
+            out.append(("text", re.compile(re.escape(text))))
+    return out
+
+
+def _locate_fields(
+    pages: list[dict[str, Any]], masked_draft: dict[str, Any]
+) -> tuple[list[dict[str, Any]], dict[str, dict[str, Any]]]:
+    """각 필드 값이 어느 쪽·문자 범위·bbox에서 왔는지 찾는다. 못 찾으면 evidence 없음."""
+    evidence: list[dict[str, Any]] = []
+    by_field: dict[str, dict[str, Any]] = {}
+    for path in FIELD_PATHS:
+        value = dotted_get(masked_draft, path)
+        patterns = _field_search_patterns(path, value)
+        if not patterns:
+            continue
+        hit = None
+        for page in pages:
+            text = page.get("text") or ""
+            for _kind, rx in patterns:
+                m = rx.search(text)
+                if m:
+                    hit = (page, m.start(), m.end())
+                    break
+            if hit:
+                break
+        if not hit:
+            continue
+        page, start, end = hit
+        bbox, conf = _bbox_for_range(page, start, end)
+        ev = {
+            "field": path,
+            "value": value,
+            "page": page["page"],
+            "char_start": start,
+            "char_end": end,
+            "matched_text": page["text"][start:end][:120],
+            "bbox": bbox,
+            "page_width": page.get("width"),
+            "page_height": page.get("height"),
+            "confidence": conf,
+        }
+        evidence.append(ev)
+        by_field[path] = ev
+    return evidence, by_field
+
+
+def _field_meta(
+    masked_draft: dict[str, Any],
+    by_field: dict[str, dict[str, Any]],
+    *,
+    ocr_status: str,
+    measured: bool,
+    store_text: bool,
+) -> dict[str, dict[str, Any]]:
+    """필드별 신뢰·불확실 사유. 실제 OCR이 아니면 모두 '확인 필요'로 표시한다."""
+    meta: dict[str, dict[str, Any]] = {}
+    for path in FIELD_PATHS:
+        value = dotted_get(masked_draft, path)
+        present = value not in (None, "", {}, [])
+        ev = by_field.get(path)
+        confidence = ev.get("confidence") if ev else None
+        if not store_text:
+            source = "unverified_no_source"
+        elif measured:
+            source = "ocr"
+        elif ocr_status in ("text_layer", "stub_text"):
+            source = "rule_stub_text_layer"
+        else:
+            source = "rule_stub"
+        uncertain = False
+        reason: str | None = None
+        if not present:
+            uncertain, reason = True, "missing"
+        elif not measured:
+            uncertain = True
+            reason = (
+                "unverified_not_ocr"
+                if (ev is not None and store_text)
+                else "unverified_not_located"
+            )
+        elif not store_text or ev is None:
+            uncertain, reason = True, "not_located_in_source"
+        elif confidence is not None and confidence < LOW_CONFIDENCE:
+            uncertain, reason = True, "low_confidence"
+        meta[path] = {
+            "present": present,
+            "uncertain": uncertain,
+            "reason": reason,
+            "confidence": confidence,
+            "source": source,
+            "page": ev.get("page") if ev else None,
+            "char_start": ev.get("char_start") if ev else None,
+            "char_end": ev.get("char_end") if ev else None,
+            "bbox": ev.get("bbox") if ev else None,
+        }
+    return meta
+
+
+def build_source_record(
+    *,
+    text: str,
+    draft: dict[str, Any],
+    parser: str,
+    pages: list[dict[str, Any]] | None = None,
+    quality: dict[str, Any] | None = None,
+    ocr_status: str | None = None,
+    engine: str | None = None,
+    measured: bool = False,
+    model: str | None = None,
+) -> tuple[dict[str, Any], dict[str, Any]]:
+    """파싱 결과에서 (마스킹된 원문·쪽·조항·좌표·품질 기록, 마스킹된 draft)을 만든다."""
+    status = ocr_status or ("stub_text" if text.strip() else "ocr_pending")
+    raw_pages, page_source = _prepare_pages(text or "", pages)
+    # 원문·조항·줄은 마스킹한 뒤에만 보관한다
+    masked_pages: list[dict[str, Any]] = []
+    m_lines: list[dict[str, Any]] = []
+    m_p: list[dict[str, Any]] = []
+    residual: list[str] = []
+    for pg in raw_pages:
+        masked_text, masks_page = mask_pii(pg["text"])
+        m_p.extend(masks_page)
+        lines = []
+        for ln in pg["lines"]:
+            masked_line, m_l = mask_pii(ln["text"])
+            m_lines.extend(m_l)
+            lines.append({**ln, "text": masked_line})
+        page_out = {
+            "page": pg["page"],
+            "text": masked_text,
+            "char_count": len(masked_text),
+            "source": pg["source"],
+            "ocr_status": pg.get("ocr_status"),
+            "engine": pg.get("engine"),
+            "width": pg.get("width"),
+            "height": pg.get("height"),
+            "lines": lines,
+        }
+        _annotate_line_spans(page_out)
+        masked_pages.append(page_out)
+        residual += [k for k in scan_pii(masked_text)]
+    clauses: list[dict[str, Any]] = []
+    for pg in masked_pages:
+        for c in _clauses_in_page(pg["page"], pg["text"]):
+            c["page_known"] = True
+            box, conf = _bbox_for_range(pg, c["char_start"], c["char_end"])
+            c["bbox"] = box
+            c["confidence"] = conf
+            c["page_width"] = pg.get("width")
+            c["page_height"] = pg.get("height")
+            clauses.append(c)
     masked_clauses, m_clauses = mask_deep(clauses)
-    masked_pages = [{"page": no, "text": mask_pii(txt)[0]} for no, txt in pages]
     raw_masked, m_text = mask_pii(text or "")
     # 마스킹 뒤에 아직 패턴이 남아 있으면(감지 실패) 원문을 저장하지 않는다 (fail-closed)
-    residual = scan_pii(raw_masked)
-    residual += [k for p in masked_pages for k in scan_pii(p["text"])]
+    residual += scan_pii(raw_masked)
     residual += [
         k
         for c in masked_clauses
         for k in scan_pii(str(c.get("text", "")) + str(c.get("title", "")))
     ]
+    residual += [k for pg in masked_pages for ln in pg["lines"] for k in scan_pii(ln["text"])]
     store_text = not residual
     # 사업자등록번호는 공개 정보라 가리지 않는다 (개인정보 패턴과 숫자 모양이 비슷함)
     masked_draft, m_draft = mask_deep(draft, skip_keys=frozenset({"biz_reg_no", "business_reg_no"}))
@@ -280,22 +650,40 @@ def build_source_record(
                 {"clause_id": c["clause_id"], "title": c["title"], "text": c["text"]}
                 for c in masked_clauses
             ]
+    stored_pages = masked_pages if store_text else []
+    evidence, by_field = _locate_fields(stored_pages, masked_draft) if store_text else ([], {})
+    meta = _field_meta(
+        masked_draft, by_field, ocr_status=status, measured=measured, store_text=store_text
+    )
     record: dict[str, Any] = {
-        "page_count": len(pages),
+        "page_count": len(masked_pages),
         "page_source": page_source,
-        "pages": masked_pages if store_text else [],
+        "pages": stored_pages,
         "clauses": masked_clauses if store_text else [],
+        "field_evidence": evidence,
+        "field_meta": meta,
         "source_text_masked": raw_masked[:50000] if store_text else None,
         "source_text_sha256": hashlib.sha256(raw_masked.encode("utf-8")).hexdigest()
         if store_text
         else None,
         "privacy": {
-            "masked": bool(m_text or m_clauses or m_draft),
-            "count": len(m_text) + len(m_draft),
-            "kinds": sorted({m["kind"] for m in (m_text + m_clauses + m_draft)}),
+            "masked": bool(m_text or m_clauses or m_draft or m_lines or m_p),
+            "count": len(m_text) + len(m_draft) + len(m_lines),
+            "kinds": sorted({m["kind"] for m in (m_text + m_clauses + m_draft + m_lines + m_p)}),
             "source_stored": store_text,
         },
         "parser": parser,
+        "ocr": {
+            "status": status,
+            "engine": engine,
+            "measured": bool(measured),
+            "verified": bool(measured),
+            "model": model,
+            "note": "measured=true는 실제 OCR/Vision 엔진이 글자를 읽은 경우만이에요"
+            if measured
+            else "실제 OCR이 실행되지 않았어요 (규칙/텍스트층 추출)",
+        },
+        "quality": quality,
     }
     return record, masked_draft
 
@@ -304,7 +692,7 @@ PASS_CLAUSES = "pass_clauses"
 
 
 def save_pass_clauses(store, pass_, intake: dict[str, Any]) -> None:
-    """확정된 이용권에 intake 의 쪽·조항 원문 기록을 붙인다."""
+    """확정된 이용권에 intake 의 쪽·조항·좌표·품질·수정이력 기록을 붙인다."""
     clauses = intake.get("clauses") or []
     if not clauses and not intake.get("source_text_masked"):
         return
@@ -314,13 +702,46 @@ def save_pass_clauses(store, pass_, intake: dict[str, Any]) -> None:
         "intake_id": intake.get("intake_id"),
         "page_count": intake.get("page_count"),
         "page_source": intake.get("page_source"),
+        "pages": intake.get("pages") or [],
         "clauses": clauses,
+        "field_evidence": intake.get("field_evidence") or [],
+        "field_meta": intake.get("field_meta") or {},
+        "quality": intake.get("quality"),
+        "ocr": intake.get("ocr_meta")
+        or {
+            "status": intake.get("ocr_status"),
+            "engine": intake.get("ocr_engine"),
+            "measured": bool(intake.get("ocr_measured")),
+            "verified": bool(intake.get("ocr_measured")),
+            "model": intake.get("ocr_model"),
+        },
+        "edits": intake.get("edits") or [],
+        "revisions": intake.get("revisions") or [],
         "source_text_masked": intake.get("source_text_masked"),
         "source_text_sha256": intake.get("source_text_sha256"),
         "privacy": intake.get("privacy") or {},
     }
     with store.lock:
         store.put_doc(PASS_CLAUSES, pass_.pass_id, body)
+
+
+def append_pass_edits(
+    store, pass_id: str, edits: list[dict[str, Any]], *, at: str, via: str = "pass_patch"
+) -> dict[str, Any] | None:
+    """이용권 저장 뒤 수정한 값도 수정 이력에 남긴다."""
+    if not edits:
+        return None
+    hit = store.get_doc(PASS_CLAUSES, pass_id)
+    if hit is None:
+        return None
+    with store.lock:
+        _, body = store.get_doc(PASS_CLAUSES, pass_id)
+        body = dict(body)
+        stamped = [{**e, "at": at, "via": via} for e in edits]
+        body["edits"] = [*(body.get("edits") or []), *stamped]
+        body["revisions"] = [*(body.get("revisions") or []), {"at": at, "via": via, "edits": edits}]
+        store.put_doc(PASS_CLAUSES, pass_id, body)
+        return body
 
 
 def get_pass_clauses(store, pass_) -> dict[str, Any]:
@@ -341,6 +762,11 @@ def get_pass_clauses(store, pass_) -> dict[str, Any]:
             "page_source": body.get("page_source"),
             "source_text_sha256": body.get("source_text_sha256"),
             "clauses": clauses,
+            "ocr": body.get("ocr"),
+            "quality": body.get("quality"),
+            "field_meta": body.get("field_meta") or {},
+            "field_evidence": body.get("field_evidence") or [],
+            "edits": body.get("edits") or [],
         }
     clauses = [
         {
@@ -358,6 +784,59 @@ def get_pass_clauses(store, pass_) -> dict[str, Any]:
         "page_source": "none",
         "source_text_sha256": None,
         "clauses": clauses,
+        "ocr": None,
+        "quality": None,
+        "field_meta": {},
+        "field_evidence": [],
+        "edits": [],
+    }
+
+
+def get_pass_ocr_record(store, pass_) -> dict[str, Any]:
+    """이용권에 저장된 OCR 기록 전체(마스킹된 원문·쪽·줄 bbox·조항·필드 좌표·수정이력)."""
+    hit = store.get_doc(PASS_CLAUSES, pass_.pass_id)
+    if hit is None:
+        return {
+            "pass_id": pass_.pass_id,
+            "has_record": False,
+            "page_count": None,
+            "page_source": "none",
+            "pages": [],
+            "clauses": get_pass_clauses(store, pass_)["clauses"],
+            "field_evidence": [],
+            "field_meta": {},
+            "quality": None,
+            "ocr": None,
+            "edits": [],
+            "revisions": [],
+            "privacy": {},
+        }
+    _, body = hit
+    clauses = [
+        {
+            **c,
+            "page_known": bool(c.get("page") is not None and c.get("page_known", True)),
+        }
+        for c in (body.get("clauses") or [])
+    ]
+    return {
+        "pass_id": pass_.pass_id,
+        "has_record": True,
+        "contract_version": body.get("contract_version"),
+        "intake_id": body.get("intake_id"),
+        "page_count": body.get("page_count"),
+        "page_source": body.get("page_source"),
+        "pages": body.get("pages") or [],
+        "clauses": clauses,
+        "field_evidence": body.get("field_evidence") or [],
+        "field_meta": body.get("field_meta") or {},
+        "quality": body.get("quality"),
+        "ocr": body.get("ocr"),
+        "edits": body.get("edits") or [],
+        "revisions": body.get("revisions") or [],
+        "source_text_masked": body.get("source_text_masked"),
+        "source_text_sha256": body.get("source_text_sha256"),
+        "privacy": body.get("privacy") or {},
     }
 
 
@@ -480,6 +959,8 @@ def intake_record_to_disk_safe(intake: dict[str, Any]) -> dict[str, Any]:
         out["source_text_masked"] = None
         out["source_text_sha256"] = None
         out["pages"] = []
+        out["clauses"] = []
+        out["field_evidence"] = []
         out["privacy"] = {**(out.get("privacy") or {}), "source_stored": False}
     return out
 
@@ -493,12 +974,18 @@ def clauses_for_draft_from_text(text: str) -> list[dict[str, Any]]:
 
 
 __all__ = [
+    "FIELD_PATHS",
     "OcrBudgetExceeded",
     "PASS_CLAUSES",
+    "append_pass_edits",
     "build_source_record",
     "clauses_for_draft_from_text",
+    "diff_draft",
+    "dotted_get",
     "extract_clauses",
+    "flatten_draft",
     "get_pass_clauses",
+    "get_pass_ocr_record",
     "intake_record_to_disk_safe",
     "is_paid_parser",
     "limits_from",
