@@ -1,0 +1,53 @@
+{
+  "version": 1,
+  "notice": "A필라테스 연남점입니다. 다음 달부터 새 운영사가 회원 이용권을 승계합니다.",
+  "notice_type": "transfer",
+  "base": {
+    "remaining_sessions": 32,
+    "impact_confirmed": true,
+    "correction": false,
+    "previous_artifact": false,
+    "verified_source": true
+  },
+  "pairs": [
+    {
+      "pair_id": "N01-transfer-goal",
+      "description": "같은 승계 공지·같은 이용권·같은 근거에서 사용자가 확인한 목표만 계속 이용 ↔ 이용 종료로 바꾼다",
+      "left": {"preference": {"goal": "continue_using", "confirmed": true}},
+      "right": {"preference": {"goal": "want_to_end", "confirmed": true}},
+      "expected": {
+        "left_decision": "ACTION",
+        "left_route": "continuation_terms",
+        "right_decision": "ACTION",
+        "right_route": "refund_review",
+        "outcome_differs": true
+      }
+    },
+    {
+      "pair_id": "N01-transfer-confirmed",
+      "description": "같은 목표라도 사용자가 직접 확인(확정)한 선호일 때만 추천이 달라진다",
+      "left": {"preference": {"goal": "want_to_end", "confirmed": true}},
+      "right": {"preference": {"goal": "want_to_end", "confirmed": false}},
+      "expected": {
+        "left_decision": "ACTION",
+        "left_route": "refund_review",
+        "right_decision": "ACTION",
+        "right_route": null,
+        "outcome_differs": true
+      }
+    },
+    {
+      "pair_id": "N01-control-same",
+      "description": "대조 쌍: 같은 입력·같은 사용자 선호면 같은 판단이 나와야 한다",
+      "left": {"preference": {"goal": "want_to_end", "confirmed": true}},
+      "right": {"preference": {"goal": "want_to_end", "confirmed": true}},
+      "expected": {
+        "left_decision": "ACTION",
+        "left_route": "refund_review",
+        "right_decision": "ACTION",
+        "right_route": "refund_review",
+        "outcome_differs": false
+      }
+    }
+  ]
+}

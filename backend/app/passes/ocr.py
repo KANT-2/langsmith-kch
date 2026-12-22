@@ -100,6 +100,7 @@ def _decode_text(data: bytes) -> str:
             text = data.decode(enc)
             if _printable_ratio(text) > 0.85:
                 parts.append(text)
+                break  # 같은 글을 두 번 붙이지 않는다 (BOM 없어도 utf-8-sig가 읽는다)
         except UnicodeDecodeError:
             pass
     if parts:
