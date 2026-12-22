@@ -141,8 +141,10 @@ def test_stream_privacy_summary_redacts_money_and_names(client, monkeypatch):
         "pending_confirmation": None,
         "blocked": None,
         "budget": {
-            "requests_used": 1, "requests_limit": 120,
-            "tokens_used": 10, "tokens_limit": 60000,
+            "requests_used": 1,
+            "requests_limit": 120,
+            "tokens_used": 10,
+            "tokens_limit": 60000,
         },
     }
     monkeypatch.setattr(streaming.assistant, "run_chat", lambda *a, **k: fake_reply)
@@ -383,7 +385,10 @@ def test_partial_transcription_only_for_local_provider(client, monkeypatch):
         )
         assert r.status_code == 200, r.text
         assert r.json() == {
-            "transcript": "환불 얼마", "provider": "local", "final": False, "duration_s": 1.2
+            "transcript": "환불 얼마",
+            "provider": "local",
+            "final": False,
+            "duration_s": 1.2,
         }
         assert fake.calls == 1
         # wav가 아닌 업로드는 거절

@@ -45,14 +45,16 @@ def test_faster_whisper_uses_cache_dir_and_reports_download_root(monkeypatch, tm
 
     class FakeWhisper:
         def __init__(self, model, *, device, compute_type, download_root):
-            seen.update(model=model, device=device, compute_type=compute_type,
-                        download_root=download_root)
+            seen.update(
+                model=model, device=device, compute_type=compute_type, download_root=download_root
+            )
 
         def transcribe(self, audio, language, vad_filter, beam_size):
             return [], types.SimpleNamespace(duration=0.0)
 
-    monkeypatch.setitem(sys.modules, "faster_whisper",
-                        types.SimpleNamespace(WhisperModel=FakeWhisper))
+    monkeypatch.setitem(
+        sys.modules, "faster_whisper", types.SimpleNamespace(WhisperModel=FakeWhisper)
+    )
     monkeypatch.setenv("VOICE_MODEL_CACHE", str(tmp_path / "cache"))
     a = ad.FasterWhisperAdapter(model="base", device="cpu", compute_type="int8")
     a._whisper()
@@ -145,13 +147,15 @@ def test_openvoice_requires_consent_and_checkpoints(monkeypatch, tmp_path):
     assert e2.value.code == "voice_consent_required"
     with pytest.raises(VoiceProviderError) as e3:
         ov.convert(
-            b"RIFF", reference_voice=None,
+            b"RIFF",
+            reference_voice=None,
             consent_record={"consent": True, "source": "self_recorded", "reference": "me.wav"},
         )
     assert e3.value.code == "voice_consent_required"
 
     out = ov.convert(
-        b"RIFF", reference_voice=b"RIFF",
+        b"RIFF",
+        reference_voice=b"RIFF",
         consent_record={"consent": True, "source": "self_recorded", "reference": "me.wav"},
     )
     assert out == b"RIFFconverted"

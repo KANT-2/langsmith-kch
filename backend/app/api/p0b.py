@@ -439,9 +439,7 @@ def goal_export(goal_id: str, store: Store, format: str = "json"):
         except gt.GoalToolError as e:
             return _err(e.status, e.code, e.detail)
         except report_pdf.PdfFontMissing as e:
-            return JSONResponse(
-                {"error": "pdf_font_missing", "detail": str(e)}, status_code=500
-            )
+            return JSONResponse({"error": "pdf_font_missing", "detail": str(e)}, status_code=500)
         except Exception:  # noqa: BLE001 — 생성 실패를 빈 PDF로 대체하지 않는다
             return JSONResponse(
                 {

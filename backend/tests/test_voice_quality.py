@@ -51,8 +51,10 @@ class FakeOpener:
         if isinstance(item, Exception):
             raise item
         if getattr(req, "full_url", "").endswith("/api/session"):
+
             class R(FakeResponse):
                 headers = {"Set-Cookie": self.session_cookie}
+
             return R(json.dumps({"ok": True}).encode())
         return item
 
@@ -73,9 +75,21 @@ def test_percentile_and_summary_math():
 def test_quality_summary_reports_success_rate_and_recovery():
     q = QualitySummary(
         turns=[
-            TurnMetrics(case="a", ok=True, first_text_ms=120, first_audio_ms=420,
-                        stt_ms=800, tts_ms=300, total_ms=1500, chunks=3, audio_chunks=3,
-                        provider="local", tts_available=True, interrupt_ms=150, errors=0),
+            TurnMetrics(
+                case="a",
+                ok=True,
+                first_text_ms=120,
+                first_audio_ms=420,
+                stt_ms=800,
+                tts_ms=300,
+                total_ms=1500,
+                chunks=3,
+                audio_chunks=3,
+                provider="local",
+                tts_available=True,
+                interrupt_ms=150,
+                errors=0,
+            ),
             TurnMetrics(case="b", ok=False, errors=1, recovered=1),
         ]
     )
@@ -194,8 +208,9 @@ def test_probe_transcribe_timing_and_metrics(tmp_path):
         FakeOpener([FakeResponse(payload)]), "http://x", "c", wav, clock=lambda: next(ticks)
     )
     assert info["ok"] is True and info["stt_ms"] == 750.0 and info["provider"] == "local"
-    m = evaluate_transcript("남은 환불 금액은 162만 원이고, 환불 예정일은 2027년 1월 10일이에요.",
-                            info["transcript"])
+    m = evaluate_transcript(
+        "남은 환불 금액은 162만 원이고, 환불 예정일은 2027년 1월 10일이에요.", info["transcript"]
+    )
     assert m["cer"] == 0.0 and m["entity_exact"] is True
 
 

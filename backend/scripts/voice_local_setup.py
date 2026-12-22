@@ -74,7 +74,7 @@ def install_commands(shell: str = "powershell") -> list[str]:
             "py -3.12 -m pip install uv  # 없으면 한 번만",
             "uv pip install -r requirements-voice-local.txt",
             "uv pip install silero-vad  # 선택: 발화 감지 (없으면 음량 VAD)",
-            "$env:VOICE_MODEL_CACHE = \"$env:LOCALAPPDATA\\ttedon-voice\"",
+            '$env:VOICE_MODEL_CACHE = "$env:LOCALAPPDATA\\ttedon-voice"',
             "uv run python scripts\\voice_local_setup.py --download",
             "uv run python scripts\\voice_local_check.py --out ..\\docs\\pm\\runs\\voice_local",
         ]
@@ -150,13 +150,19 @@ def download_models(
             if load_whisper is None:
                 from faster_whisper import WhisperModel
 
-                WhisperModel(stt_model, device="cpu", compute_type="int8",
-                             download_root=dirs["whisper"])
+                WhisperModel(
+                    stt_model, device="cpu", compute_type="int8", download_root=dirs["whisper"]
+                )
             else:
                 load_whisper(stt_model, dirs["whisper"])
             results.append(
-                {"name": "faster-whisper", "ok": True, "model": stt_model,
-                 "dir": dirs["whisper"], "ms": round((time.monotonic() - t0) * 1000, 1)}
+                {
+                    "name": "faster-whisper",
+                    "ok": True,
+                    "model": stt_model,
+                    "dir": dirs["whisper"],
+                    "ms": round((time.monotonic() - t0) * 1000, 1),
+                }
             )
         except Exception as e:  # noqa: BLE001
             results.append({"name": "faster-whisper", "ok": False, "error": type(e).__name__})
@@ -181,8 +187,12 @@ def download_models(
                 else:
                     os.environ["MELO_CACHE_DIR"] = old
             results.append(
-                {"name": "melotts-kr", "ok": True, "dir": dirs["melo"],
-                 "ms": round((time.monotonic() - t0) * 1000, 1)}
+                {
+                    "name": "melotts-kr",
+                    "ok": True,
+                    "dir": dirs["melo"],
+                    "ms": round((time.monotonic() - t0) * 1000, 1),
+                }
             )
         except Exception as e:  # noqa: BLE001
             results.append({"name": "melotts-kr", "ok": False, "error": type(e).__name__})
@@ -197,14 +207,24 @@ def download_models(
             else:
                 load_silero(dirs["silero"])
             results.append(
-                {"name": "silero-vad", "ok": True, "dir": dirs["silero"],
-                 "ms": round((time.monotonic() - t0) * 1000, 1)}
+                {
+                    "name": "silero-vad",
+                    "ok": True,
+                    "dir": dirs["silero"],
+                    "ms": round((time.monotonic() - t0) * 1000, 1),
+                }
             )
         except Exception as e:  # noqa: BLE001
             results.append({"name": "silero-vad", "ok": False, "error": type(e).__name__})
     else:
-        results.append({"name": "silero-vad", "ok": False, "skipped": "optional",
-                        "error": "not installed (음량 VAD로 대체)"})
+        results.append(
+            {
+                "name": "silero-vad",
+                "ok": False,
+                "skipped": "optional",
+                "error": "not installed (음량 VAD로 대체)",
+            }
+        )
     return results
 
 
@@ -244,8 +264,10 @@ def main(argv: list[str] | None = None) -> int:
     else:
         print(f"cache: {cache}")
         for name, info in status["packages"].items():
-            print(f"  {name}: {'설치됨' if info['installed'] else '없음'}"
-                  + (f" ({info['version']})" if info["version"] else ""))
+            print(
+                f"  {name}: {'설치됨' if info['installed'] else '없음'}"
+                + (f" ({info['version']})" if info["version"] else "")
+            )
         if "downloaded" in out:
             for r in out["downloaded"]:
                 print(f"  download {r['name']}: {'ok' if r['ok'] else r.get('error')}")

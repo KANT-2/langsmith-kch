@@ -959,6 +959,7 @@ def build_export(store, goal_id: str, *, now_dt: datetime | None = None) -> dict
         "updated_at": masked.get("updated_at"),
         "completed_at": masked.get("completed_at"),
     }
+
     def _overview_value(key: str, value: Any) -> str:
         if value is None:
             return "—"
@@ -990,10 +991,13 @@ def build_export(store, goal_id: str, *, now_dt: datetime | None = None) -> dict
             line += f" — {s.get('error')}"
         step_lines.append(line)
         tools = ", ".join(str(t) for t in (s.get("tools") or [])) or "—"
-        ev_tools = ", ".join(
-            f"{e.get('tool')}({'ok' if e.get('ok', True) else '실패'})"
-            for e in (s.get("evidence") or [])
-        ) or "—"
+        ev_tools = (
+            ", ".join(
+                f"{e.get('tool')}({'ok' if e.get('ok', True) else '실패'})"
+                for e in (s.get("evidence") or [])
+            )
+            or "—"
+        )
         step_rows.append(
             [
                 _STATUS_LABEL.get(str(s.get("status")), str(s.get("status") or "")),
@@ -1064,9 +1068,7 @@ def build_export(store, goal_id: str, *, now_dt: datetime | None = None) -> dict
             "lines": amount_lines + date_lines or ["금액·날짜 기록이 없어요"],
             "table": {
                 "columns": ["구분", "항목", "값", "출처"],
-                "rows": [
-                    ["금액", a["label"], _won(a["value"]) or "", a["source"]] for a in amounts
-                ]
+                "rows": [["금액", a["label"], _won(a["value"]) or "", a["source"]] for a in amounts]
                 + [["날짜", d["label"], d["date"], d["source"]] for d in dates],
             },
         }

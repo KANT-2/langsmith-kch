@@ -35,8 +35,16 @@ def percentile(values: Iterable[float], p: float) -> float | None:
 def summarize_latencies(values: Iterable[float]) -> dict[str, Any]:
     xs = [float(v) for v in values if v is not None]
     if not xs:
-        return {"count": 0, "p50": None, "p90": None, "p95": None, "p99": None, "mean": None,
-                "min": None, "max": None}
+        return {
+            "count": 0,
+            "p50": None,
+            "p90": None,
+            "p95": None,
+            "p99": None,
+            "mean": None,
+            "min": None,
+            "max": None,
+        }
     return {
         "count": len(xs),
         "p50": percentile(xs, 50),

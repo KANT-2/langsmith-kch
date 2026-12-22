@@ -452,9 +452,7 @@ def _partial_budget(store, settings: Any, moment: datetime) -> JSONResponse | No
 
 
 @router.post("/voice/transcribe/partial")
-async def transcribe_partial(
-    request: Request, store: Store, file: Annotated[UploadFile, File()]
-):
+async def transcribe_partial(request: Request, store: Store, file: Annotated[UploadFile, File()]):
     """발화 중 짧은 wav(최근 몇 초)를 받아 부분 전사 텍스트를 돌려준다.
 
     유료 OpenAI 호출을 늘리지 않기 위해 **로컬 provider(faster-whisper)** 일 때만 동작한다.
@@ -543,9 +541,7 @@ def agent_chat_stream(body: ChatStreamIn, request: Request, store: Store):
     settings = get_settings()
     provider = _provider(request)
     if getattr(provider, "name", "") in ("openai", "local"):
-        blocked = _not_configured(provider, settings) or _take_voice_budget(
-            store, settings, now()
-        )
+        blocked = _not_configured(provider, settings) or _take_voice_budget(store, settings, now())
         if blocked is not None:
             return blocked
     try:
@@ -570,9 +566,7 @@ def agent_chat_stream(body: ChatStreamIn, request: Request, store: Store):
 
 
 @router.get("/agent/chat/stream/{stream_id}")
-def agent_chat_stream_resume(
-    stream_id: str, request: Request, store: Store, after: int = 0
-):
+def agent_chat_stream_resume(stream_id: str, request: Request, store: Store, after: int = 0):
     """끊긴 스트림을 이어받는다. 같은 세션 소유자만, after(이미 받은 이벤트 수) 다음부터."""
     job = streaming.HUB.get(stream_id, streaming.owner_of(store))
     if job is None:

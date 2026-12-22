@@ -99,9 +99,7 @@ class StreamHub:
 
     def _gc(self, moment: float) -> None:
         dead = [
-            sid
-            for sid, j in self._jobs.items()
-            if moment - j.created_at > self.ttl_s and j.done
+            sid for sid, j in self._jobs.items() if moment - j.created_at > self.ttl_s and j.done
         ]
         for sid in dead:
             self._jobs.pop(sid, None)
@@ -251,8 +249,14 @@ def _run(
 ) -> None:
     try:
         _run_inner(
-            hub, job, store, provider, settings,
-            message=message, channel=channel, pass_id=pass_id,
+            hub,
+            job,
+            store,
+            provider,
+            settings,
+            message=message,
+            channel=channel,
+            pass_id=pass_id,
         )
     except Exception:  # noqa: BLE001 — 스레드가 조용히 죽지 않게 오류 이벤트로 남긴다
         hub.publish(

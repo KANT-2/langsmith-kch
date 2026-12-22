@@ -51,8 +51,12 @@ def build_opener() -> urllib.request.OpenerDirector:
 
 def start_session(opener: Any, base_url: str, timeout: float = 15.0) -> str:
     """POST /api/session → 쿠키 문자열. 실패하면 예외."""
-    req = urllib.request.Request(f"{base_url}/api/session", data=b"{}",
-                                 headers={"Content-Type": "application/json"}, method="POST")
+    req = urllib.request.Request(
+        f"{base_url}/api/session",
+        data=b"{}",
+        headers={"Content-Type": "application/json"},
+        method="POST",
+    )
     with opener.open(req, timeout=timeout) as resp:  # noqa: S310
         cookie = resp.headers.get("Set-Cookie") if hasattr(resp, "headers") else None
         if not cookie:
@@ -74,8 +78,9 @@ def probe_stream(
     headers = {"Content-Type": "application/json"}
     if cookie:
         headers["Cookie"] = cookie
-    req = urllib.request.Request(f"{base_url}/api/agent/chat/stream", data=body,
-                                 headers=headers, method="POST")
+    req = urllib.request.Request(
+        f"{base_url}/api/agent/chat/stream", data=body, headers=headers, method="POST"
+    )
     started = clock()
     received: list[tuple[float, dict[str, Any]]] = []
     try:
@@ -108,8 +113,12 @@ def probe_stream(
                     continue
                 received.append((clock(), ev))
     except Exception as e:  # noqa: BLE001
-        return {"ok": False, "error": type(e).__name__, "detail": str(e)[:200],
-                **extract_sse_event_times(received, started)}
+        return {
+            "ok": False,
+            "error": type(e).__name__,
+            "detail": str(e)[:200],
+            **extract_sse_event_times(received, started),
+        }
     info = extract_sse_event_times(received, started)
     done = next((ev for _, ev in reversed(received) if ev.get("event") == "done"), None)
     info.update(
@@ -137,15 +146,20 @@ def probe_transcribe(
     name = filename or pathlib.Path(wav_path).name
     boundary = "----teddon-quality-boundary"
     body = (
-        f"--{boundary}\r\n"
-        f'Content-Disposition: form-data; name="file"; filename="{name}"\r\n'
-        "Content-Type: audio/wav\r\n\r\n"
-    ).encode() + data + f"\r\n--{boundary}--\r\n".encode()
+        (
+            f"--{boundary}\r\n"
+            f'Content-Disposition: form-data; name="file"; filename="{name}"\r\n'
+            "Content-Type: audio/wav\r\n\r\n"
+        ).encode()
+        + data
+        + f"\r\n--{boundary}--\r\n".encode()
+    )
     headers = {"Content-Type": f"multipart/form-data; boundary={boundary}"}
     if cookie:
         headers["Cookie"] = cookie
-    req = urllib.request.Request(f"{base_url}/api/voice/transcribe", data=body,
-                                 headers=headers, method="POST")
+    req = urllib.request.Request(
+        f"{base_url}/api/voice/transcribe", data=body, headers=headers, method="POST"
+    )
     t0 = clock()
     try:
         with opener.open(req, timeout=timeout) as resp:
@@ -216,8 +230,14 @@ def run_checks(
             # 첫 턴의 STT 시간으로 함께 요약 (실측값만)
             v = tr["stt_ms"]
             out["summary"]["stt_ms"] = {
-                "count": 1, "p50": v, "p90": v, "p95": v, "p99": v,
-                "mean": v, "min": v, "max": v,
+                "count": 1,
+                "p50": v,
+                "p90": v,
+                "p95": v,
+                "p99": v,
+                "mean": v,
+                "min": v,
+                "max": v,
             }
     out["real_audio_measured"] = out["summary"]["real_audio_turns"] > 0
     if not out["real_audio_measured"]:
@@ -254,8 +274,13 @@ def main(argv: list[str] | None = None) -> int:
     cases = tuple(c.strip() for c in raw_cases.split(",") if c.strip())
     names = [n.strip() for n in (args.names or "").split(",") if n.strip()] or None
     out = run_checks(
-        opener, base, cookie, cases,
-        wav=args.audio_wav, reference=args.reference, names=names,
+        opener,
+        base,
+        cookie,
+        cases,
+        wav=args.audio_wav,
+        reference=args.reference,
+        names=names,
     )
     if args.out:
         args.out.parent.mkdir(parents=True, exist_ok=True)

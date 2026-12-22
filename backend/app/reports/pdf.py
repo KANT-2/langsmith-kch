@@ -162,8 +162,14 @@ def _empty(pdf: ReportPdf, text: str = "기록이 없어요") -> None:
     pdf.set_fill_color(*PAPER)
     pdf.set_draw_color(*LINE)
     pdf.multi_cell(
-        CONTENT_W, 7, _clean(text), border=1, fill=True, align="L",
-        new_x="LMARGIN", new_y="NEXT",
+        CONTENT_W,
+        7,
+        _clean(text),
+        border=1,
+        fill=True,
+        align="L",
+        new_x="LMARGIN",
+        new_y="NEXT",
     )
     pdf.ln(2)
 
@@ -207,9 +213,7 @@ def _table(
         for col in columns:
             head.cell(_clean(col))
         for i, row in enumerate(rows):
-            tr = table.row(
-                style=FontFace(color=INK, fill_color=PAPER if i % 2 else WHITE)
-            )
+            tr = table.row(style=FontFace(color=INK, fill_color=PAPER if i % 2 else WHITE))
             for cell in row:
                 tr.cell(_clean(cell))
     pdf.ln(2)
@@ -274,8 +278,10 @@ def _case_blocks(pdf: ReportPdf, doc: dict[str, Any]) -> None:
             _paragraph(pdf, "환불 확인: " + " · ".join(bits), size=8.8, color=INK_SUB)
         if case.get("checklist"):
             _paragraph(
-                pdf, "확인할 것: " + " / ".join(str(x) for x in case["checklist"]),
-                size=8.3, color=INK_MUTE,
+                pdf,
+                "확인할 것: " + " / ".join(str(x) for x in case["checklist"]),
+                size=8.3,
+                color=INK_MUTE,
             )
         pdf.ln(2.2)
 
@@ -360,12 +366,21 @@ def render_pdf(doc: dict[str, Any]) -> bytes:
 
     _heading(pdf, "근거")
     ev_rows = [
-        [e.get("step") or "", e.get("tool") or "", "성공" if e.get("ok") else "실패",
-         e.get("detail") or "—"]
+        [
+            e.get("step") or "",
+            e.get("tool") or "",
+            "성공" if e.get("ok") else "실패",
+            e.get("detail") or "—",
+        ]
         for e in doc.get("evidence") or []
     ]
-    _table(pdf, ["단계", "도구·근거", "결과", "내용"], ev_rows, [34, 26, 12, 106],
-           empty_text="기록된 근거 실행이 없어요")
+    _table(
+        pdf,
+        ["단계", "도구·근거", "결과", "내용"],
+        ev_rows,
+        [34, 26, 12, 106],
+        empty_text="기록된 근거 실행이 없어요",
+    )
 
     _heading(pdf, "승인 이력")
     ap_rows = [
@@ -378,8 +393,13 @@ def render_pdf(doc: dict[str, Any]) -> bytes:
         ]
         for ap in doc.get("approvals") or []
     ]
-    _table(pdf, ["요청서", "경로", "상태", "만들어짐", "모의 발송함"], ap_rows,
-           [44, 14, 22, 38, 38], empty_text="승인 기록이 없어요")
+    _table(
+        pdf,
+        ["요청서", "경로", "상태", "만들어짐", "모의 발송함"],
+        ap_rows,
+        [44, 14, 22, 38, 38],
+        empty_text="승인 기록이 없어요",
+    )
 
     _heading(pdf, "처리 기록")
     rec_rows = [
