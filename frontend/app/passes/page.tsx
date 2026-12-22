@@ -36,7 +36,7 @@ function Passes() {
   const latest = data.cases.filter(c => !data.cases.some(o => o.supersedes_case_id === c.case_id));
   const alertOf = (p: Pass) => data.cases.some(c => c.pass_id === p.pass_id && c.classification?.notice_type === "closure") ? "closure" as const
     : latest.some(c => c.pass_id === p.pass_id && c.decision === "HOLD") ? "hold" as const : undefined;
-  const need = [...data.passes.filter(p => alertOf(p)).map(p => ({ k: p.pass_id, el: <PassCard key={p.pass_id} p={p} alert={alertOf(p)} /> })),
+  const need = [...data.passes.filter(p => alertOf(p)).map(p => ({ k: p.pass_id, el: <PassCard key={p.pass_id} p={p} alert={alertOf(p)} all={data.passes} /> })),
     ...data.loans.filter(l => l.loan.status === "active" || l.loan.status === "pending_review").map(l => ({ k: l.loan.loan_id, el: <LoanCard key={l.loan.loan_id} v={l} /> }))];
   const use = data.passes.filter(p => !alertOf(p));
   const done = data.loans.filter(l => l.loan.status === "completed");
@@ -50,9 +50,9 @@ function Passes() {
         .map(([v, l]) => <button key={v} type="button" aria-pressed={f === v} onClick={() => setF(v)}>{l}</button>)}
     </div>
     {(f === "all" || f === "need") && need.length > 0 && <div className="stack mt-8">{need.map(x => x.el)}</div>}
-    {(f === "all" || f === "use") && use.length > 0 && <>{f === "all" && need.length > 0 && <SecT title="이용 중" />}<div className="stack">{use.map(p => <PassCard key={p.pass_id} p={p} />)}</div></>}
+    {(f === "all" || f === "use") && use.length > 0 && <>{f === "all" && need.length > 0 && <SecT title="이용 중" />}<div className="stack">{use.map(p => <PassCard key={p.pass_id} p={p} all={data.passes} />)}</div></>}
     {(f === "all" || f === "done") && done.length > 0 && <>{f === "all" && <SecT title="완료" />}<div className="stack">{done.map(l => <LoanCard key={l.loan.loan_id} v={l} />)}</div></>}
-    {f === "all" && <PassPortfolio />}
+    {f === "all" && <PassPortfolio passes={data.passes} />}
     {f !== "all" && !{ need, use, done }[f].length && <p className="p dim mt-24">{none}</p>}
     <Link className="btn sec mt-24" href="/register"><TdIcon name="plus" />약속 등록하기</Link>
     <div className="mt-16"><RowLink href="/refunds" title="환불 달력" sub="돌려받을 돈을 날짜별로 봐요" /></div>

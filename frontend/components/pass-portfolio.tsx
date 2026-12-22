@@ -7,6 +7,8 @@ import { Chip } from "@/components/td/ui";
 import { award, type PassPortfolio } from "@/lib/api";
 import { downloadIcs, icsFileName, wonKrw } from "@/lib/award";
 import { easyDates, formatDate } from "@/lib/copy";
+import { passTag } from "@/lib/today";
+import type { Pass } from "@/lib/types";
 
 const CAL: Record<string, string> = {
   google_calendar: "Google 캘린더 일정과 겹치는지 확인했어요.", not_connected: "캘린더를 연결하지 않아서 내 일정과 겹치는지는 몰라요.",
@@ -14,7 +16,7 @@ const CAL: Record<string, string> = {
   error: "캘린더를 읽지 못해 일정과 겹치는지 몰라요.",
 };
 
-export function PassPortfolio() {
+export function PassPortfolio({ passes = [] }: { passes?: Pass[] }) {
   const [d, setD] = useState<PassPortfolio | null>(null);
   useEffect(() => {
     const ac = new AbortController();
@@ -23,10 +25,12 @@ export function PassPortfolio() {
   }, []);
   if (!d || d.pass_count < 2) return null;
   const rows = d.passes.slice().sort((a, b) => a.recommended_order - b.recommended_order), first = rows[0];
-  const name = (p: typeof first) => `${p.business.name}${p.business.branch ? ` ${p.business.branch}` : ""}`;
+  const tagOf = (id: string) => { const x = passes.find((q) => q.pass_id === id); return x ? passTag(x, passes) : ""; };
+  const place = (p: typeof first) => `${p.business.name}${p.business.branch ? ` ${p.business.branch}` : ""}`;
+  const name = (p: typeof first) => { const t = tagOf(p.pass_id); return t ? `${place(p)} (${t})` : place(p); };
   return <div className="folds" style={{ marginTop: 24 }}><Fold title="어떤 이용권부터 쓸까요?" sub={`${name(first)}부터 챙기면 좋아요`}>
     <ol className="rank">{rows.map((p) => <li key={p.pass_id}>
-      <b>{name(p)}</b> {p.first_to_watch && <Chip tone="forest">먼저</Chip>}
+      <b>{place(p)}</b>{tagOf(p.pass_id) && <span className="cap"> {tagOf(p.pass_id)}</span>} {p.first_to_watch && <Chip tone="forest">먼저</Chip>}
       <p className="sub mt-4">{p.remaining_sessions == null ? "남은 횟수 확인 필요" : `${p.remaining_sessions}회 남음`} · {p.expires_on ? `${formatDate(p.expires_on)}까지` : "만료일 확인 필요"}</p>
       {p.conflicts.filter((c) => c.type !== "expiry_collision").map((c, i) => <p key={i} className="sub mt-4" style={{ color: "var(--red)" }}>{easyDates(c.message)}</p>)}
       <details className="rec-detail"><summary>다 못 쓸 것 같다면</summary><ul className="plain">{p.alternatives.map((a) => <li key={a.kind}><b>{a.label}</b> · {a.contract_clause_found ? "계약서에 있어요" : "계약서에 없어서 가게에 물어봐야 해요"}

@@ -1,6 +1,7 @@
 "use client";
 // 환불 달력 — 종이 장부 달력을 손안의 장부로. GET /api/passes/refund-checks + GET /api/passes(이름)만 읽어요.
 // 상태 바꾸기(받았어요·일부·새 예정일)는 여기서 하지 않고, 날짜를 누르면 H9 환불 확인 화면(/cases/{id}/refund)으로 가요.
+import { passTag, placeOf } from "@/lib/today";
 import Link from "next/link";
 import { useState } from "react";
 import { ProductShell } from "@/components/product-shell";
@@ -30,7 +31,7 @@ export function RefundCalendar() {
   if (!data) return shell(<Loading>환불 달력을 불러오고 있어요.</Loading>);
 
   const { entries, passes, today } = data;
-  const nameOf = (id: string) => { const p = passes.find((x) => x.pass_id === id); return p ? `${p.business.name} ${p.business.branch ?? ""}`.trim() : "이용권"; };
+  const nameOf = (id: string) => { const p = passes.find((x) => x.pass_id === id); if (!p) return "이용권"; const t = passTag(p, passes); return t ? `${placeOf(p)} (${t})` : placeOf(p); };
   if (!entries.length) return shell(<>
     <State face="E16" title="아직 적어 둔 환불이 없어요" action={<Link className="btn sec" href="/passes">내 약속 보러 가기</Link>}>가게가 약속한 환불 날짜를 적으면 이 달력에 올라와요.</State>
   </>);

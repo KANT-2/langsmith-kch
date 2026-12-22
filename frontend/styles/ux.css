@@ -264,6 +264,7 @@
 .td .prow { display: block; }
 .td .prow .top { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .td .prow .nm { font-size: 15px; font-weight: 600; color: var(--ink-2); min-width: 0; overflow-wrap: anywhere; }
+.td .prow .nm .tag { display: block; font-size: 13px; font-weight: 500; color: var(--ink-3); margin-top: 2px; }
 .td .prow .fig { display: block; font-size: 22px; font-weight: 800; letter-spacing: -0.03em; margin-top: 4px; }
 .td .prow .fig small { font-size: 15px; font-weight: 600; color: var(--ink-3); letter-spacing: 0; }
 .td .prow .mp .bar { margin-top: 8px; }

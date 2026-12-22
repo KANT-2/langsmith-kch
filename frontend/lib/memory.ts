@@ -1,4 +1,5 @@
 // M1·M2 기억 화면 도우미. 서버(GET /api/memories)가 붙여 주는 active_for_judgment(확인 완료)만 판단에 쓰여요.
+import { passTag, placeOf } from "./today.ts";
 import type { Memory } from "./api.ts";
 import type { Pass } from "./types.ts";
 
@@ -14,10 +15,12 @@ export function kindLabel(kind: string): string {
   return MEMORY_KINDS.find((k) => k.value === kind)?.label ?? EXTRA[kind] ?? "기억";
 }
 
-export function scopeLabel(m: Pick<Memory, "scope" | "pass_id">, passes: Pick<Pass, "pass_id" | "business">[]): string {
+export function scopeLabel(m: Pick<Memory, "scope" | "pass_id">, passes: Pass[]): string {
   if (m.scope !== "pass") return "전체 약속";
   const p = passes.find((x) => x.pass_id === m.pass_id);
-  return p ? `${p.business.name}${p.business.branch ? ` ${p.business.branch}` : ""}` : "지금 없는 이용권";
+  if (!p) return "지금 없는 이용권";
+  const t = passTag(p, passes);
+  return t ? `${placeOf(p)} (${t})` : placeOf(p);
 }
 
 /** 판단에 쓰는 기억(확인됨)과 확인 전 기억을 나눠요. 각각 최근에 바뀐 순서. */
