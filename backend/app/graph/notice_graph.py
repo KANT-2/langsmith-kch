@@ -1114,6 +1114,7 @@ async def draft(st: State, config: RunnableConfig) -> State:
         if _not_current(store, st):
             return _finish(d, st, Decision.SILENT, [NEWER[0]], NEWER[1], **common)
         snap = snapshot.take(store, pass_id, notice_id)
+        context = snapshot.verification_context(store, planned)  # 복구 재검증용 (목표·사건)
         draft_ids = []
         for w in res.output.drafts:
             missing = list(w.missing_info)
@@ -1132,6 +1133,7 @@ async def draft(st: State, config: RunnableConfig) -> State:
                 missing_info=blocking,
                 optional_info=optional,
                 snapshot=snap,
+                verified_context=context,
                 created_at=now(),
             )
             store.save_draft(dr)

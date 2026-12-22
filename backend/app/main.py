@@ -20,6 +20,7 @@ from app.api import (
     memory,
     notices,
     notifications,
+    p0b,
     passes,
     personal,
     preferences,
@@ -153,6 +154,7 @@ for r in (
     goals.router,
     law.router,
     connectors.router,
+    p0b.router,
 ):
     app.include_router(r)
 

@@ -1,0 +1,73 @@
+"""음성 provider·어댑터·fallback·VAD 능력 요약 (읽기 전용).
+
+재생 순서(``frontend/lib/voice-play.ts``와 같은 약속):
+1. ``server`` — 서버 provider(OpenAI 또는 로컬 오픈소스)가 실제 오디오를 줌
+2. ``browser`` — 브라우저 Web Speech(stt: SpeechRecognition, tts: speechSynthesis). 0원,
+   단 STT는 브라우저 업체 서버(예: Chrome→Google)를 거칠 수 있다
+3. ``text`` — 둘 다 없으면 글로만
+
+서버가 키 없음·503·502여도 화면은 자동으로 ``browser``로 내려간다. 자동 재생은 없다.
+이 모듈은 그 판단에 필요한 상태를 한 곳에 모아 ``GET /api/voice/capabilities``로 내보낸다.
+"""
+
+from __future__ import annotations
+
+from typing import Any
+
+from .adapters import adapter_catalog
+from .errors import error_contract
+from .vad import VadConfig
+
+FALLBACK_ORDER = ("server", "browser", "text")
+
+
+def _provider_state(provider: Any, settings: Any) -> dict[str, Any]:
+    name = getattr(provider, "name", "stub")
+    info: dict[str, Any] = {"name": name, "server_audio": name in ("openai", "local")}
+    if name == "local":
+        ready = provider.available()
+        info["available"] = all(ready.values())
+        info["missing"] = [k for k, ok in ready.items() if not ok]
+        info["adapters"] = (
+            provider.adapters() if hasattr(provider, "adapters") else adapter_catalog()
+        )
+    elif name == "openai":
+        info["available"] = True
+        info["missing"] = []
+    else:
+        info["available"] = False
+        info["missing"] = ["OPENAI_API_KEY 없음 (stub)"]
+        info["stub"] = True
+    return info
+
+
+def voice_capabilities(provider: Any, settings: Any) -> dict[str, Any]:
+    state = _provider_state(provider, settings)
+    # 서버가 실제 오디오를 줄 수 있으면 server가 첫 순서, 아니면 browser부터
+    if state.get("server_audio") and state.get("available"):
+        plan = list(FALLBACK_ORDER)
+    else:
+        plan = ["browser", "text"]
+    return {
+        "provider": state,
+        "fallback_plan": plan,
+        "fallback_order": list(FALLBACK_ORDER),
+        "browser_fallback": {
+            "stt": "Web Speech SpeechRecognition (브라우저 업체 서버를 거칠 수 있음)",
+            "tts": "speechSynthesis (OS 한국어 목소리)",
+            "autoplay": False,
+            "note": "서버가 503·502·키 없음이면 화면이 자동으로 브라우저 음성으로 내려간다",
+        },
+        "adapters": adapter_catalog(),
+        "vad": {
+            **VadConfig().as_dict(),
+            "mode": "energy_rms_wav",
+            "whisper_vad_filter": True,
+            "browser_vad": "frontend/lib/voice-agent.ts 음량 상태 기계",
+        },
+        "limits": {
+            "max_upload_bytes": int(getattr(settings, "voice_max_upload_bytes", 10 * 1024 * 1024)),
+            "max_requests_per_hour": int(getattr(settings, "voice_max_requests_per_hour", 60)),
+        },
+        "error_contract": error_contract(),
+    }

@@ -15,6 +15,7 @@ from datetime import date, datetime
 from typing import Literal
 from zoneinfo import ZoneInfo
 
+from .evidence_gate import EvidencePolicy, gate_rows, note_for
 from .index import RuleIndex
 from .ingest import Chunk
 
@@ -54,6 +55,9 @@ class SearchResponse:
     as_of: str
     dense_available: bool
     notes: list[str] = field(default_factory=list)
+    # 검색 단계 근거 게이트 감사 기록. 정책을 쓰지 않은 검색이면 None.
+    # rows는 게이트를 통과한 후보일 뿐, 최종 판단 근거(채택 인용)가 아니다.
+    gate: dict | None = None
 
     def as_dict(self) -> dict:
         return {
@@ -63,6 +67,7 @@ class SearchResponse:
             "as_of": self.as_of,
             "dense_available": self.dense_available,
             "notes": self.notes,
+            "evidence_gate": self.gate,
         }
 
 
@@ -167,6 +172,7 @@ class HybridSearcher:
         kinds: str | Iterable[str] | None = None,
         applies_to: str | Iterable[str] | None = None,
         as_of: date | str | None = None,
+        evidence_policy: EvidencePolicy | None = None,
     ) -> SearchResponse:
         if mode not in MODES:
             raise ValueError(f"mode는 {MODES} 중 하나: {mode!r}")
@@ -209,9 +215,15 @@ class HybridSearcher:
             to_row(self.index.chunks[cid], score, r)
             for r, (cid, score) in enumerate(ranked[:k], start=1)
         ]
-        if not rows:
+        gate: dict | None = None
+        if evidence_policy is not None:
+            rows, gate = gate_rows(query, rows, self.index, mode_used=used, policy=evidence_policy)
+            note = note_for(gate)
+            if note:
+                notes.append(note)
+        if not rows and gate is None:
             notes.append("조건에 맞는 조항 없음 (필터·시점을 확인)")
-        return SearchResponse(rows, mode, used, day.isoformat(), dense_ok, notes)
+        return SearchResponse(rows, mode, used, day.isoformat(), dense_ok, notes, gate)
 
     def read(self, article_id: str, *, as_of: date | str | None = None) -> dict:
         """조항 원문 읽기. 청크 ID(예: "x#p2")나 원래 조항 ID(나뉜 청크 전부) 모두 받는다.

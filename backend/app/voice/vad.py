@@ -1,0 +1,109 @@
+"""서버 쪽 음량 VAD — 발화가 없는 업로드를 구분한다 (외부 패키지 없음).
+
+브라우저의 VAD(``frontend/lib/voice-agent.ts`` 음량 상태 기계)와 별개로, 서버는 WAV(PCM16)
+업로드에서 프레임별 RMS를 재 발화 구간이 있는지 본다. faster-whisper의 ``vad_filter=True``는
+모델 안에서 같은 역할을 하고, 이 모듈은 그 전에 "정말 발화인가"를 기록·시험할 수 있게 한다.
+
+- 프레임 30ms, 문턱 RMS 350(16bit 기준), 발화 최소 120ms, 중간 침묵 300ms까지 한 발화로 묶는다
+- WAV가 아니거나 PCM16이 아니면 판단하지 않는다 (speech=False가 아니라 reason=unsupported)
+- 결과는 결정적이며 테스트용 합성 파형으로 검증한다. 실제 기기·마이크 환경은 실기기 확인 항목이다.
+"""
+
+from __future__ import annotations
+
+import array
+import io
+import math
+import struct
+import wave
+from dataclasses import asdict, dataclass
+
+
+@dataclass(frozen=True)
+class VadConfig:
+    threshold_rms: float = 350.0
+    frame_ms: int = 30
+    min_speech_ms: int = 120
+    max_silence_ms: int = 300
+
+    def as_dict(self) -> dict:
+        return asdict(self)
+
+
+@dataclass(frozen=True)
+class VadResult:
+    speech: bool
+    supported: bool
+    reason: str
+    frames: int = 0
+    speech_frames: int = 0
+    peak_rms: float = 0.0
+    active_ratio: float = 0.0
+    speech_ms: int = 0
+
+    def as_dict(self) -> dict:
+        return asdict(self)
+
+
+def _rms(samples: array.array) -> float:
+    if not samples:
+        return 0.0
+    return math.sqrt(sum(float(s) * float(s) for s in samples) / len(samples))
+
+
+def analyze_wav(data: bytes, config: VadConfig | None = None) -> VadResult:
+    cfg = config or VadConfig()
+    try:
+        with wave.open(io.BytesIO(data), "rb") as w:
+            if w.getsampwidth() != 2 or w.getnchannels() not in (1, 2):
+                return VadResult(False, False, "unsupported_pcm_format")
+            rate = w.getframerate()
+            channels = w.getnchannels()
+            raw = w.readframes(w.getnframes())
+    except (wave.Error, EOFError, struct.error):
+        return VadResult(False, False, "unsupported_container")
+    if rate <= 0 or not raw:
+        return VadResult(False, True, "empty_audio")
+
+    samples = array.array("h")
+    samples.frombytes(raw[: len(raw) - (len(raw) % 2)])
+    if channels == 2:
+        samples = array.array("h", samples[::2])
+    frame_len = max(1, int(rate * cfg.frame_ms / 1000))
+    frames = [samples[i : i + frame_len] for i in range(0, len(samples), frame_len)]
+    levels = [_rms(f) for f in frames]
+    active = [lv >= cfg.threshold_rms for lv in levels]
+
+    # 침묵 틈(max_silence_ms) 이하는 이어 붙여 발화 구간 길이를 잰다
+    max_gap_frames = max(1, int(cfg.max_silence_ms / cfg.frame_ms))
+    speech_frames = 0
+    run = 0
+    gap = 0
+    for is_active in active:
+        if is_active:
+            run += gap + 1 if run else 1
+            gap = 0
+        elif run:
+            gap += 1
+            if gap > max_gap_frames:
+                speech_frames = max(speech_frames, run)
+                run, gap = 0, 0
+    speech_frames = max(speech_frames, run)
+    speech_ms = speech_frames * cfg.frame_ms
+    peak = max(levels) if levels else 0.0
+    active_ratio = round(sum(active) / len(active), 4) if active else 0.0
+    has_speech = speech_ms >= cfg.min_speech_ms
+    return VadResult(
+        speech=has_speech,
+        supported=True,
+        reason="speech_detected" if has_speech else "no_speech",
+        frames=len(frames),
+        speech_frames=speech_frames,
+        peak_rms=round(peak, 2),
+        active_ratio=active_ratio,
+        speech_ms=speech_ms,
+    )
+
+
+def is_speech(data: bytes, config: VadConfig | None = None) -> bool:
+    return analyze_wav(data, config).speech

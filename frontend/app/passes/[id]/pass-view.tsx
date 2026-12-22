@@ -4,6 +4,9 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { ProductShell } from "@/components/product-shell";
 import { SourceClaims } from "@/components/source-claims";
+import { PassClauses } from "@/components/pass-clauses";
+import { UsagePace } from "@/components/usage-pace";
+import { ContractVersions } from "@/components/contract-versions";
 import { Chip, Dec, Kv, Peek, SecT, man } from "@/components/td/ui";
 import { api, errorMessage, v15 } from "@/lib/api";
 import type { Case, Pass } from "@/lib/types";
@@ -51,6 +54,9 @@ export function PassDetail({ id }: { id: string }) {
     </div>
     <Link className="btn ghost sm mt-12" href={`/passes/${encodeURIComponent(p.pass_id)}/edit`}>이용권 정보 고치기</Link>
     <SourceClaims passId={p.pass_id} />
+    <UsagePace passId={p.pass_id} />
+    <PassClauses passId={p.pass_id} />
+    <ContractVersions passId={p.pass_id} />
     <SecT title="이 약속의 기록" more="전체" href="/records" />
     {data.cases.length ? <ul className="tl">{data.cases.map(c => <li key={c.case_id}><span className={`dot ${c.decision === "HOLD" ? "hold" : "done"}`} /><div>
       <Link href={`/cases/${encodeURIComponent(c.case_id)}`}><b>{c.summary}</b></Link>

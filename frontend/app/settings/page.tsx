@@ -15,6 +15,7 @@ import { BRAND } from "@/lib/brand";
 import { Dropdown } from "@/components/ui";
 import { VoiceSettings } from "@/components/voice-settings";
 import { BrowserVoiceSettings } from "@/components/browser-voice-settings";
+import { RecommendationSetting } from "@/components/recommendation-setting";
 import { TONES, formProblem, limitLabel, quietLabel, sameForm, toForm, type NotifyForm } from "@/lib/settings";
 
 type Data = { p: PersonalProfile; eff: NotificationSettings | null; me: Me | null; conn: ConnectorStatus | null };
@@ -125,6 +126,7 @@ export default function Settings() {
     </div>
     {data.eff && <p className="cap mt-12" style={{ padding: "0 4px", lineHeight: 1.6 }}>지금 적용 중 · {quietLabel(data.eff.effective.quiet_hours)} · {limitLabel(data.eff.effective.daily_notification_limit)}{overrides ? ` · 이용권별 설정 ${overrides}건은 따로 적용` : ""}</p>}
     <div className="set mt-12">{soon("알림 미리보기", "잠금화면 · 앱 안에서 어떻게 보이는지")}</div>
+    <RecommendationSetting />
 
     {head("목소리")}
     <VoiceSettings />

@@ -16,6 +16,7 @@ from pydantic import BaseModel, Field
 
 from app.schemas.common import Citation
 
+from .evidence_gate import DEFAULT_POLICY, EvidencePolicy
 from .index import build_index, openai_embedder_from_env
 from .ingest import chunk_corpus, load_corpus
 from .search import HybridSearcher
@@ -87,14 +88,25 @@ class ReadSourceArgs(BaseModel):
 SEARCH_DESC = (
     "법령·표준약관·분쟁해결기준·안내문에서 근거 조항을 찾는다 (형태소 BM25 + 임베딩 Hybrid). "
     "결과 results의 각 행: id, text(원문 그대로), document_id, article, version, "
-    "시행일, claims 등. "
+    "시행일, claims 등. evidence_gate에는 검색 단계 게이트가 남긴 후보·제외 기록이 있다. "
+    "results는 검색 후보일 뿐 최종 판단 근거가 아니다 — 인용은 원문 대조·주장 일치 "
+    "검증을 통과해야 한다. "
     "인용할 때는 text 안의 문장을 고치지 말고 그대로 쓴다."
 )
 READ_DESC = "search_rules가 돌려준 id로 조항 원문 전체와 효력 여부를 읽는다."
 
 
-def build_tools(searcher: HybridSearcher | None = None, *, mode: str = "hybrid"):
-    """``searcher``가 None이면 기본 색인(처음 부를 때 만든다)을 쓴다."""
+def build_tools(
+    searcher: HybridSearcher | None = None,
+    *,
+    mode: str = "hybrid",
+    evidence_policy: EvidencePolicy | None = DEFAULT_POLICY,
+):
+    """``searcher``가 None이면 기본 색인(처음 부를 때 만든다)을 쓴다.
+
+    ``evidence_policy``가 기본값이면 검색 단계 근거 게이트를 적용한다(지원 범위 밖 질의·
+    낮은 점수·낮은 질의 커버리지를 results에서 뺀다). None이면 원본 검색 결과 그대로.
+    """
 
     def _s() -> HybridSearcher:
         return searcher if searcher is not None else get_default_searcher()
@@ -102,7 +114,15 @@ def build_tools(searcher: HybridSearcher | None = None, *, mode: str = "hybrid")
     def search_rules(query, k=3, kinds=None, applies_to=None, as_of=None) -> dict:
         return (
             _s()
-            .search(query, k, mode=mode, kinds=kinds, applies_to=applies_to, as_of=as_of)
+            .search(
+                query,
+                k,
+                mode=mode,
+                kinds=kinds,
+                applies_to=applies_to,
+                as_of=as_of,
+                evidence_policy=evidence_policy,
+            )
             .as_dict()
         )
 

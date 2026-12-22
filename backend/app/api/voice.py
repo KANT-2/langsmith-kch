@@ -31,6 +31,8 @@ from app.schemas import (
 from app.usage.service_budget import ServiceBudgetExceeded
 from app.voice import assistant, audio, briefing
 from app.voice import preferences as prefs
+from app.voice.capabilities import voice_capabilities
+from app.voice.errors import retry_after_from_window, voice_error
 from app.voice.provider import make_voice_provider
 
 from .deps import Store
@@ -61,21 +63,16 @@ def _not_configured(provider: Any, settings: Any) -> JSONResponse | None:
         ready = provider.available()
         if not all(ready.values()):
             missing = [k for k, ok in ready.items() if not ok]
-            return JSONResponse(
-                {
-                    "error": "voice_local_unavailable",
-                    "detail": "로컬 음성 모델이 설치되지 않았어요. "
-                    "브라우저 음성이나 글로 이용해 주세요",
-                    "missing": missing,
-                },
+            return voice_error(
+                "voice_local_unavailable",
+                "로컬 음성 모델이 설치되지 않았어요. 브라우저 음성이나 글로 이용해 주세요",
                 status_code=503,
+                extra={"missing": missing},
             )
     if getattr(provider, "name", "") == "stub" and _is_production(settings):
-        return JSONResponse(
-            {
-                "error": "voice_not_configured",
-                "detail": "음성 기능이 아직 설정되지 않았어요. 글로 입력해 주세요",
-            },
+        return voice_error(
+            "voice_not_configured",
+            "음성 기능이 아직 설정되지 않았어요. 글로 입력해 주세요",
             status_code=503,
         )
     return None
@@ -96,15 +93,12 @@ def _take_voice_budget(store, settings: Any, moment: datetime) -> JSONResponse |
                 pass
         budget = {"requests_used": used, "requests_limit": limit}
         if used + 1 > limit:
-            return JSONResponse(
-                {
-                    "error": "voice_budget_exceeded",
-                    "detail": (
-                        f"음성은 한 시간에 {limit}번까지 쓸 수 있어요. 잠시 뒤 다시 해 주세요"
-                    ),
-                    "budget": budget,
-                },
+            return voice_error(
+                "voice_budget_exceeded",
+                f"음성은 한 시간에 {limit}번까지 쓸 수 있어요. 잠시 뒤 다시 해 주세요",
                 status_code=429,
+                retry_after_s=retry_after_from_window(moment, start),
+                extra={"budget": budget},
             )
         store.put_doc(
             KIND_VOICE_USAGE,
@@ -116,6 +110,12 @@ def _take_voice_budget(store, settings: Any, moment: datetime) -> JSONResponse |
             },
         )
     return None
+
+
+@router.get("/voice/capabilities")
+def get_voice_capabilities(request: Request):
+    """provider·어댑터 후보·브라우저 fallback 순서·VAD·오류 계약. 비밀 값은 넣지 않는다."""
+    return voice_capabilities(_provider(request), get_settings())
 
 
 @router.post("/voice/transcribe", response_model=VoiceTranscription)
@@ -131,7 +131,7 @@ async def transcribe(request: Request, store: Store, file: Annotated[UploadFile,
             file.filename, file.content_type, data, max_bytes
         )
     except audio.AudioRejected as e:
-        return JSONResponse({"error": e.code, "detail": e.detail}, status_code=e.status)
+        return voice_error(e.code, e.detail, status_code=e.status, stage="upload")
     provider = _provider(request)
     blocked = _not_configured(provider, settings) or _take_voice_budget(store, settings, now())
     if blocked is not None:
@@ -141,9 +141,7 @@ async def transcribe(request: Request, store: Store, file: Annotated[UploadFile,
     except ServiceBudgetExceeded:
         raise  # 서비스 전체 한도는 502가 아니라 429 (main.py 핸들러)
     except Exception:  # noqa: BLE001 — VoiceProviderError 포함 provider 오류는 502
-        return JSONResponse(
-            {"error": "stt_failed", "detail": "음성을 글자로 바꾸지 못했어요"}, status_code=502
-        )
+        return voice_error("stt_failed", "음성을 글자로 바꾸지 못했어요", status_code=502)
     return VoiceTranscription(
         transcript=result.transcript,
         duration_s=round(float(result.duration_s), 2),
@@ -162,30 +160,31 @@ def voice_briefing(request: Request, store: Store, body: VoiceBriefingRequest | 
     """오늘/이번 주 브리핑 또는 알림 요약 대본을 만들고 TTS로 읽어 준다."""
     body = body or VoiceBriefingRequest()
     if body.response_format == "audio" and not body.include_audio:
-        return JSONResponse(
-            {
-                "error": "audio_disabled",
-                "detail": "오디오를 받으려면 include_audio가 true여야 해요",
-            },
-            status_code=422,
+        return voice_error(
+            "audio_disabled", "오디오를 받으려면 include_audio가 true여야 해요", status_code=422
         )
     settings = get_settings()
     try:
         voice_id = prefs.resolve_voice(body.voice, store, settings)
         instructions = prefs.style_instructions(body.style)
     except ValueError as e:
-        return JSONResponse(
-            {"error": str(e), "detail": "고를 수 있는 목소리·말하기 방식이 아니에요"},
+        return voice_error(
+            str(e),
+            "고를 수 있는 목소리·말하기 방식이 아니에요",
             status_code=422,
+            stage="request",
         )
     privacy = body.privacy or prefs.current(store, settings)[1]["privacy"]
     if body.script is not None:
         script = body.script.strip()
         item_count = 0
+        items: list[dict] = []
     else:
         built = briefing.build_briefing(store, body.scope, body.focus, privacy=privacy)
         script = built["script"]
         item_count = int(built["item_count"])
+        items = list(built.get("items") or [])
+    goal_count = len(assistant._goal_rows(store))
     provider = _provider(request)
     speech = None
     if body.include_audio:
@@ -198,9 +197,7 @@ def voice_briefing(request: Request, store: Store, body: VoiceBriefingRequest | 
         except ServiceBudgetExceeded:
             raise
         except Exception:  # noqa: BLE001 — VoiceProviderError 포함
-            return JSONResponse(
-                {"error": "tts_failed", "detail": "음성을 만들지 못했어요"}, status_code=502
-            )
+            return voice_error("tts_failed", "음성을 만들지 못했어요", status_code=502)
     if body.response_format == "audio":
         assert speech is not None  # 위에서 막았다
         return Response(
@@ -223,6 +220,8 @@ def voice_briefing(request: Request, store: Store, body: VoiceBriefingRequest | 
         ),
         audio_size_bytes=len(speech.audio) if speech is not None else 0,
         item_count=item_count,
+        items=items,
+        goal_count=goal_count,
         generated_at=now(),
         warning=speech.warning if speech is not None else None,
     )
@@ -241,13 +240,17 @@ def agent_chat(store: Store, body: AgentChatRequest):
             settings=settings,
         )
     except assistant.ChatBudgetExceeded as e:
-        return JSONResponse(
-            {"error": e.code, "detail": e.detail, "budget": e.budget}, status_code=429
+        return voice_error(
+            e.code,
+            e.detail,
+            status_code=429,
+            retry_after_s=retry_after_from_window(now(), e.window_start),
+            extra={"budget": e.budget},
         )
     except LookupError as e:
         raise HTTPException(404, str(e)) from e
     except ValueError as e:
-        return JSONResponse({"error": "invalid_message", "detail": str(e)}, status_code=422)
+        return voice_error("invalid_message", str(e), status_code=422)
 
 
 # ── 음성 3단계: 목소리 개인화 (V3-03~07) ─────────────────────────────
@@ -277,8 +280,8 @@ def patch_voice_preferences(body: VoicePrefsIn, store: Store):
     """목록에 있는 목소리만 저장. 버전이 다르면 409 stale(최신 값 포함)."""
     settings = get_settings()
     if body.voice is not None and body.voice not in prefs.VOICE_IDS:
-        return JSONResponse(
-            {"error": "unknown_voice", "detail": "고를 수 있는 목소리가 아니에요"}, status_code=422
+        return voice_error(
+            "unknown_voice", "고를 수 있는 목소리가 아니에요", status_code=422, stage="request"
         )
     try:
         with store.lock:
@@ -317,9 +320,7 @@ def voice_preview(body: VoicePreviewIn, request: Request, store: Store):
         voice_id = prefs.resolve_voice(body.voice, store, settings)
         instructions = prefs.style_instructions(body.style or "bright")
     except ValueError as e:
-        return JSONResponse(
-            {"error": str(e), "detail": "고를 수 있는 값이 아니에요"}, status_code=422
-        )
+        return voice_error(str(e), "고를 수 있는 값이 아니에요", status_code=422, stage="request")
     provider = _provider(request)
     blocked = _not_configured(provider, settings) or _take_voice_budget(store, settings, now())
     if blocked is not None:
@@ -331,9 +332,7 @@ def voice_preview(body: VoicePreviewIn, request: Request, store: Store):
     except ServiceBudgetExceeded:
         raise
     except Exception:  # noqa: BLE001
-        return JSONResponse(
-            {"error": "tts_failed", "detail": "음성을 만들지 못했어요"}, status_code=502
-        )
+        return voice_error("tts_failed", "음성을 만들지 못했어요", status_code=502)
     return {
         "voice": voice_id,
         "script": prefs.PREVIEW_SCRIPT,

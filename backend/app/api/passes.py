@@ -17,6 +17,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from app.approval.store import new_id, now
 from app.config import get_settings
+from app.p0b import contract_diff, ocr_guard, prevention
 from app.passes import ocr
 from app.passes import registration as reg
 from app.schemas import (
@@ -72,6 +73,7 @@ def create_pass(body: PassCreate, store: Store):
         p = reg.create_pass(store, body)
     except reg.RegistrationError as e:
         return _fail(e)
+    contract_diff.save_snapshot(store, p)
     _emit_registered(store, p)
     return p
 
@@ -89,8 +91,23 @@ async def upload_intake(request: Request, store: Store, file: Annotated[UploadFi
     except ocr.UploadRejected as e:
         return JSONResponse({"error": e.code, "detail": e.detail}, status_code=e.status)
     parser = getattr(request.app.state, "pass_parser", None) or ocr.make_parser(settings)
+    # 01-12 OCR 비용 한도: 유료 Vision 호출만 한도 안에서 차감. 넘으면 429
+    charged = ocr_guard.is_paid_parser(parser)
+    ocr_limits = ocr_guard.limits_from(settings, getattr(request.app.state, "ocr_limits", None))
+    if charged:
+        try:
+            ocr_guard.reserve_ocr_call(store, as_of=now(), limits=ocr_limits)
+        except ocr_guard.OcrBudgetExceeded as e:
+            return JSONResponse(
+                {"error": e.code, "kind": e.kind, "detail": e.detail},
+                status_code=e.status,
+                headers={"Retry-After": str(e.retry_after)},
+            )
     parsed = parser.parse(data, content_type, filename)
-    draft = parsed.fields
+    # 01-04 쪽·조항 보존 + 01-11 개인정보 마스킹 (원문은 마스킹한 것만 저장)
+    source, draft = ocr_guard.build_source_record(
+        text=parsed.text, draft=parsed.fields, parser=parsed.parser
+    )
     intake = {
         "intake_id": new_id("intake"),
         "status": "draft",
@@ -102,10 +119,22 @@ async def upload_intake(request: Request, store: Store, file: Annotated[UploadFi
         "extracted": draft,
         "missing_fields": ocr.missing_fields(draft),
         "warnings": parsed.warnings,
-        "text_preview": parsed.text[:2000],
+        "text_preview": (source["source_text_masked"] or "")[:2000],
+        "pages": source["pages"],
+        "page_count": source["page_count"],
+        "page_source": source["page_source"],
+        "clauses": source["clauses"],
+        "source_text_masked": source["source_text_masked"],
+        "source_text_sha256": source["source_text_sha256"],
+        "privacy": source["privacy"],
+        "ocr": {
+            "charged": charged,
+            "day_limit": ocr_limits["daily"],
+            "month_limit": ocr_limits["monthly"],
+        },
         "created_at": now().isoformat(),
     }
-    reg.save_intake(store, intake)
+    reg.save_intake(store, ocr_guard.intake_record_to_disk_safe(intake))
     return intake
 
 
@@ -119,6 +148,8 @@ def confirm_intake(
         return _fail(e)
     if created:
         intake = reg.get_intake(store, intake_id)
+        ocr_guard.save_pass_clauses(store, pass_, intake)
+        contract_diff.save_snapshot(store, pass_)
         warnings = list(intake.get("warnings") or [])
         _emit_registered(
             store,
@@ -180,14 +211,19 @@ def get_pass(pass_id: str, store: Store):
 @router.patch("/passes/{pass_id}", response_model=Pass)
 def update_pass(pass_id: str, body: PassPatch, store: Store):
     try:
-        return reg.update_pass(store, pass_id, body)
+        p = reg.update_pass(store, pass_id, body)
     except reg.RegistrationError as e:
         return _fail(e)
+    contract_diff.save_snapshot(store, p)
+    return p
 
 
 @router.post("/passes/{pass_id}/usage", response_model=Pass)
 def record_usage(pass_id: str, store: Store, body: UsageRecordIn | None = None):
     try:
-        return reg.record_usage(store, pass_id, body)
+        p = reg.record_usage(store, pass_id, body)
     except reg.RegistrationError as e:
         return _fail(e)
+    on = (body and (body.on or body.last_used_on)) or now().date()
+    prevention.log_usage(store, pass_id, p.usage.used_sessions, on, via="api")
+    return p
