@@ -11,7 +11,8 @@ services:
     plan: 1c-2g
     region: singapore
     branch: main
-    autoDeploy: true
+    # main에 머지돼도 자동으로 배포하지 않는다 (PM 결정 12/22). 최종 검증 뒤 대시보드에서 직접 배포
+    autoDeploy: false
     healthCheckPath: /health
     envVars:
       # 데모 이용권: #35 가상 사용자 A·B·C·D (Dockerfile이 data/fixtures를 이미지에 넣는다)
