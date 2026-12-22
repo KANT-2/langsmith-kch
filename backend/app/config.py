@@ -218,6 +218,9 @@ class Settings(BaseSettings):
 
         if not self.production_mode:
             return
+        # 비어 있으면 메모리 저장소로 켜져 재시작 때 사용자 기록이 사라진다. 운영에서는 켜지 않는다
+        if not self.database_url.strip():
+            raise RuntimeError("DATABASE_URL required in production")
         if not self.session_cookie_secure:
             raise RuntimeError("SESSION_COOKIE_SECURE required")
         if self.auth_provider != "google" or not self.google_oauth_client_id.strip():

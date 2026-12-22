@@ -29,7 +29,7 @@ export const SCOPE_STATUS_LABEL: Record<string, string> = {
 export const CALENDAR_SOURCE_LABEL: Record<string, string> = {
   google_calendar: "Google Calendar 실제 연결로 확인",
   not_connected: "Google Calendar 미연결 — 일정 충돌 미확인",
-  stub_not_real: "시험용 대역 — 실제 일정 아님",
+  stub_not_real: "가상 일정 · 실제 일정 아님",
   reauth_required: "Google 연결 만료 — 다시 연결 필요",
   error: "캘린더를 읽지 못함",
 };

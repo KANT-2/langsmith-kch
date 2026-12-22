@@ -61,9 +61,10 @@ def test_estimate_math_for_gpt_4o_mini():
     calls = live.planned_calls_for(list(live.REPRESENTATIVE_CASES), 3)
     assert calls["per_repeat"] == 2 * 3 + 2 * 1 + 1 * 2 and calls["total_max"] == 30
     estimate = live.cost_estimate(calls, price, 5.0)
-    per_call = (20_000 * 0.15 + 512 * 0.60) / 1_000_000
+    # 출력 한도는 큰 쪽(비교 기준선 2048)으로 모든 호출을 계산한다 (과대 추정, 과소 없음).
+    per_call = (20_000 * 0.15 + 2048 * 0.60) / 1_000_000
     assert estimate["per_call_worst_usd"] == round(per_call, 6)
-    assert estimate["worst_case_usd"] == round(30 * per_call, 6) == 0.099216
+    assert estimate["worst_case_usd"] == round(30 * per_call, 6) == 0.126864
     assert estimate["within_cap"] is True
     assert live.cost_estimate(calls, price, 0.05)["within_cap"] is False
 
@@ -74,7 +75,7 @@ def test_dry_run_prints_estimate_cases_and_cap(no_keys, no_model, capsys):
     assert code == 2 and report["ready_for_live"] is False and report["passed"] is None
     assert report["selection"]["case_ids"] == list(live.REPRESENTATIVE_CASES)
     assert report["selection"]["planned_calls"]["total_max"] == 30
-    assert report["cost"]["cap_usd"] == 5.0 and report["cost"]["worst_case_usd"] == 0.099216
+    assert report["cost"]["cap_usd"] == 5.0 and report["cost"]["worst_case_usd"] == 0.126864
     assert report["cost"]["refusals"] == ["provider_key_missing"]
     assert "steps" not in report
 
@@ -159,10 +160,10 @@ def test_run_stops_before_the_call_that_could_pass_the_cap(tmp_path, monkeypatch
     import langchain.chat_models
 
     sent = []
-    created = {}
+    created = []
 
     def factory(*args, **kwargs):
-        created.update(kwargs)
+        created.append(kwargs)
         return OverrunningFake(callbacks=kwargs["callbacks"], sent=sent)
 
     monkeypatch.setattr(langchain.chat_models, "init_chat_model", factory)
@@ -182,8 +183,12 @@ def test_run_stops_before_the_call_that_could_pass_the_cap(tmp_path, monkeypatch
         ]
     )
     report = json.loads(out.read_text())
-    assert created["max_tokens"] == live.MAX_OUTPUT_TOKENS_PER_CALL
-    # Estimate 8 x 0.003307 fits the cap; actual usage of 0.03 per call does not.
+    # 에이전트·분류기 모델은 512, 단일 호출 비교 기준선 모델만 2048.
+    assert [c["max_tokens"] for c in created] == [
+        live.MAX_OUTPUT_TOKENS_PER_CALL,
+        live.BASELINE_MAX_OUTPUT_TOKENS,
+    ]
+    # Estimate 8 x 0.004229 fits the cap; actual usage of 0.03 per call does not.
     assert report["cost"]["within_cap"] is True
     assert report["cost"]["stopped_by_cost_cap"] is True
     assert len(sent) == report["cost"]["calls_started"] == 2

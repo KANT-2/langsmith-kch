@@ -12,6 +12,7 @@
  */
 import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 
+import { CrayonCircle } from "@/components/td/crayon";
 import { WEEK, addDays, addMonths, amountOf, daysIn, dateProblem, digitsOf, longDate, shortDate, parseIso, parseTyped, toIso, todayKst, weekday, withCommas, type Ymd } from "@/lib/fields";
 export { amountOf, dateProblem, longDate, parseIso, parseTyped, toIso, todayKst, withCommas } from "@/lib/fields";
 
@@ -65,16 +66,6 @@ function Calendar({ id, value, min, max, onPick, onClose, dialogLabel }: {
   return (
     <div className="dp" id={id} role="dialog" aria-modal="false" aria-label={dialogLabel}
       onKeyDown={(e) => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); onClose(); } }}>
-      <div className="dp-type">
-        <label className="dp-type-l">
-          <span className="sr-only">날짜 직접 입력</span>
-          <input className="inp num" inputMode="numeric" placeholder="직접 입력 · 예: 2027.01.25" value={typed} aria-invalid={!!typedErr || undefined}
-            onChange={(e) => { setTyped(e.target.value); setTypedErr(""); }}
-            onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); commitTyped(); } }} />
-        </label>
-        <button type="button" className="btn sec sm" onClick={commitTyped}>적용</button>
-      </div>
-      {typedErr && <p className="help err dp-err" role="alert">{typedErr}</p>}
       <div className="dp-head">
         <button type="button" className="dp-nav" aria-label="이전 달" disabled={!prevOk || mode === "months"} onClick={() => setCursor(addMonths(cursor, -1))}>‹</button>
         <button type="button" className="dp-title" aria-live="polite" aria-expanded={mode === "months"} onClick={() => setMode(mode === "days" ? "months" : "days")}>
@@ -113,13 +104,23 @@ function Calendar({ id, value, min, max, onPick, onClose, dialogLabel }: {
                     aria-label={`${longDate(iso)}${isToday ? ", 오늘" : ""}${dis ? ", 고를 수 없음" : ""}`}
                     aria-current={isToday ? "date" : undefined}
                     onFocus={() => { if (!focus) setCursor(c); }}
-                    onClick={() => onPick(iso)}>{c.d}</button>
+                    onClick={() => onPick(iso)}>{isToday && !sel && <CrayonCircle />}<i>{c.d}</i></button>
                 </span>;
               })}
             </div>
           ))}
         </div>
       )}
+      <div className="dp-type">
+        <label className="dp-type-l">
+          <span className="sr-only">날짜 직접 입력</span>
+          <input className="inp num" inputMode="numeric" placeholder="직접 입력 · 예: 2027.01.25" value={typed} aria-invalid={!!typedErr || undefined}
+            onChange={(e) => { setTyped(e.target.value); setTypedErr(""); }}
+            onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); commitTyped(); } }} />
+        </label>
+        <button type="button" className="btn sec sm" onClick={commitTyped}>적용</button>
+      </div>
+      {typedErr && <p className="help err dp-err" role="alert">{typedErr}</p>}
       <div className="dp-foot">
         <button type="button" className="btn text sm" disabled={off(today)} onClick={() => onPick(today)}>오늘</button>
         <button type="button" className="btn text sm" onClick={onClose}>닫기</button>

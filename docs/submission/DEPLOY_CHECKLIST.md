@@ -27,7 +27,7 @@
 | 변수 | 비고 |
 |---|---|
 | `GOOGLE_OAUTH_CLIENT_ID`, `GOOGLE_OAUTH_CLIENT_SECRET` | 운영 필수. 로컬에서만 비우면 stub 로그인 |
-| `APP_BASE_URL` | 공개 API 주소. redirect URI 계산에 써요 |
+| `APP_BASE_URL` | 로그인 redirect URI 계산에 써요. Vercel에서 `/api`를 넘기면 화면 주소예요(2절) |
 | `AUTH_SUCCESS_REDIRECT`, `CONNECTOR_SUCCESS_REDIRECT` | 로그인·연결 뒤 돌아갈 프론트 주소 |
 | `CONNECTOR_TOKEN_KEY` | 운영 필수. 32바이트 이상 무작위 값, OAuth 비밀과 달라야 해요. 로컬에서만 비우면 `GOOGLE_OAUTH_CLIENT_SECRET`에서 만들어요 |
 
@@ -41,9 +41,22 @@ Google Cloud Console redirect URI 두 개: `${APP_BASE_URL}/api/auth/google/call
 
 | 변수 | 비고 |
 |---|---|
-| `NEXT_PUBLIC_API_URL` | 백엔드 주소. 비우면 `http://localhost:8000`을 불러요 |
+| `BACKEND_ORIGIN` | 백엔드 주소(https, 경로 없이). 넣으면 화면 주소의 `/api`가 이쪽으로 넘어가요 |
+| `NEXT_PUBLIC_API_URL` | 배포에서는 `/`. 비우면 `http://localhost:8000`을 불러요 |
 
-같은 사이트에서 `/api`를 부르도록 rewrites를 쓰면 쿠키 `lax`를 그대로 쓸 수 있어요.
+두 값은 **빌드할 때** 읽어요. 바꾸면 Vercel에서 다시 배포해야 해요. 화면과 API가 같은 주소라 쿠키는 `lax`를 그대로 써요.
+
+이 방식에서는 백엔드 쪽 주소도 화면 주소로 맞춰야 로그인 뒤 세션이 이어져요.
+
+- `APP_BASE_URL`: Render 주소가 아니라 **화면 주소**
+- Google Cloud Console redirect URI 두 개도 화면 주소 기준: `${화면 주소}/api/auth/google/callback`, `${화면 주소}/api/connectors/google/callback`
+- `CORS_ORIGINS`: `["화면 주소"]`
+
+로컬에서 확인한 것(12/22, 규칙 모드): 세션 쿠키, 공지 보내기, 진행 상황 실시간 표시, 홈 화면. Vercel과 Render 사이에서는 아직 확인하지 않았어요.
+
+### 배포 주소에서 달라지는 것
+
+`PRODUCTION_MODE=true`에서는 화면에 붙여 넣은 공지의 출처를 믿지 않아요. '센터 공식 안내'를 골라도 **"확인 필요"로 끝나고 요청서가 만들어지지 않아요**(12/22 로컬 운영 설정으로 확인). 의도한 안전 규칙이에요. 요청서까지 보여 주는 시연은 로컬에서 하거나 Gmail 연결로 받은 공지를 써야 해요.
 
 ## 3. 배포 전 확인
 
