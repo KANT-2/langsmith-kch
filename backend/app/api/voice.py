@@ -30,7 +30,7 @@ from app.schemas import (
     VoiceTranscription,
 )
 from app.usage.service_budget import ServiceBudgetExceeded
-from app.voice import assistant, audio, briefing, streaming
+from app.voice import assistant, audio, briefing, streaming, vad
 from app.voice import preferences as prefs
 from app.voice.capabilities import voice_capabilities
 from app.voice.errors import retry_after_from_window, voice_error
@@ -121,7 +121,12 @@ def get_voice_capabilities(request: Request):
 
 @router.post("/voice/transcribe", response_model=VoiceTranscription)
 async def transcribe(request: Request, store: Store, file: Annotated[UploadFile, File()]):
-    """multipart 오디오 1개 (wav·mp3·m4a·webm·ogg). 크기·확장자·매직 바이트를 검증한다."""
+    """multipart 오디오 1개 (wav·mp3·m4a·webm·ogg). 크기·확장자·매직 바이트를 검증한다.
+
+    stt 호출 앞에 서버 VAD 게이트(``VOICE_VAD_GATE``)를 둔다. 무음으로 확인되면 stt를 부르지 않고
+    조용히 ``transcript=""`` + ``vad`` 기록으로 돌려준다(환각·헛호출 방지, 음성 한도 차감 없음).
+    게이트는 WAV(PCM16)만 판정하며 다른 형식·Silero 미설치(auto)는 그대로 통과한다.
+    """
     settings = get_settings()
     max_bytes = int(
         getattr(request.app.state, "voice_max_upload_bytes", settings.voice_max_upload_bytes)
@@ -134,7 +139,27 @@ async def transcribe(request: Request, store: Store, file: Annotated[UploadFile,
     except audio.AudioRejected as e:
         return voice_error(e.code, e.detail, status_code=e.status, stage="upload")
     provider = _provider(request)
-    blocked = _not_configured(provider, settings) or _take_voice_budget(store, settings, now())
+    blocked = _not_configured(provider, settings)
+    if blocked is not None:
+        return blocked
+    # stt 앞 VAD 게이트: 무음이면 조용히 no_speech (stt 호출·음성 한도 차감 없음)
+    gate_mode = str(getattr(settings, "voice_vad_gate", "auto") or "auto")
+    gate_result = vad.gate(data, mode=gate_mode)
+    if gate_result is not None and not gate_result.speech:
+        duration = audio.wav_duration_s(data) or audio.estimate_duration_s(data, family, "")
+        return VoiceTranscription(
+            transcript="",
+            duration_s=round(float(duration), 2),
+            provider=getattr(provider, "name", "stub"),
+            filename=filename,
+            content_type=content_type,
+            size_bytes=len(data),
+            format=family,
+            language=None,
+            warning=None,
+            vad=_vad_check(gate_result, skipped_stt=True),
+        )
+    blocked = _take_voice_budget(store, settings, now())
     if blocked is not None:
         return blocked
     try:
@@ -153,7 +178,22 @@ async def transcribe(request: Request, store: Store, file: Annotated[UploadFile,
         format=family,
         language=result.language,
         warning=result.warning,
+        vad=_vad_check(gate_result, skipped_stt=False) if gate_result is not None else None,
     )
+
+
+def _vad_check(result: vad.VadResult, *, skipped_stt: bool) -> dict[str, Any]:
+    """VoiceTranscription.vad에 넣을 게이트 기록."""
+    return {
+        "checked": True,
+        "speech": bool(result.speech),
+        "reason": result.reason,
+        "backend": result.backend,
+        "probability": result.speech_probability,
+        "frames": int(result.frames),
+        "speech_ms": int(result.speech_ms),
+        "skipped_stt": bool(skipped_stt),
+    }
 
 
 @router.post("/voice/briefing", response_model=VoiceBriefingResponse)
@@ -540,7 +580,7 @@ def agent_chat_stream(body: ChatStreamIn, request: Request, store: Store):
     """
     settings = get_settings()
     provider = _provider(request)
-    if getattr(provider, "name", "") in ("openai", "local"):
+    if getattr(provider, "name", "") in ("openai", "local", "remote"):
         blocked = _not_configured(provider, settings) or _take_voice_budget(store, settings, now())
         if blocked is not None:
             return blocked

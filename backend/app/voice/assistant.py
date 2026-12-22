@@ -17,7 +17,9 @@ from app.approval.store import new_id
 from app.approval.store import now as kst_now
 from app.loans import service as loans
 from app.passes import registration as reg
-from app.voice import briefing
+from app.schemas import PaymentMethod
+from app.verify.money import summarize
+from app.voice import briefing, luna
 
 KIND_USAGE = "agent_chat_usage"
 DOC_USAGE = "hourly"
@@ -53,9 +55,10 @@ CHANGE_WORDS = (
     "넣어",
 )
 _NOTIFY_WORDS = ("알림", "새 소식", "새소식", "안 읽", "읽지 않")
-_CASE_WORDS = ("사건", "요청서", "진행 중", "처리 현황", "어떻게 됐", "결과")
-_PASS_WORDS = ("이용권", "수강권", "회원권", "남은 횟수", "몇 회", "만료", "횟수")
+_CASE_WORDS = ("사건", "요청서", "진행 중", "처리 현황", "어떻게 됐", "결과", "환불", "환급")
+_PASS_WORDS = ("이용권", "수강권", "회원권", "남은 횟수", "몇 회", "만료", "횟수", "결제")
 _LOAN_WORDS = ("상환", "갚", "빌려", "차용", "기한")
+_OVERVIEW_WORDS = ("뭐 있", "뭐가 있", "뭐있", "현황", "상황", "전체", "한눈")
 _BRIEF_WORDS = ("브리핑", "요약", "정리")
 _GOAL_WORDS = ("맡긴 일", "맡긴일", "목표", "어디까지 했", "어디까지 진행")
 _GOAL_STATUS_LABEL = {
@@ -241,6 +244,7 @@ def _loan_rows(store) -> list[dict[str, Any]]:
         rows.append(
             {
                 "loan_id": loan.loan_id,
+                "role": loan.role.value,
                 "counterparty_ref": loan.counterparty_ref,
                 "principal": loan.principal,
                 "due_on": loan.due_on.isoformat() if loan.due_on else None,
@@ -251,7 +255,131 @@ def _loan_rows(store) -> list[dict[str, Any]]:
     return rows
 
 
+def _money_rows(store, pass_id: str | None = None) -> list[dict[str, Any]]:
+    """이용권별 두 금액. 화면·요청서와 같은 계산(verify.money.summarize)만 쓴다."""
+    picked = store.list_passes()
+    if pass_id is None:  # 요청서를 준비한 사건이 있으면 그 이용권 이야기로 본다
+        pass_id = next((c.pass_id for c in store.list_cases() if c.draft_ids), None)
+    if pass_id is not None:
+        picked = [p for p in picked if p.pass_id == pass_id]
+    rows: list[dict[str, Any]] = []
+    for p in picked:
+        m, inst = summarize(p), p.payment.installment
+        paid_by = _PAID_BY.get(p.payment.method, "")
+        rows.append(
+            {
+                "pass_id": p.pass_id,
+                "label": " ".join(x for x in (p.business.name, p.business.branch) if x),
+                "paid_by": f"{inst.months}개월 할부로 산" if inst is not None else paid_by,
+                "settled": p.is_settled(),
+                "unused_value": m.unused_value,
+                "remaining_installment_principal": m.remaining_installment_principal,
+                "next_billing_on": m.next_billing_on.isoformat() if m.next_billing_on else None,
+                "basis": m.basis,
+            }
+        )
+    return rows
+
+
+def _refund_rows(store) -> list[dict[str, Any]]:
+    """환불 예정일·확인 상태(H9)를 읽기 전용으로. Luna 컨텍스트·조회용."""
+    from app.passes import refund_check
+
+    rows: list[dict[str, Any]] = []
+    for c in refund_check.list_checks(store):
+        rows.append(
+            {
+                "case_id": c.case_id,
+                "pass_id": c.pass_id,
+                "status": str(getattr(c.status, "value", c.status)),
+                "route": str(getattr(c.route, "value", c.route)),
+                "expected_refund_on": c.expected_refund_on.isoformat()
+                if c.expected_refund_on
+                else None,
+                "expected_refund_amount": c.expected_refund_amount,
+                "received_amount": c.received_amount,
+                "remaining_amount": c.remaining_amount,
+                "progress_pct": c.progress_pct,
+                "next_check_on": c.next_check_on.isoformat() if c.next_check_on else None,
+            }
+        )
+    return rows
+
+
+def _llm_context(
+    store, pass_id: str | None, moment: datetime
+) -> tuple[dict[str, Any], list[dict[str, Any]]]:
+    """Luna에게 주는 읽기 전용 사용자 자료(이용권·환불·차용·알림·공지 사건·맡긴 일).
+
+    행 수를 줄여 프롬프트가 커지지 않게 한다. 호출한 읽기 도구 기록도 함께 돌려준다.
+    """
+    passes = _pass_rows(store, pass_id)[:10]
+    refunds = _refund_rows(store)[:10]
+    loan_rows = _loan_rows(store)[:10]
+    notes = _notification_rows(store, limit=8)
+    goal_rows = _goal_rows(store, limit=5)
+    cases = _case_rows(store, pass_id, limit=5)
+    context = {
+        "now": moment.isoformat(),
+        "passes": passes,
+        "refunds": refunds,
+        "loans": loan_rows,
+        "notifications": notes,
+        "goals": goal_rows,
+        "cases": cases,
+    }
+    calls = [
+        {"tool": "passes", "arguments": {"pass_id": pass_id}, "ok": True, "count": len(passes)},
+        {"tool": "refunds", "arguments": {}, "ok": True, "count": len(refunds)},
+        {"tool": "loans", "arguments": {}, "ok": True, "count": len(loan_rows)},
+        {"tool": "notifications", "arguments": {}, "ok": True, "count": len(notes)},
+        {"tool": "goals", "arguments": {}, "ok": True, "count": len(goal_rows)},
+        {"tool": "cases", "arguments": {"pass_id": pass_id}, "ok": True, "count": len(cases)},
+    ]
+    return context, calls
+
+
 # ---------------- 의도 파악 ----------------
+
+_PAID_BY = {
+    PaymentMethod.CARD_LUMP_SUM: "카드 일시불로 산",
+    PaymentMethod.BANK_TRANSFER: "계좌이체로 산",
+    PaymentMethod.CASH: "현금으로 산",
+}
+# 돈의 액수를 묻는 말. '얼마나 남았어'처럼 횟수·기간을 묻는 말은 뺀다
+_MONEY = re.compile(r"얼마(?!나)|얼마나 ?(?:돌려|받)|금액|돌려 ?받|할부")
+_GREETING = re.compile(r"^(?:안녕|반가|하이|헬로)")
+_COUNT = re.compile(r"횟수|몇 ?(?:회|번)")
+_CLOSING = re.compile(r"폐업|문 ?닫|문을 ?닫|종료")
+# 앞 질문을 이어 묻는 말 ('그럼 지금 얼마 남았어?')
+_FOLLOW_UP = re.compile(r"^(?:그럼|그러면|그거|그건|그때|그 |걔|언제|얼마|왜|몇)")
+# 화면이 최근 대화를 앞에 붙여 보내는 모양 (frontend/lib/voice-agent.ts contextual)
+_NOW = "지금 질문: "
+_BEFORE = re.compile(r"^이전 질문: (.*?) / 답: ", re.M)
+
+
+def split_context(text: str) -> tuple[str, str]:
+    """(지금 질문, 바로 앞 질문). 앞의 답까지 읽으면 같은 답만 되풀이하게 된다 (여름 점검 U5)."""
+    head, mark, now_text = text.partition("\n" + _NOW)
+    if not mark or not now_text.strip() or not (before := _BEFORE.findall(head)):
+        return text, ""
+    return now_text.strip(), before[-1].strip()
+
+
+def resolve_intent(question: str, before: str) -> str:
+    """지금 질문으로 정한다. 이어 묻는 짧은 말일 때만 앞 질문의 '읽기' 주제를 이어받는다."""
+    intent = detect_intent(question)
+    if not before or not _FOLLOW_UP.search(question):
+        return intent
+    earlier = detect_intent(before)
+    if earlier in _READ_TOPICS and (
+        intent == "unknown" or (intent == "money" and earlier == "loans")
+    ):
+        return earlier
+    return intent
+
+
+_READ_TOPICS = ("notifications", "goals", "cases", "passes", "loans", "money")
 
 
 def _has_any(text: str, words: tuple[str, ...]) -> bool:
@@ -287,6 +415,8 @@ def detect_intent(text: str) -> str:
         return "notifications"
     if _has_any(text, _GOAL_WORDS):
         return "goals"
+    if _MONEY.search(text) and not _COUNT.search(text) and not _has_any(text, _LOAN_WORDS):
+        return "money"
     if _has_any(text, _CASE_WORDS):
         return "cases"
     if _has_any(text, _PASS_WORDS):
@@ -295,7 +425,9 @@ def detect_intent(text: str) -> str:
         return "loans"
     if _has_any(text, _BRIEF_WORDS):
         return "briefing"
-    return "overview"
+    if _has_any(text, _OVERVIEW_WORDS):
+        return "overview"
+    return "unknown"
 
 
 # ---------------- 응답 문장 ----------------
@@ -316,12 +448,53 @@ def _passes_reply(rows: list[dict[str, Any]], pass_id: str | None) -> str:
             bits.append(f"만료일은 {r['expires_on']}이에요.")
         return " ".join(bits)
     parts = [f"등록된 이용권은 {len(rows)}개예요."]
-    for r in rows[:3]:
-        where = " ".join(x for x in (r["business_name"], r["branch"]) if x)
-        if r["remaining_sessions"] is not None:
-            parts.append(f"{where} {r['product_name']}은 {r['remaining_sessions']}회 남았어요.")
+    groups: dict[str, list[int | None]] = {}  # 이름이 같은 이용권은 한 문장으로 묶는다
+    for r in rows:
+        where = " ".join(x for x in (r["business_name"], r["branch"], r["product_name"]) if x)
+        groups.setdefault(where, []).append(r["remaining_sessions"])
+    for name, left in list(groups.items())[:3]:
+        if len(left) > 1:
+            counts = ", ".join("기록 없음" if n is None else f"{n}회" for n in left)
+            parts.append(f"{name} {len(left)}개가 있어요. 남은 횟수: {counts}.")
+        elif left[0] is not None:
+            parts.append(f"{name}은 {left[0]}회 남았어요.")
         else:
-            parts.append(f"{where} {r['product_name']}이 있어요.")
+            parts.append(f"{name}이 있어요.")
+    return " ".join(parts)
+
+
+def _money_reply(rows: list[dict[str, Any]], question: str, prepared: bool) -> str:
+    """두 금액을 따로 말한다. 돌려받는다고 약속하지 않고, 모르는 금액은 만들지 않는다."""
+    if not rows:
+        return "등록된 이용권이 없어서 금액을 계산할 수 없어요. 이용권을 먼저 넣어 주세요."
+    same_name = len({r["label"] for r in rows}) < len(rows)
+    parts: list[str] = []
+    counted = False
+    for r in rows[:3]:
+        name = f"{r['paid_by']} {r['label']}" if same_name and r["paid_by"] else r["label"]
+        unused, principal = r["unused_value"], r["remaining_installment_principal"]
+        if r["settled"]:
+            parts.append(f"{name} 이용권은 이미 해결된 것으로 기록돼 있어요.")
+        elif unused is None:
+            parts.append(f"{name} 이용권은 계약 금액이나 이용 횟수를 몰라 계산하지 않았어요.")
+        elif unused == 0:
+            parts.append(f"{name} 이용권은 남은 수업이 없어요.")
+        else:
+            counted = True
+            line = f"{name} 이용권에서 아직 받지 못한 수업은 {unused:,}원이에요."
+            if principal:
+                line += f" 앞으로 낼 할부 원금은 {principal:,}원이고, 이 둘은 서로 다른 돈이에요."
+                if r["next_billing_on"]:
+                    line += f" 다음 결제일은 {r['next_billing_on']}이에요."
+            parts.append(line)
+    if len(rows) > 3:
+        parts.append("나머지는 이용권 화면에서 볼 수 있어요.")
+    if counted:
+        parts.append(
+            "횟수로 나눠 계산한 금액이라, 실제로 돌려받는 돈은 계약과 업체 확인에 따라 달라져요."
+        )
+    if _CLOSING.search(question) and not prepared:
+        parts.append("센터 공지를 넣어 주시면 요청서를 준비할 수 있는지 확인할게요.")
     return " ".join(parts)
 
 
@@ -329,10 +502,8 @@ def _cases_reply(rows: list[dict[str, Any]]) -> str:
     if not rows:
         return "아직 처리한 사건이 없어요."
     parts = [f"최근 사건은 {len(rows)}건이에요."]
-    for r in rows[:2]:
-        label = _DECISION_LABEL.get(r["decision"], r["decision"])
-        parts.append(f"{r['summary']} — {label}.")
-    return " ".join(parts)
+    lines = [f"{r['summary']} — {_DECISION_LABEL.get(r['decision'], r['decision'])}." for r in rows]
+    return " ".join(parts + list(dict.fromkeys(lines))[:2])
 
 
 def _notifications_reply(rows: list[dict[str, Any]]) -> str:
@@ -344,9 +515,8 @@ def _notifications_reply(rows: list[dict[str, Any]]) -> str:
         if unread
         else f"알림은 {len(rows)}건 있고, 모두 읽었어요."
     ]
-    for r in (unread or rows)[:3]:
-        parts.append(f"{r['title']}.")
-    return " ".join(parts)
+    titles = dict.fromkeys(f"{r['title']}." for r in unread or rows)  # 같은 제목은 한 번만
+    return " ".join(parts + list(titles)[:3])
 
 
 def _goals_reply(rows: list[dict[str, Any]]) -> str:
@@ -364,15 +534,26 @@ def _goals_reply(rows: list[dict[str, Any]]) -> str:
     return " ".join(parts)
 
 
-def _loans_reply(rows: list[dict[str, Any]]) -> str:
+def _loans_reply(rows: list[dict[str, Any]], message: str = "") -> str:
+    """이름을 말하면 그 사람 것만. 빌려준 돈과 빌린 돈을 구분해 말한다 (수아 점검 B1)."""
     if not rows:
         return "기록된 차용은 없어요."
-    parts = [f"기록된 차용은 {len(rows)}건이에요."]
-    for r in rows[:3]:
-        if r["balance"] is not None and r["due_on"]:
-            parts.append(f"갚을 돈 {r['balance']:,}원, 기한은 {r['due_on']}이에요.")
-        elif r["due_on"]:
-            parts.append(f"상환 기한은 {r['due_on']}이에요.")
+    asked = "".join(message.split())
+    named = [
+        r for r in rows if (n := "".join((r["counterparty_ref"] or "").split())) and n in asked
+    ]
+    shown = named or rows
+    parts = [] if named else [f"기록된 차용은 {len(rows)}건이에요."]
+    for r in shown[:3]:
+        lent = r["role"] == "lender"
+        who = f"{r['counterparty_ref']}에게 " if r["counterparty_ref"] else ""
+        money = "받을 돈" if lent else "갚을 돈"
+        if r["balance"] == 0:
+            parts.append(f"{who}{money}은 다 {'받았어요' if lent else '갚았어요'}.")
+            continue
+        amount = "얼마인지 아직 몰라요" if r["balance"] is None else f"{r['balance']:,}원이에요"
+        due = f"기한은 {r['due_on']}이에요" if r["due_on"] else "기한은 아직 적혀 있지 않아요"
+        parts.append(f"{who}{money}은 {amount}. {due}.")
     return " ".join(parts)
 
 
@@ -410,6 +591,71 @@ def _confirmation_card(
     return card
 
 
+# ---------------- Luna 응답 (읽기 전용 · 규칙 폴백) ----------------
+
+
+def _llm_reply(
+    store,
+    settings: Any,
+    *,
+    question: str,
+    intent: str,
+    rule_reply: str,
+    pending: dict[str, Any] | None,
+    blocked: dict[str, Any] | None,
+    channel: str,
+    inline_history: list[dict[str, str]],
+    tool_calls: list[dict[str, Any]],
+    data: dict[str, Any],
+    moment: datetime,
+    pass_id: str | None,
+) -> tuple[luna.LunaOutcome, str]:
+    """규칙 응답을 만든 뒤 Luna로 문장만 다듬는다. 실패하면 (결과, 규칙 응답) 그대로.
+
+    - 변경(확인 카드)·차단(발송·결제)·브리핑 스크립트는 Luna를 부르지 않는다 (V5-13 보존)
+    - Luna가 실패·타임아웃·429·예산 초과·위험한 실행 주장·같은 답 반복이면 규칙 응답을 쓴다
+    """
+    model = luna.model_name(settings)
+    traced = luna.tracing_enabled(settings)
+    if pending is not None or blocked is not None:
+        return (
+            luna.LunaOutcome(reason="guarded_intent", model=model, traced=traced),
+            rule_reply,
+        )
+    if intent == "briefing":
+        return (
+            luna.LunaOutcome(reason="briefing_script", model=model, traced=traced),
+            rule_reply,
+        )
+    if intent not in luna.READ_INTENTS:
+        return (
+            luna.LunaOutcome(reason="not_read_intent", model=model, traced=traced),
+            rule_reply,
+        )
+    enabled, why = luna.decision(settings)
+    if not enabled:
+        return luna.LunaOutcome(reason=why, model=model, traced=traced), rule_reply
+
+    context, ctx_calls = _llm_context(store, pass_id, moment)
+    data["refunds"] = context["refunds"]
+    already = {str(c.get("tool")) for c in tool_calls}
+    for call in ctx_calls:
+        if call["tool"] not in already:
+            tool_calls.append(call)
+    history = luna.load_history(store) or inline_history
+    out = luna.complete(
+        settings=settings,
+        question=question,
+        intent=intent,
+        context=context,
+        history=history,
+        channel=channel,
+    )
+    if out.used and out.text.strip():
+        return out, out.text.strip()
+    return out, rule_reply
+
+
 # ---------------- 진입점 ----------------
 
 
@@ -433,6 +679,8 @@ def run_chat(
     max_chars = int(getattr(settings, "agent_chat_max_message_chars", 2000))
     if len(clean) > max_chars:
         raise ValueError(f"메시지는 {max_chars}자 이하여야 해요")
+    # 화면이 붙여 보낸 이전 대화 문맥을 분리한다 — 의도 판정은 지금 질문만으로
+    question, inline_history = luna.split_inline_context(clean)
     if pass_id is not None and store.get_pass(pass_id) is None:
         raise LookupError(f"이용권 없음: {pass_id}")
 
@@ -456,7 +704,10 @@ def run_chat(
             window_start=used["window_start"],
         )
 
-    intent = detect_intent(clean)
+    # 화면 문맥은 luna.split_inline_context가 question·inline_history로 나눴다.
+    # 바로 앞 질문(before)은 U5 이어 묻기 주제 판정에만 쓴다 (#120 + #123 양쪽 보존).
+    _, before = split_context(clean)
+    intent = resolve_intent(question, before)
     tool_calls: list[dict[str, Any]] = []
     data: dict[str, Any] = {}
     pending: dict[str, Any] | None = None
@@ -481,11 +732,11 @@ def run_chat(
         }
         reply = "결제나 송금처럼 돈이 나가는 요청은 여기서 실행할 수 없어요."
     elif intent == "action_confirm":
-        action = _change_action(clean)
+        action = _change_action(question)
         pending = _confirmation_card(
             store,
             action=action,
-            message=clean,
+            message=question,
             pass_id=pass_id,
             moment=moment,
             ttl_s=int(getattr(settings, "pending_confirmation_ttl_s", 600)),
@@ -504,6 +755,14 @@ def run_chat(
         data["goals"] = rows
         goals_out = rows
         reply = _goals_reply(rows)
+    elif intent == "money":
+        rows = _money_rows(store, pass_id)
+        tool_calls.append(
+            {"tool": "passes", "arguments": {"pass_id": pass_id}, "ok": True, "count": len(rows)}
+        )
+        data["amounts"] = rows
+        prepared = any(c.draft_ids for c in store.list_cases(pass_id))
+        reply = _money_reply(rows, question, prepared)
     elif intent == "cases":
         rows = _case_rows(store, pass_id)
         tool_calls.append(
@@ -522,7 +781,9 @@ def run_chat(
         rows = _loan_rows(store)
         tool_calls.append({"tool": "loans", "arguments": {}, "ok": True, "count": len(rows)})
         data["loans"] = rows
-        reply = _loans_reply(rows)
+        # '그럼 얼마 남았어?'는 앞에서 말한 사람 이야기로 본다
+        about = f"{before} {question}" if _FOLLOW_UP.search(question) else question
+        reply = _loans_reply(rows, about)
     elif intent == "briefing":
         built = briefing.build_briefing(store, "today", "full", now_dt=moment)
         n_rows = _notification_rows(store)
@@ -552,6 +813,11 @@ def run_chat(
         }
         goals_out = goal_rows
         reply = built["script"]
+    elif intent == "unknown":  # 모르는 질문에 이용권 목록으로 답하지 않는다 (수아 점검 B2)
+        opening = "안녕하세요." if _GREETING.search(question) else "그건 제가 답할 수 없어요."
+        reply = (
+            f"{opening} 이용권, 사건과 요청서, 알림, 맡긴 일, 빌려주거나 빌린 돈은 물어보셔도 돼요."
+        )
     else:  # overview
         p_rows = _pass_rows(store, pass_id)
         n_rows = _notification_rows(store)
@@ -564,6 +830,23 @@ def run_chat(
         data["passes"] = p_rows
         data["notifications"] = n_rows
         reply = f"{_passes_reply(p_rows, pass_id)} {_notifications_reply(n_rows)}".strip()
+
+    llm_out, reply = _llm_reply(
+        store,
+        settings,
+        question=question,
+        intent=intent,
+        rule_reply=reply,
+        pending=pending,
+        blocked=blocked,
+        channel=channel,
+        inline_history=inline_history,
+        tool_calls=tool_calls,
+        data=data,
+        moment=moment,
+        pass_id=pass_id,
+    )
+    luna.append_history(store, question, reply)
 
     reply_tokens = estimate_tokens(reply)
     used["requests"] += 1
@@ -580,5 +863,6 @@ def run_chat(
         "briefing": briefing_out,
         "pending_confirmation": pending,
         "blocked": blocked,
+        "llm": llm_out.as_dict(),
         "budget": _budget_view(used, settings),
     }

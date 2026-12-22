@@ -32,6 +32,8 @@ try {
     const dpBox = await dp.boundingBox();
     check(width, "date: 달력이 화면 폭 안", dpBox && dpBox.x >= 0 && dpBox.x + dpBox.width <= width + 1, JSON.stringify(dpBox));
     check(width, "date: 오늘 표시", (await page.locator(".dp-day.today").count()) === 1);
+    check(width, "date: 눌러서 열면 날짜에 네모가 없음", await page.evaluate(() => { const c = getComputedStyle(document.activeElement); return c.outlineStyle === "none" || c.outlineWidth === "0px"; }));
+    check(width, "date: 오늘에 크레용 동그라미", (await page.locator(".dp-day.today .crayon").count()) === 1);
     // 키보드: 오른쪽 2번 → Enter
     await page.keyboard.press("ArrowRight"); await page.keyboard.press("ArrowRight"); await page.keyboard.press("Enter");
     const v1 = (await due.textContent()) ?? "";
@@ -110,11 +112,14 @@ try {
     const ddBtn = p2.locator(".sj-dd > button").nth(1);
     const b2 = await ddBtn.boundingBox();
     await p2.mouse.click(b2.x + 20, b2.y + b2.height / 2);
-    const list = p2.locator(".sj-dd[data-open] ul");
+    const list = p2.locator(".sj-dd[data-open] .dd-menu");
     check(width, "select: 칸 왼쪽 글자 눌러도 열림", await list.isVisible());
     const lb = await list.boundingBox();
     check(width, "select: 목록이 화면 폭 안", lb && lb.x >= 0 && lb.x + lb.width <= width + 1);
-    await p2.keyboard.press("ArrowDown"); await p2.keyboard.press("Enter");
+    const boxed = () => p2.evaluate(() => { const c = getComputedStyle(document.activeElement); return c.outlineStyle !== "none" && c.outlineWidth !== "0px"; });
+    check(width, "select: 눌러서 열면 고른 항목에 네모가 없음", !(await boxed()));
+    check(width, "select: 단추가 적는 칸과 다르게 생김", await ddBtn.evaluate((b) => getComputedStyle(b).borderTopWidth === "0px" && getComputedStyle(b).backgroundColor !== "rgb(255, 255, 255)"));
+    await p2.keyboard.press("ArrowDown"); check(width, "select: 키보드로 움직이면 초점이 보임", await boxed()); await p2.keyboard.press("Enter");
     check(width, "select: 키보드로 고르고 닫힘", !(await list.isVisible()));
     await ddBtn.click(); await p2.keyboard.press("Escape");
     check(width, "select: Esc로 닫힘", !(await list.isVisible()));

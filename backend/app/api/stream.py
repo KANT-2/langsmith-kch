@@ -18,9 +18,10 @@ router = APIRouter(prefix="/api", tags=["stream"])
 
 END = {ProgressStep.CASE_DONE, ProgressStep.CASE_ERROR}
 POLL_S = 0.1
-TIMEOUT_S = 120
+# 실제 모델로는 한 건이 130초까지 걸렸다 (12/22 실측). 분류·검토·요청서 재작성이 이어지면 더 길다
+TIMEOUT_S = 300
 KEEPALIVE_S = 15
-TIMEOUT_MSG = "시간이 초과됐어요. 사건을 다시 불러와 주세요"
+TIMEOUT_MSG = "확인이 평소보다 오래 걸리고 있어요. 잠시 뒤 다시 불러와 주세요"
 
 
 @router.get("/cases/{case_id}/stream")

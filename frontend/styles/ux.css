@@ -213,9 +213,13 @@
 .td .ev .src { font-size: 13px; color: var(--ink-3); display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .td .ev blockquote { margin: 8px 0 0; font-size: 15px; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; }
 /* 없으면 다시 판단해요 목록 */
+.td .hold-guide ul { list-style: disc; padding-inline-start: 1.25em; margin: 8px 0; font-size: 15px; line-height: 1.6; overflow-wrap: anywhere; }
+.td .hold-guide li + li { margin-top: 4px; }
+.td .hold-guide li::marker { color: var(--ink-4); }
 .td .needs { list-style: none; margin: 0; padding: 0; }
 .td .needs li { display: flex; gap: 12px; padding: 12px 0; font-size: 15px; line-height: 1.5; border-top: 1px solid var(--line-2); }
-.td .needs li::before { content: ""; flex: none; width: 18px; height: 18px; border: 1.5px solid #b4bdb0; border-radius: 4px; margin-top: 2px; }
+/* 눌러서 고르는 목록이 아니라 읽는 목록이라 빈 네모(체크박스 모양) 대신 작은 점을 써요. */
+.td .needs li::before { content: ""; flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--ink-4); margin: 8px 4px 0; }
 /* 결론 머리말 */
 .td .lead { display: flex; gap: 12px; align-items: flex-start; padding: 8px 0 16px; }
 .td .lead > .fc { width: 64px; flex: none; }
@@ -264,6 +268,7 @@
 .td .prow { display: block; }
 .td .prow .top { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .td .prow .nm { font-size: 15px; font-weight: 600; color: var(--ink-2); min-width: 0; overflow-wrap: anywhere; }
+.td .prow .nm .tag { display: block; font-size: 13px; font-weight: 500; color: var(--ink-3); margin-top: 2px; }
 .td .prow .fig { display: block; font-size: 22px; font-weight: 800; letter-spacing: -0.03em; margin-top: 4px; }
 .td .prow .fig small { font-size: 15px; font-weight: 600; color: var(--ink-3); letter-spacing: 0; }
 .td .prow .mp .bar { margin-top: 8px; }

@@ -4,12 +4,20 @@ from dataclasses import dataclass, field
 from threading import Lock
 from time import monotonic
 
+DEFAULT_OUTPUT_TOKENS = 512
+
+
+def output_limit(budget) -> int:
+    """Output tokens one model call may use; the same number is reserved and sent."""
+    return getattr(budget, "max_output_tokens", DEFAULT_OUTPUT_TOKENS)
+
 
 @dataclass
 class ExecutionBudget:
     max_calls: int = 12
     max_tokens: int = 20000
     max_seconds: float = 90
+    max_output_tokens: int = DEFAULT_OUTPUT_TOKENS  # per model call, hidden reasoning included
     calls: int = 0
     tokens: int = 0
     started: float = field(default_factory=monotonic)
@@ -228,7 +236,7 @@ def bounded_model(model, budget):
     lineage = _provider_lineage(type(model))
     timeout_field = _timeout_field(type(model))
     remaining = budget.remaining_seconds()
-    limits = {"max_tokens": 512, "max_retries": 0, timeout_field: remaining}
+    limits = {"max_tokens": output_limit(budget), "max_retries": 0, timeout_field: remaining}
     if lineage == "verified":
         # SDK clients are created once per model object (and cached); copying fields
         # alone keeps the old transport timeout and retries. Rebuild without them.

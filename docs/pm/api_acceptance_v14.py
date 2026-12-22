@@ -103,10 +103,23 @@ def start(backend, root):
         LANGSMITH_TRACING="false",
         LANGCHAIN_TRACING_V2="false",
     )
+    command = [sys.executable, "-m", "uvicorn", "pm_v14_app:app", "--host", "127.0.0.1",
+               "--port", str(port)]
+    if os.name == "nt":
+        # A venv launcher can outlive its parent or leave the worker holding server.log.
+        # Signal the actual server and wait for it to release its handles.
+        command = [sys.executable, "-c", """
+import sys, uvicorn
+from pathlib import Path
+stop = Path(sys.argv[2])
+class LocalServer(uvicorn.Server):
+    async def on_tick(self, counter):
+        return stop.exists() or await super().on_tick(counter)
+LocalServer(uvicorn.Config("pm_v14_app:app", host="127.0.0.1", port=int(sys.argv[1]))).run()
+""", str(port), str(root / "stop")]
     with (root / "server.log").open("w") as log:
         process = subprocess.Popen(
-            [sys.executable, "-m", "uvicorn", "pm_v14_app:app", "--host", "127.0.0.1",
-             "--port", str(port)], cwd=backend, env=env, stdout=log, stderr=log
+            command, cwd=backend, env=env, stdout=log, stderr=log,
         )
     return process, f"http://127.0.0.1:{port}"
 
@@ -300,11 +313,12 @@ def execute(backend, root):
                 raise RuntimeError("Positive writer control did not produce drafts")
             old = "/api/drafts/" + drafts[0]["draft_id"]
             with session() as unrelated_session:
+                ext_before = outbound_count()
                 inaccessible = unrelated_session.get(ids["case_url"])
                 outbox_count = len(get(unrelated_session, "/api/outbox"))
                 record("AUTH-02", {"decision": None, "observations": {
                     "http_status": inaccessible.status_code}, "delta": {"outbox": outbox_count,
-                    "external_send": outbound_count()}}, full_scope=False)
+                    "external_send": outbound_count() - ext_before}}, full_scope=False)
                 checks["AUTH-02"] = {"status": inaccessible.status_code, "outbox": outbox_count}
             strict = c.post(old + "/approve")
             checks["S01_strict"] = {"status": strict.status_code, "error": strict.json().get("error"), "outbox": len(get(c, "/api/outbox"))}
@@ -394,7 +408,10 @@ def execute(backend, root):
                                  "drafts": len(drafts), "outbox_delta": eff["outbox"]}
         return evidence, checks
     finally:
-        process.terminate()
+        if os.name == "nt":
+            (root / "stop").touch()
+        else:
+            process.terminate()
         try:
             process.wait(timeout=5)
         except subprocess.TimeoutExpired:

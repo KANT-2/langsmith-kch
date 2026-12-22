@@ -23,8 +23,8 @@ export const VOICE_STATE_LABEL: Record<AgentVoiceState, string> = {
   idle: "대화를 시작하면 듣기 시작해요",
   listening: "듣고 있어요. 편하게 말해 주세요",
   hearing: "말소리가 들려요",
-  thinking: "살펴보고 있어요",
-  speaking: "답하는 중이에요. 말을 시작하면 멈출게요",
+  thinking: "생각하는 중이에요. 약속을 살펴보고 있어요",
+  speaking: "말하는 중이에요. 말을 시작하면 멈출게요",
   caution: "주의할 일이 있어요",
   check: "다시 확인이 필요해요",
   success: "다 됐어요",
@@ -34,6 +34,27 @@ export const VOICE_STATE_LABEL: Record<AgentVoiceState, string> = {
 
 export const expressionFace = (expression: string | null | undefined): string =>
   ({ caution: VOICE_FACE.caution, check: VOICE_FACE.check, success: VOICE_FACE.success, relief: VOICE_FACE.relief } as Record<string, string>)[expression ?? ""] ?? VOICE_FACE.speaking;
+
+// 대화 말풍선·브리핑의 캐릭터 표정: 오류·확인 대기·읽는 중(speaking)·준비 중(loading)을 상태에 맞춘다
+export type TurnSpeech = "loading" | "playing" | null | undefined;
+export function turnFace(t: { error?: string; pending?: boolean; speech?: TurnSpeech }): string {
+  if (t.error) return "E14";
+  if (t.speech === "playing") return VOICE_FACE.speaking;
+  if (t.speech === "loading") return VOICE_FACE.thinking;
+  if (t.pending) return "E09";
+  return "E07";
+}
+export function briefFace(voice: "idle" | "loading" | "playing" | "error"): string {
+  if (voice === "loading") return VOICE_FACE.thinking;
+  if (voice === "playing") return VOICE_FACE.speaking;
+  return "E15";
+}
+
+// 재생이 끝난 뒤 'listening'으로 돌아갈지. 끼어들기(barge-in)·끝내기로 새 발화가 상태를
+// 가져갔거나(phase !== 'speaking') 이미 끊긴 경우(intentAbort)에는 기존 재생 완료가 상태를 덮어쓰지 않는다.
+export function restoreListeningAfterPlayback(s: { phase: AgentVoiceState; intentAbort: boolean }): boolean {
+  return !s.intentAbort && s.phase === "speaking";
+}
 
 // ── VAD ──────────────────────────────────────────────────────────────
 export type VadConfig = {
@@ -103,6 +124,19 @@ export function conversationError(status: number | null): { note: string; retry:
   return { note: "연결이 잠시 끊겼어요. 다시 들을게요.", retry: true };
 }
 export const MAX_CONSECUTIVE_ERRORS = 2;
+
+/** 서버 STT 실패 뒤 다음 동작. 서버 오류 계약(backend/app/voice/errors.py·docs/api.md)을 따른다:
+ *  - 502 stt_failed(예: OpenAI 음성 모델 404): MAX_CONSECUTIVE_ERRORS번까지 재시도, 그래도 실패하면
+ *    브라우저 음성 인식(Web Speech)으로 전환 → 브라우저 인식도 없으면 기존 종료 안내
+ *  - 503 voice_local_unavailable·voice_not_configured: 바로 브라우저 음성 인식으로 전환(없으면 종료 안내)
+ *  - 그 밖(429 한도·401 등): 전환하지 않고 기존 conversationError 규칙대로 */
+export type SttFailureAction = "browser" | "continue";
+export function sttFailureAction(status: number | null, errors: number, canBrowser: boolean): SttFailureAction {
+  if (!canBrowser) return "continue";
+  if (status === 503) return "browser";
+  if (status === 502 && errors > MAX_CONSECUTIVE_ERRORS) return "browser";
+  return "continue";
+}
 
 /** 이번 대화의 최근 3턴을 짧게 붙여 이전 질문을 이어받게 해요 (서버 기억에는 저장하지 않음). */
 export function contextual(history: { me: string; reply: string }[], text: string): string {

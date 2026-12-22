@@ -14,7 +14,7 @@ from PIL import Image, ImageDraw, ImageFilter
 
 from app.main import app
 from app.p0b import ocr_guard
-from app.passes import image_prep, ocr
+from app.passes import image_prep, ocr, vision_probe
 from app.passes.ocr import (
     OCR_FAILED,
     OCR_PENDING,
@@ -497,6 +497,63 @@ def test_vision_probe_dry_run_and_live_contract():
         opener=_FakeOpener([_FakeResp({"error": "bad key"}, status=401)]),
     )
     assert auth["status"] == "error"
+
+
+def test_vision_probe_sends_max_completion_tokens_not_max_tokens():
+    """gpt-6-luna 같은 최신 모델은 max_tokens를 400으로 거절할 수 있다 (#113 남은 점검)."""
+    opener = _FakeOpener(
+        [
+            _FakeResp({"data": [{"id": "gpt-6-luna"}]}),
+            _FakeResp({"choices": [{"message": {"content": '{"ok": true}'}}]}),
+        ]
+    )
+    ok = probe_vision("sk-test", "gpt-6-luna", live=True, opener=opener)
+    assert ok["status"] == "supported" and ok["verified"] is True
+    sent = json.loads(opener.calls[1]["body"])
+    assert "max_tokens" not in sent and "temperature" not in sent
+    assert sent["max_completion_tokens"] == vision_probe.VISION_MAX_OUTPUT_TOKENS
+    # 생각 토큰도 이 한도에 들어가므로 16처럼 답이 나오기 전에 끊길 값은 쓰지 않는다
+    assert sent["max_completion_tokens"] >= 256
+    assert ok["steps"][-1]["token_field"] == "max_completion_tokens"
+
+
+def test_vision_probe_falls_back_to_max_tokens_for_older_models():
+    opener = _FakeOpener(
+        [
+            _FakeResp({"data": [{"id": "gpt-4o-mini"}]}),
+            _FakeResp(
+                {
+                    "error": {
+                        "message": (
+                            "Unsupported parameter: 'max_completion_tokens' is not supported "
+                            "with this model. Use 'max_tokens' instead."
+                        )
+                    }
+                },
+                status=400,
+            ),
+            _FakeResp({"choices": [{"message": {"content": '{"ok": true}'}}]}),
+        ]
+    )
+    got = probe_vision("sk-test", "gpt-4o-mini", live=True, opener=opener)
+    assert got["status"] == "supported" and len(opener.calls) == 3
+    first = json.loads(opener.calls[1]["body"])
+    second = json.loads(opener.calls[2]["body"])
+    assert "max_completion_tokens" in first and "max_tokens" not in first
+    assert second["max_tokens"] == vision_probe.VISION_MAX_OUTPUT_TOKENS
+    assert "max_completion_tokens" not in second
+    assert got["steps"][-1]["token_field"] == "max_tokens"
+
+
+def test_vision_probe_does_not_retry_on_other_400_errors():
+    opener = _FakeOpener(
+        [
+            _FakeResp({"data": [{"id": "gpt-6-luna"}]}),
+            _FakeResp({"error": {"message": "model does not support image input"}}, status=400),
+        ]
+    )
+    rej = probe_vision("sk-test", "gpt-6-luna", live=True, opener=opener)
+    assert rej["status"] == "unsupported" and len(opener.calls) == 2
 
 
 def test_ocr_capability_endpoint_is_honest_about_unverified(client):

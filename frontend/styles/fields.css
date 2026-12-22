@@ -60,7 +60,7 @@
 
 @media (max-width: 359px) {
   .td .dp { padding: 8px; }
-  .td .dp-day { height: 40px; font-size: 14px; }
+  .td .dp-day { height: 44px; font-size: 14px; }
   .td .dp-type .btn { padding-inline: 12px; }
 }
 

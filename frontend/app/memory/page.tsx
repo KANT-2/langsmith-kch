@@ -1,6 +1,7 @@
 "use client";
 // M1 기억하는 것 · M2 이용권별 기억 (v1.5). GET·POST·PATCH·DELETE /api/memories.
 // 서버는 확인한 기억(active_for_judgment)만 판단에 넘겨요. 지우면 바로 목록·판단에서 빠져요.
+import { passTag, placeOf } from "@/lib/today";
 import { useState } from "react";
 import { ProductShell } from "@/components/product-shell";
 import { Dropdown } from "@/components/ui";
@@ -84,7 +85,7 @@ export default function MemoryPage() {
         <h2 className="lbl-s">새로 기억할 것</h2>
         <div>
           <div className="sj td-dd"><Dropdown label="어디에 쓸까요?" value={scope} disabled={!!busy} onChange={setScope}
-            options={[{ value: "global", label: "전체 약속" }, ...data.passes.map((p) => ({ value: p.pass_id, label: `${p.business.name}${p.business.branch ? ` ${p.business.branch}` : ""}` }))]} /></div>
+            options={[{ value: "global", label: "전체 약속" }, ...data.passes.map((p) => ({ value: p.pass_id, label: placeOf(p), description: passTag(p, data.passes) || undefined }))]} /></div>
           <div className="field mt-12"><label>종류</label><div className="seg" role="group" aria-label="기억 종류">
             {MEMORY_KINDS.map((k) => <button key={k.value} type="button" aria-pressed={kind === k.value} disabled={!!busy} onClick={() => setKind(k.value)}>{k.label}</button>)}</div></div>
           <div className="field mt-12"><label htmlFor="mem-content">내용</label>

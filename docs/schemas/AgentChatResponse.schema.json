@@ -147,6 +147,79 @@
       "title": "ChatBudget",
       "type": "object"
     },
+    "ChatLlmInfo": {
+      "additionalProperties": false,
+      "description": "음성·텍스트 대화 응답에 GPT-6 Luna를 썼는지(또는 왜 규칙 응답으로 내려갔는지) 기록.\n\n``used``가 True면 ``reply``가 Luna 답변이다. False면 ``reply``는 기존 규칙 응답이다.",
+      "properties": {
+        "used": {
+          "default": false,
+          "title": "Used",
+          "type": "boolean"
+        },
+        "fallback": {
+          "default": false,
+          "title": "Fallback",
+          "type": "boolean"
+        },
+        "reason": {
+          "default": "disabled",
+          "title": "Reason",
+          "type": "string"
+        },
+        "model": {
+          "default": "",
+          "title": "Model",
+          "type": "string"
+        },
+        "prompt_tokens": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Prompt Tokens",
+          "type": "integer"
+        },
+        "completion_tokens": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Completion Tokens",
+          "type": "integer"
+        },
+        "total_tokens": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Total Tokens",
+          "type": "integer"
+        },
+        "latency_ms": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Latency Ms",
+          "type": "integer"
+        },
+        "attempts": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Attempts",
+          "type": "integer"
+        },
+        "traced": {
+          "default": false,
+          "title": "Traced",
+          "type": "boolean"
+        },
+        "repeat_guard": {
+          "default": false,
+          "title": "Repeat Guard",
+          "type": "boolean"
+        },
+        "unsafe_claim": {
+          "default": false,
+          "title": "Unsafe Claim",
+          "type": "boolean"
+        }
+      },
+      "title": "ChatLlmInfo",
+      "type": "object"
+    },
     "PendingConfirmation": {
       "additionalProperties": false,
       "description": "실행·변경 전에 사용자 확인을 받는 카드. 이 응답에서는 아무것도 실행하지 않는다.",
@@ -394,6 +467,17 @@
       "anyOf": [
         {
           "$ref": "#/$defs/BlockedAction"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "llm": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/ChatLlmInfo"
         },
         {
           "type": "null"

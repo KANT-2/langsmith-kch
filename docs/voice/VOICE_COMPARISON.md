@@ -1,12 +1,18 @@
 # 음성 3·4·5단계 — 구현 상태와 기술 비교 (2026-12-22 갱신, 브랜치 `feat/v15-voice-and-pdf`, #93 `c0101c6` 위)
 
+> RC5 최종(2026-12-22, main `e4c99a3`): 음성 6종 연결 상태·모델 경로·무료 기본/폴백 정책·설치 명령은
+> [VOICE_6_SETUP.md](VOICE_6_SETUP.md)에 정리했다. 기본 `VOICE_PROVIDER=auto`는 로컬 STT·TTS(faster-whisper+MeloTTS)가
+> 설치돼 있으면 OpenAI 키 유무와 무관하게 로컬을 먼저 고르고, 없을 때만 OpenAI → stub로 내려간다.
+> 화면은 서버 STT 502(2회 재시도 뒤)·503 → 브라우저 Web Speech, 서버 TTS 실패 → 브라우저 speechSynthesis → 글로 내려간다.
+> 음성 대화 응답(`/api/agent/chat`·`/stream`)은 규칙 기반(`voice/assistant.py`)이라 GPT-6 Luna를 부르지 않는다.
+
 학교 OpenAI 키로는 음성 모델(gpt-4o-mini-tts·gpt-4o-mini-transcribe·whisper-1·gpt-realtime)이 404여서, 기존 OpenAI Provider는 **그대로 두고** 무료 대안을 추가했어요. 이 작업 환경에서는 **실제 소리를 듣거나 실제 음성 모델을 돌린 적이 없어요**(브라우저 음성 엔진 없음, Hugging Face 차단). 아래 "실측"은 PM PC에서 채울 칸이에요.
 
 ## Provider 표
 
 | Provider | STT | TTS | 어디서 도나 | 비용 | 개인정보 | 상태 (이 PR) |
 |---|---|---|---|---|---|---|
-| OpenAI (기존) | gpt-4o-mini-transcribe | gpt-4o-mini-tts | OpenAI 서버 | 유료 (서비스 하루 500회 한도) | 음성이 OpenAI로 전송 | 코드 유지. 학교 키 404 → 자동 대체 |
+| OpenAI (기존) | gpt-4o-mini-transcribe | gpt-4o-mini-tts | OpenAI 서버 | 유료 (서비스 하루 500회 한도) | 음성이 OpenAI로 전송 | 코드 유지. 학교 키 404 → 자동 대체. `VOICE_PROVIDER=auto`에서는 로컬 패키지가 설치돼 있으면 로컬을 먼저 쓴다 |
 | 브라우저 Web Speech | `SpeechRecognition` | `speechSynthesis` | 사용자 브라우저 | 0원 | **STT는 브라우저 업체 서버(예: Chrome→Google)를 거칠 수 있음** — 설정 화면에 안내 | 구현·단위 테스트. 실제 소리 미청취 |
 | 로컬 오픈소스 | faster-whisper (ko, CPU int8, VAD) | MeloTTS KR | 우리 서버/PC | 0원 (CPU·RAM) | 외부 전송 없음, 임시 wav 즉시 삭제 | 구현·Mock 테스트. 모델 실행 미검증 |
 | whisper.cpp | ggml small/base | — | PC | 0원 | 외부 전송 없음 | 비교 후보(코드 미연결) |
@@ -24,7 +30,7 @@
 cd backend
 uv pip install -r requirements-voice-local.txt
 uv run python scripts/voice_local_check.py --out ../docs/pm/runs/voice_local   # 폴더에 샘플 wav·CER·숫자 일치·지연·메모리 기록, 패키지 없으면 종료 코드 2
-VOICE_PROVIDER=local uv run uvicorn app.main:app
+VOICE_PROVIDER=local uv run uvicorn app.main:app   # 또는 기본 auto(로컬 패키지가 있으면 자동으로 로컬) · 패키지 설치는 위 1)·2)
 ```
 
 Pickle 같은 "켜 두면 말로 이어지는" 경험을 **목표로 한 UX**이며, 같은 기술을 쓴다고 주장하지 않아요.

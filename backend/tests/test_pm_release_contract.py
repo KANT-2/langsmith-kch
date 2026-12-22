@@ -10,6 +10,7 @@ def test_production_configuration_requires_separate_credentials():
     cfg = Settings(
         _env_file=None,
         production_mode=True,
+        database_url="postgresql://fake.invalid/db",
         session_cookie_secure=True,
         auth_provider="google",
         app_base_url="https://api.example.org",

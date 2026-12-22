@@ -4,7 +4,7 @@ import { mkdirSync } from "node:fs";
 const { chromium } = createRequire(import.meta.url)("playwright");
 const out = process.env.OUT || "/tmp/rc5-voice";
 mkdirSync(out, { recursive: true });
-const browser = await chromium.launch();
+const browser = await chromium.launch(process.env.CHROMIUM ? { executablePath: process.env.CHROMIUM } : {});
 const checks = [];
 try {
   for (const width of [320, 375, 390, 768, 1280]) {
@@ -30,7 +30,7 @@ try {
       check("거절 후 텍스트 보존", await field.inputValue() === "상환 약속");
       check("텍스트 전송 가능", await button("보내기").isEnabled());
       await page.screenshot({ path: out + "/" + width + "_denied.png" });
-      await button("말로 이어서 대화하기").click();
+      await button("말로 대화하기").click();
       const panel = page.getByRole("region", { name: "떼돈과 연속 대화" });
       await panel.waitFor();
       check("이중 녹음 방지", await mic.isDisabled());

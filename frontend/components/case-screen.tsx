@@ -17,7 +17,7 @@ import { SubmitGuide } from "@/components/submit-guide";
 import { GoalEntry } from "./goal-entry";
 import { api, API_BASE, ApiError, errorMessage, getCase, v15 } from "@/lib/api";
 import { compareDrafts, deadlineText, looksExpired, nowMs, type DraftCheck } from "@/lib/approval";
-import { monitorCase, STEPS } from "@/lib/case-monitor";
+import { caseStartedAt, clearCaseStart, monitorCase, STEPS } from "@/lib/case-monitor";
 import { canApprove, invalidatePending, DRAFT_LABEL, holdTitle, isPending, missingLabel, ROUTE_LABEL } from "@/lib/presentation";
 import { DECISION_LABEL, MOCK_SEND_NOTICE, formatDate, sourceName } from "@/lib/copy";
 import { josa, placeOf } from "@/lib/today";
@@ -36,6 +36,7 @@ export function CaseScreen({ id }: { id: string }) {
   const [notice, setNotice] = useState("");
   const [missing, setMissing] = useState<string[]>([]);
   const [fallback, setFallback] = useState(false);
+  const [slow, setSlow] = useState(false);
   const view = useSearchParams().get("view");
   const [selected, setSelected] = useState<Draft | null>(null);
   const [pending, setPending] = useState(false);
@@ -54,12 +55,13 @@ export function CaseScreen({ id }: { id: string }) {
       read: (signal) => getCase(id, signal), createStream: (url) => new EventSource(url, { withCredentials: true }),
       onStep: (event) => setEvents((old) => [...old.filter((e) => e.step !== event.step), event]),
       onReady: (value) => {
+        clearCaseStart(id);
         setData(value);
         api.drafts(id, abort.signal).then(setDrafts).catch((e) => { if (!abort.signal.aborted) setError(errorMessage(e)); });
         // 정정 공지로 새 사건이 생겼다면 옛 사건에서 먼저 알려요 (승인은 서버가 409 stale로도 막아요).
         v15.cases(abort.signal).then((all) => { const next = all.find((c) => c.supersedes_case_id === id); if (next) setLatestCase(next.case_id); }).catch(() => {});
       },
-      onError: setError, onFallback: () => setFallback(true),
+      onError: setError, onFallback: () => setFallback(true), onSlow: () => setSlow(true), startedAt: caseStartedAt(id),
     });
     return () => { abort.abort(); stop(); };
   }, [id, reload]);
@@ -76,7 +78,7 @@ export function CaseScreen({ id }: { id: string }) {
   }, [id, ready]);
   const over = (d: Draft) => isPending(d) && (said[d.draft_id] ?? looksExpired(d, now));
   const pass = passes.find((p) => p.pass_id === data?.pass_id);
-  function retry() { setError(""); setFallback(false); setReload((n) => n + 1); }
+  function retry() { setError(""); setFallback(false); setSlow(false); setReload((n) => n + 1); }
   // 승인·수정·다시 확인이 실패했을 때. 서버가 알려 준 이유와 지금 상태를 그대로 옮겨요.
   async function failed(e: unknown, draft: Draft) {
     setSelected(null);
@@ -156,7 +158,7 @@ export function CaseScreen({ id }: { id: string }) {
 
   if (!data) return <ProductShell current="/cases" back="/" title="확인하는 중"><div className="td-case">
     {error ? feedback : <>
-      <Lead face="E07" title="내 이용권과 대조하고 있어요.">{fallback ? "연결이 느려서 2초마다 다시 확인하고 있어요." : "끝난 단계만 표시해요. 닫아도 계속 확인해요."}</Lead>
+      <Lead face="E07" title="내 이용권과 대조하고 있어요.">{slow ? "평소보다 오래 걸리고 있어요. 이 화면을 닫아도 계속 확인해요." : fallback ? "연결이 느려서 2초마다 다시 확인하고 있어요." : "끝난 단계만 표시해요. 닫아도 계속 확인해요."}</Lead>
       <section aria-label="확인 진행 상황" role="status"><TaskTimeline groups={[{ title: "끝낸 일", steps: events.filter((e) => STEPS.includes(e.step as typeof STEPS[number])).map((e) => ({ key: e.step, state: "done" as const, title: STEP_LABELS[STEPS.indexOf(e.step as typeof STEPS[number])] })) }]} /></section></>}
   </div></ProductShell>;
 
@@ -184,7 +186,11 @@ export function CaseScreen({ id }: { id: string }) {
   if (!action) return <ProductShell current="/cases" back="/" title={title} cta={hold && !latestCase ? <Link className="btn pri" href={`/notices/new?pass=${encodeURIComponent(data.pass_id)}`}>자료 추가하기</Link> : undefined}><div className="td-case">
     <Lead face={hold ? "E12" : "E11"} chip={DECISION_LABEL[data.decision]} tone={hold ? "amber" : ""} title={hold ? data.reasons.includes("missing_notice_source") ? "공식 공지가 필요해요." : holdTitle(data.reasons) : "새로 할 일이 없어요."}>{data.summary}</Lead>
     {!dead && feedback}{corrected}
-    {hold && !!data.checklist?.length && <><h2 className="lbl-s">이게 있으면 다시 판단해요</h2><Needs items={data.checklist.map(missingLabel)} /></>}
+    {hold && !!data.checklist?.length && <section className="hold-guide" aria-labelledby="hold-guide-title">
+      <h2 id="hold-guide-title" className="lbl-s">이 내용을 확인해 주세요</h2>
+      <ul>{data.checklist.map((item) => <li key={item}>{missingLabel(item)}</li>)}</ul>
+      {!latestCase && <p className="help mt-8">새로 받은 공지나 자료는 아래 ‘자료 추가하기’에서 알려 주세요.</p>}
+    </section>}
     {hold && <p className="help mt-12">확인이 끝날 때까지 요청서를 만들지 않아요. 확인되지 않은 소식은 사실로 치지 않아요.</p>}
     <div className="folds">
       <Fold title={hold ? "왜 보류했나요?" : "왜 알리지 않았나요?"}>
@@ -199,7 +205,7 @@ export function CaseScreen({ id }: { id: string }) {
   if (view === "drafts") return <ProductShell current="/cases" back={`/cases/${encodeURIComponent(id)}`} title="요청서 검토"><div className="td-case">
     <Lead title={waiting ? `요청서 ${waiting}건을 봐 주세요.` : dead ? "이 요청서는 이제 쓸 수 없어요." : sent && !latestCase ? "이제 복사해서 직접 내면 돼요." : "검토할 요청서가 없어요."}>{MOCK_SEND_NOTICE}</Lead>
     {!dead && feedback}{corrected}
-    {drafts.map((draft) => { const open = isPending(draft); return <article className="ev" style={{ paddingBottom: 24 }} key={draft.draft_id} aria-label={draft.title}>
+    {drafts.map((draft) => { const open = isPending(draft); return <article className="letter-card" key={draft.draft_id} aria-label={draft.title}>
       <div className="row between"><span className="who">{ROUTE_LABEL[draft.route]}에 보낼 요청서</span><Chip tone={draft.status === "mock_sent" ? "forest" : open ? "amber" : ""}>{DRAFT_LABEL[draft.status ?? "pending_approval"]}</Chip></div>
       <h2 className="h-lg mt-8">{draft.title}</h2>
       {editing === draft.draft_id ? <div className="sj">
@@ -234,7 +240,7 @@ export function CaseScreen({ id }: { id: string }) {
     : drafts.length ? <><Link className="btn pri" href={`/cases/${encodeURIComponent(id)}/refund`}>환불 받았는지 기록하기</Link><button type="button" className="btn text" onClick={review}>요청서 다시 보기</button></> : undefined}><div className="td-case">
     <Lead chip={DECISION_LABEL.ACTION} tone="coral" title={closure ? <>{josa(place, "이", "가")} 문을 닫아요.<br />내 이용권에 영향이 있어요.</> : data.summary} />
     {!dead && feedback}{corrected}
-    <div>
+    <div className="keys">
       <div className="kv"><span className="k">못 받은 수업 가치</span><span className="v num">{won(m?.unused_value)}<small>남은 {m?.remaining_sessions ?? "?"}회 · 단순 환산</small></span></div>
       <div className="kv"><span className="k">앞으로 낼 할부</span><span className="v num">{m?.remaining_installment_principal == null ? "해당 없음" : won(m.remaining_installment_principal)}{m?.next_billing_on && <small>다음 청구 {formatDate(m.next_billing_on)}</small>}</span></div>
     </div>

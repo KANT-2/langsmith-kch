@@ -31,14 +31,14 @@ def judge_status(lookup: StatusLookup, notice_end_on: date | None, as_of: date) 
         return StatusVerdict(
             decision=Decision.HOLD,
             reason=ReasonCode.EXECUTION_FAILED,
-            message="사업자 상태를 조회하지 못했어요. 확인이 더 필요해요.",
+            message="국세청 조회가 안 돼요. 잠시 뒤 다시 볼게요.",
         )
     s = lookup.status
     if s is BizStatus.UNREGISTERED:
         return StatusVerdict(
             decision=Decision.HOLD,
             reason=ReasonCode.IMPACT_UNKNOWN,
-            message="국세청에 없는 사업자번호예요. 번호를 다시 확인해 주세요.",
+            message="국세청에 없는 번호예요. 번호를 다시 볼까요?",
         )
 
     if notice_end_on is None:  # 공지 없이 조회만 한 경우
@@ -47,18 +47,18 @@ def judge_status(lookup: StatusLookup, notice_end_on: date | None, as_of: date) 
             return StatusVerdict(
                 decision=Decision.ACTION,
                 reason=ReasonCode.STATUS_CLOSED_NO_NOTICE,
-                message=f"공지 없이 폐업한 것으로 조회돼요{when}. 먼저 알려 드려요.",
+                message=f"공지 없이 폐업한 걸로 나와요{when}. 먼저 알려 드려요.",
             )
         if s is BizStatus.ACTIVE:
             return StatusVerdict(
                 decision=Decision.SILENT,
                 reason=ReasonCode.NO_IMPACT,
-                message="정상 영업 중이에요. 알릴 일이 없어요.",
+                message="정상 영업 중이에요.",
             )
         return StatusVerdict(  # 휴업
             decision=Decision.HOLD,
             reason=ReasonCode.IMPACT_UNKNOWN,
-            message="휴업 중으로 조회돼요. 이용에 영향이 있는지 확인이 필요해요.",
+            message="휴업 중으로 나와요. 센터에 물어볼까요?",
         )
 
     # 운영 종료 공지가 있는 경우: 조회는 공지와 맞는지만 본다
@@ -66,17 +66,15 @@ def judge_status(lookup: StatusLookup, notice_end_on: date | None, as_of: date) 
         return StatusVerdict(
             decision=Decision.HOLD,
             reason=ReasonCode.STATUS_CONFLICT,
-            message="종료일이 지났는데 아직 영업 중으로 조회돼요. 확인이 더 필요해요.",
+            message="끝난다던 날이 지났는데 아직 영업 중이에요. 확인해 봐요.",
         )
     if s is BizStatus.SUSPENDED:
         return StatusVerdict(
             decision=Decision.HOLD,
             reason=ReasonCode.STATUS_CONFLICT,
-            message="종료 공지와 달리 휴업으로 조회돼요. 확인이 더 필요해요.",
+            message="종료 공지와 달리 휴업으로 나와요. 확인해 봐요.",
         )
-    return StatusVerdict(
-        decision=None, reason=None, message="조회 결과가 공지와 맞아요. 공지 판단을 따라요."
-    )
+    return StatusVerdict(decision=None, reason=None, message="공지랑 같아요.")
 
 
 def judge_with_bizstatus(

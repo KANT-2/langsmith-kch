@@ -15,7 +15,9 @@ services:
       retries: 10
 
   backend:
-    build: ./backend
+    build:
+      context: .  # 레포 맨 위: data/sources(법·규정 원문)도 이미지에 넣는다 (render.yaml과 같음)
+      dockerfile: backend/Dockerfile
     command: uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
     env_file:
       - path: .env
@@ -25,7 +27,7 @@ services:
     ports:
       - "8000:8000"
     volumes:
-      - ./backend:/app
+      - ./backend/app:/app/app  # 코드만 연결. /app 전체를 덮으면 이미지 안의 /app/data가 가려진다
     depends_on:
       db:
         condition: service_healthy

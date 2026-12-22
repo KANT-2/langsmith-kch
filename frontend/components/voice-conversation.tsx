@@ -18,7 +18,7 @@ import { AudioChunkQueue, StreamError, browserPlayback, cancelVoiceStream, consu
   type StreamDoneEvent } from "@/lib/voice-stream";
 
 import { encodeWavPcm16, formatFromMime, micErrorMessage, pickRecordingFormat, recordingBlocker, transcriptOutcome, TRANSCRIPT_NOTE, type RecordingFormat } from "@/lib/voice";
-import { contextual, DEFAULT_VAD, LIMIT_NOTE, MAX_CONSECUTIVE_ERRORS, VOICE_FACE, VOICE_STATE_LABEL, conversationError, conversationLimit, rmsOf, vadInit, vadStep,
+import { contextual, DEFAULT_VAD, LIMIT_NOTE, MAX_CONSECUTIVE_ERRORS, VOICE_FACE, VOICE_STATE_LABEL, conversationError, conversationLimit, restoreListeningAfterPlayback, rmsOf, sttFailureAction, vadInit, vadStep,
   type AgentVoiceState, type VadState } from "@/lib/voice-agent";
 
 type Props = { onTurn: (me: string, reply: AgentReply) => void; onClose: () => void };
@@ -44,6 +44,7 @@ class ConversationEngine {
   private partialBusy = false;
   private partialOff = false;
   private busy = false;
+  private pendingTurn: { blob: Blob; fmt: RecordingFormat } | null = null; // 끼어들기 발화가 재생 중에 끝났을 때 이어서 처리
   private startedAt = 0;
   private lastActivity = 0;
   private turns = 0;
@@ -97,6 +98,7 @@ class ConversationEngine {
     this.queue?.dispose(); this.queue = null;
     this.stopPlayback();
     this.busy = false;
+    this.pendingTurn = null;
   }
 
   private cleanupServerAudio() {
@@ -106,6 +108,7 @@ class ConversationEngine {
     void this.ctx?.close().catch(() => {}); this.ctx = null; this.analyser = null;
     this.queue?.dispose(); this.queue = null;
     this.interruptStream();
+    stopSpeech();
     this.stopPlayback();
   }
 
@@ -235,6 +238,7 @@ class ConversationEngine {
         this.lastActivity = Date.now();
         if (this.isIdle()) return "streamed";
         if (!this.stream && this.mode === "server") return "streamed";
+        if (!restoreListeningAfterPlayback({ phase: this.phase, intentAbort: this.intentAbort })) return "streamed"; // 끼어들기·새 발화 상태를 덮지 않는다
         this.set(reply.pending_confirmation ? "check" : "listening");
         return "streamed";
       }
@@ -245,6 +249,7 @@ class ConversationEngine {
       this.lastActivity = Date.now();
       if (this.isIdle()) return "streamed";
       if (!this.stream && this.mode === "server") return "streamed";
+      if (!restoreListeningAfterPlayback({ phase: this.phase, intentAbort: this.intentAbort })) return "streamed"; // 끼어들기·새 발화 상태를 덮지 않는다
       this.set(reply.pending_confirmation ? "check" : "listening");
       return "streamed";
     } finally {
@@ -295,7 +300,7 @@ class ConversationEngine {
     if (!ev) return;
     if (ev === "speech_start") {
       if (this.phase === "thinking") return; // 답을 만드는 중에는 새 발화를 받지 않아요
-      if (playing) { this.interruptStream(); this.stopPlayback(); } // 끼어들기: 읽기·남은 청크를 멈춰요
+      if (playing) { this.interruptStream(); this.stopPlayback(); stopSpeech(); } // 끼어들기: 읽기·남은 청크를 멈춰요
       this.lastActivity = Date.now();
       this.beginRecording(); this.set("hearing");
     } else if (ev === "speech_too_short") {
@@ -342,7 +347,7 @@ class ConversationEngine {
   }
 
   private async turn(blob: Blob, fmt: RecordingFormat) {
-    if (this.busy) return;
+    if (this.busy) { this.pendingTurn = { blob, fmt }; return; } // 재생 중 끼어들기 발화 → 끝나고 처리
     this.busy = true; this.set("thinking");
     try {
       const out = transcriptOutcome(await wave.transcribe(blob, `voice.${fmt.ext}`));
@@ -359,13 +364,23 @@ class ConversationEngine {
       }
       await this.answer(out.text);
     } catch (e) {
-      const status = e instanceof ApiError ? e.status : null;
-      const { note, retry } = conversationError(e instanceof DOMException ? null : status);
+      const status = e instanceof DOMException ? null : e instanceof ApiError ? e.status : null;
+      const { note, retry } = conversationError(status);
       this.errors += 1;
+      if (sttFailureAction(status, this.errors, !!recognitionCtor()) === "browser") {
+        // 서버 STT 실패(502 재시도 2회 뒤·503) → 브라우저 음성 인식(Web Speech)으로 전환
+        this.cleanupServerAudio();
+        this.ui.note("서버 음성 인식이 안 돼 브라우저 음성 인식으로 바꿨어요(음성이 브라우저 서버로 전송될 수 있어요).");
+        void this.startBrowser(); return;
+      }
       if (!retry || this.errors > MAX_CONSECUTIVE_ERRORS) return this.end(e instanceof ApiError || e instanceof DOMException ? note : errorMessage(e));
       this.ui.note(note); this.set("relief");
       setTimeout(() => { if (this.stream && this.phase === "relief") this.set("listening"); }, 900);
-    } finally { this.busy = false; }
+    } finally {
+      this.busy = false;
+      const next = this.pendingTurn; this.pendingTurn = null;
+      if (next && this.stream && !this.isIdle()) void this.turn(next.blob, next.fmt);
+    }
   }
 }
 
@@ -378,7 +393,12 @@ export function VoiceConversation({ onTurn, onClose }: Props) {
   const engine = useRef<ConversationEngine | null>(null);
   const turnRef = useRef(onTurn);
   useEffect(() => { turnRef.current = onTurn; }, [onTurn]);
-  useEffect(() => () => engine.current?.cleanup(), []);
+  useEffect(() => {
+    // 화면 이탈(언마운트·pagehide) 시 마이크 트랙·스트림·음성 재생을 모두 멈춘다
+    const onPageHide = () => { const e = engine.current; engine.current = null; e?.end("화면을 떠나 대화를 멈췄어요."); };
+    window.addEventListener("pagehide", onPageHide);
+    return () => { window.removeEventListener("pagehide", onPageHide); engine.current?.cleanup(); };
+  }, []);
 
   async function start() {
     setNote(""); setHeard(""); setPartial("");
@@ -395,7 +415,7 @@ export function VoiceConversation({ onTurn, onClose }: Props) {
     <div className="row" style={{ gap: 12, alignItems: "center" }}>
       <span style={{ width: 56, height: 56, flex: "none" }} className={state === "speaking" ? "bob" : ""}><Face k={VOICE_FACE[state]} /></span>
       <div style={{ flex: 1 }} aria-live="polite">
-        <b style={{ fontSize: 15 }}>{active ? <><span style={{ color: "var(--red)" }} aria-hidden="true">● </span>대화 중 · 마이크 켜짐</> : "말로 이어서 대화하기"}</b>
+        <b style={{ fontSize: 15 }}>{active ? <><span style={{ color: "var(--red)" }} aria-hidden="true">● </span>대화 중 · 마이크 켜짐</> : "말로 대화하기"}</b>
         <p className="cap" role="status">{active ? VOICE_STATE_LABEL[state] : "시작을 누르면 말이 끝날 때마다 알아서 답해요. 승인·발송은 음성으로 하지 않아요."}</p>
         {active && state === "hearing" && partial && <p className="cap" style={{ marginTop: 2 }} aria-live="polite">듣는 중: {partial}</p>}
         {heard && active && state !== "hearing" && <p className="cap" style={{ marginTop: 2 }}>들은 말: {heard}</p>}
