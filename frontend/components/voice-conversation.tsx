@@ -49,6 +49,7 @@ class ConversationEngine {
   private turns = 0;
   private errors = 0;
   private discard = false;
+  private intentAbort = false; // 말 끊기·끝내기로 끊은 것과 네트워크 오류를 구분한다
   private phase: AgentVoiceState = "idle";
   private mode: "server" | "browser" = "server";
   private abort: AbortController | null = null;
@@ -77,6 +78,7 @@ class ConversationEngine {
 
   /** 스트리밍 응답을 멈추고 남은 청크를 폐기한다. 서버에도 취소를 알린다. */
   private interruptStream() {
+    this.intentAbort = true;
     this.queue?.interrupt();
     const f = this.queueIdle; this.queueIdle = null; f?.();
     this.streamAbort?.abort(); this.streamAbort = null;
@@ -114,7 +116,7 @@ class ConversationEngine {
   /** 브라우저 음성 인식 루프: 듣기 → 답 → 말하기 → 다시 듣기. 말하는 동안은 듣지 않아요(에코 방지). */
   async startBrowser(): Promise<boolean> {
     if (!recognitionCtor()) { this.ui.note("이 브라우저는 음성 인식을 지원하지 않아요. 글로 물어봐 주세요."); return false; }
-    this.mode = "browser"; this.startedAt = this.lastActivity = Date.now(); this.turns = 0; this.errors = 0;
+    this.mode = "browser"; this.intentAbort = false; this.startedAt = this.lastActivity = Date.now(); this.turns = 0; this.errors = 0;
     void this.browserLoop();
     return true;
   }
@@ -143,7 +145,7 @@ class ConversationEngine {
   }
 
   private async answer(text: string) {
-    this.ui.heard(text); this.set("thinking");
+    this.intentAbort = false; this.ui.heard(text); this.set("thinking");
     try {
       if (streamSupported()) {
         const outcome = await this.answerStreaming(text);
@@ -151,6 +153,8 @@ class ConversationEngine {
       }
       await this.answerPlain(text);
     } catch (e) {
+      // 말 끊기·끝내기로 직접 끊은 스트림의 AbortError는 연결 오류가 아니에요(안내·재시도 없음)
+      if (this.intentAbort || this.isIdle()) { this.intentAbort = false; return; }
       const status = e instanceof StreamError ? e.status : e instanceof ApiError ? e.status : e instanceof DOMException ? null : null;
       const { note, retry } = conversationError(status);
       this.errors += 1;
@@ -267,7 +271,7 @@ class ConversationEngine {
       this.analyser = this.ctx.createAnalyser(); this.analyser.fftSize = 1024;
       this.ctx.createMediaStreamSource(this.stream).connect(this.analyser);
       this.fmt = fmt; this.vad = vadInit(performance.now());
-      this.pcm = []; this.partialAt = 0; this.partialBusy = false; this.partialOff = false;
+      this.pcm = []; this.partialAt = 0; this.partialBusy = false; this.partialOff = false; this.intentAbort = false;
       this.startedAt = this.lastActivity = Date.now(); this.turns = 0; this.errors = 0;
       const buf = new Float32Array(new ArrayBuffer(this.analyser.fftSize * 4));
       this.tick = setInterval(() => this.onTick(buf), 50);
@@ -342,6 +346,7 @@ class ConversationEngine {
     this.busy = true; this.set("thinking");
     try {
       const out = transcriptOutcome(await wave.transcribe(blob, `voice.${fmt.ext}`));
+      if (this.isIdle()) return; // 전사하는 동안 대화를 끝냈으면 답을 시작하지 않는다
       if (out.kind !== "real") { // 키 없는 시험 모드의 가짜 전사는 대화로 쓰지 않아요
         if (out.kind === "no_key" || out.kind === "fallback") {
           if (recognitionCtor()) { // 서버 STT가 없으면 브라우저 음성 인식으로 이어 가요
