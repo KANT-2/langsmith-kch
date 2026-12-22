@@ -7,6 +7,7 @@ from typing import TypedDict
 import pytest
 from test_personal_checklist import SILENT_FACTS
 
+from app.agents import personal_skill
 from app.agents.personal_budget import ExecutionBudget, run_with_deadline
 from app.agents.personal_graph import run_notice_graph
 from app.agents.personal_skill import run_skill_agent
@@ -107,6 +108,8 @@ class _SlowAgent:
 
 
 def test_skill_agent_past_deadline_is_hold_and_not_retried():
+    # 모델 SDK를 처음 불러오는 시간(느린 컴퓨터에서 1초 이상)은 재지 않는다. 제한은 그대로다
+    personal_skill._retryable_errors()
     budget = ExecutionBudget(max_seconds=DEADLINE)
     release = threading.Event()
     stub = _SlowAgent(release)

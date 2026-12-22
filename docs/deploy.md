@@ -66,7 +66,7 @@ cd backend && uv run python scripts/smoke.py https://<배포 주소>
 
 | env | 필수? | 설명 |
 |---|---|---|
-| `DATABASE_URL` | 운영 필수 | Postgres 연결 문자열. 비우면 예전처럼 메모리 세션(재시작 시 사라짐). `users`·`oauth_accounts`·`sessions.user_id`까지 시작 시 자동 생성된다 |
+| `DATABASE_URL` | 운영 필수 | Postgres 연결 문자열. `PRODUCTION_MODE=true`에서 비우면 서버가 켜지지 않는다(메모리로 조용히 넘어가지 않음). 개발에서만 비우면 메모리 세션(재시작 시 사라짐). `users`·`oauth_accounts`·`sessions.user_id`까지 시작 시 자동 생성된다 |
 | `GOOGLE_OAUTH_CLIENT_ID` / `GOOGLE_OAUTH_CLIENT_SECRET` | 운영 필수 (없으면 운영 모드 시작 실패) | Google Cloud Console의 OAuth 2.0 웹 클라이언트. 승인된 redirect URI: `${APP_BASE_URL}/api/auth/google/callback` |
 | `APP_BASE_URL` | 운영 필수 (https origin이 아니면 운영 모드 시작 실패) | 공개 API 주소(끝 `/` 없이). OAuth callback·로그인 뒤 이동 주소를 만든다. 로컬에서 비우면 요청의 base URL을 쓴다 |
 | `AUTH_SUCCESS_REDIRECT` | 선택 | 로그인 뒤 보낼 화면 주소. 비우면 `/api/me`(JSON)로 보낸다. 프론트가 있으면 `https://<front>/`로 설정 |
