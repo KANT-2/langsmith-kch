@@ -258,18 +258,38 @@ class OpenAIVoiceProvider(STTProvider, TTSProvider):
         )
 
 
+def _make_local(settings: Any) -> STTProvider & TTSProvider:
+    from .local_provider import LocalVoiceProvider
+
+    return LocalVoiceProvider(
+        stt_model=getattr(settings, "voice_local_stt_model", "small"),
+        device=getattr(settings, "voice_local_device", "cpu"),
+    )
+
+
+def _local_available() -> bool:
+    """로컬 STT·TTS 패키지(faster-whisper + MeloTTS)가 둘 다 설치돼 있는지 (모델 다운로드 전)."""
+    from .local_provider import LocalVoiceProvider
+
+    return all(LocalVoiceProvider.available().values())
+
+
 def make_voice_provider(settings: Any) -> STTProvider & TTSProvider:
-    """VOICE_PROVIDER: auto(키 있으면 OpenAI, 없으면 stub) · openai · local(오픈소스) · stub."""
+    """VOICE_PROVIDER 정책(무료 기본 → 유료 → stub).
+
+    - ``auto``(기본): 로컬 오픈소스(faster-whisper+MeloTTS가 둘 다 설치됨) → OpenAI 키 있음 → stub.
+      학교(학원) 키처럼 음성 모델이 404인 키여도, 로컬 패키지가 있으면 무료 로컬을 먼저 쓴다.
+    - ``local``: 오픈소스 로컬만(패키지가 없으면 503 voice_local_unavailable → 화면은 브라우저 음성)
+    - ``openai``: OpenAI 오디오 API(키가 없으면 stub; 운영에서는 503 voice_not_configured)
+    - ``stub``: 로컬·테스트용
+    """
     choice = getattr(settings, "voice_provider", "auto") or "auto"
     if choice == "local":
-        from .local_provider import LocalVoiceProvider
-
-        return LocalVoiceProvider(
-            stt_model=getattr(settings, "voice_local_stt_model", "small"),
-            device=getattr(settings, "voice_local_device", "cpu"),
-        )
+        return _make_local(settings)
     if choice == "stub":
         return StubVoiceProvider()
+    if choice == "auto" and _local_available():
+        return _make_local(settings)
     key = getattr(settings, "openai_api_key", "") or ""
     if key:
         return OpenAIVoiceProvider(

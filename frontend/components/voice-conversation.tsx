@@ -18,7 +18,7 @@ import { AudioChunkQueue, StreamError, browserPlayback, cancelVoiceStream, consu
   type StreamDoneEvent } from "@/lib/voice-stream";
 
 import { encodeWavPcm16, formatFromMime, micErrorMessage, pickRecordingFormat, recordingBlocker, transcriptOutcome, TRANSCRIPT_NOTE, type RecordingFormat } from "@/lib/voice";
-import { contextual, DEFAULT_VAD, LIMIT_NOTE, MAX_CONSECUTIVE_ERRORS, VOICE_FACE, VOICE_STATE_LABEL, conversationError, conversationLimit, rmsOf, vadInit, vadStep,
+import { contextual, DEFAULT_VAD, LIMIT_NOTE, MAX_CONSECUTIVE_ERRORS, VOICE_FACE, VOICE_STATE_LABEL, conversationError, conversationLimit, rmsOf, sttFailureAction, vadInit, vadStep,
   type AgentVoiceState, type VadState } from "@/lib/voice-agent";
 
 type Props = { onTurn: (me: string, reply: AgentReply) => void; onClose: () => void };
@@ -359,9 +359,15 @@ class ConversationEngine {
       }
       await this.answer(out.text);
     } catch (e) {
-      const status = e instanceof ApiError ? e.status : null;
-      const { note, retry } = conversationError(e instanceof DOMException ? null : status);
+      const status = e instanceof DOMException ? null : e instanceof ApiError ? e.status : null;
+      const { note, retry } = conversationError(status);
       this.errors += 1;
+      if (sttFailureAction(status, this.errors, !!recognitionCtor()) === "browser") {
+        // 서버 STT 실패(502 재시도 2회 뒤·503) → 브라우저 음성 인식(Web Speech)으로 전환
+        this.cleanupServerAudio();
+        this.ui.note("서버 음성 인식이 안 돼 브라우저 음성 인식으로 바꿨어요(음성이 브라우저 서버로 전송될 수 있어요).");
+        void this.startBrowser(); return;
+      }
       if (!retry || this.errors > MAX_CONSECUTIVE_ERRORS) return this.end(e instanceof ApiError || e instanceof DOMException ? note : errorMessage(e));
       this.ui.note(note); this.set("relief");
       setTimeout(() => { if (this.stream && this.phase === "relief") this.set("listening"); }, 900);
