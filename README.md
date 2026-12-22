@@ -8,6 +8,8 @@
 
 화면과 예제에 나오는 사람, 업체, 금액은 모두 가상입니다. 떼돈은 법적 결론이나 실제 환급액을 확정하지 않습니다.
 
+> **배포 안내 (12/22):** 운영 배포는 **AWS 기준**입니다. Render는 사용하지 않으며, 저장소의 `render.yaml`은 이력 보존용으로만 남겨 둡니다(자세한 내용은 [docs/deploy.md](docs/deploy.md)).
+
 ## 바로 가기
 
 | 보고 싶은 것 | 위치 |
@@ -189,16 +191,16 @@ cd frontend && npm test && npm run lint && npm run build
 
 ## 키 없이 확인한 것 (모의)
 
-모델을 부르지 않는 규칙 모드 결과입니다. "최종 합본"은 [#124](https://github.com/KANT-2/langsmith-kch/pull/124) `4e40d0f`(RC7)에 팀원 PR [#125](https://github.com/KANT-2/langsmith-kch/pull/125)~[#132](https://github.com/KANT-2/langsmith-kch/pull/132) 8건을 합친 RC8 코드입니다.
+모델을 부르지 않는 규칙 모드 결과입니다. "최종 합본"은 RC8([#135](https://github.com/KANT-2/langsmith-kch/pull/135) `6c31c83`) 위에 [#133](https://github.com/KANT-2/langsmith-kch/pull/133) 대화 중심 UX·[#134](https://github.com/KANT-2/langsmith-kch/pull/134) 독립 음성 서버·제출 문서 [#139](https://github.com/KANT-2/langsmith-kch/pull/139)를 합친 **RC9 최종 통합 후보(PR [#138](https://github.com/KANT-2/langsmith-kch/pull/138), 코드 `5787e9e`)** 코드입니다.
 
 | 항목 | 결과 | 잰 코드 |
 |---|---|---|
-| 백엔드 자동 검사 (Postgres 16 포함) | 2,935건 통과, 실패 0 | 최종 합본 |
-| 화면 자동 검사 | 141건 통과, 실패 0 | 최종 합본 |
+| 백엔드 자동 검사 (Postgres 16 포함) | 3,032건 통과, 실패 0 | 최종 합본 |
+| 화면 자동 검사 | 161건 통과, 실패 0 | 최종 합본 |
 | 전체 기대값 93건 (통과 · 실패 · 차단) | 기존 기준 54 · 29 · 10 / 개정 기준 56 · 27 · 10 | 최종 합본 |
 | 필수 안전성 38건 | 기존 기준 36 / 개정 기준 38 | 최종 합본 |
 | 심사 장면 | S1~S6, S8, S9 통과. S7과 Deep Agents 장면은 미실행 | `4e40d0f` |
-| BM25 근거 검색 Hit@3 (30문항) | 80.0% (개발용 90.0%, 검증용 60.0%) | `c95f400` |
+| BM25 근거 검색 Hit@3 (30문항) | 83.3% (개발용 95.0%, 검증용 60.0%) | `c7b49bd` |
 | 같은 공지 7번 보내기 | 요청서는 2건만 생기고, 나머지 6번은 중복으로 조용히 | `c95f400` |
 | 실행 중 DB가 꺼질 때 | 메모리로 넘어가지 않고 오류로 드러남 | `c95f400` |
 

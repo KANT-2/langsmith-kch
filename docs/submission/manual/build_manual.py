@@ -26,7 +26,7 @@ FOREST = colors.HexColor("#1F5A3D"); MINT = colors.HexColor("#E6F3EA"); LINE = c
 INK = colors.HexColor("#1C2A22"); SUB = colors.HexColor("#4D5F55"); AMBER = colors.HexColor("#FFF6E5"); AMBERL = colors.HexColor("#E8C27A")
 IMG = os.environ.get("IMG_DIR", "img/")
 SHOTS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "shots")  # 390px 화면 캡처 (키 없는 로컬 실행)
-CODE_SHA = os.environ.get("CODE_SHA", "6c31c83")  # 평가·시험을 실제로 돌린 커밋  # frontend/public/characters/*.webp를 PNG로 바꾼 파일
+CODE_SHA = os.environ.get("CODE_SHA", "5787e9e")  # 평가·시험을 실제로 돌린 커밋  # frontend/public/characters/*.webp를 PNG로 바꾼 파일
 
 base = ParagraphStyle("b", fontName="P", fontSize=9.4, leading=14, textColor=INK, spaceAfter=4)
 small = ParagraphStyle("s", parent=base, fontSize=8, leading=11.5, textColor=SUB)
@@ -81,7 +81,7 @@ cover.setStyle(TableStyle([("VALIGN", (0, 0), (-1, -1), "MIDDLE")]))
 S += [cover, Spacer(1, 6)]
 S += [P("선결제 이용권(필라테스·헬스·학원)과 지인에게 빌려준 돈처럼, 이미 낸 돈이 걸린 약속을 대신 지켜봐요. 가게가 문을 닫거나 상환일이 다가오면 "
         "계약서와 법령 원문을 확인하고, 해야 할 일과 요청서를 준비해서 사용자에게 먼저 알려 줘요. 보내는 건 사용자가 승인한 뒤이고, 시연에서는 모의 발송함에만 쌓여요.")]
-S += BOX(f"<b>제출 기준</b> 저장소 {C('github.com/KANT-2/langsmith-kch')} · main {C('e4c99a3')}(#92 최종 후보와 #115 RC5 병합) 위에 RC6·RC7과 팀원 PR #125~#132를 합친 RC8 통합 후보 PR #135 {C(CODE_SHA)} (이 문서의 숫자를 잰 커밋, main 병합 전)<br/>"
+S += BOX(f"<b>제출 기준</b> 저장소 {C('github.com/KANT-2/langsmith-kch')} · main {C('e4c99a3')}(#92 최종 후보와 #115 RC5 병합) 위에 RC8(PR #135)과 팀원 PR #133·#134·제출 문서 #139를 합친 RC9 최종 통합 후보 PR #138 {C(CODE_SHA)} (이 문서의 숫자를 잰 커밋, main 병합 전)<br/>"
          "<b>기술</b> LangChain · LangGraph · LangSmith · Deep Agents · FastAPI · Next.js · PostgreSQL<br/>"
          "<b>표기 원칙</b> 이 문서의 숫자는 실제로 실행한 결과만 적었어요. 실행하지 않은 것은 <b>미실행</b>, 앞으로 할 일은 <b>예정</b>으로 따로 표시했어요.")
 S += [H3("시스템 구성")]
@@ -257,13 +257,13 @@ S.append(PageBreak())
 S += H2("9. 평가 결과와 LangSmith 증빙")
 S += [P(f"기대값은 정상 93건과 필수 안전성 38건(93건에 포함), 파일 {C('docs/pm/expected_cases_v1_4.json')} sha256 {C('968692ca…a9a5')}이고 바꾸지 않았어요. "
         f"v1.5 보강판 {C('expected_cases_v1_5_rev1.json')}(sha256 {C('2ee02d93…')})도 같은 실행기로 돌렸어요. 미실행·차단은 통과로 세지 않아요.")]
-S += [H3(f"RC8 통합 후보 {CODE_SHA}에서 돌린 결과 (키 없음)")]
+S += [H3(f"RC9 최종 통합 후보 {CODE_SHA}에서 돌린 결과 (키 없음)")]
 S += T([["실행", "정책 수준 실행기<br/>93건 pass / fail / 차단", "같은 실행기<br/>안전성 38건", "엄격한 TCP 실행기<br/>93건 · 38건"],
         ["CI, Postgres 있음 (v1.4)", "54 / 29 / 10", "36 / 2 / 0", "8 / 3 / 82 · 7 / 0 / 31"],
         ["CI, Postgres 있음 (v1.5 rev1)", "56 / 27 / 10", "38 / 0 / 0", "—"],
         ["로컬, Postgres 없음 (v1.4)", "53 / 29 / 11", "35 / 2 / 1", "—"]], [0.27, 0.27, 0.2, 0.26], fs=8.5)
-S += [P(f"CI는 2026-12-22 17:05에 {C('c7b49bd')}(코드는 {CODE_SHA}와 같고 README 한 줄만 다름)를 main {C('e4c99a3')}에 합친 상태로 final-integration 워크플로에서 돌렸어요. 로컬 한 건 차이는 EXEC-02(서버 재시작)가 Postgres를 요구해서예요. "
-        f"같은 코드에서 백엔드 시험 2,935건 통과(CI), 프런트 시험 141건 통과(로컬, a430cf2 이후 프런트 변경 없음). 앞선 후보(acd133d 25 / 21 / 47)와는 실행기가 달라 섞어 비교하지 않아요.", small)]
+S += [P(f"CI는 2026-12-22에 RC9 최종 통합 후보 PR #138(코드는 {CODE_SHA}와 같고 제출 문서만 다름)을 main {C('e4c99a3')}에 합친 상태로 final-integration 워크플로에서 돌렸어요. 로컬 한 건 차이는 EXEC-02(서버 재시작)가 Postgres를 요구해서예요. "
+        f"같은 코드에서 백엔드 시험 3,032건 통과(CI), 프런트 시험 161건 통과(로컬). 앞선 후보(acd133d 25 / 21 / 47)와는 실행기가 달라 섞어 비교하지 않아요.", small)]
 S += [H3("정책 수준 차단 10건의 사유 (CI)")]
 S += T([["사유", "건수", "누가 풀 수 있나"],
         ["브라우저 조작이 필요한 화면 사례(UI-01·05·06·07·09~12)", "8", "브라우저 시험"],
@@ -296,7 +296,7 @@ S += [H3("향후 계획 (예정)")]
 S += B(["제출 커밋에서 실모델 LIVE 게이트와 S01을 다시 돌려 Run ID 공개",
         "S17 환불 데이터 통합: H9 예정일 확인과 회차별 수령 원장(#36)을 하나의 데이터 구조로",
         "차용 메시지 접수·분류 라우트, 상환일 당일 입금 미확인 HOLD(S14-E2) 정책 확정",
-        "실제 Google·국세청·Web Push 키로 운영 검증, Render 배포",
+        "실제 Google·국세청·Web Push 키로 운영 검증, AWS 배포",
         "S16 소진 예측·연장 조건은 실제 제휴와 데이터가 생기면 진행 (로드맵)"])
 
 def footer(c, d):
