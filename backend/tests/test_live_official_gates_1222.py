@@ -81,3 +81,22 @@ def test_baseline_model_is_used_only_for_single_call_arms(monkeypatch):
     except Exception:
         pass  # report plumbing after the arms is not under test here
     assert used == {"agent": {"agent-model"}, "single": {"baseline-model"}}
+
+
+def test_long_notice_keeps_default_budget_capacity_with_short_prompt():
+    from test_personal_checklist import ScriptedModel, candidate
+
+    from app.agents.personal_budget import ExecutionBudget
+
+    seen = []
+
+    class Spy(ScriptedModel):
+        def invoke(self, messages, *a, **k):
+            seen.append(messages[0].content)
+            return super().invoke(messages, *a, **k)
+
+    short = Spy(candidate(excerpt="폐업"))
+    personal_classifier.classify_message("폐업 안내", short, budget=ExecutionBudget())
+    long = Spy(candidate(excerpt="폐업"))
+    personal_classifier.classify_message("폐업" + "가" * 5998, long, budget=ExecutionBudget())
+    assert seen == [personal_classifier.SYSTEM_PROMPT, personal_classifier.SHORT_SYSTEM_PROMPT]
