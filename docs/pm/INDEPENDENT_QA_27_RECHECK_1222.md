@@ -56,3 +56,25 @@
 - **법령/데이터**: `law_api`가 법령 머리 시행일이 아니라 조문별 시행일(조문시행일자)이 기준일 뒤일 때도 `eflaw` 시행일 목록에서 기준일 시행 판본을 재조회하도록 수정(미래 판본 차단·기준일 유효 사본 대체 유지, 회귀 3건). 분쟁해결기준 `art8` 누락(레저용역업·할인회원권업)과 `art7`·`art9` `ㆍ` 표기를 원문 PDF 101~102쪽에 맞춰 보완했다.
 - **A12/재요청 409 UX**: A12/A13은 화면 묶음 코드(행동 ID 아님, 단계 식별자는 `kind`)로 상수화·문서·테스트 고정. 첫 요청서 승인 전 재요청 409에 `pending_draft_id`·`next_action`(approve_draft/prepare_draft) 안내를 추가했다.
 - **남은 것**: LIVE/실계정(D05·L54·D14·D15), 실호스트 trace(D06·L53), 390px 화면(D10), 동결 기대값 미선언 5건(S03·S09-B·S09-C·S10·S12-interest·QUALITY-04·S15-B3b — 일부 중첩) 등은 그대로 미해결/정책 결정으로 남는다.
+
+---
+
+## RC3 최종 통합 후보 재평가 (feat/v15-rc3-unified, 2026-12-22)
+
+기준: RC3 = `#105`(`dbaf70e`) 위에 `#104`(`935eec9b`) · `#106`(`10508c5d`) · `docs/v15-env-example`(`8e7b87e`) · `#108`(`bb51d13`) · `#109`(`5f18c62`) Merge commit + `#101 /api/award` ↔ `#104 /api/v15` 단일화(`app/v15` canonical + award 어댑터). 원격 CI 4/4와 최종 SHA·PR은 `/workspace/downloads/v15-rc3-unified-final-report.md`에 기록한다.
+
+| 구분 | RC3 확인 |
+|---|---|
+| 동결 해시 | v1.4 `968692ca…a9a5` 불변 · rev1 `2ee02d93…0654` 불변 |
+| 평가(로컬, TEST_DATABASE_URL 없음) | v1.4 53/29/11 · 안전 35/2/1(EXEC-02 `blocked`: 로컬 PG 서버 미설치) · rev1 55/27/11 · 안전 37/0/1 · TCP 8/3/82(#108 저장값과 동일) |
+| 평가(#108 PG16 저장값) | v1.4 54/29/10 · 안전 36/2/0 · rev1 56/27/10 · 안전 38/0/0 · regression gate `regressions: []` — RC3 로컬과 행 차이는 EXEC-02 1건뿐(**환경 문제**). 최종 PG16 재실행은 원격 CI `final-integration`·`backend` PG 서비스로 확인 |
+| blocked → fail 전환 4건 | QUALITY-04·S10·S12-interest·S15-B3b — 모두 `delta.hold_card: unexpected effect` 하나. 판단·사유는 기대와 일치하고 동결 `expected_delta`에 `hold_card` 미선언(**정책 차이**·동결 기대값 변경 금지 원칙 유지, PM 정책 결정 대기) |
+| blocked → pass | EXEC-04·S15-B3a·UI-02·UI-03·UI-04·UI-08 (신규 통과 6건 유지) |
+| RAG BM25 Hit@3 | 재현 0.800 / MRR 0.678 / 차용 0.812 (#108 이전 0.667·차용 0.562, dev 0.700→0.900·holdout 0.600 유지) |
+| law_api | `tests/test_law_api.py` 10 passed (조문 시행일 기준 유효 판본 재조회·미래 판본 차단) |
+| 승인 안전성 | `#106` 반영: `test_v15_safety_approval_boundary.py` xfail 2건 제거 후 일반 회귀 통과, `test_approval_reverify_guards.py` 52건 통과 |
+| 브라우저 스모크 | Playwright: 계약서 PDF 등록 → 이용권 상세(기한·계약 검토) → 공지→사건 · 환불 예정일·부분 수령 30만 원 → 환불 달력 → 처리 기록 결과 리포트 → 월간 PDF(56KB, `%PDF`) · console/page 오류 0 |
+| 음성 35개 | PASS 25 / BLOCKED 10(실기기) / FAIL 0 — `#109` 반영 후 `test_voice*.py` 121 passed. 실기기 절차는 `voice-35-device-checklist.md` |
+| 여전히 남음 | LIVE·실계정(D05·L54), 실호스트 trace(D06·L53), 390px 실기기(D10), 승인 만료 재검증 버튼 UI(§15.2 #3), 동결 기대값 미선언 정책 결정, 음성 실기기 BLOCKED 10, `#107`은 merge 시 `frontend/lib/api.ts` 1줄 충돌(문구)만 |
+
+- RC3에서 27개 항목의 주 판정 변동은 없다. D03·D11의 PG16 수치는 #108 저장 결과와 RC3 원격 CI로 확인하고, D04의 blocked→fail 4건은 정책 차이로 분류한다. D05·D14·D15·L54는 그대로 미해결(BLOCKED)이다. `#107`은 이 통합에 넣지 않았다(별도 UX PR, 무충돌 아님 — 위 1줄 충돌).
