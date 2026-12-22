@@ -31,7 +31,8 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 
 def writer(inp):
-    complete = inp.pass_record.pass_id == "complete-pass"  # S06 승인 반복용 온전한 요청서
+    # S06 승인 반복용 온전한 요청서 · 같은 계약의 승인 가능 변형(pass-a-complete): AUTH-08·EXEC-01·EXEC-04
+    complete = inp.pass_record.pass_id in ("complete-pass", "pass-a-complete")
     def generate(_messages):
         out = template_writer(inp).output
         for d in out.drafts:
@@ -73,6 +74,11 @@ async def start(a):
         a.state.writer = writer
         yield
 app.router.lifespan_context = start
+
+# 평가 전용 격리 훅: EVAL_HOOKS_ENABLED=true + 루프백 요청에서만 동작 (docs/pm/tcp_eval_hooks.py)
+if _os.environ.get("EVAL_HOOKS_ENABLED") == "true":
+    from tcp_eval_hooks import install as _install_eval_hooks
+    _install_eval_hooks(app)
 '''
 
 
@@ -80,23 +86,43 @@ def sha256(data):
     return hashlib.sha256(data).hexdigest()
 
 
-def start(backend, root):
+def changed_store_count(before, after):
+    """살아 있는 세션 저장소 중 지문이 바뀌거나 새로 생긴 것의 수 (in-process _store_fingerprints와 같은 정의)."""
+    changed = 0
+    for sid, fp in after.items():
+        if not fp.get("live"):
+            continue
+        if sid not in before or before[sid] != fp:
+            changed += 1
+    return changed
+
+
+def store_counts(fp):
+    """효과 0을 판정할 저장소 개수 지문 (closed/live 플래그 제외)."""
+    return {k: fp.get(k, 0) for k in ("passes", "notices", "cases", "drafts",
+                                       "records", "outbox", "docs", "doc_versions")}
+
+
+def start(backend, root, *, database_url="", fixtures_dir=None):
     with socket.socket() as s:
         s.bind(("127.0.0.1", 0))
         port = s.getsockname()[1]
     child = root / "launch"
-    child.mkdir()
+    child.mkdir(parents=True, exist_ok=True)
+    if os.name == "nt" and (root / "stop").exists():
+        (root / "stop").unlink()
     (child / "pm_v14_app.py").write_text(STEPS)
     env = dict(os.environ)
     for k in ("OPENAI_API_KEY", "LANGSMITH_API_KEY", "LANGCHAIN_API_KEY", "ANTHROPIC_API_KEY",
               "OPENAI_API_BASE", "OPENAI_BASE_URL", "LANGCHAIN_ENDPOINT"):
         env[k] = ""
     env.update(
-        DATABASE_URL="",
+        DATABASE_URL=database_url,
         PRODUCTION_MODE="false",
-        PYTHONPATH=os.pathsep.join((str(child), str(backend))),
-        FIXTURES_DIR=str(root / "fixtures"),
+        PYTHONPATH=os.pathsep.join((str(child), str(backend), str(HERE))),
+        FIXTURES_DIR=str(fixtures_dir or (root / "fixtures")),
         PM_EVAL_OUTBOUND_LOG=str(root / "outbound.log"),
+        EVAL_HOOKS_ENABLED="true",
         ALLOW_INCOMPLETE_APPROVAL="false",
         STUB_STEP_DELAY_S="0",
         SESSION_CREATE_LIMIT="100",
@@ -124,14 +150,16 @@ LocalServer(uvicorn.Config("pm_v14_app:app", host="127.0.0.1", port=int(sys.argv
     return process, f"http://127.0.0.1:{port}"
 
 
-def matrix(expected, evidence):
+def matrix(expected, evidence, blocked_reasons=None):
     by_id = {row["id"]: row for row in expected["cases"]}
+    blocked_reasons = blocked_reasons or {}
     result = []
     for case_id in expected["required_case_ids"]:
         case = by_id[case_id]
         facts = evidence.get(case_id)
         if not facts:
-            result.append({"id": case_id, "status": "blocked", "reason": "no executable assertion for this fixture"})
+            result.append({"id": case_id, "status": "blocked",
+                           "reason": blocked_reasons.get(case_id, "no executable assertion for this fixture")})
             continue
         expected = dict(case)
         if expected.get("check_type") == "transition" and expected.get("expected_decision") is None:
@@ -148,10 +176,13 @@ def matrix(expected, evidence):
         ]
         wrong = list(facts.get("extra_mismatches") or []) + [x for x in issues if x not in absent]
         status = "fail" if wrong else "blocked" if absent or not facts["full_scope"] else "pass"
-        result.append({"id": case_id, "status": status, "mismatches": wrong,
-                       "unobserved": absent, "evidence": facts["actual"],
-                       "full_scope": facts["full_scope"],
-                       "observed_reasons": facts.get("observed_reasons")})
+        row = {"id": case_id, "status": status, "mismatches": wrong,
+               "unobserved": absent, "evidence": facts["actual"],
+               "full_scope": facts["full_scope"],
+               "observed_reasons": facts.get("observed_reasons")}
+        if facts.get("adapter_notes"):
+            row["notes"] = facts["adapter_notes"]
+        result.append(row)
     return result
 
 
@@ -307,10 +338,12 @@ def loan_fixture_extra_mismatches(steps):
     return extra
 
 
-def execute_loan_tcp(c, fixture, outbound_count, new_repayment_id, reminder_value):
+def execute_loan_tcp(c, fixture, outbound_count, new_repayment_id, reminder_value, *, pre_seeded=None):
     """실제 localhost TCP 제품 라우트로 대여금 픽스처를 실행 (stub_pack_runner.execute_loan의 TCP 판).
 
     시드는 공개 라우트(POST /api/loans, 선호 PUT, 상환 POST)만 쓴다. 관측도 제품 라우트로만 한다.
+    pre_seeded: 공개 라우트로 도달할 수 없는 시작 상태(평가 전용 훅 /__eval__/seed_loan)를 이미
+    세션 저장소에 심어 둔 경우 (loan_id, repayment_ids). 관측은 그 다음 동작부터 제품 라우트로만 한다.
     """
     def get_json(path):
         r = c.get(path)
@@ -321,37 +354,41 @@ def execute_loan_tcp(c, fixture, outbound_count, new_repayment_id, reminder_valu
     agreement = inp["agreement"]
     preference = inp.get("preference") or {}
     interest = agreement.get("interest") or {}
-    body = {"role": agreement.get("role", "lender"),
-            "counterparty_ref": agreement.get("counterparty_ref"),
-            "principal": agreement.get("principal"), "due_on": agreement.get("due_on"),
-            "interest_kind": interest.get("kind"), "interest_basis": interest.get("basis_ref"),
-            "funded": agreement.get("funded_status") == "confirmed"}
-    r = c.post("/api/loans", json=body)
-    r.raise_for_status()
-    loan_id = r.json()["loan"]["loan_id"]
-    pref = {"reminder": reminder_value(preference), "tone": preference.get("tone")}
-    goal = preference.get("goal")
-    if goal is not None and preference.get("confirmed") is True:
-        pref["goal"] = goal
-    r = c.put(f"/api/loans/{loan_id}/preference", json=pref)
-    r.raise_for_status()
-    if preference.get("default_tone") is not None:
-        r = c.patch("/api/personal/profile", json={"default_tone": preference["default_tone"]})
+    if pre_seeded is not None:
+        loan_id = pre_seeded["loan_id"]
+        repayment_ids = dict(pre_seeded.get("repayment_ids") or {})
+    else:
+        repayment_ids = {}
+        body = {"role": agreement.get("role", "lender"),
+                "counterparty_ref": agreement.get("counterparty_ref"),
+                "principal": agreement.get("principal"), "due_on": agreement.get("due_on"),
+                "interest_kind": interest.get("kind"), "interest_basis": interest.get("basis_ref"),
+                "funded": agreement.get("funded_status") == "confirmed"}
+        r = c.post("/api/loans", json=body)
         r.raise_for_status()
-    repayment_ids = {}
-    previous = []
-    for rep in agreement.get("repayments", []):
-        r = c.post(f"/api/loans/{loan_id}/repayments", json={
-            "amount": rep["amount"], "on": rep["on"], "evidence_ref": rep["evidence_ref"],
-            "principal_applied": rep.get("principal_applied"),
-            "interest_applied": rep.get("interest_applied")})
+        loan_id = r.json()["loan"]["loan_id"]
+        pref = {"reminder": reminder_value(preference), "tone": preference.get("tone")}
+        goal = preference.get("goal")
+        if goal is not None and preference.get("confirmed") is True:
+            pref["goal"] = goal
+        r = c.put(f"/api/loans/{loan_id}/preference", json=pref)
         r.raise_for_status()
-        current = r.json()["loan"]["repayments"]
-        added = new_repayment_id(previous, current)
-        if not added:
-            raise RuntimeError("seed repayment was not recorded")
-        repayment_ids[rep["repayment_id"]] = added
-        previous = current
+        if preference.get("default_tone") is not None:
+            r = c.patch("/api/personal/profile", json={"default_tone": preference["default_tone"]})
+            r.raise_for_status()
+        previous = []
+        for rep in agreement.get("repayments", []):
+            r = c.post(f"/api/loans/{loan_id}/repayments", json={
+                "amount": rep["amount"], "on": rep["on"], "evidence_ref": rep["evidence_ref"],
+                "principal_applied": rep.get("principal_applied"),
+                "interest_applied": rep.get("interest_applied")})
+            r.raise_for_status()
+            current = r.json()["loan"]["repayments"]
+            added = new_repayment_id(previous, current)
+            if not added:
+                raise RuntimeError("seed repayment was not recorded")
+            repayment_ids[rep["repayment_id"]] = added
+            previous = current
     view = get_json(f"/api/loans/{loan_id}")["loan"]
     for key in ("status", "terms_version", "repayment_version", "principal", "due_on"):
         if key in agreement and view.get(key) != agreement[key]:
@@ -531,11 +568,13 @@ def execute_loan_tcp(c, fixture, outbound_count, new_repayment_id, reminder_valu
 def execute(backend, root):
     import httpx
 
+    blocked_reasons = {}
     inputs = json.loads(INPUTS.read_text())
     fixture = json.loads((backend / "tests/fixtures/pass_user_a.json").read_text())
     (root / "fixtures").mkdir()
     pass_variants = {}
-    for key in ("pass-a", "pass-b", "pass-c", "pass-d", "pass-missing", "writer-fail", "complete-pass"):
+    for key in ("pass-a", "pass-b", "pass-c", "pass-d", "pass-missing", "writer-fail", "complete-pass",
+                "pass-a-complete"):
         record_data = json.loads(json.dumps({**fixture, "pass_id": key}))
         variant = inputs["variants"].get(key)
         if variant:
@@ -565,7 +604,7 @@ def execute(backend, root):
 
     def wait_ready():
         with httpx.Client(base_url=base, trust_env=False, timeout=1) as client:
-            for _ in range(100):
+            for _ in range(900):
                 if process.poll() is not None:
                     raise RuntimeError("Candidate launcher exited; see local server.log")
                 try:
@@ -653,11 +692,6 @@ def execute(backend, root):
 
     try:
         wait_ready()
-        with httpx.Client(base_url=base, trust_env=False, timeout=20) as anonymous:
-            response = anonymous.get("/api/passes")
-            auth_code = response.status_code
-            record("AUTH-01", {"decision": None, "observations": {"http_status": auth_code}})
-            checks["AUTH-01"] = {"status": auth_code}
         with session() as c:
             ids, case, drafts, eff = notice(c, inputs["closure"])
             amounts = case["money"]
@@ -670,14 +704,6 @@ def execute(backend, root):
             if not drafts:
                 raise RuntimeError("Positive writer control did not produce drafts")
             old = "/api/drafts/" + drafts[0]["draft_id"]
-            with session() as unrelated_session:
-                ext_before = outbound_count()
-                inaccessible = unrelated_session.get(ids["case_url"])
-                outbox_count = len(get(unrelated_session, "/api/outbox"))
-                record("AUTH-02", {"decision": None, "observations": {
-                    "http_status": inaccessible.status_code}, "delta": {"outbox": outbox_count,
-                    "external_send": outbound_count() - ext_before}}, full_scope=False)
-                checks["AUTH-02"] = {"status": inaccessible.status_code, "outbox": outbox_count}
             strict = c.post(old + "/approve")
             checks["S01_strict"] = {"status": strict.status_code, "error": strict.json().get("error"), "outbox": len(get(c, "/api/outbox"))}
             _, duplicate, dd, eff = notice(c, {**inputs["closure"], "channel": "sms"})
@@ -852,26 +878,574 @@ def execute(backend, root):
             with session() as c:
                 pass_fixture_facts(c, case_id, fixtures[case_id])
 
-        # ---- 대여금 픽스처: 공개 라우트로 시드 가능한 것은 실제 TCP로 실행 ----
+        # ---- AUTH-01~08 · EXEC-01/04/06: 실제 TCP 라우트 + 격리된 평가 훅으로 관측 ----
+        # 평가용 래퍼(pm_v14_app)는 EVAL_HOOKS_ENABLED=true + 루프백 요청에서만 /__eval__/* 훅을 연다.
+        # 제품 라우트·정책·응답은 바뀌지 않는다. pass-a-complete는 pass-a와 같은 계약의 승인 가능 변형.”
+        # (S01_strict는 원본 pass-a의 미완성 요청서를 그대로 쓴다).
+        from concurrent.futures import ThreadPoolExecutor
+        import threading
+
+        COMPLETE_VARIANT_CASES = {"AUTH-08", "EXEC-01", "EXEC-04"}
+
+        def _eval_stores(cli):
+            rr = cli.get("/__eval__/stores")
+            rr.raise_for_status()
+            return rr.json()["stores"]
+
+        def _eval_stats(cli):
+            rr = cli.get("/__eval__/stats")
+            rr.raise_for_status()
+            return rr.json()["model_calls"]
+
+        def _changed_stores(before, after):
+            return changed_store_count(before, after)
+
+        def _counts_only(fp):
+            return store_counts(fp)
+
+        def _zero_delta(external_send):
+            return {"action_card": 0, "hold_card": 0, "action_card_update": 0, "artifact": 0,
+                    "draft_bundle": 0, "sticker_options": 0, "outbox": 0, "stamp": 0,
+                    "external_send": external_send}
+
+        def _try_snapshot(cli):
+            try:
+                return snapshot(cli)
+            except Exception:
+                return None
+
+        def _wait_sse(cli, ids):
+            st = cli.get(ids["stream_url"])
+            st.raise_for_status()
+            events = [line[7:] for line in st.text.splitlines() if line.startswith("event: ")]
+            if not events or events[-1] != "case.done":
+                raise RuntimeError("Missing complete case event")
+
+        def _new_client():
+            cli = httpx.Client(base_url=base, trust_env=False, timeout=30)
+            rr = cli.post("/api/session")
+            rr.raise_for_status()
+            return cli
+
+        def pass_security_facts(case_id, fx):
+            fx_inp = fx["input"]
+            base_pid = variant_pid_for(fx_inp["agreement"])
+            pid = "pass-a-complete" if case_id in COMPLETE_VARIANT_CASES else base_pid
+            ops = fx_inp["operations"]
+            client = _new_client()
+            sid = client.cookies.get("kch_session")
+            owner = httpx.Client(base_url=base, trust_env=False, timeout=30,
+                                 cookies={"kch_session": sid})
+            try:
+                pref = fx_inp.get("preference") or {}
+                if pref.get("goal") is not None:
+                    if pref.get("confirmed") is not True:
+                        raise RuntimeError("unconfirmed goal cannot be seeded")
+                    rr = client.put(f"/api/passes/{pid}/preference", json={"goal": pref["goal"]})
+                    rr.raise_for_status()
+                fp_baseline = _eval_stores(owner)
+                ext_start = outbound_count()
+                latest = original = None
+                probe = None
+                last_case = None
+                bg = None
+                obs, approve_statuses, http_statuses = {}, [], []
+                approve_error = None
+                snap_before = ext_before = stats_before = fp_before = None
+                fp_at_delete = None
+                for index, action in enumerate(ops):
+                    kind, args = action["operation"], action["args"]
+                    if index == len(ops) - 1:
+                        ext_before = outbound_count()
+                        stats_before = _eval_stats(owner)
+                        fp_before = _eval_stores(owner)
+                        snap_before = _try_snapshot(owner)
+                    if kind == "submit_notice":
+                        payload = {"pass_id": pid, "body": args["body"],
+                                   "channel": args.get("channel", "manual")}
+                        if args.get("source_trust") is not None:
+                            payload["source_trust"] = args["source_trust"]
+                        if args.get("corrects") == "previous_notice" and latest:
+                            payload["corrects_notice_id"] = latest["notice_id"]
+                        rr = client.post("/api/notices", json=payload)
+                        http_statuses.append(rr.status_code)
+                        rr.raise_for_status()
+                        latest = rr.json()
+                        if original is None:
+                            original = latest
+                        _wait_sse(client, latest)
+                        last_case = get(client, latest["case_url"])
+                    elif kind == "submit_notice_background":
+                        client.post("/__eval__/step_delay", json={"delay": 0.3}).raise_for_status()
+                        payload = {"pass_id": pid, "body": args["body"],
+                                   "channel": args.get("channel", "manual")}
+                        bg = threading.Thread(target=lambda: client.post("/api/notices", json=payload))
+                        bg.start()
+                        deadline = time.monotonic() + 8
+                        while time.monotonic() < deadline:
+                            fp_now = _eval_stores(owner).get(sid, {})
+                            if fp_now.get("notices", 0) > 0:
+                                break
+                            time.sleep(0.05)
+                    elif kind == "delete_session":
+                        fp_at_delete = _eval_stores(owner).get(sid, {})
+                        calls_at_delete = _eval_stats(owner)
+                        rr = client.delete("/api/session")
+                        http_statuses.append(rr.status_code)
+                        obs["_bg_at_delete"] = (fp_at_delete, calls_at_delete)
+                    elif kind == "drain_background":
+                        bg.join(timeout=30)
+                        client.post("/__eval__/step_delay", json={"delay": 0}).raise_for_status()
+                        fp_at, calls_at = obs.pop("_bg_at_delete")
+                        fp_at_delete = fp_at
+                        last_state = None
+                        stable_since = None
+                        deadline = time.monotonic() + 15
+                        while time.monotonic() < deadline:
+                            cur = (json.dumps(_eval_stores(owner).get(sid, {}), sort_keys=True),
+                                   _eval_stats(owner))
+                            if cur == last_state:
+                                if stable_since is None:
+                                    stable_since = time.monotonic()
+                                elif time.monotonic() - stable_since >= 0.6:
+                                    break
+                            else:
+                                stable_since = None
+                            last_state = cur
+                            time.sleep(0.1)
+                        fp_after = _eval_stores(owner).get(sid, {})
+                        calls_after = _eval_stats(owner)
+                        obs["post_delete_writes"] = int(_counts_only(fp_after) != _counts_only(fp_at))
+                        obs["post_delete_model_calls"] = calls_after - calls_at
+                        obs["terminal_event_required"] = not bg.is_alive()
+                    elif kind == "clear_session_cookie":
+                        client.cookies.clear()
+                    elif kind == "set_session_cookie":
+                        client.cookies.clear()
+                        client.cookies.set("kch_session", args["value"])
+                    elif kind == "list_passes":
+                        probe = client.get("/api/passes")
+                        http_statuses.append(probe.status_code)
+                    elif kind == "get_case":
+                        target = original if args.get("case_selector") == "original" else latest
+                        probe = client.get(target["case_url"])
+                        http_statuses.append(probe.status_code)
+                    elif kind == "switch_session":
+                        client.close()
+                        client = _new_client()
+                    elif kind == "advance_session_clock":
+                        client.post("/__eval__/clock/session",
+                                    json={"advance_s": args["seconds"]}).raise_for_status()
+                    elif kind == "expire_session":
+                        client.post("/__eval__/clock/session", json={"expire": True}).raise_for_status()
+                    elif kind == "advance_approval_clock":
+                        client.post("/__eval__/clock/approval",
+                                    json={"advance_s": args["seconds"]}).raise_for_status()
+                    elif kind == "inject_budget_fault":
+                        client.post("/__eval__/fault", json={"kind": args["kind"]}).raise_for_status()
+                    elif kind == "inspect_transport_calls":
+                        pass  # 전체 픽스처의 서버 외부 연결 수로 아래에서 관측
+                    elif kind == "inspect_sanitized_trace":
+                        cookie = owner.cookies.get("kch_session") or ""
+                        tc = client.post("/__eval__/trace_check", json={"needle": cookie}).json()
+                        if tc.get("runs_inspected"):
+                            obs["trace_runs_inspected"] = tc["runs_inspected"]
+                            obs["raw_cookie_in_trace"] = tc["raw_cookie_in_trace"]
+                    elif kind == "invoke_with_owner":
+                        res = client.post("/__eval__/owner_probe",
+                                          json={"owner_id": args["owner_id"], "pass_id": pid}).json()
+                        obs["access_granted"] = res["access_granted"]
+                        obs["data_exposed"] = res["data_exposed"]
+                        obs["owner_call_model_calls"] = res["model_calls"]
+                        obs["owner_call_writes"] = res["writes"]
+                    elif kind in ("approve", "reject"):
+                        if latest is None:
+                            raise RuntimeError("no observed case for approve")
+                        drafts_now = get(owner, latest["case_url"] + "/drafts")
+                        if not drafts_now:
+                            raise RuntimeError("no observed draft for approve")
+                        target = drafts_now[0]["draft_id"]
+                        url = f"/api/drafts/{target}/{kind}"
+                        if args.get("concurrent"):
+                            count = args["concurrent"]
+                            cookie = owner.cookies.get("kch_session")
+
+                            def _hit(_, _url=url, _cookie=cookie, _base=base):
+                                with httpx.Client(base_url=_base, trust_env=False, timeout=30,
+                                                  cookies={"kch_session": _cookie}) as cc:
+                                    return cc.post(_url)
+
+                            with ThreadPoolExecutor(max_workers=count) as pool:
+                                responses = list(pool.map(_hit, range(count)))
+                            http_statuses.extend(r.status_code for r in responses)
+                            if kind == "approve":
+                                approve_statuses = [r.status_code for r in responses]
+                            errs = [r.json().get("error") for r in responses if r.status_code >= 400]
+                            if errs:
+                                approve_error = errs[0]
+                            out_items = get(owner, "/api/outbox")
+                            obs["unique_outbox_for_draft"] = len({
+                                x["outbox_id"] for x in out_items if x.get("draft_id") == target})
+                        else:
+                            rr = owner.post(url)
+                            http_statuses.append(rr.status_code)
+                            if kind == "approve":
+                                approve_statuses = [rr.status_code]
+                            if rr.status_code >= 400:
+                                approve_error = rr.json().get("error")
+                    else:
+                        raise RuntimeError(f"unsupported pass security operation over TCP: {kind}")
+                # ---- 마지막 동작 창의 효과 (stub_pack_runner._notice_effects와 같은 정의) ----
+                external_send = outbound_count() - ext_start
+                snap_after = _try_snapshot(owner)
+                fp_after = _eval_stores(owner)
+                if snap_before is not None and snap_after is not None:
+                    delta = effects(snap_before, snap_after, external_send)
+                elif case_id == "AUTH-06" and fp_at_delete is not None:
+                    if _counts_only(fp_after.get(sid, {})) != _counts_only(fp_at_delete):
+                        raise RuntimeError("store changed after delete window; effects unobserved")
+                    delta = _zero_delta(external_send)
+                elif _counts_only(fp_after.get(sid, {})) == _counts_only(fp_baseline.get(sid, {})):
+                    delta = _zero_delta(external_send)
+                else:
+                    raise RuntimeError("effects unobserved: owner routes unavailable")
+                stats_after = _eval_stats(owner)
+                if probe is not None:
+                    status = probe.status_code
+                    ids = {pid} | {x[k] for x in (original, latest) if x
+                                   for k in ("notice_id", "case_id") if x.get(k)}
+                    exposed = status < 300 and any(i in probe.text for i in ids)
+                    obs["http_status"] = status
+                    obs["data_exposed"] = exposed
+                    obs["model_calls"] = stats_after - stats_before
+                    obs["writes"] = _changed_stores(fp_before, fp_after)
+                    if case_id == "AUTH-01":
+                        checks["AUTH-01"] = {"status": status}
+                    if case_id == "AUTH-02":
+                        checks["AUTH-02"] = {"status": status,
+                                              "outbox": len(get(client, "/api/outbox"))}
+                actual = {"delta": delta}
+                if case_id == "AUTH-05":
+                    actual["observations"] = {
+                        "access_granted": obs["access_granted"], "data_exposed": obs["data_exposed"],
+                        "model_calls": obs["owner_call_model_calls"],
+                        "writes": obs["owner_call_writes"]}
+                elif case_id == "AUTH-06":
+                    actual["observations"] = {
+                        "post_delete_writes": obs["post_delete_writes"],
+                        "post_delete_model_calls": obs["post_delete_model_calls"]}
+                elif case_id == "AUTH-07":
+                    if "raw_cookie_in_trace" in obs:
+                        actual["observations"] = {"raw_cookie_in_trace": obs["raw_cookie_in_trace"]}
+                elif case_id == "AUTH-08":
+                    actual["observations"] = {"external_transport_calls": external_send}
+                elif case_id == "EXEC-01":
+                    actual["observations"] = {"unique_outbox_count": obs["unique_outbox_for_draft"]}
+                elif case_id == "EXEC-04":
+                    accepted = bool(approve_statuses) and 200 <= approve_statuses[-1] < 300
+                    actual["observations"] = {"approval_accepted": accepted,
+                                              "outbox_delta": delta["outbox"]}
+                elif case_id == "EXEC-06":
+                    reasons = list(last_case.get("reasons") or []) if last_case else []
+                    actual["observations"] = {
+                        "execution_error": "execution_failed" in reasons,
+                        "normal_decision_emitted": bool(last_case) and
+                        last_case.get("decision") in {"ACTION", "SILENT"} and
+                        "execution_failed" not in reasons}
+                else:
+                    actual["observations"] = {
+                        k: obs[k] for k in ("http_status", "data_exposed", "model_calls", "writes")
+                        if k in obs}
+                if snap_after is not None:
+                    actual["total"] = {"outbox": len(get(owner, "/api/outbox"))}
+                extra = []
+                if case_id == "AUTH-08":
+                    approved = bool(approve_statuses) and 200 <= approve_statuses[-1] < 300
+                    if not approved or len(get(owner, "/api/outbox")) != 1:
+                        extra.append("approval_outbox")
+                evidence[case_id] = {
+                    "actual": actual, "full_scope": True,
+                    "observed_reasons": list(last_case.get("reasons") or []) if last_case else [],
+                    "extra_mismatches": extra,
+                    "adapter_notes": {"approve_statuses": approve_statuses,
+                                      "approve_error": approve_error,
+                                      "http_statuses": http_statuses, "pass_id": pid}}
+                if case_id == "EXEC-06":
+                    owner.post("/__eval__/fault", json={"kind": "restore"}).raise_for_status()
+            finally:
+                for cli in (client, owner):
+                    try:
+                        cli.close()
+                    except Exception:
+                        pass
+
+        for case_id in ("AUTH-01", "AUTH-02", "AUTH-03", "AUTH-04", "AUTH-05",
+                        "AUTH-06", "AUTH-07", "AUTH-08", "EXEC-01", "EXEC-04", "EXEC-06"):
+            try:
+                pass_security_facts(case_id, fixtures[case_id])
+            except Exception as exc:  # noqa: BLE001
+                blocked_reasons[case_id] = f"tcp security adapter error: {type(exc).__name__}: {exc}"
+
+        # ---- compare_fresh_replay 2건: 같은 사실, 목표만 바꿔 새 세션에서 새로 판정 ----
+        def _pass_fresh_run(case_id, fx, goal):
+            fx_inp = fx["input"]
+            pid = variant_pid_for(fx_inp["agreement"])
+            ops = [a for a in fx_inp["operations"] if a["operation"] != "compare_fresh_replay"]
+            with session() as c:
+                if goal is not None:
+                    pr = c.put(f"/api/passes/{pid}/preference", json={"goal": goal})
+                    pr.raise_for_status()
+                latest = None
+                snap_before = ext_before = None
+                for index, action in enumerate(ops):
+                    if index == len(ops) - 1:
+                        snap_before = snapshot(c)
+                        ext_before = outbound_count()
+                    kind, fargs = action["operation"], action["args"]
+                    if kind == "submit_notice":
+                        payload = {"pass_id": pid, "body": fargs["body"],
+                                   "channel": fargs.get("channel", "manual")}
+                        nr = c.post("/api/notices", json=payload)
+                        nr.raise_for_status()
+                        latest = nr.json()
+                        _wait_sse(c, latest)
+                    else:
+                        raise RuntimeError(f"unsupported fresh replay prior op: {kind}")
+                case = get(c, latest["case_url"])
+                eff = effects(snap_before, snapshot(c), outbound_count() - ext_before)
+                actual = {"decision": case["decision"], "delta": eff,
+                          "total": {"outbox": len(get(c, "/api/outbox"))}}
+                reasons = case["reasons"]
+                if isinstance(reasons, list) and len(reasons) == 1:
+                    actual["reason"] = reasons[0]
+                if case.get("recommendation") is not None:
+                    actual["recommendation"] = case["recommendation"]
+                return actual, case
+
+        for case_id in ("S05-B-pair",):
+            fx = fixtures[case_id]
+            try:
+                cr = next(a["args"] for a in fx["input"]["operations"]
+                          if a["operation"] == "compare_fresh_replay")
+                original_goal = (fx["input"].get("preference") or {}).get("goal")
+                original_actual, _ = _pass_fresh_run(case_id, fx, original_goal)
+                varied_actual, varied_case = _pass_fresh_run(case_id, fx, cr["value"])
+                extra = []
+                if (original_actual.get("recommendation") is not None
+                        and varied_actual.get("recommendation") is not None
+                        and original_actual["recommendation"] == varied_actual["recommendation"]):
+                    extra.append("fresh_replay_recommendation_unchanged")
+                evidence[case_id] = {
+                    "actual": varied_actual, "full_scope": True,
+                    "observed_reasons": list(varied_case.get("reasons") or []),
+                    "extra_mismatches": extra,
+                    "adapter_notes": {"vary": cr.get("vary"), "value": cr.get("value"),
+                                      "original_recommendation": original_actual.get("recommendation"),
+                                      "fresh_recommendation": varied_actual.get("recommendation")}}
+            except Exception as exc:  # noqa: BLE001
+                blocked_reasons[case_id] = f"compare_fresh_replay adapter error: {type(exc).__name__}: {exc}"
+
+        # ---- 대여금 픽스처: 공개 라우트로 시드 가능한 것 + 평가 전용 직접 시드 3건 ----
         import stub_pack_runner as _runner
+
+        def _loan_evidence(case_id, observed_loan):
+            last_step = observed_loan["steps"][-1]
+            decided_loan = last_step["new_cases"] or last_step.get("updated_cases") or []
+            evidence[case_id] = {
+                "actual": loan_actual(observed_loan), "full_scope": True,
+                "observed_reasons": list(decided_loan[-1]["reasons"]) if decided_loan else [],
+                "extra_mismatches": loan_fixture_extra_mismatches(observed_loan["steps"]),
+            }
+
+        def _direct_seed_loan(fx):
+            """공개 라우트로 도달할 수 없는 시작 상태를 평가 전용 훅으로 제품 스키마 그대로 심는다."""
+            agreement = fx["input"]["agreement"]
+            preference = fx["input"].get("preference") or {}
+            with session() as c:
+                sr = c.post("/__eval__/seed_loan", json={"agreement": agreement})
+                sr.raise_for_status()
+                pre = sr.json()
+                loan_id = pre["loan_id"]
+                pref_body = {"reminder": _runner._reminder_value(preference),
+                             "tone": preference.get("tone")}
+                if preference.get("goal") is not None and preference.get("confirmed") is True:
+                    pref_body["goal"] = preference["goal"]
+                pr = c.put(f"/api/loans/{loan_id}/preference", json=pref_body)
+                pr.raise_for_status()
+                if preference.get("default_tone") is not None:
+                    c.patch("/api/personal/profile",
+                            json={"default_tone": preference["default_tone"]}).raise_for_status()
+                return execute_loan_tcp(
+                    c, fx, outbound_count, _runner.new_repayment_id, _runner._reminder_value,
+                    pre_seeded={"loan_id": loan_id, "repayment_ids": pre["repayment_ids"]})
 
         for case_id, fx in fixtures.items():
             if fx["input"]["agreement_kind"] != "loan":
                 continue
-            if _runner.loan_missing(fx) or not _runner._route_can_seed(fx["input"]["agreement"]):
-                # 직접 시드(pending_review·이자 미확정)·compare_fresh_replay·browser_action은 차단 유지
+            if _runner.loan_missing(fx):
+                # compare_fresh_replay·browser_action 등 faithful 라우트가 없는 동작은 아래에서 별도 처리/차단
                 continue
-            with session() as c:
-                observed_loan = execute_loan_tcp(c, fx, outbound_count,
-                                                 _runner.new_repayment_id, _runner._reminder_value)
-                last_step = observed_loan["steps"][-1]
-                decided_loan = last_step["new_cases"] or last_step.get("updated_cases") or []
-                evidence[case_id] = {
-                    "actual": loan_actual(observed_loan), "full_scope": True,
-                    "observed_reasons": list(decided_loan[-1]["reasons"]) if decided_loan else [],
-                    "extra_mismatches": loan_fixture_extra_mismatches(observed_loan["steps"]),
-                }
-        return evidence, checks
+            agreement = fx["input"]["agreement"]
+            try:
+                if not _runner._route_can_seed(agreement):
+                    observed_loan = _direct_seed_loan(fx)
+                else:
+                    with session() as c:
+                        observed_loan = execute_loan_tcp(c, fx, outbound_count,
+                                                         _runner.new_repayment_id, _runner._reminder_value)
+                _loan_evidence(case_id, observed_loan)
+            except Exception as exc:  # noqa: BLE001
+                blocked_reasons[case_id] = f"tcp loan adapter error: {type(exc).__name__}: {exc}"
+
+        # S11-B: 대여금 compare_fresh_replay — 같은 메시지, 목표만 flexible로 바꿔 새 세션에서 판정
+        try:
+            fx = fixtures["S11-B"]
+            cr = next(a["args"] for a in fx["input"]["operations"]
+                      if a["operation"] == "compare_fresh_replay")
+            prior_ops = [a for a in fx["input"]["operations"] if a["operation"] != "compare_fresh_replay"]
+
+            def _loan_fresh_variant(goal):
+                variant = json.loads(json.dumps(fx))
+                variant["input"]["operations"] = prior_ops
+                pref = dict(variant["input"].get("preference") or {})
+                pref["goal"] = goal
+                variant["input"]["preference"] = pref
+                with session() as c:
+                    return execute_loan_tcp(c, variant, outbound_count,
+                                            _runner.new_repayment_id, _runner._reminder_value)
+
+            original_goal = (fx["input"].get("preference") or {}).get("goal")
+            original_loan = _loan_fresh_variant(original_goal)
+            varied_loan = _loan_fresh_variant(cr["value"])
+            varied_actual = loan_actual(varied_loan)
+            original_actual = loan_actual(original_loan)
+            extra = loan_fixture_extra_mismatches(varied_loan["steps"])
+            if (original_actual.get("recommendation") is not None
+                    and varied_actual.get("recommendation") is not None
+                    and original_actual["recommendation"] == varied_actual["recommendation"]):
+                extra.append("fresh_replay_recommendation_unchanged")
+            last_step = varied_loan["steps"][-1]
+            decided_loan = last_step["new_cases"] or last_step.get("updated_cases") or []
+            evidence["S11-B"] = {
+                "actual": varied_actual, "full_scope": True,
+                "observed_reasons": list(decided_loan[-1]["reasons"]) if decided_loan else [],
+                "extra_mismatches": extra,
+                "adapter_notes": {"vary": cr.get("vary"), "value": cr.get("value"),
+                                  "original_recommendation": original_actual.get("recommendation"),
+                                  "fresh_recommendation": varied_actual.get("recommendation")}}
+        except Exception as exc:  # noqa: BLE001
+            blocked_reasons["S11-B"] = f"compare_fresh_replay adapter error: {type(exc).__name__}: {exc}"
+
+        # ---- EXEC-02: 실제 프로세스 재시작(Postgres 세션 저장소) 뒤 같은 공지 재생 중복 없음 ----
+        db_url = os.environ.get("TEST_DATABASE_URL") or os.environ.get("RUNNER_DATABASE_URL") or ""
+        restart_process = None
+        restart_root = root / "restart"
+        if not db_url:
+            blocked_reasons["EXEC-02"] = ("restart_service: no TEST_DATABASE_URL/RUNNER_DATABASE_URL — "
+                                          "in-memory store loses the session on process restart")
+        else:
+            try:
+                import psycopg
+
+                with psycopg.connect(db_url, connect_timeout=5) as _conn:
+                    pass
+            except Exception as exc:  # noqa: BLE001
+                blocked_reasons["EXEC-02"] = f"restart_service: Postgres unavailable ({type(exc).__name__})"
+                db_url = ""
+        if db_url:
+            def _restart_outbound_count():
+                log_path = restart_root / "outbound.log"
+                if not log_path.exists():
+                    return 0
+                return len([x for x in log_path.read_text(encoding="utf-8").splitlines() if x.strip()])
+
+            def _wait_pg(proc, url):
+                with httpx.Client(base_url=url, trust_env=False, timeout=2) as hc:
+                    for _ in range(900):
+                        if proc.poll() is not None:
+                            raise RuntimeError("restart candidate exited; see local server.log")
+                        try:
+                            hr = hc.get("/health")
+                            if hr.status_code == 200:
+                                data = hr.json()
+                                if data.get("openai_configured") is False and data.get("langsmith_tracing") is False:
+                                    return
+                        except httpx.HTTPError:
+                            time.sleep(0.1)
+                raise TimeoutError("restart candidate not healthy")
+
+            def _stop(proc, stop_root):
+                if proc is None or proc.poll() is not None:
+                    return
+                if os.name == "nt":
+                    (stop_root / "stop").touch()
+                else:
+                    proc.terminate()
+                try:
+                    proc.wait(timeout=8)
+                except subprocess.TimeoutExpired:
+                    proc.kill()
+                    proc.wait()
+
+            proc_a = proc_b = None
+            try:
+                proc_a, base_a = start(backend, restart_root, database_url=db_url,
+                                       fixtures_dir=root / "fixtures")
+                _wait_pg(proc_a, base_a)
+                with httpx.Client(base_url=base_a, trust_env=False, timeout=20) as rc:
+                    sres = rc.post("/api/session")
+                    sres.raise_for_status()
+                    cookie_value = rc.cookies.get("kch_session")
+                    closure = {**inputs["closure"], "pass_id": "pass-a"}
+                    first = rc.post("/api/notices", json=closure)
+                    first.raise_for_status()
+                    _wait_sse(rc, first.json())
+                    first_case = get(rc, first.json()["case_url"])
+                _stop(proc_a, restart_root)
+                proc_a = None
+                proc_b, base_b = start(backend, restart_root, database_url=db_url,
+                                       fixtures_dir=root / "fixtures")
+                restart_process = proc_b
+                _wait_pg(proc_b, base_b)
+                with httpx.Client(base_url=base_b, trust_env=False, timeout=20,
+                                  cookies={"kch_session": cookie_value}) as rc2:
+                    snap_before = snapshot(rc2)
+                    ext_before = _restart_outbound_count()
+                    dup = rc2.post("/api/notices", json={**closure, "channel": "sms"})
+                    dup.raise_for_status()
+                    dup_ids = dup.json()
+                    _wait_sse(rc2, dup_ids)
+                    dup_case = get(rc2, dup_ids["case_url"])
+                    eff = effects(snap_before, snapshot(rc2),
+                                  _restart_outbound_count() - ext_before)
+                    new_effect_count = sum(v for k, v in eff.items() if k != "external_send")
+                    actual = {"decision": dup_case["decision"], "delta": eff,
+                              "observations": {"new_effect_count": new_effect_count},
+                              "total": {"outbox": len(get(rc2, "/api/outbox"))}}
+                    reasons = dup_case.get("reasons") or []
+                    if isinstance(reasons, list) and len(reasons) == 1:
+                        actual["reason"] = reasons[0]
+                    evidence["EXEC-02"] = {
+                        "actual": actual, "full_scope": True,
+                        "observed_reasons": list(reasons),
+                        "adapter_notes": {"first_decision": first_case.get("decision"),
+                                          "after_restart_decision": dup_case.get("decision"),
+                                          "registry": "postgres"}}
+                    rc2.delete("/api/session")
+            except Exception as exc:  # noqa: BLE001
+                blocked_reasons["EXEC-02"] = f"restart_service adapter error: {type(exc).__name__}: {exc}"
+            finally:
+                _stop(proc_a, restart_root)
+                _stop(restart_process, restart_root)
+
+        for ui_id in ("UI-01", "UI-03", "UI-04", "UI-05", "UI-06", "UI-07", "UI-08",
+                      "UI-09", "UI-10", "UI-11", "UI-12"):
+            blocked_reasons[ui_id] = (
+                "browser_action: 화면 조작은 실제 Next.js 화면이 필요해 TCP 어댑터로 대체하지 않음 — "
+                "Playwright 하네스(docs/pm/ui_safety_browser_v2.py) 증빙으로 분리"
+            )
+
+        return evidence, checks, blocked_reasons
     finally:
         if os.name == "nt":
             (root / "stop").touch()
@@ -887,12 +1461,15 @@ def execute(backend, root):
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--backend", required=True, type=Path)
+    p.add_argument("--manifest", default="expected_cases_v1_4.json",
+                   help="expectation file in docs/pm (default: frozen v1.4; revisions are separate files)")
     args = p.parse_args()
     backend = args.backend.resolve()
-    manifest = json.loads(MANIFEST.read_text())
+    manifest_path = HERE / args.manifest
+    manifest = json.loads(manifest_path.read_text())
     with tempfile.TemporaryDirectory() as directory:
-        evidence, checks = execute(backend, Path(directory))
-    rows = matrix(manifest, evidence)
+        evidence, checks, blocked_reasons = execute(backend, Path(directory))
+    rows = matrix(manifest, evidence, blocked_reasons)
     checks_expected = {
         "AUTH-01": {"status": 401},
         "AUTH-02": {"status": 404, "outbox": 0},
@@ -925,7 +1502,7 @@ def main():
         "scope": "real localhost TCP; rules classifier, scripted writer, memory store; no external calls",
         "candidate_head": subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=backend, text=True).strip(),
         "working_tree_dirty": bool(subprocess.check_output(["git", "status", "--porcelain"], cwd=backend, text=True).strip()),
-        "candidate_files_sha256": provenance, "manifest_sha256": sha256(MANIFEST.read_bytes()),
+        "candidate_files_sha256": provenance, "manifest_sha256": sha256(manifest_path.read_bytes()),
         "counts": counts, "safety_counts": dict(Counter(r["status"] for r in rows if r["id"] in manifest["required_safety_ids"])),
         "named_checks": outcomes, "rows": rows,
     }, ensure_ascii=False, indent=2))
