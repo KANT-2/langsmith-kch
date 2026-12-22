@@ -38,7 +38,14 @@ def _base_url(request: Request) -> str:
 
 
 def _callback_url(request: Request) -> str:
-    return f"{_base_url(request)}/api/auth/google/callback"
+    """로그인 OAuth redirect_uri. 운영에서는 https·APP_BASE_URL origin만 허용한다."""
+    from app.connectors.google import validate_redirect_uri
+
+    s = get_settings()
+    url = f"{_base_url(request)}/api/auth/google/callback"
+    return validate_redirect_uri(
+        url, production=bool(s.production_mode), app_base_url=s.app_base_url
+    )
 
 
 def _provider(request: Request):
@@ -77,7 +84,13 @@ def google_login(request: Request):
         return JSONResponse(NOT_CONFIGURED, status_code=503)
     state = secrets.token_urlsafe(24)
     verifier, challenge = new_pkce_pair()
-    url = provider.authorization_url(state, _callback_url(request), challenge)
+    from app.connectors.google import WorkspaceError
+
+    try:
+        callback = _callback_url(request)
+    except WorkspaceError as e:
+        return JSONResponse({"error": e.code, "detail": str(e)}, status_code=e.status)
+    url = provider.authorization_url(state, callback, challenge)
     response = RedirectResponse(url, status_code=302)
     _set_cookie(response, STATE_COOKIE, f"{state}.{verifier}", max_age=600)
     return response
@@ -112,8 +125,12 @@ def google_callback(request: Request):
     provider = _provider(request)
     if not getattr(provider, "configured", True):
         return JSONResponse(NOT_CONFIGURED, status_code=503)
+    from app.connectors.google import WorkspaceError
+
     try:
         identity = provider.exchange_code(code, _callback_url(request), verifier)
+    except WorkspaceError as e:
+        return JSONResponse({"error": e.code, "detail": str(e)}, status_code=e.status)
     except OAuthError as e:
         return JSONResponse({"error": "oauth_failed", "detail": str(e)}, status_code=e.status)
 

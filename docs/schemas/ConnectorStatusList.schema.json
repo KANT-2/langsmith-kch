@@ -67,6 +67,18 @@
           "title": "Needs Reauth",
           "type": "boolean"
         },
+        "reauth_reason": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Reauth Reason"
+        },
         "capabilities": {
           "items": {
             "type": "string"

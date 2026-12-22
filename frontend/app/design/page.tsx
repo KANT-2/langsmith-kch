@@ -32,7 +32,7 @@ import {
 import { type Decision, MOCK_SEND_NOTICE, formatMoney } from "@/lib/copy";
 
 // 살아 있는 스타일 가이드. 화면을 만들 때 여기서 컴포넌트를 골라 씁니다.
-// 아래 숫자·업체는 모두 가상 예제(사용자 A, A필라테스 연남점)입니다.
+// 아래 숫자·업체는 모두 가상 예제(민지, A필라테스 연남점)입니다.
 
 // v1.5 · 소프트 포레스트 팔레트. 떼돈 v1.5 프로토타입(PM 반영본) "디자인 시스템" 탭과 같은 14색입니다.
 const COLORS = [
@@ -154,7 +154,7 @@ export default function DesignPage() {
   return (
     <div className="sj" style={{ width: "100%" }}>
       <AppHeader
-        userName="사용자 A 님"
+        userName="민지 님"
         today="2026.12.14 월요일"
         current="/"
         action={<Button variant="outline" size="sm">+ 공지 전달하기</Button>}
@@ -206,7 +206,7 @@ export default function DesignPage() {
         </Section>
 
         <Section id="space" eyebrow="04 / 여백 · 모서리 · 그림자" title="4px 그리드, 둥근 카드, 옅은 초록 그림자">
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(300px,1fr))", gap: 24 }}>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(min(300px,100%),1fr))", gap: 24 }}>
             <DataTable
               columns={[
                 { key: "k", header: "여백", render: (r: (typeof SPACING)[number]) => <b>{r[0]}</b> },
@@ -227,7 +227,7 @@ export default function DesignPage() {
               ))}
             </div>
           </div>
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(200px,1fr))", gap: 20, marginTop: 24, padding: 24, background: "var(--bg)", borderRadius: "var(--r-lg)" }}>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(min(200px,100%),1fr))", gap: 20, marginTop: 24, padding: 24, background: "var(--bg)", borderRadius: "var(--r-lg)" }}>
             {SHADOWS.map(([t, u]) => (
               <div key={t} style={{ background: "var(--card)", borderRadius: "var(--r-lg)", padding: 20, boxShadow: `var(${t})` }}>
                 <div style={{ fontWeight: 700, fontSize: 14 }}><code>{t}</code></div>
@@ -333,7 +333,7 @@ export default function DesignPage() {
         </Section>
 
         <Section id="forms" eyebrow="08 / 입력 · 드롭다운" title="열린 상태도 같은 규격">
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(280px,1fr))", gap: 16 }}>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(min(280px,100%),1fr))", gap: 16 }}>
             <TextField label="받는 곳" defaultValue="카드사 고객센터 · 할부 항변 접수" />
             <Dropdown label="보낼 곳 · 한 줄형" options={DESTS} value={dest} onChange={setDest} />
             <TextField label="결제 금액" defaultValue="1,600,00" error="금액을 다시 확인해 주세요." />
@@ -394,7 +394,7 @@ export default function DesignPage() {
         </Section>
 
         <Section id="progress" eyebrow="11 / 진행 · 체크리스트" title="지금 무엇을 읽고 있는지">
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(300px,1fr))", gap: 24 }}>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(min(300px,100%),1fr))", gap: 24 }}>
             <ProgressSteps
               steps={[
                 { event: "event.received", label: "A필라테스 연남점 공지를 받았어요", state: "done" },

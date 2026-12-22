@@ -16,6 +16,7 @@ import { Dropdown } from "@/components/ui";
 import { VoiceSettings } from "@/components/voice-settings";
 import { BrowserVoiceSettings } from "@/components/browser-voice-settings";
 import { RecommendationSetting } from "@/components/recommendation-setting";
+import { PushSettings } from "@/components/push-settings";
 import { TONES, formProblem, limitLabel, quietLabel, sameForm, toForm, type NotifyForm } from "@/lib/settings";
 
 type Data = { p: PersonalProfile; eff: NotificationSettings | null; me: Me | null; conn: ConnectorStatus | null };
@@ -98,6 +99,7 @@ export default function Settings() {
     <div className="set">
       <Link className="sr2" href="/notifications"><span className="tx"><b>알림함</b><span>받은 알림과 확인 요청 · 미뤄 둔 알림</span></span><TdIcon name="right" /></Link>
     </div>
+    <PushSettings />
     <div className="card tight mt-12">
       <div className="field"><label>문구 기본 말투</label><div className="seg" role="group" aria-label="기본 말투">
         {TONES.map((t) => <button key={t.value} type="button" aria-pressed={f.tone === t.value} disabled={!!busy} onClick={() => setForm({ ...f, tone: f.tone === t.value ? null : t.value })}>{t.label}</button>)}</div>

@@ -1,4 +1,5 @@
 import type { Case, Draft, OutboxItem, Pass, Record as ProcessingRecord } from "./types.ts";
+import type { PushStatusResponse, PushSubscriptionApi, PushSubscriptionJson } from "./push.ts";
 
 export const API_BASE = (process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000").replace(/\/$/, "");
 export type Failure = { error?: string; detail?: unknown; current_version?: number; latest?: unknown; draft?: Draft; new_case_id?: string | null;
@@ -218,7 +219,7 @@ export type VoicePrefsPatch = Partial<Pick<VoicePrefs, "voice" | "proactive_voic
 export type VoicePreview = { voice: string; script: string; provider: string; audio_content_type: string | null; audio_base64: string | null; warning: string | null };
 export type ProactiveVoice = { item: { notification_id: string; script: string; style: string; expression: string; privacy: "summary" | "full"; voice: string } | null; reason: string | null };
 export type Me = { authenticated: boolean; user: { email: string | null; name: string | null; provider: string } | null };
-export type ConnectorStatus = { connectors: { provider: string; connected: boolean; scopes: string[]; connected_at: string | null; needs_reauth: boolean; capabilities: string[] }[]; oauth_mode: string; mcp_servers: number };
+export type ConnectorStatus = { connectors: { provider: string; connected: boolean; scopes: string[]; connected_at: string | null; needs_reauth: boolean; reauth_reason?: string | null; capabilities: string[] }[]; oauth_mode: string; mcp_servers: number };
 export type WeeklyBriefing = { week_start: string; week_end: string; summary: string;
   counts: { deadlines: number; refunds_in_progress: number; refunds_partial: number; refunds_not_received: number; resolved: number };
   deadlines: { type: string; title: string; date: string; pass_id?: string | null }[] };
@@ -273,6 +274,11 @@ export const wave = {
   connectors: (signal?: AbortSignal) => request<ConnectorStatus>("/api/connectors/status", { signal }),
   lawStatus: (signal?: AbortSignal) => request<{ configured: boolean; priority_laws: string[]; corpus_laws: string[] }>("/api/law/status", { signal }),
   disconnect: (provider: string) => request<{ disconnected: boolean }>(`/api/connectors/${enc(provider)}`, send("DELETE")),
+  // 웹 푸시(G04): 구독 상태·구독/해제 (실제 권한은 브라우저가 가지고 있어요)
+  pushStatus: (signal?: AbortSignal) => request<PushStatusResponse>("/api/push/status", { signal }),
+  pushSubscriptions: (signal?: AbortSignal) => request<{ count: number; items: PushSubscriptionApi[] }>("/api/push/subscriptions", { signal }),
+  pushSubscribe: (body: PushSubscriptionJson) => request<PushSubscriptionApi>("/api/push/subscriptions", send("POST", body)),
+  pushUnsubscribe: (id: string) => request<{ deleted: boolean }>(`/api/push/subscriptions/${enc(id)}`, send("DELETE")),
   weekly: (signal?: AbortSignal) => request<WeeklyBriefing>("/api/briefings/weekly", { signal }),
 };
 // 파일 내려받기(세션 쿠키 포함). 서버가 오류 JSON을 주면 ApiError로 바꿔요.

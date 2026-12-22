@@ -17,6 +17,7 @@ const pretendard = localFont({
 export const metadata: Metadata = {
   title: "떼돈",
   description: "미리 낸 이용권, 남은 권리까지 챙겨요.",
+  manifest: "/manifest.webmanifest",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

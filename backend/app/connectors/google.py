@@ -25,6 +25,7 @@ from app.connectors.tokens import TokenBundle
 
 GOOGLE_AUTH_URL = "https://accounts.google.com/o/oauth2/v2/auth"
 GOOGLE_TOKEN_URL = "https://oauth2.googleapis.com/token"
+GOOGLE_REVOKE_URL = "https://oauth2.googleapis.com/revoke"
 GMAIL_API = "https://gmail.googleapis.com/gmail/v1/users/me"
 CALENDAR_API = "https://www.googleapis.com/calendar/v3/calendars/primary/events"
 DRIVE_API = "https://www.googleapis.com/drive/v3/files"
@@ -52,6 +53,41 @@ class WorkspaceError(Exception):
         self.code = code
 
 
+def validate_redirect_uri(uri: str, *, production: bool = False, app_base_url: str = "") -> str:
+    """OAuth redirect_uri 검증. 운영에서는 APP_BASE_URL과 같은 https origin의 콜백 경로만 허용한다.
+
+    요청 Host 헤더나 쿼리로 넘어온 주소를 쓰지 않는다. userinfo·쿼리·프래그먼트·경로 우회를 막는다.
+    """
+    parts = urllib.parse.urlsplit(uri or "")
+    if (
+        not parts.scheme
+        or not parts.hostname
+        or parts.username is not None
+        or parts.password is not None
+        or parts.query
+        or parts.fragment
+    ):
+        raise WorkspaceError("OAuth callback 주소가 올바르지 않아요", 503, "invalid_redirect_uri")
+    if production and app_base_url:
+        if parts.scheme != "https":
+            raise WorkspaceError(
+                "운영 OAuth callback은 https여야 해요", 503, "invalid_redirect_uri"
+            )
+        base = urllib.parse.urlsplit(app_base_url or "")
+        if (
+            base.scheme != "https"
+            or not base.hostname
+            or base.hostname.lower() != parts.hostname.lower()
+            or (base.port or 443) != (parts.port or 443)
+        ):
+            raise WorkspaceError(
+                "OAuth callback 주소가 APP_BASE_URL과 달라요", 503, "invalid_redirect_uri"
+            )
+    elif parts.scheme not in ("http", "https"):
+        raise WorkspaceError("OAuth callback 주소가 올바르지 않아요", 503, "invalid_redirect_uri")
+    return uri
+
+
 class WorkspaceProvider(ABC):
     name = "workspace"
     mode = "stub"
@@ -73,6 +109,10 @@ class WorkspaceProvider(ABC):
 
     def refresh(self, refresh_token: str) -> TokenBundle:
         raise NotImplementedError
+
+    def revoke(self, token: str) -> bool:
+        """연결 해제 시 provider 쪽 권한을 철회한다. 기본은 아무것도 하지 않는다(로컬 대역)."""
+        return False
 
     @abstractmethod
     def list_gmail_messages(
@@ -211,6 +251,22 @@ class GoogleWorkspaceProvider(WorkspaceProvider):
         )
         bundle.refresh_token = bundle.refresh_token or refresh_token
         return bundle
+
+    def revoke(self, token: str) -> bool:
+        """Google token revoke endpoint. 성공(200)만 True, 오류는 False (로컬 키는 따로 지운다)."""
+        if not token:
+            return False
+        req = urllib.request.Request(
+            GOOGLE_REVOKE_URL,
+            data=urllib.parse.urlencode({"token": token}).encode("utf-8"),
+            headers={"Content-Type": "application/x-www-form-urlencoded"},
+            method="POST",
+        )
+        try:
+            with self._open(req, timeout=self.timeout_s) as resp:  # noqa: S310
+                return getattr(resp, "status", 200) == 200
+        except (urllib.error.HTTPError, urllib.error.URLError, TimeoutError, ValueError):
+            return False
 
     def _get_json(self, url: str, access_token: str) -> dict[str, Any]:
         req = urllib.request.Request(url, headers={"Authorization": f"Bearer {access_token}"})
@@ -461,6 +517,9 @@ class StubWorkspaceProvider(WorkspaceProvider):
             expires_at=now + timedelta(hours=1),
             connected_at=now,
         )
+
+    def revoke(self, token: str) -> bool:
+        return bool(token)
 
     def refresh(self, refresh_token: str) -> TokenBundle:
         from datetime import UTC, datetime, timedelta

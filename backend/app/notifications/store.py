@@ -302,3 +302,26 @@ def save_push_subscription(store, body: dict[str, Any]) -> dict[str, Any]:
 
 def delete_push_subscription(store, subscription_id: str) -> bool:
     return store.delete_doc(PUSH_SUBSCRIPTION, subscription_id)
+
+
+def cleanup_expired_subscriptions(store, *, now_epoch_s: float | None = None) -> int:
+    """expiration_time 이 지난 구독을 지운다 (만료된 기기로 계속 보내지 않게).
+
+    브라우저 PushSubscription.expirationTime 은 epoch 밀리초(또는 null)다. 값이 아주 작으면
+    초 단위로도 받아 준다 (1e11 미만). 지운 구독 수를 돌려준다.
+    """
+    import time
+
+    now_s = time.time() if now_epoch_s is None else float(now_epoch_s)
+    removed = 0
+    for sub in list_push_subscriptions(store):
+        exp = sub.get("expiration_time")
+        if exp is None:
+            continue
+        try:
+            exp_s = float(exp) / 1000.0 if float(exp) >= 1e11 else float(exp)
+        except (TypeError, ValueError):
+            continue
+        if exp_s <= now_s and delete_push_subscription(store, str(sub["subscription_id"])):
+            removed += 1
+    return removed
