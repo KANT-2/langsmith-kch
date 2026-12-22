@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { BARGE_IN_FACTOR, CONVERSATION_LIMITS, DEFAULT_VAD, VOICE_FACE, conversationError, conversationLimit, expressionFace, rmsOf, vadInit, vadStep, type VadState, type VadEvent } from "./voice-agent.ts";
+import { BARGE_IN_FACTOR, CONVERSATION_LIMITS, DEFAULT_VAD, MAX_CONSECUTIVE_ERRORS, VOICE_FACE, conversationError, conversationLimit, expressionFace, rmsOf, sttFailureAction, vadInit, vadStep, type VadState, type VadEvent } from "./voice-agent.ts";
 
 function feed(levels: [number, number][], playing = false): VadEvent[] {
   let s: VadState = vadInit(0); const out: VadEvent[] = [];
@@ -46,6 +46,20 @@ test("server refusals end the conversation, transient failures retry", () => {
   assert.equal(conversationError(503).retry, false);
   assert.equal(conversationError(502).retry, true);
   assert.equal(conversationError(null).retry, true);
+});
+
+test("STT 502 retries twice then falls back to browser speech; 503 falls back at once", () => {
+  // 503(로컬 패키지 없음·운영 키 없음): 재시도 없이 바로 브라우저 음성 인식으로
+  assert.equal(sttFailureAction(503, 1, true), "browser");
+  assert.equal(sttFailureAction(503, 1, false), "continue"); // 브라우저 인식이 없으면 기존 종료 안내
+  // 502(OpenAI 음성 모델 404 등): 1·2회 실패까지는 재시도하고, 3회째에 브라우저 음성 인식으로
+  assert.equal(sttFailureAction(502, 1, true), "continue");
+  assert.equal(sttFailureAction(502, MAX_CONSECUTIVE_ERRORS, true), "continue");
+  assert.equal(sttFailureAction(502, MAX_CONSECUTIVE_ERRORS + 1, true), "browser");
+  assert.equal(sttFailureAction(502, MAX_CONSECUTIVE_ERRORS + 1, false), "continue");
+  // 한도·세션 오류는 브라우저 음성으로 넘기지 않는다
+  assert.equal(sttFailureAction(429, 5, true), "continue");
+  assert.equal(sttFailureAction(401, 5, true), "continue");
 });
 
 test("character faces follow agent state, not decoration", () => {

@@ -104,6 +104,19 @@ export function conversationError(status: number | null): { note: string; retry:
 }
 export const MAX_CONSECUTIVE_ERRORS = 2;
 
+/** 서버 STT 실패 뒤 다음 동작. 서버 오류 계약(backend/app/voice/errors.py·docs/api.md)을 따른다:
+ *  - 502 stt_failed(예: OpenAI 음성 모델 404): MAX_CONSECUTIVE_ERRORS번까지 재시도, 그래도 실패하면
+ *    브라우저 음성 인식(Web Speech)으로 전환 → 브라우저 인식도 없으면 기존 종료 안내
+ *  - 503 voice_local_unavailable·voice_not_configured: 바로 브라우저 음성 인식으로 전환(없으면 종료 안내)
+ *  - 그 밖(429 한도·401 등): 전환하지 않고 기존 conversationError 규칙대로 */
+export type SttFailureAction = "browser" | "continue";
+export function sttFailureAction(status: number | null, errors: number, canBrowser: boolean): SttFailureAction {
+  if (!canBrowser) return "continue";
+  if (status === 503) return "browser";
+  if (status === 502 && errors > MAX_CONSECUTIVE_ERRORS) return "browser";
+  return "continue";
+}
+
 /** 이번 대화의 최근 3턴을 짧게 붙여 이전 질문을 이어받게 해요 (서버 기억에는 저장하지 않음). */
 export function contextual(history: { me: string; reply: string }[], text: string): string {
   if (!history.length) return text.slice(0, 2000);

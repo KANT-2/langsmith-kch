@@ -33,16 +33,18 @@ class LocalVoiceProvider(STTProvider, TTSProvider):
         *,
         stt_model: str = "small",
         device: str = "cpu",
-        compute_type: str = "int8",
+        compute_type: str | None = None,
         tts_speed: float = 1.0,
     ) -> None:
+        # 기본 정밀도: CPU는 int8, CUDA는 float16 (adapters.FasterWhisperAdapter 문서와 같은 값)
+        resolved = compute_type or ("float16" if str(device).startswith("cuda") else "int8")
         self.stt_model, self.device, self.compute_type, self.tts_speed = (
             stt_model,
             device,
-            compute_type,
+            resolved,
             tts_speed,
         )
-        self._stt = FasterWhisperAdapter(model=stt_model, device=device, compute_type=compute_type)
+        self._stt = FasterWhisperAdapter(model=stt_model, device=device, compute_type=resolved)
         self._tts = MeloTTSAdapter(device=device, speed=tts_speed)
 
     @staticmethod
