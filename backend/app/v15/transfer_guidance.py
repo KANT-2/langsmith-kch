@@ -50,7 +50,15 @@ _STATUTES = {
 }
 
 
-def guidance(role: str, situation: str, day: date, payment_made: bool | None) -> dict:
+def guidance(
+    role: str,
+    situation: str,
+    day: date,
+    payment_made: bool | None,
+    payment_stage: str | None,
+    registered: bool | None,
+    duration_only: bool,
+) -> dict:
     buyer = role == "buyer"
     refs = []
     questions = []
@@ -72,8 +80,12 @@ def guidance(role: str, situation: str, day: date, payment_made: bool | None) ->
             "art4-p6",
             "센터 동의와 세 사람이 함께 작성한 양도계약서가 있나요?",
         )
-    if situation == "closed":
-        retrieve("yoga_pilates_terms", "art12-p1", "폐업 공지일과 실제 영업 종료일은 언제인가요?")
+    if situation in ("closed", "interrupted"):
+        retrieve(
+            "yoga_pilates_terms",
+            "art12-p1",
+            "휴업이나 폐업을 공지한 날과 운영을 중단한 날은 언제인가요?",
+        )
         retrieve("yoga_pilates_terms", "art12-p2", "보증보험이 있다면 보장 내용을 알려 주세요.")
     if situation in ("closed", "refund"):
         retrieve("yoga_pilates_terms", "art9-p1", "계약 해지 사유와 환급 계산 기준을 알려 주세요.")
@@ -97,6 +109,8 @@ def guidance(role: str, situation: str, day: date, payment_made: bool | None) ->
                 }
             )
     issue = {
+        "interrupted": "휴업인지, 언제 다시 이용할 수 있는지, 만료일이 연장되는지 알려 주세요.",
+        "unreachable": "상대방과 연락이 닿지 않아요. 명의 변경이 접수됐는지 확인해 주세요.",
         "normal": "명의 변경 절차와 수수료, 부담할 사람을 알려 주세요.",
         "business_transfer": (
             "운영자가 바뀐 날짜와 기존 이용권을 이어받는 업체, 환불 담당자를 알려 주세요."
@@ -110,7 +124,10 @@ def guidance(role: str, situation: str, day: date, payment_made: bool | None) ->
     center = "이용권을 넘겨받는 쪽이에요. " if buyer else "이용권을 넘기는 쪽이에요. "
     if situation == "business_transfer":
         center = "기존 이용권을 확인하고 싶어요. "
-    center += "현재 등록 명의와 남은 횟수, 만료일을 확인해 주세요. " + issue
+    if registered and situation == "normal":
+        issue = "명의 변경일과 변경 후 이용 조건을 서면으로 알려 주세요."
+    usage = "남은 기간과" if duration_only else "남은 횟수와"
+    center += f"본인 확인 후 {usage} 만료일을 알려 주세요. " + issue
     other = (
         "개인정보를 가린 원계약서와 센터 동의 기록을 보여 주실 수 있나요?"
         if buyer
@@ -118,20 +135,36 @@ def guidance(role: str, situation: str, day: date, payment_made: bool | None) ->
     )
     if situation in ("closed", "refund"):
         other = "양도계약서를 확인하고 센터 환급금과 거래 대금은 따로 정산해요."
-    elif payment_made is True:
+    elif registered is True and situation != "refused":
+        other = "명의 변경 확인서와 입금 기록을 함께 대조해요."
+    elif payment_made is True and payment_stage != "partial":
         other += (
             " 이미 보낸 돈의 반환 조건과 날짜도 알려 주세요."
             if buyer
             else " 이미 받은 돈의 반환 조건과 날짜를 함께 정해요."
         )
+    elif payment_stage == "partial":
+        other += " 추가 입금 전 거래 조건을 다시 확인해요."
+    elif payment_made is False:
+        other += " 명의 변경이 안 될 경우 대금 반환 방법도 함께 정해요."
     else:
-        other += " 거래 전에 명의 변경이 안 될 경우 대금 반환 방법도 함께 정해요."
+        other += " 입금 여부와 거래 조건을 함께 확인해요."
+    if payment_stage == "partial":
+        other += (
+            " 이미 보낸 돈과 남은 금액, 잔금 지급일을 확인해 주세요."
+            if buyer
+            else " 이미 받은 돈을 제외한 잔금과 지급일을 확인해 주세요."
+        )
+    elif registered and payment_stage == "none" and not buyer:
+        other += " 아직 입금이 확인되지 않았어요. 지급 예정일을 알려 주세요."
     if situation == "refused" and any(ref["source_id"] == "civil:544" for ref in refs):
         other += (
             " 약속한 명의 변경을 언제까지 마칠 수 있는지 알려 주세요."
             if buyer
             else " 센터가 거절한 이유를 함께 확인해요."
         )
+    if situation == "unreachable":
+        other += " 답변 가능한 날짜를 문자로 남겨 주세요."
     drafts = [{"to": "센터", "text": center + " " + " ".join(q["text"] for q in questions)}]
     if situation != "business_transfer":
         drafts.append({"to": "판매자" if buyer else "구매자", "text": other})
@@ -139,6 +172,7 @@ def guidance(role: str, situation: str, day: date, payment_made: bool | None) ->
         "legal_basis": refs,
         "questions": questions,
         "drafts": drafts,
+        "next_step": _next_step(role, situation, registered, payment_stage),
         "refund_note": "기존 계약을 이어받은 업체와 환불 담당자를 서면으로 확인해 주세요."
         if situation == "business_transfer"
         else (
@@ -147,3 +181,32 @@ def guidance(role: str, situation: str, day: date, payment_made: bool | None) ->
             "누가 얼마를 돌려줄지는 아직 정해지지 않았어요."
         ),
     }
+
+
+def _next_step(role, situation, registered, payment_stage):
+    buyer = role == "buyer"
+    if situation == "business_transfer":
+        return "새 운영자에게 기존 계약을 이어받았는지 서면으로 물어보세요."
+    if situation == "interrupted":
+        return "휴업 기간에 이용하지 못한 날짜와 재개 일정을 기록해 주세요."
+    if situation in ("closed", "refund"):
+        return (
+            "센터에 환급받을 사람이 누구인지 물어보고 판매자와 거래 내역을 대조해 주세요."
+            if buyer
+            else "원래 결제 수단으로 환급되는지 확인하고 구매자와 정산 방법을 정해 주세요."
+        )
+    if situation in ("refused", "unreachable"):
+        return (
+            "입금 내역과 약속한 내용을 대조하고 판매자에게 서면 답변을 요청해 주세요."
+            if buyer
+            else "센터 답변과 실제 입금 내역을 정리해 구매자에게 알려 주세요."
+        )
+    if registered:
+        if buyer:
+            return "내 이름으로 예약할 수 있는지 확인하고 변경 확인서를 받아 두세요."
+        if payment_stage in ("none", "partial"):
+            return "입금 화면 캡처에만 의존하지 말고 내 계좌에서 실제 입금액을 확인해 주세요."
+        return "이용권이 내 이름에서 빠졌는지, 자동결제가 남아 있는지 확인해 주세요."
+    if buyer:
+        return "센터에 직접 조건을 확인할 때까지 송금을 보류해 주세요."
+    return "센터에 변경 절차와 수수료 부담을 물어보고 구매자와 서면으로 정해 주세요."

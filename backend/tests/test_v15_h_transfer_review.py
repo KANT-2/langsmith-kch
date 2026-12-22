@@ -338,3 +338,119 @@ def test_partial_record(ctx):
 )
 def test_multiple_conditions(ctx, clause):
     assert check(ctx[0], clause)["transferability"]["permission"] is None
+
+
+# --- 역할별 예외 상황: 계약금·잔금·명의 변경·휴업·연락 두절·기간권
+
+
+def _listing(client, **extra):
+    body = {
+        "as_of": "2026-12-22",
+        "payload": {
+            "business_name": "C필라테스 망원점",
+            "text": "회원은 센터 동의를 받아 이용권을 양도할 수 있습니다.",
+            "total_sessions": 30,
+            "used_sessions": 10,
+            "expires_on": "2027-06-30",
+        },
+        "save": False,
+    }
+    body.update(extra)
+    return client.post("/api/transfer-reviews", json=body)
+
+
+def test_partial_payment_blocks_ready_and_asks_balance(ctx):
+    client, _ = ctx
+    r = _listing(client, role="buyer", payment_stage="partial")
+    assert r.status_code == 201, r.text
+    out = r.json()
+    assert out["payment_made"] is True and out["payment_stage"] == "partial"
+    assert out["transferability"]["status"] != "allowed_with_consent"
+    assert "잔금" in out["transferability"]["label"]
+    assert any("잔금은 더 보내지 마세요" in w for w in out["warnings"])
+    other = next(d for d in out["drafts"] if d["to"] == "판매자")
+    assert "남은 금액" in other["text"] and "잔금 지급일" in other["text"]
+
+
+def test_registered_but_unpaid_seller_is_told_to_check_real_deposit(ctx):
+    client, _ = ctx
+    out = _listing(client, role="seller", payment_stage="none", registered=True).json()
+    assert (
+        out["transferability"]["label"]
+        == "명의는 바뀌었지만 대금이 남았어요. 입금 날짜를 확인해 주세요."
+    )
+    assert out["transferability"]["requires_business_consent"] is False
+    assert "실제 입금액" in out["next_step"]
+    buyer_draft = next(d for d in out["drafts"] if d["to"] == "구매자")
+    assert "지급 예정일" in buyer_draft["text"]
+
+
+def test_payment_conflict_and_mixed_sources_are_rejected(ctx):
+    client, _ = ctx
+    r = _listing(client, payment_stage="none", payment_made=True)
+    assert r.status_code == 422 and r.json()["error"] == "payment_conflict"
+    r = client.post(
+        "/api/transfer-reviews",
+        json={"pass_id": "pass-a", "payload": {"text": "양도 가능"}, "save": False},
+    )
+    assert r.status_code == 422 and r.json()["error"] == "mixed_sources"
+
+
+def test_interrupted_is_not_treated_as_closure(ctx):
+    client, _ = ctx
+    out = _listing(client, situation="interrupted").json()
+    assert out["situation"] == "interrupted"
+    assert (
+        out["transferability"]["label"] == "센터에 운영 재개일과 이용 기간 연장 여부를 물어보세요."
+    )
+    assert any("휴업과 폐업은 달라요" in w for w in out["warnings"])
+    assert not any(w.startswith("폐업 공지") for w in out["warnings"])
+    assert "재개 일정" in out["next_step"]
+
+
+def test_unreachable_buyer_is_told_to_stop_paying(ctx):
+    client, _ = ctx
+    out = _listing(client, role="buyer", situation="unreachable").json()
+    assert out["transferability"]["label"].startswith("추가로 돈을 보내지 말고")
+    assert any("연락을 시도한 날짜" in w for w in out["warnings"])
+    assert out["transferability"]["status"] != "allowed_with_consent"
+
+
+def test_duration_pass_does_not_warn_missing_sessions(ctx):
+    client, _ = ctx
+    body = {
+        "as_of": "2026-12-22",
+        "payload": {
+            "business_name": "D헬스 성수점",
+            "text": "회원은 센터 동의를 받아 이용권을 양도할 수 있습니다.",
+            "expires_on": "2027-06-30",
+            "duration_only": True,
+        },
+        "save": False,
+    }
+    out = client.post("/api/transfer-reviews", json=body).json()
+    assert out["remaining"]["duration_only"] is True
+    assert not any("남은 횟수" in w for w in out["warnings"])
+    center = next(d for d in out["drafts"] if d["to"] == "센터")
+    assert "남은 기간과" in center["text"]
+    body["payload"]["total_sessions"] = 10
+    r = client.post("/api/transfer-reviews", json=body)
+    assert r.status_code == 422 and r.json()["error"] == "mixed_usage"
+
+
+def test_invalid_expiry_text_is_rejected(ctx):
+    client, _ = ctx
+    r = client.post(
+        "/api/transfer-reviews",
+        json={"payload": {"text": "양도 가능", "expires_on": "2027-02-30"}, "save": False},
+    )
+    assert r.status_code == 422 and r.json()["error"] == "invalid_expiry"
+
+
+def test_save_false_leaves_no_review_or_outbox(ctx):
+    client, _ = ctx
+    before_reviews = client.get("/api/transfer-reviews").json()
+    before_outbox = client.get("/api/outbox").json()
+    assert _listing(client, payment_stage="full", registered=True).status_code == 201
+    assert client.get("/api/transfer-reviews").json() == before_reviews
+    assert client.get("/api/outbox").json() == before_outbox

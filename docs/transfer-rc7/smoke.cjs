@@ -60,7 +60,12 @@ async function run(browser) {
   await capture("entry");
   await click("다른 사람의 이용권을 넘겨받아요");
   await click("센터가 명의 변경을 거절했어요");
+  await click("전부 보냈어요");
+  await click("아니요");
+  await click("네");
   await click("판매글만 있어요");
+  await page.locator("textarea").fill("연락처 example@example.test");
+  assert.ok(await page.getByRole("button",{name:"다음",exact:true}).isDisabled());
   await page.locator("textarea").fill("회원권 양도 가능. 양도 수수료 3만원");
   await click("다음");
   await page.locator("input[type=number]").fill("12");
@@ -68,19 +73,19 @@ async function run(browser) {
   await page.locator("input[type=date]").fill("2027-03-31");
   await click("다음");
   await click("아직 몰라요");
-  await click("네");
-  await click("네");
   await check("buyer", "buyer", "refused", "civil:548",
     ["12회 남음", "30,000원", "민법 제548조", "판매자에게", "이미 보낸 돈"]);
   await click("답변 수정하기");
   await page.getByText(/지금 어떤 상황인가요.*수정/).click();
-  await click("거래 직후 센터가 문을 닫았어요");
+  await click("센터에서 폐업을 공지했어요");
+  for (let i = 0; i < 4; i++) await click("아직 몰라요");
   await click("아직 자료가 없어요");
-  for (let i = 0; i < 6; i++) await click("아직 몰라요");
+  for (let i = 0; i < 3; i++) await click("아직 몰라요");
   await check("closed", "buyer", "closed", "yoga_pilates_terms:art12-p1",
     ["횟수 미확인", "제12조 제1항", "폐업", "만료일 미확인"]);
   await page.goto(web + "/transfers?pass=pass-a");
-  await click("거래 전에 확인하고 싶어요");
+  await click("거래 조건이나 진행 상황을 확인할래요");
+  await click("아직 못 받았어요");
   await click("아니요");
   await click("네");
   await click("네");
@@ -93,10 +98,59 @@ async function run(browser) {
   await page.goto(web + "/transfers");
   await click("내 이용권을 넘겨요");
   await click("양도 후 환불받고 싶어요");
+  for (let i = 0; i < 4; i++) await click("아직 몰라요");
   await click("아직 자료가 없어요");
-  for (let i = 0; i < 6; i++) await click("아직 몰라요");
+  for (let i = 0; i < 3; i++) await click("아직 몰라요");
   await check("refund", "seller", "refund", "dispute_criteria_sports:art4-i2",
     ["구매자에게 물어볼 말", "횟수 미확인", "따로 정산"]);
+  await page.goto(web + "/transfers?pass=pass-a");
+  await click("거래 조건이나 진행 상황을 확인할래요");
+  await click("일부만 받았어요");
+  await click("네");
+  await click("네");
+  await check("balance","seller","normal","yoga_pilates_terms:art4-p6",
+    ["명의는 바뀌었지만","일부 입금","구매자에게","내 계좌"]);
+  await page.evaluate(()=>Object.defineProperty(navigator,"clipboard",{value:undefined,configurable:true}));
+  await click("구매자 초안 복사하기");
+  await page.getByText("구매자 초안을 직접 선택해 복사해 주세요.").waitFor();
+  await click("답변 수정하기");
+  await page.getByText(/구매자에게 얼마를 받았나요.*수정/).click();
+  await click("전부 받았어요");
+  await check("settled","seller","normal","yoga_pilates_terms:art4-p6",["전액 입금","자동결제"]);
+  await page.goto(web + "/transfers");
+  await click("다른 사람의 이용권을 넘겨받아요");
+  await click("상대방과 연락이 끊겼어요");
+  await click("일부만 보냈어요");
+  await click("아니요");
+  await click("아직 몰라요");
+  await click("아직 몰라요");
+  await click("아직 자료가 없어요");
+  await click("횟수 제한 없는 기간권이에요");
+  await page.locator("input[type=date]").fill("2027-03-31");
+  await click("다음");
+  await page.locator("input[type=tel]").fill("000-00-00001");
+  assert.equal(await page.locator("input[type=tel]").inputValue(),"0000000001");
+  await click("다음");
+  await check("deposit","buyer","unreachable","yoga_pilates_terms:art4-p6",
+    ["기간권","추가로 돈을 보내지","일부 입금","연습용 조회"]);
+  assert.ok(!(await page.locator("body").innerText()).includes("횟수 미확인"));
+  await click("답변 수정하기");
+  await page.getByText(/어느 쪽이세요.*수정/).click();
+  await click("내 이용권을 넘겨요");
+  await click("센터가 닫혀 있는데 이유를 몰라요");
+  for (let i=0;i<4;i++) await click("아직 몰라요");
+  await click("아직 자료가 없어요");
+  await click("아직 몰라요");
+  assert.equal(await page.locator("input[type=date]").inputValue(),"");
+  await click("아직 몰라요");
+  assert.equal(await page.locator("input[type=tel]").inputValue(),"");
+  await click("아직 몰라요");
+  await check("interrupted","seller","interrupted","yoga_pilates_terms:art12-p1",
+    ["재개일","입금 미확인","구매자에게"]);
+  await page.evaluate(()=>window.dispatchEvent(new Event("session-expired")));
+  // 공통 셸이 화면을 만료 안내로 바꾸고 양도 화면을 내린다(입력·결과 폐기).
+  await page.getByText("세션이 끝났어요").waitFor();
+  assert.ok(!(await page.locator("body").innerText()).includes("구매자에게 물어볼 말"));
 }
 
 (async () => {

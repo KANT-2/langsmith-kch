@@ -28,7 +28,7 @@ _BUSINESS = re.compile(
 _DENY = re.compile(
     r"(불가|금지|허용하지|할수없|할수는없|는불가|되지않|안[돼됨되]|못한|불허|인정하지)"
 )
-_ALLOW = re.compile(r"(양도|명의변경)(를|을|가|이|는)?(할수있|가능|허용|할수있습니다)")
+_ALLOW = re.compile(r"(양도|명의변경)(를|을|가|이|는)?(할수있|가능|허용)")
 _FEE = re.compile(
     r"(?:양도|명의변경)(?:시|의)?수수료(?:는|가|:|금액)?(?:이용료의|결제금액의|잔액의)?(\d+(?:,\d{3})*(?:\.\d+)?)(%|만(?:\d천)?원|천원|원)"
 )
@@ -45,12 +45,15 @@ def _personal(clauses):
             parts = re.split(r"(?<!\d)[,，]", compact)
             relevant = "".join(part for part in parts if re.search("양도|명의변경", part))
             deny = bool(_DENY.search(relevant))
+            if re.search("금지하지|불가하지|금지가아|불가가아|금지되지|불가한것은아", relevant):
+                compact = "조건" + compact
+                deny = False
             if re.search("동의없이|동의없이는|미동의|동의가없|승인없이|승인없이는", compact):
                 deny = False
                 compact = "조건" + compact
             allow = bool(_ALLOW.search(compact)) and not re.search(
                 (
-                    "조건|이내|경우|한해|한하여|제한|아니|않|가족|직계|불가능|만가능|예외|타인에게만|[0-9]회|전까지"
+                    "조건|한정|이내|경우|한해|한하여|제한|아니|않|가족|직계|불가능|만가능|예외|타인에게만|[0-9]회|전까지"
                 ),
                 compact,
             )
@@ -123,6 +126,8 @@ def review(
     payload: dict[str, Any] | None = None,
     role: str = "buyer",
     situation: str = "normal",
+    payment_stage: str | None = None,
+    registered: bool | None = None,
     payment_made: bool | None = None,
     listing_only: bool = False,
     seller_name: str | None = None,
@@ -134,13 +139,31 @@ def review(
 ) -> dict[str, Any]:
     """양수 검토 1건. 저장소의 이용권을 읽거나 입력값을 받아 검토만 한다 (변경 없음)."""
     as_of_d = as_date(as_of) or now_kst().date()
+    if payment_stage is not None:
+        paid = {"full": True, "partial": True, "none": False, "unknown": None}[payment_stage]
+        if payment_made is not None and payment_made != paid:
+            raise TransferError(
+                422, "payment_conflict", "입금 여부와 지급 단계를 다시 확인해 주세요."
+            )
+        payment_made = paid
+    if situation == "business_transfer":
+        listing_only = False
+        payment_stage = payment_made = registered = seller_is_contract_member = (
+            business_consent_confirmed
+        ) = None
+    if situation == "refused":
+        business_consent_confirmed = False
+    if pass_id is not None and payload:
+        raise TransferError(
+            422, "mixed_sources", "등록 이용권과 직접 입력 중 하나만 선택해 주세요."
+        )
     payload = dict(payload or {})
     warnings: list[str] = []
 
     if pass_id is not None:
         p = store.get_pass(pass_id)
         if p is None:
-            raise TransferError(404, "pass_not_found", f"이용권 없음: {pass_id}")
+            raise TransferError(404, "pass_not_found", "내 약속에서 이용권을 다시 선택해 주세요.")
         clauses = cops._pass_clauses(store, p)
         analyzed = cops.analyze_clauses(clauses)
         business_name = f"{p.business.name} {p.business.branch or ''}".strip()
@@ -160,6 +183,8 @@ def review(
             or any(not isinstance(c, dict) for c in clauses)
         ):
             raise TransferError(422, "invalid_contract", "계약 문구를 다시 확인해 주세요.")
+        if clauses and text:
+            raise TransferError(422, "mixed_contract", "검토할 계약 문구를 하나만 선택해 주세요.")
         if not clauses and text:
             clauses = [
                 {"clause_id": f"c{i}", "title": "", "text": line}
@@ -174,6 +199,10 @@ def review(
         total = payload.get("total_sessions")
         used = payload.get("used_sessions")
         expires_on = as_date(payload.get("expires_on"))
+        if payload.get("expires_on") and (
+            not expires_on or expires_on.isoformat() != payload["expires_on"]
+        ):
+            raise TransferError(422, "invalid_expiry", "만료일을 다시 확인해 주세요.")
         price = payload.get("price")
         member_name = payload.get("member_name")
         source = "listing_input"
@@ -182,7 +211,7 @@ def review(
         total is not None and used is not None and used > total
     ):
         raise TransferError(422, "invalid_usage", "총 횟수와 사용 횟수를 다시 확인해 주세요.")
-    personal = _personal(clauses)
+    personal = [] if situation == "business_transfer" else _personal(clauses)
     permission = personal[0]["permission"] if personal else None
     if permission is True and any(
         row["permission"] is None
@@ -190,7 +219,7 @@ def review(
         for row in personal
     ):
         permission = None
-    if listing_only:
+    if listing_only and situation != "business_transfer":
         permission = None
         for item in personal:
             item["permission"] = None
@@ -274,23 +303,44 @@ def review(
     if (
         biz_status["ok"]
         and biz_status.get("source") == "nts"
-        and biz_status["status"] == BizStatus.CLOSED.value
+        and biz_status["status"] in (BizStatus.CLOSED.value, BizStatus.SUSPENDED.value)
+        and situation == "normal"
     ):
-        situation = "closed"
+        situation = "closed" if biz_status["status"] == BizStatus.CLOSED.value else "interrupted"
     if situation != "normal":
         warnings.append(
             {
-                "closed": "폐업한 센터예요. 추가 입금은 멈추고 공지와 입금 내역을 보관해 주세요.",
+                "closed": "폐업 공지와 이용 기록을 보관해 주세요.",
+                "interrupted": "휴업과 폐업은 달라요. 공식 공지를 확인해 주세요.",
+                "unreachable": "판매글과 대화 내용, 연락을 시도한 날짜를 남겨 두세요.",
                 "refused": "명의 변경이 거절됐어요. 거절 답변과 거래 조건을 보관해 주세요.",
                 "business_transfer": "운영자 변경은 회원 간 양도와 달라요.",
                 "refund": "환불을 요청하기 전에 양도계약서와 결제 기록을 대조해 주세요.",
             }[situation]
         )
+    if payment_stage == "partial":
+        warnings.append(
+            "보낸 금액과 남은 금액을 나눠 적고 잔금은 더 보내지 마세요."
+            if role == "buyer"
+            else "받은 금액과 남은 금액을 나눠 적고 잔금 날짜를 확인해 주세요."
+        )
+    if registered is True and (
+        seller_is_contract_member is False
+        or situation == "refused"
+        or business_consent_confirmed is False
+    ):
+        warnings.append(
+            "명의 변경 답변과 다른 기록이 있어요. 센터에 변경일과 현재 명의를 다시 확인해 주세요."
+        )
     if payment_made is True and situation != "business_transfer":
         warnings.append("이미 거래한 금액과 입금일을 확인하고 이체 내역을 보관해 주세요.")
     if biz_status.get("source") == "fake":
         biz_status["demo"] = True
-    if not remaining_sessions:
+    duration_only = source == "listing_input" and payload.get("duration_only") is True
+    if duration_only and any(x is not None for x in (total, used, remaining_sessions)):
+        raise TransferError(422, "mixed_usage", "기간권과 횟수권 중 하나만 선택해 주세요.")
+    remaining["duration_only"] = duration_only
+    if not remaining_sessions and not duration_only:
         warnings.append(
             "남은 횟수가 없어요." if remaining_sessions == 0 else "남은 횟수를 확인해 주세요."
         )
@@ -298,10 +348,12 @@ def review(
         warnings.append("만료일을 확인해 주세요.")
     ready = (
         permission is True
+        and registered is not True
+        and payment_stage != "partial"
         and business_consent_confirmed is True
         and seller_is_contract_member is True
         and situation == "normal"
-        and bool(remaining_sessions)
+        and (bool(remaining_sessions) or duration_only)
         and days_left is not None
         and days_left > 0
         and biz_status.get("source") == "nts"
@@ -316,10 +368,38 @@ def review(
             "allowed_with_consent",
             "입력한 조건상 양도 가능성이 있어요. 명의 이전은 아직이에요.",
         )
-    elif personal and business_consent_confirmed is not True and situation == "normal":
+    elif (
+        personal
+        and not registered
+        and business_consent_confirmed is not True
+        and situation == "normal"
+    ):
         status, label = "needs_business_consent", "센터 동의와 개인 간 양도 조건을 확인해 주세요."
+    if situation == "normal":
+        if registered is True:
+            label = "명의 변경일과 실제 이용 기록을 대조해 주세요."
+        elif permission is False:
+            label = "계약서에 양도 제한이 있어요. 먼저 예외가 있는지 물어보세요."
+        elif seller_is_contract_member is False:
+            label = "계약 명의자가 달라요. 거래를 멈추고 센터에 확인해 주세요."
+        elif remaining_sessions == 0 or (days_left is not None and days_left <= 0):
+            label = "지금 넘길 수 있는 횟수와 기간부터 확인해 주세요."
+        elif payment_stage == "partial":
+            label = (
+                "잔금을 보내기 전에 명의 변경 조건을 확인해 주세요."
+                if role == "buyer"
+                else "잔금과 명의 변경 일정을 서면으로 정해 주세요."
+            )
+        elif (
+            permission is None and personal and not listing_only and status == "needs_confirmation"
+        ):
+            label = "양도 조건을 모두 충족했는지 센터에 확인해 주세요."
     if situation != "normal":
         label = {
+            "unreachable": "추가로 돈을 보내지 말고 거래 기록을 남겨 두세요."
+            if role == "buyer"
+            else "입금 내역과 명의 변경 상태를 먼저 확인해 주세요.",
+            "interrupted": "센터에 운영 재개일과 이용 기간 연장 여부를 물어보세요.",
             "business_transfer": "기존 이용권을 어디에서 쓸 수 있는지 확인해 주세요.",
             "refused": "명의 변경을 거절한 이유를 서면으로 받아 두세요.",
             "closed": "폐업 공지와 명의 변경 기록을 먼저 챙겨 주세요.",
@@ -327,14 +407,22 @@ def review(
         }[situation]
         if permission is False:
             warnings.append("원계약서에 양도 제한 문구도 있어요.")
-    elif permission is None and personal and not listing_only and status == "needs_confirmation":
-        label = "양도 조건을 모두 충족했는지 센터에 확인해 주세요."
+
+    if (
+        situation == "normal"
+        and registered is True
+        and role == "seller"
+        and payment_stage in ("none", "partial")
+    ):
+        label = "명의는 바뀌었지만 대금이 남았어요. 입금 날짜를 확인해 주세요."
     transferability = {
         "status": status,
         "label": label,
         "basis": personal,
         "permission": permission,
-        "requires_business_consent": business_consent_confirmed is not True,
+        "requires_business_consent": situation != "business_transfer"
+        and not registered
+        and business_consent_confirmed is not True,
     }
     succession = {
         "status": "possible_with_consent" if ready else "needs_confirmation",
@@ -343,13 +431,17 @@ def review(
         "clause_basis": personal,
     }
 
+    if registered and permission is False and situation == "normal":
+        warnings.append("원계약에 양도 제한이 있어요. 센터가 허용한 예외를 서면으로 받아 두세요.")
     if seller_is_contract_member is False:
-        warnings.append("양도인이 계약 명의자와 달라요 — 명의 도용·재양도 위험을 확인해 주세요")
+        warnings.append("양도인이 계약 명의자와 달라요. 센터에 위임 여부를 확인해 주세요.")
     if seller_is_contract_member is None and situation != "business_transfer":
         warnings.append("양도인이 계약 명의자 본인인지 확인하지 않았어요")
     if days_left is not None and days_left < 0:
         warnings.append("이용권 유효기간이 이미 지났어요")
-    if days_left is not None and 0 <= days_left <= 14:
+    if days_left == 0:
+        warnings.append("오늘이 만료일이에요. 오늘 사용할 수 있는지 확인해 주세요.")
+    if days_left is not None and 0 < days_left <= 14:
         warnings.append(f"만료가 {days_left}일 남았어요 — 다 쓸 수 있을지 확인해 주세요")
 
     additional = [
@@ -362,7 +454,7 @@ def review(
         {
             "id": "seller_identity",
             "required": True,
-            "question": "양도인이 계약서의 회원 명의자 본인인가요? (신분증·계약서 대조)",
+            "question": "양도인이 계약서의 회원 명의자 본인인가요? (센터에서 본인 확인)",
             "why": "명의가 다르면 나중에 권리를 주장하기 어려워요",
         },
         {
@@ -393,6 +485,15 @@ def review(
         },
     ]
 
+    if duration_only:
+        for check in additional:
+            if check["id"] == "remaining_usage":
+                check["question"] = "센터에 남은 기간과 만료일을 확인했나요?"
+                check["why"] = "명의가 바뀐 뒤에도 만료일이 같은지 확인해 주세요."
+    if situation == "business_transfer":
+        additional = [
+            q for q in additional if q["id"] in ("remaining_usage", "biz_status", "receipt_history")
+        ]
     out: dict[str, Any] = {
         "review_id": new_id("trv"),
         "flow": "read_only_review",
@@ -420,7 +521,11 @@ def review(
         "situation": situation,
         "listing_only": listing_only,
         "payment_made": payment_made,
-        **guidance(role, situation, as_of_d, payment_made),
+        "payment_stage": payment_stage,
+        "registered": registered,
+        **guidance(
+            role, situation, as_of_d, payment_made, payment_stage, registered, duration_only
+        ),
         "roadmap": {
             "market_price_comparison": {"available": False, "note": "시세 비교는 로드맵이에요"},
             "family_management": {
