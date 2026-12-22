@@ -1,21 +1,24 @@
 "use client";
-// v1.5 앱 틀: 위 앱바(왼쪽 제목 또는 뒤로) + 아래 탭 5개(가운데 캐릭터). 원본: 프로토타입 appbar()·tabbar().
+// v1.5 앱 틀: 위 앱바(왼쪽 제목 또는 뒤로) + 메뉴 4개(휴대폰은 아래, 넓은 화면은 왼쪽). UX 개편 12/22.
 // 세션 만료 안내와 "내 데이터 초기화"는 v1.2 그대로 유지해요.
 import Link from "next/link";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Button, Callout, Sheet } from "@/components/ui";
+import { BackLink, useTrail } from "@/components/td/back-link";
 import { TdIcon } from "@/components/td/icon";
 import { Face } from "@/components/td/ui";
 import { deleteSession, errorMessage, v15 } from "@/lib/api";
 import { BRAND, BRAND_TO } from "@/lib/brand";
 
+// 메뉴는 4개. '받은 소식'은 기록 탭과 약속 상세에서 들어가요. 예전 주소는 그대로 열려요.
 const TABS = [
   { href: "/", icon: "home", label: "홈" },
   { href: "/passes", icon: "promise", label: "내 약속" },
-  { href: "/agent", icon: "", label: BRAND_TO },
-  { href: "/notices", icon: "news", label: "받은 소식" },
-  { href: "/records", icon: "record", label: "처리 기록" },
+  { href: "/agent", icon: "msg", label: BRAND_TO },
+  { href: "/records", icon: "record", label: "기록" },
 ] as const;
+/** 메뉴에 없는 화면도 어느 메뉴에 속하는지 표시해요. */
+const tabOf = (p: string) => /^\/(passes|loans|register|refunds)/.test(p) ? "/passes" : /^\/(agent|goals)/.test(p) ? "/agent" : /^\/(records|notices)/.test(p) ? "/records" : p === "/" ? "/" : "";
 
 type Props = {
   current: string;
@@ -31,6 +34,7 @@ type Props = {
 };
 
 export function ProductShell({ current, children, title, back, cta, action }: Props) {
+  useTrail();
   const [expired, setExpired] = useState(false);
   const [reset, setReset] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -60,9 +64,10 @@ export function ProductShell({ current, children, title, back, cta, action }: Pr
   }
   const tab = !back;
   return <div className="td td-app">
+    <a className="td-skip" href="#main-content">본문으로 건너뛰기</a>
     <div className="td-col">
       {back ? <header className="appbar">
-        <Link className="ib" href={back} aria-label="뒤로"><TdIcon name="back" /></Link>
+        <BackLink href={back} />
         <h1>{title}</h1>
         {action ?? <span style={{ width: 44 }} />}
       </header> : <header className="appbar left">
@@ -72,7 +77,7 @@ export function ProductShell({ current, children, title, back, cta, action }: Pr
         <Link className="ib" href="/notifications" aria-label={`알림함${unread ? `, 새 알림 ${unread}개` : ""}`}><TdIcon name="bell" />{unread > 0 && <span className="badge" />}</Link>
         <Link className="ib" href="/settings" aria-label="설정"><TdIcon name="gear" /></Link>
       </header>}
-      <main id="main-content" className={`body ${tab ? "has-tab" : ""} ${cta ? "has-cta" : ""}`}>
+      <main id="main-content" tabIndex={-1} className={`body ${tab ? "has-tab" : ""} ${cta ? "has-cta" : ""}`}>
         {expired ? <section role="alert" className="state">
           <Face k="E14" />
           <h2>세션이 끝났어요</h2>
@@ -87,9 +92,7 @@ export function ProductShell({ current, children, title, back, cta, action }: Pr
       </main>
       {cta && !expired && <div className={`ctabar ${tab ? "on-tab" : ""}`}>{cta}</div>}
       {tab && <nav className="tabbar" aria-label="주요 메뉴">
-        {TABS.map((t) => t.href === "/agent"
-          ? <Link key={t.href} className="agent" href={t.href} aria-current={current === t.href ? "page" : undefined}><span className="slot" /><span className="orb"><Face k={current === t.href ? "E04" : "E15"} /></span>{t.label}</Link>
-          : <Link key={t.href} href={t.href} aria-current={current === t.href ? "page" : undefined}><TdIcon name={t.icon} />{t.label}</Link>)}
+        {TABS.map((t) => <Link key={t.href} href={t.href} aria-current={tabOf(current) === t.href ? "page" : undefined}><TdIcon name={t.icon} />{t.label}</Link>)}
       </nav>}
     </div>
     <div className="sj">
@@ -97,7 +100,7 @@ export function ProductShell({ current, children, title, back, cta, action }: Pr
         footer={<><Button variant="outline" disabled={busy} onClick={() => setReset(false)}>취소</Button>
           <Button disabled={busy} onClick={clear}>{busy ? "지우는 중…" : "데이터 삭제하기"}</Button></>}>
         <p>이번 세션에서 아래 항목을 모두 지워요. 지운 뒤에는 되돌릴 수 없어요.</p>
-        <ul className="product-reset">{["약속", "받은 소식", "요청서·메시지", "처리 기록", "모의 발송함"].map(item => <li key={item}>{item}</li>)}</ul>
+        <ul className="product-reset">{["약속", "받은 소식", "요청서·메시지", "처리 기록", "모의 보낸 편지함"].map(item => <li key={item}>{item}</li>)}</ul>
         {error && <p role="alert">{error}</p>}
       </Sheet>
     </div>

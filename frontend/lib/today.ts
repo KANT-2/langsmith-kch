@@ -1,0 +1,73 @@
+// 홈 '오늘 확인할 일' 줄 세우기 (추가 기획 09, N05). 순서는 서버(GET /api/priorities)와 같아요:
+// 기한 지남 → 승인 필요 → 확인 필요(보류) → 기한 가까운 순. 같은 단계 안에서는 서버가 준 순번을 먼저 따라요.
+import type { Goal, LoanView, RefundCheck } from "./api.ts";
+import type { Case, Pass } from "./types.ts";
+
+export type TodayItem = { key: string; bucket: 0 | 1 | 2 | 3; rank: number; due: string | null;
+  tone: "coral" | "amber" | "forest"; chip: string; title: string; reason: string; href: string; action: string; meta: string; face: string };
+export type Priority = { kind: "pass_goal" | "loan_goal" | "case"; id: string; rank: number; why: string[] };
+
+const short = (iso: string | null | undefined) => { if (!iso) return ""; const [, m, d] = iso.slice(0, 10).split("-").map(Number); return `${m}월 ${d}일`; };
+const enc = encodeURIComponent;
+export const placeOf = (p?: Pass) => p ? [p.business.name, p.business.branch].filter(Boolean).join(" ") : "이용권";
+
+/** 받침에 맞춰 조사를 골라요. 한글로 끝나지 않으면 '이(가)'처럼 둘 다 적어요. */
+export function josa(word: string, withFinal: string, without: string): string {
+  const c = word.trim().charCodeAt(word.trim().length - 1) - 0xac00;
+  return c < 0 || c > 11171 ? `${word}${withFinal}(${without})` : `${word}${c % 28 ? withFinal : without}`;
+}
+
+export function dayGap(iso: string | null | undefined, today: string): number | null {
+  if (!iso) return null;
+  const n = Math.round((Date.parse(iso.slice(0, 10)) - Date.parse(today)) / 86400000);
+  return Number.isFinite(n) ? n : null;
+}
+
+export function todayItems(x: { active: Case[]; passes: Pass[]; loans: LoanView[]; refunds: RefundCheck[]; goals: Goal[]; priorities: Priority[]; today: string }): TodayItem[] {
+  const pass = new Map(x.passes.map((p) => [p.pass_id, p]));
+  const goalCases = new Map(x.goals.map((g) => [g.goal_id, g.case_ids ?? []]));
+  const rankOf = (caseId: string) => {
+    const hit = x.priorities.find((p) => p.kind === "case" ? p.id === caseId : p.kind === "pass_goal" && goalCases.get(p.id)?.includes(caseId));
+    return hit ? hit.rank : 999;
+  };
+  const out: TodayItem[] = [];
+  for (const r of x.refunds) {
+    const gap = dayGap(r.expected_refund_on, x.today);
+    const asks = r.status === "waiting" && (!!r.checked_event_id || (gap != null && gap < 0));
+    const again = r.status === "later" && !!r.snooze_until && r.snooze_until <= x.today;
+    if (!asks && !again) continue;
+    const name = placeOf(pass.get(r.pass_id));
+    out.push({ key: `refund-${r.case_id}`, bucket: 0, rank: rankOf(r.case_id), due: r.expected_refund_on, tone: "coral", chip: "예정일 지남",
+      title: "환불 예정일이 지났어요.", reason: `${josa(name, "이", "가")} 약속한 ${short(r.expected_refund_on)}이 지났어요. 들어온 돈이 있었나요?`,
+      href: `/cases/${enc(r.case_id)}/refund`, action: "받은 돈 확인하기", meta: short(r.expected_refund_on), face: "E14" });
+  }
+  for (const v of x.loans) {
+    const L = v.loan, gap = dayGap(L.due_on, x.today), href = `/loans/${enc(L.loan_id)}`;
+    if (L.status === "completed" || L.status === "cancelled" || gap == null || gap > 7) continue;
+    const lent = L.role === "lender";
+    out.push(gap < 0
+      ? { key: href, bucket: 0, rank: 999, due: L.due_on, tone: "coral", chip: "예정일 지남", title: `${L.counterparty_ref} 상환일이 지났어요.`,
+          reason: lent ? `갚기로 한 날은 ${short(L.due_on)}이었어요. 받으셨는지 확인해 주세요.` : `갚기로 한 날은 ${short(L.due_on)}이었어요.`, href, action: lent ? "받은 돈 확인하기" : "약속 확인하기", meta: short(L.due_on), face: "E14" }
+      : { key: href, bucket: 3, rank: 999, due: L.due_on, tone: "forest", chip: gap === 0 ? "오늘" : `D-${gap}`, title: `${L.counterparty_ref} 상환일이 다가와요.`,
+          reason: gap === 0 ? "오늘이 갚기로 한 날이에요." : `상환 예정일까지 ${gap}일 남았어요.`, href, action: "약속 내용 보기", meta: short(L.due_on), face: "E04" });
+  }
+  for (const c of x.active) {
+    const hold = c.decision === "HOLD", closed = c.classification?.notice_type === "closure", name = placeOf(pass.get(c.pass_id));
+    out.push({ key: `case-${c.case_id}`, bucket: hold ? 2 : 1, rank: rankOf(c.case_id), due: null, tone: hold ? "amber" : "coral",
+      chip: hold ? "아직 확인 중" : closed ? "운영 종료" : "승인 필요",
+      title: hold ? `${name} 소식을 더 확인해야 해요.` : closed ? `${josa(name, "이", "가")} 문을 닫아요.` : c.summary,
+      reason: hold ? c.summary : "요청서를 준비했어요. 승인 전에는 아무것도 보내지 않아요.",
+      href: `/cases/${enc(c.case_id)}`, action: hold ? "필요한 자료 보기" : "요청서 검토하기", meta: hold ? "자료 필요" : "승인 필요", face: hold ? "E12" : "E13" });
+  }
+  return out.sort((a, b) => a.bucket - b.bucket || a.rank - b.rank || (a.due ?? "9999").localeCompare(b.due ?? "9999") || a.key.localeCompare(b.key));
+}
+
+/** 다음 확인: 오늘 이후 가장 가까운 날짜 하나. */
+export function nextCheck(x: { loans: LoanView[]; refunds: RefundCheck[]; week: { title: string; date: string }[]; today: string }): { date: string; what: string } | null {
+  const all = [
+    ...x.loans.filter((v) => v.loan.due_on && !["completed", "cancelled"].includes(v.loan.status)).map((v) => ({ date: v.loan.due_on!, what: `${v.loan.counterparty_ref} 상환일` })),
+    ...x.refunds.filter((r) => ["waiting", "partial"].includes(r.status)).map((r) => ({ date: r.expected_refund_on, what: "환불 예정일" })),
+    ...x.week.map((d) => ({ date: d.date.slice(0, 10), what: d.title })),
+  ].filter((d) => d.date >= x.today).sort((a, b) => a.date.localeCompare(b.date));
+  return all[0] ?? null;
+}
