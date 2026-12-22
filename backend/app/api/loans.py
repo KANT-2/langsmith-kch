@@ -76,6 +76,9 @@ class MessageIn(_In):
     occurred_at: AwareDatetime | None = None
     corrects_event_id: str | None = None  # 앞 대화를 정정
     replay_id: str | None = None
+    # 메시지가 어느 약속의 것인지 매칭이 불확실할 때(예: 여러 약속·상대와 겹침).
+    # 기본값 False라 기존 요청과 같다. True면 원장·이력은 그대로 두고 HOLD agreement_unconfirmed.
+    matching_uncertain: bool = False
 
 
 class RepaymentIn(_In):

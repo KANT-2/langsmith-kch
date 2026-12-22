@@ -18,6 +18,7 @@ from zoneinfo import ZoneInfo
 from .evidence_gate import EvidencePolicy, gate_rows, note_for
 from .index import RuleIndex
 from .ingest import Chunk
+from .query_expand import expand_query
 
 Mode = Literal["bm25", "dense", "hybrid"]
 MODES = ("bm25", "dense", "hybrid")
@@ -193,7 +194,9 @@ class HybridSearcher:
             notes.append(self.index.dense_reason)
 
         pool = max(self.candidate_pool, k * 4)
-        bm25_hits = self.index.bm25.scores(query, allowed)[:pool] if used != "dense" else []
+        # BM25 질의에만 일상어→법령 용어 확장 토큰을 덧붙인다(dense는 원문 질의 그대로).
+        bm25_query = expand_query(query)
+        bm25_hits = self.index.bm25.scores(bm25_query, allowed)[:pool] if used != "dense" else []
         dense_hits: list[tuple[str, float]] = []
         if used in ("dense", "hybrid"):
             try:

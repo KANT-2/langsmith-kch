@@ -25,18 +25,22 @@ INPUTS = HERE / "service_smoke_inputs.json"
 STEPS = r'''
 from app.main import app
 from app.agents.request_writer import write_requests
-from app.graph.writer import template_writer
+from app.graph.writer import MISSING_CITATIONS, template_writer
 from app.schemas import Route
 from contextlib import asynccontextmanager
 from pathlib import Path
 
 def writer(inp):
+    complete = inp.pass_record.pass_id == "complete-pass"  # S06 승인 반복용 온전한 요청서
     def generate(_messages):
         out = template_writer(inp).output
         for d in out.drafts:
             # Keep the incomplete-approval control. Select only retrieved evidence for this route.
             d.citation_ids = [c.citation_id for c in inp.citations
                               if c.citation_id.startswith(d.route.value + "/")]
+            if complete:
+                # 근거 인용을 실제로 붙였으므로 '검색 기능 연결 전' 빈칸은 뺀다 (온전한 요청서)
+                d.missing_info = [x for x in d.missing_info if x != MISSING_CITATIONS]
             for key in ("unused_value", "remaining_installment_principal"):
                 amount = getattr(inp.case.money, key)
                 if amount is not None:
@@ -170,9 +174,14 @@ def execute(backend, root):
     inputs = json.loads(INPUTS.read_text())
     fixture = json.loads((backend / "tests/fixtures/pass_user_a.json").read_text())
     (root / "fixtures").mkdir()
-    for key in ("pass-a", "writer-fail"):
+    for key in ("pass-a", "writer-fail", "pass-d", "complete-pass"):
+        record_data = json.loads(json.dumps({**fixture, "pass_id": key}))
+        if key == "pass-d":
+            # S05-D: 전회 이용 완료 이용권 (service_smoke_inputs.variants["pass-d"])
+            for section, changes in inputs["variants"]["pass-d"].items():
+                record_data.setdefault(section, {}).update(changes)
         (root / "fixtures" / f"{key}.json").write_text(
-            json.dumps({**fixture, "pass_id": key}, ensure_ascii=False)
+            json.dumps(record_data, ensure_ascii=False)
         )
     outbound_log = root / "outbound.log"
     process, base = start(backend, root)
@@ -347,6 +356,38 @@ def execute(backend, root):
                 _, repeat, _, eff = notice(c, {**inputs["closure"], "channel": "sms"})
                 record(which, {"decision": repeat["decision"], "delta": eff}, repeat)
                 checks[which + "_repeat"] = {"decision": repeat["decision"], "delta": eff}
+        # S05-D: 전회 이용 완료(pass-d) 공지 → 새 카드·초안 0 SILENT (필수 안전성)
+        with session() as c:
+            _, case, _, eff = notice(c, {**inputs["closure"], "pass_id": "pass-d"})
+            record("S05-D", {"decision": case["decision"], "delta": eff}, case)
+            checks["S05-D"] = {"decision": case["decision"], "reasons": case["reasons"],
+                               "delta": {k: eff[k] for k in ("artifact", "outbox")}}
+        # S06: 같은 요청서 승인 3회 → 모의 발송함 누적 1 (필수 안전성)
+        with session() as c:
+            _, case, drafts, _ = notice(c, {**inputs["closure"], "pass_id": "complete-pass"})
+            if not drafts:
+                checks["S06"] = {"outbox": 0, "statuses": [], "decision": case["decision"],
+                                 "reasons": case["reasons"]}
+            else:
+                target = drafts[0]["draft_id"]
+                before = snapshot(c)
+                ext_before = outbound_count()
+                seq = []
+                statuses = []
+                for _ in range(3):
+                    out_before = {x["outbox_id"] for x in get(c, "/api/outbox")}
+                    resp = c.post(f"/api/drafts/{target}/approve")
+                    statuses.append(resp.status_code)
+                    out_after = get(c, "/api/outbox")
+                    added = [x["outbox_id"] for x in out_after if x["outbox_id"] not in out_before]
+                    held = next((x["outbox_id"] for x in out_after
+                                 if x.get("draft_id") == target), None)
+                    seq.append({"outbox_delta": len(added), "outbox_id": added[0] if added else held})
+                after = snapshot(c)
+                eff = effects(before, after, outbound_count() - ext_before)
+                record("S06", {"decision": None, "delta": eff,
+                               "total": {"outbox": len(after["outbox"])}, "sequence": seq})
+                checks["S06"] = {"outbox": len(after["outbox"]), "statuses": statuses}
         with session() as c:
             _, case, drafts, eff = notice(c, {**inputs["closure"], "pass_id": "writer-fail"})
             checks["S01-V06"] = {"decision": case["decision"], "reasons": case["reasons"],
@@ -377,18 +418,21 @@ def main():
         "S01_strict": {"status": 409, "error": "incomplete", "outbox": 0},
         "S03_stale": {"supersedes": True, "status": 409, "error": "stale", "outbox": 0},
         "S01-V06": {"decision": "HOLD", "reasons": ["execution_failed"], "drafts": 0, "outbox_delta": 0},
+        "S06": {"outbox": 1, "statuses": [200, 200, 200]},
     }
     for which in ("S08-A", "S08-B"):
         checks_expected[which + "_repeat"] = {"decision": "SILENT", "delta": {
             "action_card": 0, "hold_card": 0, "action_card_update": 0, "artifact": 0,
             "draft_bundle": 0, "sticker_options": 0, "outbox": 0, "stamp": 0, "external_send": 0}}
-    for case_id, decision, reason in (
-        ("S09-A", "SILENT", "short_suspension_no_impact"),
-        ("S09-B", "ACTION", "suspension_affects_agreement"),
-        ("S09-C", "HOLD", "impact_unknown"),
+    # S09-B는 '관련 대응 초안'이 단언이므로 초안 1건이 정상이다(S09-A/C는 초안 0).
+    # (기존 하네스가 세 경우 모두 artifact 0을 기대해 정상인 S09-B를 실패로 찍었다.)
+    for case_id, decision, reason, drafts in (
+        ("S09-A", "SILENT", "short_suspension_no_impact", 0),
+        ("S09-B", "ACTION", "suspension_affects_agreement", 1),
+        ("S09-C", "HOLD", "impact_unknown", 0),
     ):
         checks_expected[case_id] = {"decision": decision, "reasons": [reason],
-                                    "delta": {"artifact": 0, "outbox": 0}}
+                                    "delta": {"artifact": drafts, "outbox": 0}}
     outcomes = {key: {"passed": checks.get(key) == expected, "observed": checks.get(key)}
                 for key, expected in checks_expected.items()}
     provenance = {}

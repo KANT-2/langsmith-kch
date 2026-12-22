@@ -854,6 +854,13 @@ def submit_message(store, loan_id: str, req: dict) -> dict:
 
     with store.lock:
         loan = get_loan(store, loan_id)
+        if req.get("matching_uncertain"):
+            # 어느 약속의 대화인지 매칭이 불확실: 원장·이력·초안은 바꾸지 않고 HOLD로 확인받는다.
+            facts = _facts(
+                loan, "loan_message", matching_uncertain=True, **_goal_pref(store, loan_id)
+            )
+            plan = evaluate(facts)
+            return _decide(store, loan, plan, "message", meta={"matching_uncertain": True})
         st = _state(store, loan_id)
         occurred = req.get("occurred_at") or now()
         if not isinstance(occurred, datetime):

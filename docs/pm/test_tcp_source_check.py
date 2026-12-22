@@ -25,3 +25,9 @@ def test_tcp_quote_control(tmp_path):
     assert evidence["S01"]["actual"]["delta"]["action_card"] == 1
     # 관측하지 못한 값은 여전히 blocked다 (AUTH-01은 data_exposed·model_calls·writes 미관측)
     assert next(r for r in rows if r["id"] == "AUTH-01")["status"] == "blocked"
+    # 1222 여름 검수 반영: S05-D(전회 이용 완료)·S06(승인 반복)이 TCP에서 관측·통과한다.
+    assert next(r for r in rows if r["id"] == "S05-D")["status"] == "pass"
+    s06 = next(r for r in rows if r["id"] == "S06")
+    assert s06["status"] == "pass", s06
+    assert checks["S06"] == {"outbox": 1, "statuses": [200, 200, 200]}
+    assert checks["S09-B"]["delta"]["artifact"] == 1
