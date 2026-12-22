@@ -436,7 +436,7 @@ export type PortfolioPass = { pass_id: string; business: { name: string; branch:
   confirmed_goal: { goal: string; confirmed_at: string } | null; priority: { rank: number; kind: string; why: string[] } | null; why: string[];
   conflicts: { type: string; pass_id?: string; pass_ids?: string[]; message: string }[];
   alternatives: { kind: string; label: string; contract_clause_found: boolean; suggested: boolean; note: string; estimated_value?: number | null; estimate_note?: string }[];
-  expiry_urgency: string; recommended_order: number; first_to_watch: boolean };
+  expiry_urgency: string; recommended_order: number; first_to_watch: boolean; unusable_reason?: "closed" | "all_used" | "expired" | null };
 export type PassPortfolio = { as_of: string; pass_count: number; priority_engine: string; reused_priorities: { rank: number; kind: string; id: string; why: string[] }[];
   passes: PortfolioPass[]; conflicts: { type: string; message: string; pass_id?: string; pass_ids?: string[] }[];
   calendar: { source: string; real_google_calendar: boolean; stub_is_not_real: boolean; events_checked: number; note: string };
