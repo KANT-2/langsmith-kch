@@ -36,6 +36,7 @@ export function CaseScreen({ id }: { id: string }) {
   const [notice, setNotice] = useState("");
   const [missing, setMissing] = useState<string[]>([]);
   const [fallback, setFallback] = useState(false);
+  const [slow, setSlow] = useState(false);
   const view = useSearchParams().get("view");
   const [selected, setSelected] = useState<Draft | null>(null);
   const [pending, setPending] = useState(false);
@@ -59,7 +60,7 @@ export function CaseScreen({ id }: { id: string }) {
         // 정정 공지로 새 사건이 생겼다면 옛 사건에서 먼저 알려요 (승인은 서버가 409 stale로도 막아요).
         v15.cases(abort.signal).then((all) => { const next = all.find((c) => c.supersedes_case_id === id); if (next) setLatestCase(next.case_id); }).catch(() => {});
       },
-      onError: setError, onFallback: () => setFallback(true),
+      onError: setError, onFallback: () => setFallback(true), onSlow: () => setSlow(true),
     });
     return () => { abort.abort(); stop(); };
   }, [id, reload]);
@@ -76,7 +77,7 @@ export function CaseScreen({ id }: { id: string }) {
   }, [id, ready]);
   const over = (d: Draft) => isPending(d) && (said[d.draft_id] ?? looksExpired(d, now));
   const pass = passes.find((p) => p.pass_id === data?.pass_id);
-  function retry() { setError(""); setFallback(false); setReload((n) => n + 1); }
+  function retry() { setError(""); setFallback(false); setSlow(false); setReload((n) => n + 1); }
   // 승인·수정·다시 확인이 실패했을 때. 서버가 알려 준 이유와 지금 상태를 그대로 옮겨요.
   async function failed(e: unknown, draft: Draft) {
     setSelected(null);
@@ -156,7 +157,7 @@ export function CaseScreen({ id }: { id: string }) {
 
   if (!data) return <ProductShell current="/cases" back="/" title="확인하는 중"><div className="td-case">
     {error ? feedback : <>
-      <Lead face="E07" title="내 이용권과 대조하고 있어요.">{fallback ? "연결이 느려서 2초마다 다시 확인하고 있어요." : "끝난 단계만 표시해요. 닫아도 계속 확인해요."}</Lead>
+      <Lead face="E07" title="내 이용권과 대조하고 있어요.">{slow ? "평소보다 오래 걸리고 있어요. 이 화면을 닫아도 계속 확인해요." : fallback ? "연결이 느려서 2초마다 다시 확인하고 있어요." : "끝난 단계만 표시해요. 닫아도 계속 확인해요."}</Lead>
       <section aria-label="확인 진행 상황" role="status"><TaskTimeline groups={[{ title: "끝낸 일", steps: events.filter((e) => STEPS.includes(e.step as typeof STEPS[number])).map((e) => ({ key: e.step, state: "done" as const, title: STEP_LABELS[STEPS.indexOf(e.step as typeof STEPS[number])] })) }]} /></section></>}
   </div></ProductShell>;
 

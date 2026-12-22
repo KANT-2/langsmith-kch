@@ -1,18 +1,21 @@
 """심사위원 눈 점검(12/22)에서 나온 백엔드 문제의 회귀 시험. 가짜 모델만 쓴다 (네트워크·키 없음)."""
 
+import asyncio
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 import yaml
 
+from app.api import stream as stream_api
 from app.approval.store import InMemoryStore
 from app.graph.classify import classify_rules, closure_hint
 from app.graph.notice_graph import _seen
 from app.main import app
-from app.schemas import NoticeType
+from app.schemas import NoticeType, ProgressStep
 from app.voice.assistant import _loans_reply, _money_reply
 from tests.test_deep_agents_main import RecordingModel, _ai
-from tests.test_flow import drafts, notice
+from tests.test_flow import CLOSURE, _accept, drafts, notice
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -212,3 +215,24 @@ def test_confirmation_card_shows_only_the_current_request(client):
     card = _ask(client, _follow("이용권 사용 1회 기록해줘", turn))["pending_confirmation"]
     assert card["details"]["message"] == "이용권 사용 1회 기록해줘"
     assert "이전 질문" not in card["summary"]
+
+
+# --- 120초를 넘기는 처리 (여름 실측 130초) ---
+
+
+def test_run_longer_than_two_minutes_is_not_reported_as_failed(client, monkeypatch):
+    store = app.state.store
+    _, case_id = _accept(store, CLOSURE)
+    waited = 0.0
+
+    async def sleep(seconds: float) -> None:  # 실제로 기다리지 않고 시간만 센다
+        nonlocal waited
+        waited += seconds
+        if waited >= 180 and not store.events_of(case_id):
+            store.emit(case_id, ProgressStep.CASE_DONE, "ACTION")
+        await asyncio.sleep(0)
+
+    monkeypatch.setattr(stream_api, "asyncio", SimpleNamespace(sleep=sleep))
+    with client.stream("GET", f"/api/cases/{case_id}/stream") as r:
+        steps = [ln for ln in r.iter_lines() if ln.startswith("event: ")]
+    assert steps == ["event: case.done"] and waited >= 180

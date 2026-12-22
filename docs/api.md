@@ -79,7 +79,7 @@ GET  /api/outbox · /api/records?case_id= · /api/passes
 - `case.done`의 `detail` = 판정(`ACTION`/`SILENT`/`HOLD`). 받으면 `GET /api/cases/{id}`로 사건을 불러옵니다
 - `case.error`: 실패. `detail`에 안내 문구. 다시 시도 버튼
 - 늦게 연결해도 지나간 단계부터 다시 보냅니다. **끊기면** `GET /api/cases/{id}`를 2초마다 → 200이면 멈춤 (202 처리 중, 500 실패)
-- 120초 안에 끝나지 않으면 `case.error`(같은 `ProgressEvent` 모양, `detail` = 시간 초과)를 보내고 닫습니다
+- 300초 안에 끝나지 않으면 `case.error`(같은 `ProgressEvent` 모양, `detail` = 시간 초과)를 보내고 닫습니다
 
 ## 승인 · 거절 · 본문 수정
 
