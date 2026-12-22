@@ -69,10 +69,12 @@ def test_tick_is_idempotent_for_same_as_of():
     assert first["deadlines_new"] == 1
     assert first["pass_expiry_events"] == 1
     assert first["events_new"] == 2
-    assert first["notifications_new"] == 2
+    # 기한 이벤트·만료 이벤트 알림 2건 + 예방 계획 재계산(PASS_EXPIRY) 알림 1건
+    assert first["prevention_notifications_new"] == 1
+    assert first["notifications_new"] == 3
     events_after_first = len(store.list_docs("events"))
     notes_after_first = len(store.list_docs("notification"))
-    assert events_after_first == 2 and notes_after_first == 2
+    assert events_after_first == 2 and notes_after_first == 3
 
     second = tick.tick_store(store, as_of=D3)
     assert second["deadlines_new"] == 0 and second["pass_expiry_events"] == 0
@@ -128,10 +130,12 @@ def test_pass_expiry_notification_for_pass_with_expires_on():
     rep = tick.tick_store(store, as_of=D3)
     assert rep["pass_expiry_events"] == 1
     recs = nstore.list_notifications(store)
-    assert [(r.code, r.kind) for r in recs] == [("N09", "info")]
-    assert recs[0].title == "우리 사이에 유효기간이 있대."
-    assert "3일" in recs[0].body and "pass-a" in recs[0].target.values()
-    assert recs[0].target == {"type": "pass", "pass_id": "pass-a"}
+    # 이벤트 라우터 알림(N09) + 예방 계획 재계산이 만든 능동 예방 알림(PASS_EXPIRY)
+    assert sorted((r.code, r.kind) for r in recs) == [("N09", "info"), ("PASS_EXPIRY", "action")]
+    n09 = next(r for r in recs if r.code == "N09")
+    assert n09.title == "우리 사이에 유효기간이 있대."
+    assert "3일" in n09.body and "pass-a" in n09.target.values()
+    assert n09.target == {"type": "pass", "pass_id": "pass-a"}
     # 취소된 이용권·해결된 이용권 수정본은 다시 알리지 않는다
     assert tick.tick_store(store, as_of=D3)["pass_expiry_events"] == 0
 
@@ -146,7 +150,7 @@ def test_pass_expiry_on_d_day_uses_n10_catalog_code():
     )
     rep = tick.tick_store(store, as_of=D0)
     assert rep["pass_expiry_events"] == 1
-    rec = nstore.list_notifications(store)[0]
+    rec = next(r for r in nstore.list_notifications(store) if r.code == "N10")
     assert rec.code == "N10" and rec.title == "오늘이 마지막 날이에요"
     assert "오늘까지" in rec.body
 
@@ -195,10 +199,10 @@ def test_tick_runs_across_all_active_sessions_and_isolates_users():
     )
     report = tick.run_tick(reg, as_of=D3)
     assert report["sessions"] == 2
-    assert report["events_new"] == 2 and report["notifications_new"] == 2
+    assert report["events_new"] == 2 and report["notifications_new"] == 3
     a_codes = [r.code for r in nstore.list_notifications(store_a)]
     b_codes = [r.code for r in nstore.list_notifications(store_b)]
-    assert a_codes == ["N36"] and b_codes == ["N09"]
+    assert a_codes == ["N36"] and sorted(b_codes) == ["N09", "PASS_EXPIRY"]
     # 세션을 골라 실행할 수 있다
     only_b = tick.run_tick(reg, as_of=D0, session_ids=[sid_b])
     assert only_b["sessions"] == 1 and only_b["details"][0]["session_id"] == sid_b

@@ -2,6 +2,7 @@
 // P0-04 여러 이용권 함께 보기 — GET /api/award/pass-portfolio. 순서는 서버가 정한 그대로예요.
 // 목록을 다 읽지 않고도 '뭐부터 쓸지' 알 수 있게, 접힌 제목에 결론을 먼저 적어요. 이용권이 두 장 이상일 때만 보여요.
 import { useEffect, useState } from "react";
+import { AvailabilityEditor } from "@/components/availability-editor";
 import { Fold } from "@/components/td/flow";
 import { Chip } from "@/components/td/ui";
 import { award, type PassPortfolio } from "@/lib/api";
@@ -37,6 +38,7 @@ export function PassPortfolio({ passes = [] }: { passes?: Pass[] }) {
         {a.estimated_value != null && <span className="cap"> · 남은 횟수 값 {wonKrw(a.estimated_value)}(단순 환산, 실제 환불액 아님)</span>}</li>)}</ul></details></li>)}</ol>
     {d.conflicts.filter((c) => c.type === "expiry_collision").map((c, i) => <p key={i} className="guard amber mt-12">{easyDates(c.message)}</p>)}
     <p className="cap mt-12">{CAL[d.calendar.source] ?? d.calendar.note}</p>
+    <AvailabilityEditor />
     {d.ics_drafts.length > 0 && <><h3 className="lbl-s">캘린더에 넣을 파일</h3>
       <p className="sub">내려받아 직접 넣어 주세요. 자동으로 등록하지 않아요.</p>
       {d.ics_drafts.slice(0, 4).map((x) => <button key={x.uid} type="button" className="btn sec sm mt-8" onClick={() => downloadIcs(icsFileName(x.pass_id, x.kind, x.date), x.ics)}>{formatDate(x.date)} {x.label}</button>)}</>}

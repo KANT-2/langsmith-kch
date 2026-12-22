@@ -152,6 +152,14 @@ export function errorMessage(error: unknown): string {
     voice_budget_exceeded: "음성은 한 시간에 정해진 횟수까지만 쓸 수 있어요. 잠시 뒤 다시 해 주세요.",
     version_conflict: "다른 화면에서 설정이 먼저 바뀌었어요. 새로 고친 뒤 다시 골라 주세요.",
     not_connected: "연결 안 된 서비스예요.", unknown_provider: "모르는 연결 서비스예요.",
+    // v15 핵심 기능 UI 연결 (증빙·예방·답변 확인)
+    untrusted_source: "출처가 확인되지 않은 답변은 계획에 반영할 수 없어요. 공식 메일이거나 내가 직접 받은 답장인지 확인해 주세요.",
+    needs_manual_check: "답변만으로 확정할 수 없어요. 금액·날짜를 직접 확인해 주세요.",
+    date_required: "새 기한 날짜가 답변에서 확인되지 않았어요. 새 날짜를 정해 주세요.",
+    no_candidate: "연결할 이용권 후보가 없어요. 이 이용권이 맞는지 확인해 주세요.",
+    empty_evidence: "증빙 내용을 한 가지 이상 적어 주세요.",
+    pass_not_found: "이용권을 찾지 못했어요.", evidence_not_found: "증빙을 찾지 못했어요.", reply_not_found: "답변 기록을 찾지 못했어요.",
+    thread_already_linked: "이 대화는 다른 사건·맡긴 일에 이미 연결돼 있어요.",
   };
   if (error.data.error && messages[error.data.error]) return messages[error.data.error];
   if (error.status === 429 || error.status === 503) return "지금은 새로 시작하기 어려워요. 잠시 후 다시 시도해 주세요.";
@@ -428,7 +436,48 @@ export type GmailReply = { reply_id: string; message_id: string; thread_id: stri
   sender: string | null; subject: string | null; body_excerpt: string; received_at: string; recorded_at: string;
   extracted: { amounts: { value: number; raw: string }[]; dates: { date: string; raw: string }[]; conditions: { kind: string; text: string }[] };
   comparison: { baseline_amount: number | null; baseline_amount_source: string | null; baseline_expected_refund_on: string | null; amount_difference: number | null; date_changed: boolean; amount_match?: string | null };
-  classification: string; signals: string[]; suggested_h9_response: string | null; suggested_action: string; applied_to_refund_check: boolean; auto_sent: boolean; prepared_draft_id: string | null };
+  classification: string; signals: string[]; suggested_h9_response: string | null; suggested_action: string; applied_to_refund_check: boolean; auto_sent: boolean; prepared_draft_id: string | null;
+  // v15 답변 문서의 출처 신뢰·확인 상태 (경고 배지·확인 버튼용 · 기존 필드는 그대로)
+  source_trust?: string | null; trusted?: boolean; status?: string; warnings?: string[]; applied?: boolean;
+  applied_detail?: { relation?: string; settlement?: { promised_amount?: number; final_settlement?: boolean; target_amount?: number; remaining_after_agreement?: number | null }; new_expected_refund_on?: string; detail?: string } | null;
+  confirmed_at?: string | null };
+// v15 핵심 기능 B~E 화면 연결 응답 모양 (backend/app/api/v15.py 그대로)
+export type EvidenceBasis = { field: string; evidence?: unknown; pass?: unknown; matched?: boolean; detail?: string };
+export type EvidenceConflict = { field: string; evidence?: unknown; pass?: unknown; message?: string };
+export type EvidenceCandidate = { pass_id: string; business_name?: string; confidence: number };
+export type EvidenceItem = { evidence_id: string; kind: string; source: string; filename: string | null; intake_id?: string | null;
+  identifiers: Record<string, unknown>; status: "linked" | "needs_confirmation" | "unmatched" | "unlinked" | string;
+  pass_id: string | null; text_excerpt?: string | null; created_at: string; updated_at: string;
+  confidence: number; basis: EvidenceBasis[]; conflicts: EvidenceConflict[]; candidates: EvidenceCandidate[];
+  message?: string | null; linked_by?: string | null; history?: { at: string; action: string; by?: string; detail?: string }[]; duplicate?: boolean };
+export type EvidenceRecheck = { pass_id: string; needs_revalidation: boolean; last_reason?: string | null; last_evidence_id?: string | null;
+  conflicts?: EvidenceConflict[]; drafts: { draft_id?: string; case_id?: string; status?: string; needs_revalidation?: boolean; reason?: string }[];
+  goals: { goal_id: string; status?: string; needs_revalidation?: boolean; reason?: string }[];
+  refund_checks: { case_id?: string; status?: string }[]; events: { at: string; reason: string; evidence_id?: string; conflict_fields?: string[] }[]; updated_at?: string };
+export type PassEvidence = { pass_id: string; items: EvidenceItem[]; count: number; linked_count: number; pending_confirmation_count: number; conflict_count: number; recheck: EvidenceRecheck };
+export type PreventionDeadline = { kind: string; label: string; date: string | null; computed: boolean; days_left?: number | null; basis?: string | null; derivation?: string | null; reason?: string | null; categories?: string[]; clause_id?: string | null; basis_quote?: string | null; reference_date?: string | null };
+export type PreventionRisk = { kind: string; severity: string; title: string; detail?: string | null; projected_unused_sessions?: number | null; projected_unused_value?: number | null; exhaust_on?: string | null; basis?: string | null; reason?: string | null };
+export type PreventionClause = { clause_id?: string | null; title: string; categories: string[]; category_labels?: string[]; unfavorable: boolean; flags: { kind: string; detail?: string; severity?: string }[]; text_excerpt?: string };
+export type PreventionDefense = { eligible: string; label: string; requirements: { id: string; label: string; status: string; detail?: string }[]; possible_amount?: number | null; amount_note?: string | null; note?: string | null; as_of?: string };
+export type PreventionPlan = { flow: string; pass_id: string; as_of: string; signature: string; clauses: PreventionClause[]; unfavorable_clauses: PreventionClause[];
+  deadlines: PreventionDeadline[]; upcoming_deadlines: { label: string; date: string; days_left: number; categories?: string[]; kind: string }[];
+  risks: PreventionRisk[]; installment_defense: PreventionDefense; pace?: { status?: string; message?: string } | null; generated_at: string;
+  state: { signature: string; checked_on: string; updated_at: string; changed_fields: string[]; notification_ids: string[]; changes: { at: string; fields: string[] }[] } | null;
+  notifications?: { notification_id: string; code: string; title: string }[]; changed?: boolean; changed_fields?: string[] };
+export type AvailabilitySlot = { weekday: number; slots: number; confirmed?: boolean };
+export type PortfolioFeasibility = { computed: boolean; reason?: string; remaining_sessions?: number; available_slots?: number; raw_slots?: number; weeks_left?: number; busy_days?: string[]; possible_to_exhaust?: boolean; shortfall?: number; basis?: string };
+export type PortfolioPassAnalysis = { pass_id: string; business_name: string; product_name: string; remaining_sessions: number | null; expires_on: string | null; days_left: number | null;
+  risk: { kind: string; severity: string; detail?: string | null }; feasibility: PortfolioFeasibility;
+  schedule_conflicts: { date: string; deadline: string; event_title?: string | null; detail: string }[]; priority: number };
+export type PortfolioAnalysis = { as_of: string; items: PortfolioPassAnalysis[]; count: number; recommendations: { recommendation_id: string; pass_id: string; suggestion: string; why: string }[]; hidden_recommendations?: unknown[];
+  calendar: { events_read: number; availability_confirmed: boolean; written_to_calendar: boolean; note?: string }; signature: string; changed: boolean; changed_fields: string[]; generated_at: string; run_id?: string };
+export type StoredPortfolio = { signature: string; pass_ids: string[]; recommendation_ids: string[]; calendar: string[]; weekly: [number, number][]; as_of?: string; updated_at?: string };
+export type CanonicalReply = { message_id: string; thread_id?: string | null; case_id?: string | null; pass_id?: string | null; sender?: string; source_trust: string; trusted: boolean;
+  classification: string; request?: { amount?: number | null; expected_on?: string | null; source?: string | null } | null;
+  extracted?: { classification?: string; offered_amount?: number | null; date?: string | null; amounts?: number[]; dates?: string[]; conditions?: string[]; date_details?: { date: string; raw?: string }[]; amount_details?: { value: number; raw?: string }[]; condition_details?: { kind: string; text?: string }[] };
+  comparison?: { relation?: string; amount?: number | null; new_date?: string | null; detail?: string; remaining_after?: number | null } | null;
+  applied: boolean; status: string; warnings: string[]; text_excerpt?: string; received_at?: string; confirmed_at?: string | null;
+  applied_detail?: { relation?: string; settlement?: { promised_amount?: number; final_settlement?: boolean; target_amount?: number; remaining_after_agreement?: number | null }; new_expected_refund_on?: string; detail?: string } | null; duplicate_confirm?: boolean };
 export type FeedbackItem = { feedback_id: string; target_kind: string; target_id: string | null; recommendation_key: string | null; action: string; reason: string | null;
   edited_fields: unknown; pass_id: string | null; case_id: string | null; goal_id: string | null; created_at: string; applied_for_personalization: boolean };
 export type PersonalizationSetting = { enabled: boolean; explicit: boolean; updated_at: string | null; scope: string; note: string };
@@ -461,7 +510,7 @@ export const award = {
   portfolio: (signal?: AbortSignal) => request<PassPortfolio>("/api/award/pass-portfolio", { signal }),
   gmailLinks: (signal?: AbortSignal) => request<{ links: GmailLink[]; total: number }>("/api/award/gmail/links", { signal }),
   linkGmail: (body: { thread_id: string; goal_id?: string; case_id?: string; pass_id?: string }) => request<GmailLink>("/api/award/gmail/links", send("POST", body)),
-  recordReply: (body: { message_id: string; thread_id: string; body: string; sender?: string }) => request<GmailReply & { duplicate?: boolean }>("/api/award/gmail/replies", send("POST", body)),
+  recordReply: (body: { message_id: string; thread_id: string; body: string; sender?: string; source_trust?: "user_confirmed" }) => request<GmailReply & { duplicate?: boolean }>("/api/award/gmail/replies", send("POST", body)),
   gmailReplies: (params: { link_id?: string; thread_id?: string } = {}, signal?: AbortSignal) => { const q = new URLSearchParams(); for (const [k, v] of Object.entries(params)) if (v) q.set(k, v); const tail = q.toString(); return request<{ replies: GmailReply[]; total: number }>(`/api/award/gmail/replies${tail ? `?${tail}` : ""}`, { signal }); },
   prepareReplyRequest: (replyId: string) => request<{ reply_id: string; case_id: string; draft_id: string; draft_status: string; auto_sent: boolean; note: string }>(`/api/award/gmail/replies/${enc(replyId)}/prepare-request`, send("POST")),
   feedbackList: (signal?: AbortSignal) => request<{ items: FeedbackItem[]; total: number; setting: PersonalizationSetting; note: string }>("/api/award/feedback", { signal }),
@@ -472,6 +521,22 @@ export const award = {
   resultReport: (month?: string, signal?: AbortSignal) => request<ResultReport>(`/api/award/result-report${month ? `?month=${enc(month)}` : ""}`, { signal }),
   conditionalScope: (signal?: AbortSignal) => request<ConditionalScope>("/api/award/conditional-scope", { signal }),
   transferReview: (passId: string, signal?: AbortSignal) => request<TransferReview>(`/api/award/passes/${enc(passId)}/transfer-review`, { signal }),
+};
+
+// v15 canonical 핵심 기능 UI 연결 (증빙 자동 연결 · 예방 계획 · 가용시간 포트폴리오 · 답변 확인)
+export const core4 = {
+  passEvidence: (passId: string, signal?: AbortSignal) => request<PassEvidence>(`/api/passes/${enc(passId)}/evidence`, { signal }),
+  allEvidence: (signal?: AbortSignal) => request<{ items: EvidenceItem[]; count: number }>("/api/evidence-items", { signal }),
+  addEvidence: (body: { kind?: string; filename?: string; text?: string; identifiers?: Record<string, unknown> }) => request<EvidenceItem>("/api/evidence-items", send("POST", { source: "manual", ...body })),
+  confirmEvidence: (id: string, body?: { pass_id?: string; case_id?: string }) => request<EvidenceItem>(`/api/evidence-items/${enc(id)}/confirm`, send("POST", body ?? {})),
+  relinkEvidence: (id: string, passId: string) => request<EvidenceItem>(`/api/evidence-items/${enc(id)}/relink`, send("POST", { pass_id: passId })),
+  unlinkEvidence: (id: string) => request<EvidenceItem>(`/api/evidence-items/${enc(id)}/unlink`, send("POST", {})),
+  preventionPlan: (passId: string, signal?: AbortSignal) => request<PreventionPlan>(`/api/passes/${enc(passId)}/prevention-plan`, { signal }),
+  recomputePrevention: (passId: string, body?: { notify?: boolean }) => request<PreventionPlan>(`/api/passes/${enc(passId)}/prevention-plan/recompute`, send("POST", body ?? { notify: true })),
+  portfolioGet: (signal?: AbortSignal) => request<{ stored?: StoredPortfolio; items?: null } | PortfolioAnalysis>("/api/portfolio", { signal }),
+  portfolioAnalyze: (body: { as_of?: string; calendar_events?: Record<string, unknown>[]; availability?: AvailabilitySlot[]; save?: boolean }) => request<PortfolioAnalysis>("/api/portfolio", send("POST", body)),
+  replyGet: (messageId: string, signal?: AbortSignal) => request<CanonicalReply>(`/api/replies/${enc(messageId)}`, { signal }),
+  confirmReply: (messageId: string, body?: { confirm?: boolean; amount?: number; new_date?: string }) => request<CanonicalReply>(`/api/replies/${enc(messageId)}/confirm`, send("POST", body ?? { confirm: true })),
 };
 
 export const loginUrl = `${API_BASE}/api/auth/google/login`;
