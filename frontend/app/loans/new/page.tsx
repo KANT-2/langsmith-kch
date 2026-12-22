@@ -4,8 +4,11 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { ProductShell } from "@/components/product-shell";
 import { Lead } from "@/components/td/flow";
-import { errorMessage, v15 } from "@/lib/api";
-import { takeTalk } from "@/lib/talk";
+import { ChatImport } from "@/components/chat-import";
+import { REL } from "@/components/loan-relation";
+import { RelationHint } from "@/components/relation-hint";
+import { errorMessage, p0b, v15 } from "@/lib/api";
+import { readChat, takeTalk } from "@/lib/talk";
 import { AmountField, DateField } from "@/components/ui/fields";
 
 type Interest = "none_explicit" | "agreed" | "unknown";
@@ -16,6 +19,7 @@ const MAX_RATE = 20; // 이자제한법 최고이자율 (서버 InterestTerms도
 export default function NewLoan() {
   const router = useRouter();
   const [who, setWho] = useState("");
+  const [relation, setRelation] = useState(""); // 고르지 않으면 저장하지 않아요
   const [amount, setAmount] = useState("");
   const [due, setDue] = useState("");
   // 이자: 고르기 전에는 아무것도 가정하지 않아요. 안 받기·받기는 어디서 약속했는지 함께 받아요.
@@ -23,6 +27,7 @@ export default function NewLoan() {
   const [where, setWhere] = useState("");
   const [detail, setDetail] = useState("");
   const [rate, setRate] = useState("");
+  const [chat, setChat] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [heard, setHeard] = useState<string[] | null>(null);
@@ -37,11 +42,20 @@ export default function NewLoan() {
   const basis = [where, detail.trim()].filter(Boolean).join(" · ");
   const interestOk = interest === "unknown" || (interest === "none_explicit" && where) || (interest === "agreed" && where && rate.trim() && !rateError);
   const ok = who.trim() && won > 0 && due && interestOk;
+  // 다 붙여 넣은 뒤에 한 번 읽어요(치는 도중의 숫자를 금액으로 굳히지 않게).
+  // 카톡에서 찾은 값은 비어 있는 칸에만 넣어요. 이미 적은 값은 바꾸지 않아요.
+  function fromChat(t: string) {
+    const r = readChat(t, new Date().toLocaleDateString("sv-SE", { timeZone: "Asia/Seoul" }));
+    if (r.amount && !amount) setAmount(r.amount);
+    if (r.due && !due) setDue(r.due);
+  }
   async function save() {
     if (lock.current || !ok) return;
     lock.current = true; setBusy(true); setError("");
     try {
       const r = await v15.createLoan({ counterparty_ref: who.trim(), principal: won, due_on: due, interest_kind: interest!, ...(interest !== "unknown" ? { interest_basis: basis } : {}), ...(interest === "agreed" ? { annual_rate_pct: pct } : {}), funded: true });
+      // 약속은 이미 저장됐어요. 관계 저장이 안 되면 약속 화면에서 다시 고를 수 있어요.
+      if (relation) await p0b.setLoanRelation(r.loan.loan_id, relation).catch(() => {});
       router.push(`/loans/${encodeURIComponent(r.loan.loan_id)}`);
     } catch (e) { setError(errorMessage(e)); lock.current = false; setBusy(false); }
   }
@@ -50,9 +64,13 @@ export default function NewLoan() {
     <Lead title="둘이 정한 약속을 적어 주세요.">돈은 옮기지 않고, 적어 주신 약속만 챙겨요.</Lead>
     {heard && <div className="guard mt-8" role="status"><div><b>{heard.length ? `${heard.join(", ")} 칸을 채워 뒀어요.` : "말에서 찾은 값이 없어요."}</b> 맞는지 보고 빈칸을 채워 주세요. 아직 저장하지 않았어요.</div></div>}
     {error && <div className="td-err mt-12" role="alert">{error}</div>}
+    <ChatImport text={chat} onText={setChat} onDone={fromChat} />
     <section className="loan-part"><h2 className="lbl-s">상대와 금액</h2>
-    <div className="field mt-16"><label htmlFor="who">누구에게 빌려줬나요?</label><input id="who" className="inp" maxLength={40} placeholder="예: 친구 B" value={who} onChange={(e) => setWho(e.target.value)} />
-      <p className="help">실명·연락처 대신 알아볼 수 있는 별칭만 적어 주세요.</p></div>
+    <div className="field mt-16"><label htmlFor="who">누구에게 빌려줬나요?</label><input id="who" className="inp" maxLength={40} placeholder="예: 하린" value={who} onChange={(e) => setWho(e.target.value)} />
+      <p className="help">성은 빼고 부르는 이름이나 별칭만 적어 주세요. 연락처는 적지 않아요.</p></div>
+    <div className="field mt-12"><label id="rel-q">어떤 사이인가요? (선택)</label><div className="opts" role="group" aria-labelledby="rel-q">
+      {REL.filter((r) => r.value !== "unknown").map((r) => <button key={r.value} type="button" className="opt" aria-pressed={relation === r.value} onClick={() => setRelation(relation === r.value ? "" : r.value)}>{r.label}</button>)}</div>
+      {!relation && <RelationHint text={`${who}\n${chat}`} disabled={busy} onPick={setRelation} />}</div>
     <AmountField id="amt" className="mt-12" label="빌려준 금액" placeholder="예: 1,000,000" value={amount} onChange={setAmount} />
     </section>
     <section className="loan-part"><h2 className="lbl-s">상환 약속</h2>

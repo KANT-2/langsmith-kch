@@ -97,7 +97,7 @@ export type Loan = { loan_id: string; role: "lender" | "borrower"; counterparty_
 export type LoanCase = { case: { case_id: string; decision: "ACTION" | "HOLD" | "SILENT"; reasons: string[]; summary: string; checklist: string[]; created_at: string; artifact_ids?: string[] }; meta: { kind: string; invalidated: boolean; event_id?: string; recommendation?: string | null; extracted?: { intent: string; proposed_due_on?: string } } };
 export type LoanArtifact = { artifact_id: string; case_id: string; kind: string; title: string; body: string; status: string; version: number };
 export type LoanView = { loan: Loan; balance: number | null; repayment_snapshot: { version: number; hash: string };
-  preference: { reminder: "d3" | "d0" | "off" | null; tone: string | null; goal?: "deadline_matters" | "flexible" | null; version: number }; cases?: LoanCase[];
+  preference: { reminder: "d3" | "d0" | "off" | null; tone: string | null; goal?: "deadline_matters" | "flexible" | null; version: number }; cases?: LoanCase[]; relation_label?: string | null;
   repayment_progress?: { principal: number | null; confirmed_received_amount: number; confirmed_principal_paid: number; pending_amount: number; balance: number | null; progress_pct: number | null; next_check_on: string | null } };
 export type Profile = { display_name: string | null; profile_version: number };
 export const v15 = {
@@ -105,6 +105,8 @@ export const v15 = {
   notifications: (signal?: AbortSignal) => request<{ items: Notification[]; unread: number }>("/api/notifications", { signal }),
   read: (id: string) => request<{ read: boolean }>(`/api/notifications/${encodeURIComponent(id)}/read`, { method: "POST" }),
   loans: (signal?: AbortSignal) => request<LoanView[]>("/api/loans", { signal }),
+  readLoanCapture: (file: File, consentExternal: boolean) => { const form = new FormData(); form.append("file", file); if (consentExternal) form.append("consent_external", "true");
+    return request<{ text: string; saved: boolean }>("/api/loans/read-capture", { method: "POST", body: form }); },
   loan: (id: string, signal?: AbortSignal) => request<LoanView>(`/api/loans/${encodeURIComponent(id)}`, { signal }),
   createLoan: (body: { counterparty_ref: string; principal?: number; due_on?: string; interest_kind?: "none_explicit" | "agreed" | "unknown"; interest_basis?: string; annual_rate_pct?: number; funded?: boolean }) =>
     request<LoanView>("/api/loans", { method: "POST", body: JSON.stringify(body) }),
