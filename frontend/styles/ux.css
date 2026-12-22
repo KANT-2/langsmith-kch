@@ -340,3 +340,16 @@
 .td .notice-hint { font-size: 13px; line-height: 1.5; color: var(--ink-3); }
 .td .state h2 { font-size: 20px; font-weight: 700; }
 .td .btn.text.later { width: auto; margin-left: auto; color: var(--ink-3); font-size: 14px; font-weight: 600; }
+
+/* 320px: 날짜 칸과 고르기 칸이 화면 밖으로 밀리지 않게 두 줄로 나눈다 */
+.td .link { min-width: 44px; }
+.td .seg :is(button, a) { min-width: 0; }
+.td .inp[type="date"], .td .inp[type="month"] { padding-inline: 12px; }
+@media (max-width: 359px) {
+  .td .seg:has(> :nth-child(4)) { flex-wrap: wrap; }
+  .td .seg:has(> :nth-child(4)) > :is(button, a) { flex: 1 1 calc(50% - 4px); }
+  .td .inp[type="date"], .td .inp[type="month"] { padding-inline: 8px 6px; font-size: 14px; }
+  .td .inp[type="date"]::-webkit-calendar-picker-indicator { margin-inline-start: 0; }
+}
+.sheet-foot > :last-child { flex: 1; }
+.td .offline { position: sticky; top: 56px; z-index: 20; margin: 0; padding: 10px 20px; background: var(--amber-100); color: var(--ink); font-size: 14px; }

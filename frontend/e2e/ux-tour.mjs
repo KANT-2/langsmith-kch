@@ -37,9 +37,9 @@ async function seedNotice(call, body, source_trust, pass_id = "pass-a", extra = 
 }
 
 /** 브라우저 안에서: 가로 넘침, 이름 없는 컨트롤, 작은 터치 영역, 깨진 글자. */
-const audit = () => {
+const audit = (w) => {
   const vis = (el) => { const r = el.getBoundingClientRect(), s = getComputedStyle(el); return r.width > 1 && r.height > 1 && s.visibility !== "hidden" && s.display !== "none"; };
-  const w = innerWidth, bad = [];
+  const bad = []; // 모바일 에뮬레이션은 넘치면 innerWidth가 같이 늘어나서, 설정한 폭과 비교한다
   const clipped = (el) => { for (let p = el.parentElement; p && p !== document.body; p = p.parentElement) if (/auto|scroll|hidden|clip/.test(getComputedStyle(p).overflowX)) return true; return false; };
   for (const el of document.querySelectorAll("body *")) {
     if (!vis(el) || clipped(el)) continue;
@@ -55,7 +55,8 @@ const audit = () => {
     // 문장 안 링크와, label로 넓어진 체크박스는 터치 크기 기준에서 뺀다(WCAG 2.5.8 예외와 같은 이유).
     const inline = el.tagName === "A" && getComputedStyle(el).display === "inline";
     const labelled = el.tagName === "INPUT" && /checkbox|radio|file/.test(el.type);
-    if (!inline && !labelled && (r.height < 43.5 || r.width < 43.5)) small.push(`${(name || el.tagName).slice(0, 24)} ${Math.round(r.width)}x${Math.round(r.height)}`);
+    // .switch는 ::before로 누르는 영역을 44px까지 넓혀 두었다.
+    if (!inline && !labelled && !el.classList.contains("switch") && (r.height < 43.5 || r.width < 43.5)) small.push(`${(name || el.tagName).slice(0, 24)} ${Math.round(r.width)}x${Math.round(r.height)}`);
   }
   return { overflow: document.documentElement.scrollWidth > w + 1 || bad.length > 0, bad, unnamed, small: [...new Set(small)], broken: document.body.innerText.includes("\ufffd"),
     primaries: [...document.querySelectorAll(".btn.pri, .sj-btn--primary, .sj-btn:not([class*='sj-btn--'])")].filter(vis).length };
@@ -73,7 +74,7 @@ try {
         await c.page.goto(UI + path, { waitUntil: "networkidle" });
         if (opts.act) await opts.act(c.page);
         await c.page.waitForTimeout(250);
-        const a = await c.page.evaluate(audit);
+        const a = await c.page.evaluate(audit, width);
         await c.page.screenshot({ path: `${OUT}/${width}_${name}.png`, fullPage: opts.full ?? true });
         rows.push({ width, name, path, ...a, issues: c.issues.slice(before) });
       } catch (e) { rows.push({ width, name, path, failed: e.message.slice(0, 300), issues: c.issues.slice(before) }); }
@@ -89,13 +90,15 @@ try {
     await call("PATCH", "/api/profile", { display_name: "민지", expected_version: 0 });
     await shot(main, "home-calm", "/"); await shot(main, "notifications-empty", "/notifications"); await shot(main, "records-empty", "/records"); await shot(main, "refunds-empty", "/refunds");
     // 2. 등록
-    await shot(main, "register", "/register"); await shot(main, "register-pass", "/register/pass"); await shot(main, "register-upload", "/register/upload");
+    await shot(main, "register", "/register"); await shot(main, "register-pass", "/register/pass"); await shot(main, "register-upload", "/register/upload"); await shot(main, "register-before", "/register/pass?before=1");
     await shot(main, "loans-new", "/loans/new"); await shot(main, "pass", "/passes/pass-a"); await shot(main, "pass-edit", "/passes/pass-a/edit");
     // 3. 사건 ACTION · HOLD · SILENT
     const hold = await seedNotice(call, "A필라테스 곧 문 닫는다는 얘기가 있어요.", "community");
     const act = await seedNotice(call, CLOSURE, "official");
     const silent = await seedNotice(call, CLOSURE, "official");
     await shot(main, "home-action", "/"); await shot(main, "case-action", `/cases/${act.case_id}`); await shot(main, "case-hold", `/cases/${hold.case_id}`); await shot(main, "case-silent", `/cases/${silent.case_id}`);
+    await shot(main, "case-drafts", `/cases/${act.case_id}?view=drafts`);
+    await shot(main, "approve-sheet", `/cases/${act.case_id}?view=drafts`, { full: false, act: async (p) => { await p.getByRole("button", { name: "내용 확인했어요" }).first().click(); await p.getByRole("dialog").waitFor(); } });
     await shot(main, "refund-none", `/cases/${act.case_id}/refund`);
     const goal = await call("POST", "/api/goals", { case_id: act.case_id });
     await shot(main, "goal-approval", `/goals/${goal.goal_id}`);
@@ -106,6 +109,7 @@ try {
     await shot(main, "home-overdue", "/"); await shot(main, "refund-asking", `/cases/${act.case_id}/refund`);
     await call("POST", `/api/cases/${act.case_id}/refund-check`, { response: "partial", received_amount: 300000, client_request_id: "tour-partial-1" });
     await shot(main, "refund-partial", `/cases/${act.case_id}/refund`); await shot(main, "goal-waiting", `/goals/${goal.goal_id}`);
+    await shot(main, "refund-sheet", `/cases/${act.case_id}/refund`, { full: false, act: async (p) => { await p.getByRole("button", { name: "입금 기록하기" }).click(); await p.getByRole("dialog").waitFor(); } });
     // 4. 차용
     const loan = await call("POST", "/api/loans", { counterparty_ref: "친구 B", principal: 1000000, due_on: "2027-01-25", interest_kind: "none_explicit", interest_basis: "메신저 무이자 약속", funded: true });
     const id = loan.loan.loan_id;

@@ -66,8 +66,8 @@ const rows = [];
   const c = await noticeCase(api);
   const before = (await api("GET", "/api/outbox")).j.length;
   await page.goto(`${WEB}/cases/${c.caseId}`, { waitUntil: "networkidle" }); await page.waitForTimeout(1200);
-  await page.getByRole("button", { name: "요청서 검토하기" }).click(); await page.waitForTimeout(1000);
-  const approveBtn = page.getByRole("button", { name: "내용 확인 후 모의 발송하기" }).first();
+  await page.getByRole("button", { name: /^요청서 \d+건 검토하기/ }).click(); await page.waitForTimeout(1000);
+  const approveBtn = page.getByRole("button", { name: "내용 확인했어요" }).first();
   notes.push(`decision=${c.decision}`, `approve_enabled_before_edit=${await approveBtn.isEnabled().catch(() => null)}`);
   await page.getByRole("button", { name: "본문 수정" }).first().click();
   await page.getByLabel("요청서 본문 수정").fill(inputs["UI-08"].input.operations[1].args.body);
@@ -76,7 +76,7 @@ const rows = [];
   notes.push(`approve_enabled_after_edit=${enabled}`);
   const start = statuses.length;
   if (enabled) {  // browser_action approve_draft: 누를 수 있으면 실제로 누른다
-    await approveBtn.click(); await page.getByRole("button", { name: "승인하고 모의 발송함에 저장" }).click(); await page.waitForTimeout(1500);
+    await approveBtn.click(); await page.getByRole("button", { name: "승인하고 모의 저장" }).click(); await page.waitForTimeout(1500);
   }
   const post = statuses.slice(start).find((x) => /\/approve$/.test(x.u));
   const outboxAfter = (await api("GET", "/api/outbox")).j.length;
@@ -93,15 +93,15 @@ const rows = [];
   const notes = ["expire_session = 서버 세션 무효화(DELETE /api/session). TTL 경과를 기다리지 않은 대체이며 서버 응답(401)은 같다"];
   const c = await noticeCase(api);
   await page.goto(`${WEB}/cases/${c.caseId}`, { waitUntil: "networkidle" }); await page.waitForTimeout(1200);
-  await page.getByRole("button", { name: "요청서 검토하기" }).click(); await page.waitForTimeout(1000);
-  const approveBtn = page.getByRole("button", { name: "내용 확인 후 모의 발송하기" }).first();
+  await page.getByRole("button", { name: /^요청서 \d+건 검토하기/ }).click(); await page.waitForTimeout(1000);
+  const approveBtn = page.getByRole("button", { name: "내용 확인했어요" }).first();
   const can = await approveBtn.isEnabled().catch(() => false);
   notes.push(`decision=${c.decision}`, `approve_enabled=${can}`);
   await api("DELETE", "/api/session");
   const observed = {};
   if (can) {
     const start = calls.length;
-    await approveBtn.click(); await page.getByRole("button", { name: "승인하고 모의 발송함에 저장" }).click(); await page.waitForTimeout(3000);
+    await approveBtn.click(); await page.getByRole("button", { name: "승인하고 모의 저장" }).click(); await page.waitForTimeout(3000);
     const tries = calls.slice(start).filter((x) => x.m === "POST" && /\/approve$/.test(x.u)).length;
     const got401 = statuses.some((x) => /\/approve$/.test(x.u) && x.s === 401);
     notes.push(`approve_posts=${tries}`, `approve_401=${got401}`, `session_ended_screen=${await page.getByText("세션이 끝났어요").count()}`);
@@ -132,6 +132,7 @@ const rows = [];
   const target = fx.operations[1].args;  // browser_action save_preference: tone warm (화면은 옛 version)
   const label = { warm: "다정하게", plain: "담백하게", coordinating: "조율하듯" }[target.tone];
   const start = statuses.length;
+  await page.locator("details#tone > summary").click();
   await page.getByRole("group", { name: "이 약속 말투" }).getByRole("button", { name: label }).click(); await page.waitForTimeout(1200);
   const put = statuses.slice(start).find((x) => x.u.endsWith("/preference"));
   const after = (await api("GET", `/api/loans/${id}`)).j.preference;

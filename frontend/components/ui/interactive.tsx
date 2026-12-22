@@ -433,7 +433,7 @@ export function Sheet({
             {title}
           </h2>
           <div style={{ marginTop: 6 }}>{children}</div>
-          {footer && <div style={{ display: "flex", gap: 8, marginTop: 16 }}>{footer}</div>}
+          {footer && <div className="sheet-foot" style={{ display: "flex", gap: 8, marginTop: 16 }}>{footer}</div>}
         </div>
       </div>
     </>,

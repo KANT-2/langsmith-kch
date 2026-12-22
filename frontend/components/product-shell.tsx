@@ -2,7 +2,7 @@
 // v1.5 앱 틀: 위 앱바(왼쪽 제목 또는 뒤로) + 메뉴 4개(휴대폰은 아래, 넓은 화면은 왼쪽). UX 개편 12/22.
 // 세션 만료 안내와 "내 데이터 초기화"는 v1.2 그대로 유지해요.
 import Link from "next/link";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode, useSyncExternalStore } from "react";
 import { Button, Callout, Sheet } from "@/components/ui";
 import { BackLink, useTrail } from "@/components/td/back-link";
 import { TdIcon } from "@/components/td/icon";
@@ -19,6 +19,9 @@ const TABS = [
 ] as const;
 /** 메뉴에 없는 화면도 어느 메뉴에 속하는지 표시해요. */
 const tabOf = (p: string) => /^\/(passes|loans|register|refunds)/.test(p) ? "/passes" : /^\/(agent|goals)/.test(p) ? "/agent" : /^\/(records|notices)/.test(p) ? "/records" : p === "/" ? "/" : "";
+
+/** 인터넷이 끊기면 바로 알려요. 적던 내용은 화면에 그대로 있어요. */
+const watchNet = (f: () => void) => { window.addEventListener("online", f); window.addEventListener("offline", f); return () => { window.removeEventListener("online", f); window.removeEventListener("offline", f); }; };
 
 type Props = {
   current: string;
@@ -41,6 +44,7 @@ export function ProductShell({ current, children, title, back, cta, action }: Pr
   const [error, setError] = useState("");
   const [unread, setUnread] = useState(0);
   const lock = useRef(false);
+  const online = useSyncExternalStore(watchNet, () => navigator.onLine, () => true);
   useEffect(() => {
     const end = () => { setReset(false); setExpired(true); };
     window.addEventListener("session-expired", end);
@@ -71,12 +75,13 @@ export function ProductShell({ current, children, title, back, cta, action }: Pr
         <h1>{title}</h1>
         {action ?? <span style={{ width: 44 }} />}
       </header> : <header className="appbar left">
-        {current === "/" && !title ? <span className="wordmark" style={{ display: "flex", alignItems: "center", gap: 6, height: 30, marginLeft: 10, fontSize: 26, fontWeight: 800, color: "var(--forest-700)", letterSpacing: "-0.06em" }}>{BRAND}<i style={{ width: 8, height: 8, borderRadius: 9, background: "var(--coral)" }} /></span> : <h1>{title}</h1>}
+        {current === "/" && !title ? <h1 className="wordmark" style={{ display: "flex", alignItems: "center", gap: 6, height: 30, marginLeft: 10, fontSize: 26, fontWeight: 800, color: "var(--forest-700)", letterSpacing: "-0.06em" }}>{BRAND}<i style={{ width: 8, height: 8, borderRadius: 9, background: "var(--coral)" }} /></h1> : <h1>{title}</h1>}
         <span style={{ flex: 1 }} />
         {action}
         <Link className="ib" href="/notifications" aria-label={`알림함${unread ? `, 새 알림 ${unread}개` : ""}`}><TdIcon name="bell" />{unread > 0 && <span className="badge" />}</Link>
         <Link className="ib" href="/settings" aria-label="설정"><TdIcon name="gear" /></Link>
       </header>}
+      {!online && <p className="offline" role="status">인터넷 연결이 끊겼어요. 적은 내용은 그대로 있어요.</p>}
       <main id="main-content" tabIndex={-1} className={`body ${tab ? "has-tab" : ""} ${cta ? "has-cta" : ""}`}>
         {expired ? <section role="alert" className="state">
           <Face k="E14" />

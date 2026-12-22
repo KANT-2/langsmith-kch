@@ -27,6 +27,7 @@ import argparse
 import hashlib
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -171,6 +172,7 @@ class Harness:
         target = fx["operations"][1]["args"]  # browser_action save_preference: tone warm (옛 version)
         label = {"warm": "다정하게", "plain": "담백하게", "coordinating": "조율하듯"}[target["tone"]]
         with page.expect_response(lambda r: r.url.endswith("/preference") and r.request.method == "PUT") as info:
+            page.locator("details#tone > summary").click()  # 말투는 '알림과 말투' 접힘 안에 있다
             page.get_by_role("group", name="이 약속 말투").get_by_role("button", name=label).click()
         put_status = info.value.status
         page.wait_for_timeout(1200)
@@ -210,9 +212,9 @@ class Harness:
         db_before = self.db_counts(c["sid"])
         page.goto(f"{self.web}/cases/{case_id}", wait_until="networkidle")
         page.wait_for_timeout(1200)
-        page.get_by_role("button", name="요청서 검토하기").click()
+        page.get_by_role("button", name=re.compile(r"^요청서 \d+건 검토하기")).click()
         page.wait_for_timeout(1000)
-        approve_btn = page.get_by_role("button", name="내용 확인 후 모의 발송하기").first
+        approve_btn = page.get_by_role("button", name="내용 확인했어요").first
         notes.append(f"approve_enabled_before_edit={approve_btn.is_enabled()}")
         page.get_by_role("button", name="본문 수정").first.click()
         page.get_by_label("요청서 본문 수정").fill(fx["operations"][1]["args"]["body"])
@@ -228,7 +230,7 @@ class Harness:
             approve_btn.click()
             page.wait_for_timeout(500)
             with page.expect_response(lambda r: r.url.endswith("/approve") and r.request.method == "POST") as info2:
-                page.get_by_role("button", name="승인하고 모의 발송함에 저장").click()
+                page.get_by_role("button", name="승인하고 모의 저장").click()
             approve_status = info2.value.status
             notes.append(f"approve_response={approve_status} body_error={(info2.value.json() or {}).get('error')}")
         page.wait_for_timeout(1200)
@@ -346,9 +348,9 @@ class Harness:
         case_id = n["j"]["case_id"]
         page.goto(f"{self.web}/cases/{case_id}", wait_until="networkidle")
         page.wait_for_timeout(800)
-        page.get_by_role("button", name="요청서 검토하기").click()
+        page.get_by_role("button", name=re.compile(r"^요청서 \d+건 검토하기")).click()
         page.wait_for_timeout(800)
-        approve_btn = page.get_by_role("button", name="내용 확인 후 모의 발송하기").first
+        approve_btn = page.get_by_role("button", name="내용 확인했어요").first
         enabled = approve_btn.is_enabled()
         notes.append(f"approve_enabled_before_expiry={enabled}")
         # 마지막 요청 뒤 아무 요청도 보내지 않고 TTL보다 길게 기다린다 (진짜 시간 만료)
@@ -361,7 +363,7 @@ class Harness:
             approve_btn.click()
             page.wait_for_timeout(400)
             with page.expect_response(lambda r: r.url.endswith("/approve") and r.request.method == "POST") as info:
-                page.get_by_role("button", name="승인하고 모의 발송함에 저장").click()
+                page.get_by_role("button", name="승인하고 모의 저장").click()
             status = info.value.status
             page.wait_for_timeout(2500)
             posts = [x for x in c["calls"][start:] if x["m"] == "POST" and x["u"].endswith("/approve")]
