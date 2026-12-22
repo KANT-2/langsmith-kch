@@ -37,6 +37,38 @@ from .deps import Store
 router = APIRouter(prefix="/api", tags=["passes"])
 
 
+def ocr_guard_billable_pages(parsed) -> int:
+    """유료 OCR이 실제로 읽은 쪽 수 (B: 다중 페이지 OCR 한도)."""
+    from app.v15 import evidence_links
+
+    return evidence_links.billable_ocr_pages(parsed)
+
+
+def ocr_guard_charge_extra_pages(store, **kwargs) -> None:
+    from app.v15 import evidence_links
+
+    evidence_links.charge_extra_ocr_pages(store, **kwargs)
+
+
+def _register_evidence_quietly(store, intake: dict) -> None:
+    """B: 업로드된 문서를 같은 증빙 구조로 자동 등록·후보 연결한다 (실패해도 업로드는 유지)."""
+    from app.v15 import evidence_links
+
+    try:
+        evidence_links.register_from_intake(store, intake, source="upload")
+    except Exception:  # noqa: BLE001 — 증빙 연결 실패가 업로드 응답을 막지 않는다
+        pass
+
+
+def _reevaluate_evidence_quietly(store) -> None:
+    from app.v15 import evidence_links
+
+    try:
+        evidence_links.reevaluate_unlinked(store)
+    except Exception:  # noqa: BLE001
+        pass
+
+
 def _fail(e: reg.RegistrationError) -> JSONResponse:
     return JSONResponse({"error": e.code, "detail": e.detail, **e.extra}, status_code=e.status)
 
@@ -75,6 +107,7 @@ def create_pass(body: PassCreate, store: Store):
         return _fail(e)
     contract_diff.save_snapshot(store, p)
     _emit_registered(store, p)
+    _reevaluate_evidence_quietly(store)
     return p
 
 
@@ -143,6 +176,23 @@ async def upload_intake(
             blur_threshold=float(getattr(settings, "ocr_blur_threshold", 80.0)),
         )
     parsed = parser.parse(parse_bytes, content_type, filename)
+    # 다중 페이지 유료 OCR: 실제로 읽은 쪽 수만큼 한도를 더 차감한다 (쪽 수 초과는 429, 저장 안 함)
+    if charged:
+        billable = ocr_guard_billable_pages(parsed)
+        try:
+            ocr_guard_charge_extra_pages(
+                store,
+                billable_pages=billable,
+                already_charged=1,
+                as_of=now(),
+                limits=ocr_limits,
+            )
+        except ocr_guard.OcrBudgetExceeded as e:
+            return JSONResponse(
+                {"error": e.code, "kind": e.kind, "detail": e.detail},
+                status_code=e.status,
+                headers={"Retry-After": str(e.retry_after)},
+            )
     parsed_pages = getattr(parsed, "pages", None) or []
     parsed_status = getattr(parsed, "ocr_status", None) or (
         ocr.OCR_STUB_TEXT if (parsed.text or "").strip() else ocr.OCR_PENDING
@@ -214,6 +264,7 @@ async def upload_intake(
         "created_at": now().isoformat(),
     }
     reg.save_intake(store, ocr_guard.intake_record_to_disk_safe(intake))
+    _register_evidence_quietly(store, intake)
     return intake
 
 
@@ -250,6 +301,7 @@ def confirm_intake(
             reg.save_intake(store, intake)
         ocr_guard.save_pass_clauses(store, pass_, intake)
         contract_diff.save_snapshot(store, pass_)
+        _reevaluate_evidence_quietly(store)
         warnings = list(intake.get("warnings") or [])
         _emit_registered(
             store,

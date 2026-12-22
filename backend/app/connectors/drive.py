@@ -97,4 +97,11 @@ def import_file(
         "pass_id": pass_id,
     }
     reg.save_intake(store, ocr_guard.intake_record_to_disk_safe(intake))
+    # B: Drive에서 가져온 자료도 같은 증빙 구조로 등록·후보 연결한다
+    try:
+        from app.v15 import evidence_links
+
+        evidence_links.register_from_intake(store, intake, source="drive")
+    except Exception:  # noqa: BLE001 — 증빙 등록 실패가 가져오기를 막지 않는다
+        pass
     return intake
