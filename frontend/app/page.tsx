@@ -67,7 +67,7 @@ export default function Home() {
   if (!data) return <ProductShell current="/"><p className="sub mt-8" role="status">약속을 살펴보고 있어요.</p></ProductShell>;
 
   const empty = !data.passes.length && !data.loans.length;
-  if (empty && !looking) return <ProductShell current="/"><FirstVisit name={data.name} onLook={() => setLooking(true)} /></ProductShell>;
+  if (empty && !looking && !data.partial) return <ProductShell current="/"><FirstVisit name={data.name} onLook={() => setLooking(true)} /></ProductShell>;
 
   const latest = data.all.filter(c => !data.all.some(o => o.supersedes_case_id === c.case_id));
   const silent = latest.filter(c => c.decision === "SILENT").length;
@@ -95,9 +95,9 @@ export default function Home() {
 
       </section>}
     </> : <>
-      <h2 className="h-xl">{empty ? "아직 챙길 약속이 없어요." : "오늘은 마음 놓으세요."}</h2>
-      <p className="p dim">{empty ? "이용권이나 빌려준 돈을 하나만 알려 주세요. 기한과 소식은 제가 지켜볼게요." : "떼돈이 챙기고 있어요. 새 소식이 오면 먼저 살펴볼게요."}</p>
-      <div style={{ width: 148, margin: "28px auto 8px" }}><Face k={empty ? "E10" : "E11"} /></div>
+      <h2 className="h-xl">{data.partial ? "일부 약속을 확인하지 못했어요." : empty ? "아직 챙길 약속이 없어요." : "오늘은 마음 놓으세요."}</h2>
+      <p className="p dim">{data.partial ? "빠진 일정이 있을 수 있어요. 다시 불러와 주세요." : empty ? "이용권이나 빌려준 돈을 하나만 알려 주세요. 기한과 소식은 제가 지켜볼게요." : "떼돈이 챙기고 있어요. 새 소식이 오면 먼저 살펴볼게요."}</p>
+      <div style={{ width: 148, margin: "28px auto 8px" }}><Face k={data.partial ? "E14" : empty ? "E10" : "E11"} /></div>
     </>}
 
     {promises > 0 && <Band title="챙기는 중" more="전체 보기" href="/passes">

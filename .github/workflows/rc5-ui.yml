@@ -10,6 +10,9 @@ jobs:
     env:
       CORS_ORIGINS: '["http://127.0.0.1:13106","http://127.0.0.1:13107"]'
       NEXT_PUBLIC_API_URL: http://127.0.0.1:18106
+      # 5 widths × 3 independent sessions plus approval/keyboard/RC4 fixtures.
+      # Only the disposable loopback test server receives this override.
+      SESSION_CREATE_LIMIT: "80"
       CLOCK_FILE: /tmp/rc5-clock
       AXE: /tmp/browser/node_modules/axe-core/axe.min.js
       NODE_PATH: /tmp/browser/node_modules
@@ -36,6 +39,7 @@ jobs:
       - run: |
           cd backend
           uv sync --frozen
+          uv run --no-sync pytest -q tests/test_voice_{adapters_v2,local_provider,streaming,api,personalization,quality,hardening,local_metrics}.py
           uv run --no-sync python ../frontend/e2e/approval_clock_server.py 18106 &
           cd ../frontend
           npm run start -- --hostname 127.0.0.1 --port 13106 &

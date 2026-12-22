@@ -101,6 +101,9 @@ html { scroll-padding-block: 80px 160px; }
 .td .answer strong { color: var(--brand); }
 .td .composer { max-height: 60dvh; overflow-y: auto; border-top: 1px solid var(--line); }
 .td .demo-tools { width: 100%; text-align: left; }
+.td.td-app :is(a,button,summary,input,select,textarea,[tabindex]):focus-visible {
+  outline: 3px solid var(--focus) !important; outline-offset: -3px;
+}
 .td .demo-tools summary { cursor: pointer; padding-block: 12px; color: var(--ink-3); font-size: 14px; }
 @media (max-width: 359px) {
   :root, .td .td-col { --g: 16px; }
