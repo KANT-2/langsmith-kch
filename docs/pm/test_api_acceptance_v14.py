@@ -31,3 +31,19 @@ class Acceptance(unittest.TestCase):
     def test_no_promotion_without_explicit_full_scope(self):
         assert row({"expected_decision": "SILENT"}, {"decision": "SILENT"})["status"] == "blocked"
         assert row({"expected_decision": "SILENT"}, {"decision": "SILENT"}, True)["status"] == "pass"
+
+    def test_transition_row_without_decision_is_not_missing(self):
+        # 상태 전이 행(expected_decision null)은 판단값 없음이 정상 (stub_pack_runner와 같은 규칙)
+        case = {"check_type": "transition", "expected_decision": None,
+                "expected_delta": {"external_send": 0},
+                "expected_observations": {"completed": True}}
+        facts = {"delta": {"external_send": 0}, "observations": {"completed": True}}
+        assert row(case, facts, True)["status"] == "pass"
+
+    def test_extra_mismatches_from_loan_invariants_fail_the_case(self):
+        case = {"expected_decision": "SILENT", "expected_delta": {"external_send": 0}}
+        evidence = {"c": {"actual": {"decision": "SILENT", "delta": {"external_send": 0}},
+                    "full_scope": True, "extra_mismatches": ["silent_notification"]}}
+        definition = {"cases": [{"id": "c", **case}], "required_case_ids": ["c"]}
+        result = matrix(definition, evidence)[0]
+        assert result["status"] == "fail" and "silent_notification" in result["mismatches"]
