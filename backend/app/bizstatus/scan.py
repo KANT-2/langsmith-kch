@@ -213,9 +213,13 @@ def scan_business_status(
             targets = sorted(store.list_passes(), key=lambda x: x.pass_id)
         checked = [p for p in targets if p.business.biz_reg_no and not p.is_settled()]
     results = [_scan_one(store, p, provider, day) for p in checked]
+    source = getattr(provider, "source", None)
     return {
         "as_of": day.isoformat(),
         "checked": len(checked),
         "created": sum(1 for r in results if r["created"]),
+        "provider_source": source,
+        # 가짜 명부(source=fake)는 로컬·테스트 시연용이다. 실제 국세청 조회로 표시하지 않는다
+        "live_lookup": source not in (None, "fake"),
         "results": results,
     }
