@@ -15,9 +15,9 @@ services:
     autoDeploy: false
     healthCheckPath: /health
     envVars:
-      # 데모 이용권: #35 가상 사용자 A·B·C·D (Dockerfile이 data/fixtures를 이미지에 넣는다)
+      # 데모 이용권: 가게가 서로 다른 8장 (data/demo). 테스트·평가용 A·B·C·D는 data/fixtures에 그대로 둔다
       - key: FIXTURES_DIR
-        value: /app/data/fixtures
+        value: /app/data/demo
       # https 배포. 프론트가 Vercel rewrites로 같은 사이트에서 /api를 부르면 lax 유지
       - key: PRODUCTION_MODE
         value: "true"

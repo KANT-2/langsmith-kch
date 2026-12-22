@@ -22,7 +22,7 @@ services:
     env_file: ["${ENV_FILE:-/opt/ttedon/.env}"]
     environment:
       DATABASE_URL: postgresql://kch:${DB_PASSWORD:?}@db:5432/kch
-      FIXTURES_DIR: /app/data/fixtures
+      FIXTURES_DIR: /app/data/demo
     depends_on:
       db: { condition: service_healthy }
 
