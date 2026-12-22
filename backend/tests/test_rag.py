@@ -20,7 +20,13 @@ from app.rag.index import (
     tokenize,
 )
 from app.rag.ingest import CorpusError, chunk_corpus, load_corpus
-from app.rag.search import ROW_FIELDS, DenseUnavailable, HybridSearcher, rrf
+from app.rag.search import (
+    HYBRID_BM25_WEIGHT,
+    ROW_FIELDS,
+    DenseUnavailable,
+    HybridSearcher,
+    rrf,
+)
 from app.rag.tools import build_searcher, build_tools, to_citation, to_grounding_rows
 from app.schemas.common import Citation
 
@@ -275,7 +281,7 @@ def test_dense_and_hybrid_modes_with_injected_embedder(hybrid):
     h = hybrid.search("휴업 기간 연장", k=3, mode="hybrid", as_of=AFTER)
     assert h.mode_used == "hybrid" and h.notes == []
     assert _ids(h)[0] == "syn_pilates_terms:10"
-    assert h.rows[0]["score"] <= 2 / 61 + 1e-6  # RRF 점수 범위
+    assert h.rows[0]["score"] <= (HYBRID_BM25_WEIGHT + 1) / 61 + 1e-6  # RRF 점수 범위
     # Dense에도 필터가 먼저 적용된다
     f = hybrid.search("폐업 환급", k=10, mode="dense", as_of=AFTER)
     assert "syn_old_guide:1" not in _ids(f) and "syn_fitness_criteria:1" not in _ids(f)
