@@ -11,6 +11,9 @@ type Options = {
   onReady: (value: Case) => void;
   onError: (message: string) => void;
   onFallback: () => void;
+  /** 오래 걸릴 때 한 번만 불러요. 실패가 아니라 아직 확인하는 중이에요. */
+  onSlow?: () => void;
+  slowAfter?: number;
   delay?: number;
   maxPolls?: number;
 };
@@ -22,8 +25,9 @@ export function monitorCase(options: Options): () => void {
   let stopped = false;
   let polling = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
+  const slow = setTimeout(() => { if (!stopped) options.onSlow?.(); }, options.slowAfter ?? 90_000);
   let source: Stream | undefined;
-  const stop = () => { stopped = true; abort.abort(); clearTimeout(timer); source?.close(); };
+  const stop = () => { stopped = true; abort.abort(); clearTimeout(timer); clearTimeout(slow); source?.close(); };
   const fail = (message: string) => { if (!stopped) { stop(); options.onError(message); } };
   const ready = (value: Case) => { if (!stopped) { stop(); options.onReady(value); } };
   const fallback = () => {
@@ -38,7 +42,7 @@ export function monitorCase(options: Options): () => void {
         const result = await options.read(abort.signal);
         if (stopped) return;
         if (result) return ready(result);
-        if (++attempts >= (options.maxPolls ?? 60)) return fail("확인이 오래 걸리고 있어요. 다시 불러와 주세요.");
+        if (++attempts >= (options.maxPolls ?? 150)) return fail("확인이 오래 걸리고 있어요. 다시 불러와 주세요.");
         timer = setTimeout(poll, options.delay ?? 2000);
       } catch { fail("사건을 불러오지 못했어요. 다시 시도해 주세요."); }
     };

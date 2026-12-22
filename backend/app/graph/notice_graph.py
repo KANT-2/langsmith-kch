@@ -65,6 +65,7 @@ from .classify import (
     ClassifiedBy,
     Classifier,
     SuspensionImpact,
+    closure_hint,
     expiry_kept,
     expiry_shortened,
     explicit_dates,
@@ -269,12 +270,19 @@ def _seen(store, pass_id: str, h: str) -> bool:
 
     그 사건의 요청서가 모두 무효이고 이어받은 사건도 없으면(목표 변경 등) 중복으로 보지 않는다.
     같은 공지를 다시 받아 지금 목표·기록으로 새 요청서를 준비할 수 있게 한다.
+    실행 실패로 끝난 사건(HOLD execution_failed, 처리 오류)도 중복이 아니다. 화면이 '다시 시도'를
+    안내하므로 처음부터 다시 판단한다. 처리 중인 사건은 그대로 중복이다.
     """
     case_id = store.seen_case(pass_id, h)
     if case_id is None:
         return False
     case = store.get_case(case_id)
-    if case is None or not case.draft_ids or store.successor_case(case_id) is not None:
+    if case is None:
+        run = store.run_status(case_id)
+        return run is None or run[0] != "error"
+    if case.decision is Decision.HOLD and ReasonCode.EXECUTION_FAILED in case.reasons:
+        return False
+    if not case.draft_ids or store.successor_case(case_id) is not None:
         return True
     return any(d.status is not DraftStatus.INVALIDATED for d in store.drafts_of(case))
 
@@ -677,6 +685,20 @@ async def triage(st: State, config: RunnableConfig) -> State:
             "공지 종류를 확실히 알 수 없지만 예약·이용권이 달라진다는 말이 있어요",
             checklist=[
                 "센터에 운영·예약이 어떻게 되는지 물어봐 주세요",
+                "답을 받으면 그 내용을 새 공지로 넣어 주세요. 다시 판단할게요",
+            ],
+            **_common(st),
+        )
+    if t == NoticeType.OTHER and closure_hint(_notice_body(d, st)):
+        # '까지만 문을 엽니다'·'센터를 정리하게 되었습니다': 종료인지 확정하지 않고 묻는다
+        return _finish(
+            d,
+            st,
+            Decision.HOLD,
+            [ReasonCode.CLASSIFICATION_UNCERTAIN, *correction],
+            "센터가 문을 닫는다는 뜻일 수 있어 확인이 필요해요",
+            checklist=[
+                "센터에 계속 운영하는지, 남은 수업은 어떻게 되는지 물어봐 주세요",
                 "답을 받으면 그 내용을 새 공지로 넣어 주세요. 다시 판단할게요",
             ],
             **_common(st),

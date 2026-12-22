@@ -79,7 +79,7 @@ GET  /api/outbox · /api/records?case_id= · /api/passes
 - `case.done`의 `detail` = 판정(`ACTION`/`SILENT`/`HOLD`). 받으면 `GET /api/cases/{id}`로 사건을 불러옵니다
 - `case.error`: 실패. `detail`에 안내 문구. 다시 시도 버튼
 - 늦게 연결해도 지나간 단계부터 다시 보냅니다. **끊기면** `GET /api/cases/{id}`를 2초마다 → 200이면 멈춤 (202 처리 중, 500 실패)
-- 120초 안에 끝나지 않으면 `case.error`(같은 `ProgressEvent` 모양, `detail` = 시간 초과)를 보내고 닫습니다
+- 300초 안에 끝나지 않으면 `case.error`(같은 `ProgressEvent` 모양, `detail` = 시간 초과)를 보내고 닫습니다
 
 ## 승인 · 거절 · 본문 수정
 
@@ -272,7 +272,7 @@ EventEnvelope를 `docs(kind="events")`에 영속 저장 ③ EventKind → Case/N
 
 | `POST /api/voice/transcribe` (multipart `file`) | 200 `VoiceTranscription` `{transcript, duration_s, provider, filename, content_type, size_bytes, format, language, warning}` | 400 `empty_file`, 413 `file_too_large`, 415 `unsupported_file_type`·`audio_format_mismatch`, 401(세션 없음), 429 `voice_budget_exceeded`, 502 `stt_failed`, 503 `voice_not_configured` |
 | `POST /api/voice/briefing` `{scope:"today"\|"week", focus:"full"\|"notifications", voice?, include_audio?, response_format:"json"\|"audio", script?}` | 200 `VoiceBriefingResponse` `{scope, focus, script, provider, audio_content_type, audio_base64, audio_size_bytes, item_count, generated_at, warning}` 또는 `response_format:"audio"`면 원시 오디오(`audio/wav` 또는 `audio/mpeg`, 헤더 `X-Voice-Provider`) | 422 `audio_disabled`·입력 검증, 429 `voice_budget_exceeded`, 502 `tts_failed`, 503 `voice_not_configured` |
-| `POST /api/agent/chat` `{message, channel:"text"\|"voice", pass_id?}` | 200 `AgentChatResponse` `{reply, intent, channel, tool_calls, data, pending_confirmation, blocked, budget}` | 404(모르는 `pass_id`), 422 `invalid_message`, 429 `request_budget_exceeded`·`token_budget_exceeded`(+`budget`) |
+| `POST /api/agent/chat` `{message, channel:"text"\|"voice", pass_id?}` | 200 `AgentChatResponse` (`intent:"unknown"`은 답할 수 없는 질문, 도구 호출 없음. `"money"`는 금액 질문, `data.amounts`에 이용권별 두 금액) `{reply, intent, channel, tool_calls, data, pending_confirmation, blocked, budget}` | 404(모르는 `pass_id`), 422 `invalid_message`, 429 `request_budget_exceeded`·`token_budget_exceeded`(+`budget`) |
 
 - 오디오 업로드는 wav·mp3·m4a·webm·ogg만(기본 10MB `VOICE_MAX_UPLOAD_BYTES`). 확장자·MIME·**매직 바이트**를 모두 검증하고 원본 파일은 저장하지 않는다. `duration_s`는 WAV 헤더에서, 나머지는 어림값
 - provider: `VOICE_PROVIDER` 정책(`auto` 기본) — 로컬 오픈소스(faster-whisper + MeloTTS 패키지가 둘 다 설치됨) → `OPENAI_API_KEY`가 있으면 `OpenAIVoiceProvider`(STT `/v1/audio/transcriptions`·TTS `/v1/audio/speech`, `VOICE_*` 설정) → 없으면 `StubVoiceProvider`(로컬·테스트 한정). `VOICE_PROVIDER=local`은 로컬만(패키지가 없으면 503 `voice_local_unavailable`), `openai`·`stub`는 명시 선택이다. 학교 키처럼 OpenAI 음성 모델이 404인 키여도 로컬 패키지가 있으면 무료 로컬을 먼저 쓴다. **실패를 성공처럼 보이지 않는다**: OpenAI 호출 실패·빈 응답은 502 `stt_failed` / `tts_failed`(가짜 전사·무음으로 대체하지 않음). 운영(`PRODUCTION_MODE` 또는 `SESSION_COOKIE_SECURE`)에서 키가 없으면 503 `voice_not_configured`. 로컬·테스트 stub 응답은 `provider:"stub"`으로 구분하고 화면이 시험 모드로 안내한다. 인터페이스는 `app/voice/provider.py`의 `STTProvider`/`TTSProvider`. 화면 폴백(프런트): 서버 TTS 실패 → 브라우저 Web Speech(`speechSynthesis`), 서버 STT 502(2회 재시도 뒤)·503 → 브라우저 `SpeechRecognition` → 없으면 글(`docs/voice/VOICE_6_SETUP.md`)

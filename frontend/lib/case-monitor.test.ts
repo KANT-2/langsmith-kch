@@ -42,3 +42,16 @@ test("polling has a limit and reports a retryable error", async () => {
   const run = setup(async () => null, 2); run.stream.onerror?.(); await tick(); await tick();
   assert.equal(run.results.length, 0); assert.equal(run.errors.length, 1); run.stop();
 });
+test("a slow run is announced once and still finishes", async () => {
+  const stream = new FakeStream(); const results: Case[] = []; const errors: string[] = []; let slow = 0, ready = false;
+  const stop = monitorCase({ caseId: "one", streamUrl: "unused", read: async () => ready ? complete : null, createStream: () => stream, onStep: () => {}, onReady: (c) => results.push(c), onError: (m) => errors.push(m), onFallback: () => {}, onSlow: () => slow++, slowAfter: 1 });
+  await tick(); await tick();
+  assert.equal(slow, 1); assert.equal(errors.length, 0);
+  ready = true; stream.send("case.done"); await tick();
+  assert.equal(results.length, 1); stop();
+});
+test("a finished run is never announced as slow", async () => {
+  let slow = 0;
+  const stop = monitorCase({ caseId: "one", streamUrl: "unused", read: async () => complete, createStream: () => new FakeStream(), onStep: () => {}, onReady: () => {}, onError: () => {}, onFallback: () => {}, onSlow: () => slow++, slowAfter: 3 });
+  await tick(); await tick(); assert.equal(slow, 0); stop();
+});
