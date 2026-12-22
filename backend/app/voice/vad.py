@@ -120,6 +120,46 @@ def silero_enabled() -> bool:
     return (os.environ.get("VOICE_VAD_BACKEND") or "auto").strip().lower() != "energy"
 
 
+VAD_GATE_CHOICES = ("auto", "true", "false")
+
+
+def gate_mode(value: str | None = None) -> str:
+    """VOICE_VAD_GATE: auto(기본) · true · false. 모르는 값은 auto."""
+    raw = (
+        (value if value is not None else os.environ.get("VOICE_VAD_GATE") or "auto").strip().lower()
+    )
+    if raw in ("true", "1", "on", "yes"):
+        return "true"
+    if raw in ("false", "0", "off", "no"):
+        return "false"
+    return "auto"
+
+
+def gate(
+    data: bytes,
+    *,
+    mode: str | None = None,
+    config: VadConfig | None = None,
+    threshold: float = 0.5,
+) -> VadResult | None:
+    """/api/voice/transcribe의 stt 앞 VAD 게이트 판정.
+
+    - ``false``: 게이트 안 함(None)
+    - ``auto``(기본): Silero가 **실제로 판정했을 때만**(backend == silero_vad) 게이트.
+      silero-vad 미설치·실패·WAV(PCM16) 아님 → None(그대로 통과, 기존 whisper vad_filter에 맡김)
+    - ``true``: analyze_auto 판정을 그대로 게이트(Silero 없으면 음량 RMS, WAV 아님 → 통과)
+    """
+    choice = gate_mode(mode)
+    if choice == "false":
+        return None
+    result = analyze_auto(data, config, threshold=threshold)
+    if not result.supported:
+        return None
+    if choice == "auto" and result.backend != "silero_vad":
+        return None
+    return result
+
+
 def analyze_auto(
     data: bytes, config: VadConfig | None = None, *, threshold: float = 0.5
 ) -> VadResult:

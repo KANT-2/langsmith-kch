@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { BARGE_IN_FACTOR, CONVERSATION_LIMITS, DEFAULT_VAD, MAX_CONSECUTIVE_ERRORS, VOICE_FACE, conversationError, conversationLimit, expressionFace, rmsOf, sttFailureAction, vadInit, vadStep, type VadState, type VadEvent } from "./voice-agent.ts";
+import { BARGE_IN_FACTOR, CONVERSATION_LIMITS, DEFAULT_VAD, MAX_CONSECUTIVE_ERRORS, VOICE_FACE, briefFace, conversationError, conversationLimit, expressionFace, restoreListeningAfterPlayback, rmsOf, sttFailureAction, turnFace, vadInit, vadStep, type VadState, type VadEvent } from "./voice-agent.ts";
 
 function feed(levels: [number, number][], playing = false): VadEvent[] {
   let s: VadState = vadInit(0); const out: VadEvent[] = [];
@@ -66,6 +66,28 @@ test("character faces follow agent state, not decoration", () => {
   assert.equal(expressionFace("caution"), VOICE_FACE.caution);
   assert.equal(expressionFace(undefined), VOICE_FACE.speaking);
   assert.notEqual(VOICE_FACE.thinking, VOICE_FACE.speaking);
+});
+
+test("turn and briefing faces follow loading / speaking / pending / error", () => {
+  assert.equal(turnFace({}), "E07");
+  assert.equal(turnFace({ pending: true }), "E09");
+  assert.equal(turnFace({ speech: "loading" }), VOICE_FACE.thinking);
+  assert.equal(turnFace({ speech: "playing" }), VOICE_FACE.speaking);
+  assert.equal(turnFace({ error: "실패" }), "E14");
+  assert.equal(turnFace({ error: "실패", speech: "playing" }), "E14");
+  assert.equal(briefFace("loading"), VOICE_FACE.thinking);
+  assert.equal(briefFace("playing"), VOICE_FACE.speaking);
+  assert.equal(briefFace("idle"), "E15");
+});
+
+test("after barge-in, an old playback finishing must not overwrite the new turn state", () => {
+  // 정상: 재생 중이었고 끊기지 않았으면 다시 듣기로
+  assert.equal(restoreListeningAfterPlayback({ phase: "speaking", intentAbort: false }), true);
+  // 끼어들기(abort)됐거나 새 발화가 hearing/thinking/listening 상태를 가져갔으면 덮지 않는다
+  assert.equal(restoreListeningAfterPlayback({ phase: "speaking", intentAbort: true }), false);
+  assert.equal(restoreListeningAfterPlayback({ phase: "hearing", intentAbort: false }), false);
+  assert.equal(restoreListeningAfterPlayback({ phase: "thinking", intentAbort: false }), false);
+  assert.equal(restoreListeningAfterPlayback({ phase: "idle", intentAbort: false }), false);
 });
 
 test("conversation context carries the last turns without storing them", async () => {

@@ -196,11 +196,11 @@ curl -sS -b jar.txt -X POST "https://<배포 주소>/api/connectors/gmail/sync" 
 
 ## 환경변수 예시 정합성 (RC5 최종, 2026-12-22 · main `e4c99a3`)
 
-- **`.env.example`** (레포 루트): 로컬·테스트용 전체 템플릿. `backend/app/config.py`의 `Settings` 필드 **87개**를 모두 덮고,
+- **`.env.example`** (레포 루트): 로컬·테스트용 전체 템플릿. `backend/app/config.py`의 `Settings` 필드 **89개**를 모두 덮고,
   `os.environ`을 직접 읽거나 SDK가 읽는 이름(별칭·경로·음성·LIVE 단가·LangSmith 별칭·테스트 DB·QA 스크립트 전용)까지
   같은 형식으로 적었다. **모든 변수에 4가지 분류 주석**: `[필수|선택|개발용|운영용]` · `[외부발급|자체생성|자체설정]` ·
   `[로컬|Render|로컬·Render]` · 해당 시 `[실측대기|미연결|미구현|미신청]`.
-- 활성 대입 87개는 코드 기본값과 같은 안전값(빈칸·`localhost`·`false` 등)뿐이다. 경로·stub 기본값처럼 비워 두면 운영에서 위험한 값
+- 활성 대입 89개는 코드 기본값과 같은 안전값(빈칸·`localhost`·`false` 등)뿐이다. 경로·stub 기본값처럼 비워 두면 운영에서 위험한 값
   (`RAG_SOURCES_DIR`·`FIXTURES_DIR`·`STUB_OAUTH_*`·`STUB_STEP_DELAY_S`)은 RC3처럼 주석 예시로 둔다.
 - **`.env` → `os.environ` 연결(RC5 최소 수정)**: `Settings`는 `.env`를 자기 필드로만 읽으므로, `os.environ`을 직접 읽는 값
   (`VOICE_MODEL_CACHE`·`VOICE_VAD_BACKEND`·`VOICE_OPENVOICE_*`·`TTEDON_PDF_FONT`·`PERSONAL_SKILL_ROOT`·`MELO_CACHE_DIR`·

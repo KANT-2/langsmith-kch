@@ -77,6 +77,21 @@ class VoiceTranscription(Schema):
     format: str  # wav · mp3 · m4a · webm · ogg (검증한 실제 형식)
     language: str | None = None
     warning: str | None = None
+    # 서버 VAD 게이트가 판단했을 때만 채운다. 무음이면 stt를 부르지 않고 transcript=""로 돌려준다
+    vad: "VoiceVadCheck | None" = None
+
+
+class VoiceVadCheck(Schema):
+    """POST /api/voice/transcribe의 서버 VAD 게이트 기록 (Silero 우선 · 음량 VAD 폴백)."""
+
+    checked: bool = True
+    speech: bool
+    reason: str  # speech_detected | no_speech
+    backend: str  # silero_vad | energy_rms
+    probability: float | None = None
+    frames: int = Field(default=0, ge=0)
+    speech_ms: int = Field(default=0, ge=0)
+    skipped_stt: bool = False
 
 
 class VoiceBriefingRequest(Schema):
@@ -149,6 +164,26 @@ class ChatBudget(Schema):
     tokens_limit: int = Field(ge=0)
 
 
+class ChatLlmInfo(Schema):
+    """음성·텍스트 대화 응답에 GPT-6 Luna를 썼는지(또는 왜 규칙 응답으로 내려갔는지) 기록.
+
+    ``used``가 True면 ``reply``가 Luna 답변이다. False면 ``reply``는 기존 규칙 응답이다.
+    """
+
+    used: bool = False
+    fallback: bool = False
+    reason: str = "disabled"
+    model: str = ""
+    prompt_tokens: int = Field(default=0, ge=0)
+    completion_tokens: int = Field(default=0, ge=0)
+    total_tokens: int = Field(default=0, ge=0)
+    latency_ms: int = Field(default=0, ge=0)
+    attempts: int = Field(default=0, ge=0)
+    traced: bool = False
+    repeat_guard: bool = False
+    unsafe_claim: bool = False
+
+
 class AgentChatResponse(Schema):
     """음성·채팅 질의 1건의 응답 계약.
 
@@ -167,4 +202,5 @@ class AgentChatResponse(Schema):
     briefing: ChatBriefingSummary | None = None
     pending_confirmation: PendingConfirmation | None = None
     blocked: BlockedAction | None = None
+    llm: ChatLlmInfo | None = None
     budget: ChatBudget

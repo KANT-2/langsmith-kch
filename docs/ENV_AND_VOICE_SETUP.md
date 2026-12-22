@@ -13,9 +13,9 @@
 
 | 항목 | 결과 |
 |---|---|
-| ① `.env.example` 전수 정합성 | **Settings 87개 전부 + 비Settings 키(주석 포함) 52개 = 139개 키**를 9개 절로 정리. 모든 변수에 `[필수/선택/개발용/운영용]`·`[외부발급/자체생성/자체설정]`·`[로컬/Render]`·`[실측대기/미연결/미구현/미신청]` 분류 주석. 활성 87줄(코드 기본값과 같은 안전값), 주석 예시 52줄(경로·stub·OpenVoice·QA 등) |
+| ① `.env.example` 전수 정합성 | **Settings 89개 전부 + 비Settings 키(주석 포함) 52개 = 141개 키**를 9개 절로 정리. 모든 변수에 `[필수/선택/개발용/운영용]`·`[외부발급/자체생성/자체설정]`·`[로컬/Render]`·`[실측대기/미연결/미구현/미신청]` 분류 주석. 활성 89줄(코드 기본값과 같은 안전값), 주석 예시 52줄(경로·stub·OpenVoice·QA 등) |
 | ① `frontend/.env.example` · `docs/deploy.md` · `docs/api.md` · `docs/voice/VOICE_COMPARISON.md` | 같은 기준으로 갱신(프런트가 읽는 env는 `NEXT_PUBLIC_API_URL` 하나뿐 — 코드 확인) |
-| ② 음성 6종 실제 연결 점검 | **연결됨 2**(faster-whisper·Web Speech API) · **부분 2**(MeloTTS KR·Silero VAD) · **선택적 후보·제품 미연결 1**(OpenVoice V2) · **음성 대화 응답엔 미연결 1**(GPT-6 Luna — 음성 응답은 규칙 기반). 상세 ②절 |
+| ② 음성 6종 실제 연결 점검 | **연결됨 4**(faster-whisper·Web Speech API·Silero VAD 게이트·GPT-6 Luna 음성 대화) · **부분 1**(MeloTTS KR — 합성만 실측대기) · **선택적 후보·제품 미연결 1**(OpenVoice V2). 12-22 후속(`feat/v15-voice-luna-vad`)으로 Luna 응답·VAD 게이트 배선. 상세 ②절 |
 | ② 불일치 최소 수정 | ① `.env`의 `os.environ` 직접 읽기 값이 앱에 적용되지 않던 것 → `app/__init__.py` + `config.load_env_file()`(python-dotenv, `override=False`, `utf-8-sig`) ② `VOICE_PROVIDER=auto`가 학교 키(음성 404)에서 OpenAI만 골라 로컬이 영영 안 쓰이던 것 → 로컬 STT·TTS 패키지가 둘 다 있으면 **로컬 먼저** ③ 화면 연속 대화가 서버 STT **502/503에서 브라우저 Web Speech로 넘어가지 않고** 재시도 후 끝나던 것 → `sttFailureAction()`로 502는 2회 재시도 뒤·503은 즉시 브라우저 인식 전환 ④ `LocalVoiceProvider`가 `cuda`에서도 int8이던 것 → `cuda`면 float16(문서와 일치) |
 | 단위 테스트 | 신규: `backend/tests/test_env_example_contract.py`(9) · `backend/tests/test_voice_provider_policy.py`(8) · `frontend/lib/voice-agent.test.ts`(+1). 음성·env `pytest` **138 passed** · 프런트 `npm test` **127 passed** · `eslint` 0 · `npm run build` 성공 · `ruff check/format` 405파일 통과 |
 | 산출물 | ③ 기존 `.env`를 덮어쓰지 않고 빠진 키만 추가하는 **Windows PowerShell 복붙 스크립트** · ④ 로컬/Render 점검 체크리스트 + 미연결·실측대기 목록 |
@@ -31,7 +31,7 @@
 - `[로컬 | Render]` — Windows PC 레포 루트 `.env` / Render 대시보드(`sync: false`) 또는 `render.yaml`
 - 상태: `[실측대기]` 코드는 있으나 실제 확인 전 · `[미연결]` 코드 경로·요청 경로에 배선 안 됨 · `[미신청]` 외부 사이트 신청 전
 
-**전수 추출 방법**: `backend/app/config.py`의 `Settings` 필드 87개(ast 추출) · `backend/`·`docs/pm/` `os.getenv`/`os.environ` 전수 grep · `frontend/` `process.env` 전수 grep · `render.yaml` `key:` 30개 · `backend/requirements-voice-local.txt`·`Dockerfile`·`docker-compose.yml`. 전부 위 표에 있다(자동 검사: `tests/test_env_example_contract.py`).
+**전수 추출 방법**: `backend/app/config.py`의 `Settings` 필드 89개(ast 추출) · `backend/`·`docs/pm/` `os.getenv`/`os.environ` 전수 grep · `frontend/` `process.env` 전수 grep · `render.yaml` `key:` 30개 · `backend/requirements-voice-local.txt`·`Dockerfile`·`docker-compose.yml`. 전부 위 표에 있다(자동 검사: `tests/test_env_example_contract.py`).
 
 ### Render `render.yaml` Blueprint 30키 ↔ 분류표 대조
 
@@ -129,7 +129,9 @@
 | `VOICE_LOCAL_DEVICE` | 선택 | 자체설정 | 로컬 | 실측대기: GPU(cuda) | 기본 `cpu`(int8). cuda는 float16·NVIDIA CUDA+torch 필요 |
 | `VOICE_TIMEOUT_S` | 선택 | 자체설정 | 로컬·Render | — | 기본 `60`초 |
 | `VOICE_MODEL_CACHE` | 선택 | 자체설정 | 로컬 | — | 기본 `` → OS 캐시(Windows `%LOCALAPPDATA%\ttedon-voice`). os.environ 직접 읽기. `whisper/`·`melo/`·`silero/`·`openvoice/` |
-| `VOICE_VAD_BACKEND` | 선택 | 자체설정 | 로컬 | 실측: Silero 성공 · API 미배선 | 기본 `auto` · `energy` · `silero`. os.environ 직접 읽기. `analyze_auto`는 시험·실측 경로만 호출 |
+| `VOICE_VAD_BACKEND` | 선택 | 자체설정 | 로컬 | 실측: Silero 성공 · 게이트 배선 | 기본 `auto` · `energy` · `silero`. os.environ 직접 읽기. `analyze_auto`가 transcribe VAD 게이트(`vad.gate`)와 실측 경로에 쓰임 |
+| `VOICE_VAD_GATE` | 선택 | 자체설정 | 로컬·Render | 실측: 게이트 성공 | 기본 `auto`(Silero 실제 판정 때만) · `true`(음량 VAD 폴백까지) · `false`(끔). WAV(PCM16)만 판정, 무음은 stt 호출·한도 차감 없이 `transcript=""`+`vad` |
+| `VOICE_LLM_ENABLED` | 선택 | 자체설정 | 로컬·Render | 가짜 모델 전수 검증 · 실제 호출 BLOCKED(키) | 기본 `auto`(`OPENAI_API_KEY` 있고 `VOICE_PROVIDER != stub`이면 Luna) · `true` · `false`. `voice/luna.py` — 읽기 전용 컨텍스트·history·반복 방지·V5-13·실패 시 규칙 폴백·temperature 없음 |
 | `VOICE_OPENVOICE_REFERENCE` | 선택 | 자체설정 | 로컬 | 미연결: 제품 경로 호출 없음 | 주석 예시. 기준 음성 wav + `<파일>.consent.json` 필요 |
 | `VOICE_OPENVOICE_CHECKPOINTS` | 선택 | 자체설정 | 로컬 | 미연결: 제품 경로 호출 없음 | 주석 예시. `checkpoints_v2/converter`(`config.json`·`checkpoint.pth`·`ses/ko.pth`) |
 | `MELO_CACHE_DIR` | 개발용 | 자체설정 | 로컬 | 미연결 | `voice_local_setup.py`가 모델 로드 중에만 잠시 넣는 내부 값. MeloTTS는 HF 캐시(`HF_HOME`/`HUGGINGFACE_HUB_CACHE`)를 씀 — 캐시 위치를 옮기지 못함 |
@@ -153,7 +155,7 @@ rows: 106
 
 ### `.env.example` 활성/주석 규칙
 
-- **활성 87줄** = `Settings` 87필드 중 6개(`RAG_SOURCES_DIR`·`FIXTURES_DIR`·`STUB_OAUTH_SUBJECT`·`STUB_OAUTH_EMAIL`·`STUB_OAUTH_NAME`·`STUB_STEP_DELAY_S`)를 뺀 81개 + `Settings`가 아닌 활성 6개(`ANTHROPIC_API_KEY`·`LANGSMITH_ENDPOINT`·`LIVE_PRICE_PER_MTOK`·`TTEDON_PDF_FONT`·`VOICE_MODEL_CACHE`·`VOICE_VAD_BACKEND`).
+- **활성 89줄** = `Settings` 89필드 중 6개(`RAG_SOURCES_DIR`·`FIXTURES_DIR`·`STUB_OAUTH_SUBJECT`·`STUB_OAUTH_EMAIL`·`STUB_OAUTH_NAME`·`STUB_STEP_DELAY_S`)를 뺀 83개 + `Settings`가 아닌 활성 6개(`ANTHROPIC_API_KEY`·`LANGSMITH_ENDPOINT`·`LIVE_PRICE_PER_MTOK`·`TTEDON_PDF_FONT`·`VOICE_MODEL_CACHE`·`VOICE_VAD_BACKEND`).
 - **주석 예시** = 위 6개(운영에서 비워 두면 위험한 경로·stub 값) + SDK 별칭(`LANGCHAIN_*`) + OpenVoice·MELO_CACHE_DIR·테스트 DB·QA 스크립트·OS 환경변수.
 - 비밀스러운 이름의 키(`_KEY`·`_SECRET`·`_TOKEN`·`_OC`)는 템플릿에서 **전부 빈칸**이다(테스트로 강제). 실제 키처럼 생긴 문자열(`sk-…`, `lsv2_…`, `AIza…` 등) 0건 검사.
 - `.env`·`.env.local`은 `.gitignore`가 무시(`.env.*` 중 `!.env.example`) — 커밋 0 검사 완료.
@@ -179,12 +181,12 @@ rows: 106
 |---|---|---|---|---|---|---|---|
 | 1 | **faster-whisper** | STT (한국어 음성 → 글) | **연결됨**(선택 설치 시) | `voice/adapters.py` `FasterWhisperAdapter` · `voice/local_provider.py` `LocalVoiceProvider.transcribe` · `api/voice.py` `POST /api/voice/transcribe` · `POST /api/voice/transcribe/partial`(로컬일 때만) | `VOICE_PROVIDER=local` 또는 `auto`(로컬 패키지 있으면 자동) · `VOICE_LOCAL_STT_MODEL=small` · `VOICE_LOCAL_DEVICE=cpu` · `VOICE_TIMEOUT_S=60` · `VOICE_MODEL_CACHE` | `<VOICE_MODEL_CACHE>/whisper` (HF `Systran/faster-whisper-*` 계열, 처음 ≈0.5GB). 비우면 Windows `%LOCALAPPDATA%\ttedon-voice\whisper` · macOS `~/Library/Caches/ttedon-voice/whisper` · Linux `~/.cache/ttedon-voice/whisper` | **성공**: `faster-whisper 1.2.1` small·CPU int8·ko·vad_filter=True·beam 1 → 평균 CER **0.1195**, 워밍 전사 **1.17–1.33초/발화**, 피크 RSS **782.5MB**. `av>=11,<19` 고정(av 19는 TypeError로 전 음성 502). API 경유 CER 0.0(1.54s) · 부분 인식 1,275ms |
 | 2 | **MeloTTS KR** | TTS (한국어 글 → 음성) | **부분** — 설치·모델 로드 성공, 합성은 실측대기(2GB 컨테이너 OOM) | `voice/adapters.py` `MeloTTSAdapter` · `LocalVoiceProvider.synthesize` · 말하기 방식 → `LOCAL_SPEEDS`(careful 0.9·calm 0.97·bright 1.05·relief 0.97) | `VOICE_PROVIDER=local`/`auto` · `VOICE_LOCAL_DEVICE=cpu`(GPU `cuda`, RAM 4GB+) | 모델: HF **`myshell-ai/MeloTTS-Korean`**(+ 한국어 BERT `kykim/bert-kor-base`)을 `hf_hub_download`로 받아 **HF 캐시**(`HF_HOME`/`HUGGINGFACE_HUB_CACHE`, 기본 `~/.cache/huggingface/hub`). `VOICE_MODEL_CACHE/melo`는 설정 스크립트가 `MELO_CACHE_DIR`로 잠시 지정하지만 **MeloTTS가 읽지 않아** 캐시 위치를 옮기지 못함(`미연결`) | 모델 로드 **3.19초**(RSS 1,290MB) 성공. 합성 시 BERT 할당 실패(exit 134, `RLIMIT_DATA` 2GB) → **TTFA·한국어 TTS CER 실측대기(RAM 4GB+ PC)**. 말하기 방식 무시 버그는 #109 수정 |
-| 3 | **Silero VAD** | 발화/비발화 구간 판단 (STT 아님) | **부분** — 어댑터·자동 대체·상태 API·실측 완료. `/api/voice/transcribe` 요청 처리에는 **미배선** | `voice/adapters.py` `SileroVadAdapter`(16kHz **512샘플=32ms 창**, `reset_states()`, 창 확률 최댓값) · `voice/vad.py` `analyze_auto`(Silero → 없거나 실패 시 음량 RMS `energy_rms`) · `GET /api/voice/capabilities` `vad.mode`·`vad.silero` | `VOICE_VAD_BACKEND=auto`(기본)·`energy`·`silero` — `os.environ` 직접 읽기 · 선택 설치 `uv pip install silero-vad`(>=5.1, requirements엔 주석) | `silero-vad` 패키지 `load_silero_vad()` 기본 로더. 별도 경로 설정 없음(설정 스크립트는 `<cache>/silero` 폴더만 생성) | **성공**: `Silero VAD 6.3` 실제 한국어 발화 **0.9999** / 무음 **0.0266**, `analyze_auto` backend=`silero_vad`, 피크 RSS 280.7MB. ※ 대화 화면 VAD는 `frontend/lib/voice-agent.ts` 음량 상태 기계(항상 동작) |
+| 3 | **Silero VAD** | 발화/비발화 구간 판단 (STT 아님) | **연결됨(선택 설치 시)** — `/api/voice/transcribe` stt 앞 VAD 게이트(`VOICE_VAD_GATE`)로 배선 | `voice/adapters.py` `SileroVadAdapter` · `voice/vad.py` `analyze_auto`·`gate` · `api/voice.py` `transcribe`(무음 `no_speech` → `transcript=""`+`vad` 기록, stt·한도 차감 없음) · `capabilities` `vad.gate` | `VOICE_VAD_BACKEND=auto`(기본)·`energy`·`silero` · **`VOICE_VAD_GATE=auto`**·`true`·`false` · 선택 설치 `silero-vad` | `silero-vad` 패키지 `load_silero_vad()` 기본 로더. 별도 경로 설정 없음(설정 스크립트는 `<cache>/silero` 폴더만 생성) | **실측(게이트 경유)**: 실제 한국어 발화 **0.9999** → 전사 통과(5,939ms) / 무음 600ms **0.039** → `no_speech`·`skipped_stt=true` 85ms(워밍 82ms) · 피크 RSS 280.7MB. ※ WAV만 판정(webm·ogg·mp4는 통과). 대화 화면 VAD는 `frontend/lib/voice-agent.ts` 음량 상태 기계 |
 | 4 | **Web Speech API** | 브라우저 fallback (STT `SpeechRecognition` · TTS `speechSynthesis`) | **연결됨**(무료 브라우저 대체 경로) | `frontend/lib/browser-voice.ts`(`listenOnce`·`speakBrowser`·`pickEngines`·`koreanVoices`) · `lib/voice-play.ts` `playSpeech` · `components/voice-conversation.tsx`(`startBrowser`·`browserLoop`, STT 502/503 → 전환) · `lib/voice-agent.ts` `sttFailureAction` · `components/browser-voice-settings.tsx`(엔진 자동/브라우저/서버·한국어 목소리 미리 듣기) | env 없음(브라우저 기능). 기기별 설정 `localStorage` `td.voice.browser`(`{name, pref: auto｜browser｜server}`) | OS·브라우저에 설치된 한국어 목소리만(`ko-*` 필터, 기기 안 우선). 없는 목소리를 강제하지 않음 | API 존재·화면 로직·목 OS 음성 주입으로 전이·중복 방지·되읽기 실측. 헤드리스 컨테이너는 OS 한국어 목소리 0개(`getVoices().length=0`, `speak()` 즉시 `synthesis-failed`) → **실제 소리 청취는 실기기 대기**. ※ `SpeechRecognition`은 브라우저 제조사 서버(예: Chrome→Google)를 거칠 수 있어 화면에 안내 표시 |
 | 5 | **OpenVoice V2** | 선택적 목소리(톤) 변환 후보 | **선택적 후보 · 제품 경로 미연결** — 어댑터·동의 게이트 구현(Mock 테스트만), API·Provider·Streaming 어디서도 호출 안 함 | `voice/adapters.py` `OpenVoiceAdapter`(`VoiceConversionAdapter.convert`) · `adapter_catalog()`에 `voice_conversion`·`candidate: true` 상태 노출. `convert()` 호출부는 테스트뿐 | `VOICE_OPENVOICE_REFERENCE`(기준 음성 wav) · `VOICE_OPENVOICE_CHECKPOINTS`(체크포인트 폴더). 기준 음성 옆 `<파일>.consent.json`에 `{"consent": true, "source": "self_recorded"｜"licensed"}` | 예: `checkpoints_v2/converter`(`config.json`·`checkpoint.pth`·`ses/ko.pth`). `requirements-voice-local.txt`의 OpenVoice 설치는 **주석**(선택). torch 필요 | 미설치·체크포인트 없음·동의 없음 → `available=false`, `voice_consent_required`/`tts_adapter_unavailable`. 가짜 `openvoice` 모듈 단위 테스트만 통과(**실제 모델 변환 미검증**) |
-| 6 | **GPT-6 Luna** | 음성 대화의 AI 응답 | **음성 대화 응답에는 미연결** — 음성 답변은 규칙 기반. Luna는 다른 LLM 경로에만 연결 | `voice/assistant.py` `run_chat`(규칙 `detect_intent` + 템플릿 응답 + 읽기 도구 `passes`·`cases`·`notifications`·`loans`·`goals`·`briefing`) · `voice/streaming.py`도 `run_chat` 사용(LLM 호출 없음 → Luna 미사용). Luna 사용처: `graph/classify.py`, `graph/personal_step.py`, `agents/main_agent.py`(goals·Deep Agents), `passes/ocr.py` `OPENAI_VISION_MODEL`(실측대기), 임베딩 `OPENAI_EMBEDDING_MODEL` | `OPENAI_API_KEY` · `OPENAI_MODEL=gpt-6-luna` · `OPENAI_EMBEDDING_MODEL=text-embedding-3-small` · `OPENAI_VISION_MODEL=gpt-6-luna`(실측대기) · `DEEP_AGENT_NOTICE_REVIEW` | OpenAI API. 학원 키 허용: `gpt-6-luna`, `text-embedding-3-small/large`. **음성 모델 4종(`gpt-4o-mini-tts`·`gpt-4o-mini-transcribe`·`whisper-1`·`gpt-realtime`)은 같은 키로 404** | 텍스트 Luna LIVE(12-22): 대표 5건(에이전트·정책 4/4, 기준선 1/2) · 안전성 14/14 · LangSmith Run 28/28 검증. 음성 모델은 404로 미검증. 음성 대화에 Luna 연결은 후속 작업(V5-13 승인 우회 금지·예산·LangSmith 가드 유지 필요) |
+| 6 | **GPT-6 Luna** | 음성 대화의 AI 응답 | **연결됨(키 있을 때)** — `VOICE_LLM_ENABLED=auto`이면 `OPENAI_API_KEY` 있고 `VOICE_PROVIDER != stub`일 때 Luna, 실패 시 규칙 폴백 | `voice/luna.py`(`decision·complete·make_chat_model`, LangSmith `voice_luna_chat` Run, temperature 없음) · `assistant.py` `_llm_reply`(읽기 전용 컨텍스트: 이용권·환불·차용·알림·공지 사건·맡긴 일 · 이전 대화 3턴 · 반복 방지 · `unsafe_claim` 차단) · `streaming.py` `done.llm` · 응답 `llm{used,fallback,reason,model,tokens,latency_ms,traced}`. 그 밖의 Luna 사용처는 그대로(분류·Personal 판단·요청서·goals·OCR·임베딩) | `OPENAI_API_KEY` · `OPENAI_MODEL=gpt-6-luna` · **`VOICE_LLM_ENABLED=auto`**·`true`·`false` · `OPENAI_EMBEDDING_MODEL` · `OPENAI_VISION_MODEL` · `DEEP_AGENT_NOTICE_REVIEW` | OpenAI API. 학원 키 허용 `gpt-6-luna`(temperature=0은 400 → 보내지 않음). 음성 모델 4종은 같은 키로 404 | **가짜 모델 전수 검증**(정책·컨텍스트·history·반복 방지·V5-13·실행 주장 차단·실패 폴백·temperature 없음·LangSmith config). **실제 Luna 호출·Run ID는 `BLOCKED (실제 OPENAI_API_KEY 필요)`** |
 
-**상태 요약**: 연결됨 2(faster-whisper, Web Speech API) · 부분 2(MeloTTS KR, Silero VAD) · 선택적 후보·제품 미연결 1(OpenVoice V2) · 음성 대화 응답엔 미연결 1(GPT-6 Luna).
+**상태 요약(12-22 후속)**: 연결됨 4(faster-whisper, Web Speech API, Silero VAD 게이트, GPT-6 Luna 음성 대화 — Luna 실제 호출은 키 없어 BLOCKED) · 부분 1(MeloTTS KR 합성 실측대기) · 선택적 후보·제품 미연결 1(OpenVoice V2).
 
 ### ②-2. 무료 기본 / 폴백 정책 (코드 그대로)
 
@@ -222,6 +224,8 @@ rows: 106
 | `VOICE_LOCAL_STT_MODEL` · `VOICE_LOCAL_DEVICE` | `small` · `cpu` | 로컬 STT 모델(tiny·base·small·medium) · 장치(cpu=int8, cuda=float16) |
 | `VOICE_MODEL_CACHE` | 빈칸(OS 캐시 폴더) | 로컬 모델 캐시 루트. `whisper/`·`melo/`·`silero/`·`openvoice/` |
 | `VOICE_VAD_BACKEND` | `auto` | `auto`(Silero 있으면 Silero) · `energy` · `silero` |
+| `VOICE_VAD_GATE` | `auto` | `/api/voice/transcribe` stt 앞 VAD 게이트: `auto`(Silero 실제 판정 때만) · `true`(음량 VAD 폴백까지) · `false`(끔) |
+| `VOICE_LLM_ENABLED` | `auto` | 음성·텍스트 대화 Luna: `auto`(키 있고 `VOICE_PROVIDER != stub`) · `true`(키 있으면) · `false`(항상 규칙) |
 | `VOICE_OPENVOICE_REFERENCE` · `VOICE_OPENVOICE_CHECKPOINTS` | 주석 예시 | OpenVoice V2 후보 — 동의 음성·체크포인트 있을 때만(제품 미연결) |
 | `MELO_CACHE_DIR` | (설정 불필요) | `voice_local_setup.py` 내부 값. MeloTTS가 읽지 않아 캐시 위치를 못 바꿈(`미연결`) |
 | `LIVE_PRICE_PER_MTOK` | 빈칸 | LIVE 평가 단가 `"입력,출력"` USD/1M tokens — gpt-6-luna 학원 안내 단가 `0.10,0.50` |
@@ -393,9 +397,9 @@ if (-not (Test-Path -LiteralPath $Example)) {
 | 실측대기 | **OpenAI 음성 모델 4종**(`gpt-4o-mini-transcribe`·`gpt-4o-mini-tts`·`whisper-1`·`gpt-realtime`) | 학교 키 404 확인 → 재조회 금지로 미검증 | 정상 키 확보 후 `VOICE_PROVIDER=openai`로 브리핑·미리 듣기·전사 재측정 |
 | 실측대기 | **`OPENAI_VISION_MODEL`(gpt-6-luna Vision)·OCR Vision** | 이미지 입력 지원 미확인(probe dry-run만) | `scripts/ocr_vision_probe.py --live` (유료 호출 승인 후) |
 | 실측대기 | **`VOICE_LOCAL_DEVICE=cuda`(GPU float16)** | CPU int8만 실측 | NVIDIA CUDA+torch PC에서 `voice_local_check.py` |
-| 미연결 | **Silero VAD의 `/api/voice/transcribe` 요청 경로 배선** | `analyze_auto`는 시험·실측 경로에서만 호출(서버 transcribe는 faster-whisper `vad_filter=True`만), `capabilities`에 상태는 노출 | 무음 거절 계약(422)을 정하고 stub 업로드 테스트와 함께 배선 |
+| 미연결 | **Silero VAD 게이트는 WAV만** | 12-22 후속으로 `/api/voice/transcribe` stt 앞 게이트 배선 완료(`VOICE_VAD_GATE=auto`). 브라우저 녹음 webm·ogg·mp4·mp3는 그대로 통과(whisper `vad_filter=True`) | 시간이 되면 변환(av) 후 게이트 적용 검토 |
 | 미연결 | **OpenVoice V2 실제 변환** | `OpenVoiceAdapter`·동의 게이트 구현(Mock 테스트만), API·Provider·Streaming 호출부 없음 | 직접 녹음/라이선스 기준 음성 + `.consent.json` + `checkpoints_v2/converter` 확보 후 후처리 경로 연결 |
-| 미연결 | **음성 대화 응답의 GPT-6 Luna** | `assistant.run_chat`은 규칙 기반(읽기 도구만·템플릿 응답). Luna는 분류·Personal 판단·요청서·goals·OCR·임베딩에만 사용 | LLM 응답을 붙일 때 V5-13(승인 우회 금지)·예산(`AGENT_CHAT_MAX_*`·`SERVICE_DAILY_*`)·LangSmith 메타·개인정보 필터 유지한 설계로 후속 |
+| BLOCKED | **음성 대화 GPT-6 Luna 실제 호출·LangSmith Run ID** | 12-22 후속으로 경로 배선 완료(`VOICE_LLM_ENABLED=auto`). 가짜 runnable로 정책·컨텍스트·history·반복 방지·V5-13·폴백 전수 테스트(신규 53건(이 중 Luna 26건)) | 유료 `OPENAI_API_KEY` 확보 후 LIVE 실행 명령으로 Run ID 기록(보고서 §5) |
 | 미연결 | `MELO_CACHE_DIR`(MeloTTS 캐시 위치) | 스크립트가 지정하지만 MeloTTS는 HF 캐시(`HF_HOME`/`HUGGINGFACE_HUB_CACHE`)를 씀 | 오프라인 재사용이 필요하면 `HF_HOME` 고정으로 안내(코드 변경 아님) |
 | 미연결 | `ANTHROPIC_API_KEY` | 제품 코드는 OpenAI만 사용(스크립트 정리 목록·허용목록에만 이름) | 필요 없음(템플릿에 `미연결` 표기) |
 | 미연결 | `LANGCHAIN_*` SDK 별칭 | 코드는 `LANGSMITH_*`만 읽음 | SDK가 직접 읽는 이름이 필요하면 같은 값으로(주석 예시) |

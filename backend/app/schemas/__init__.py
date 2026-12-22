@@ -149,10 +149,12 @@ from .voice import (
     AgentToolCall,
     BlockedAction,
     ChatBudget,
+    ChatLlmInfo,
     PendingConfirmation,
     VoiceBriefingRequest,
     VoiceBriefingResponse,
     VoiceTranscription,
+    VoiceVadCheck,
 )
 from .writer import RequestWriterInput, RequestWriterOutput, WriterDraft
 
@@ -290,6 +292,7 @@ __all__ = [
     "CalendarEvent",
     "CalendarEventsResponse",
     "ChatBudget",
+    "ChatLlmInfo",
     "ConnectorStatus",
     "ConnectorStatusList",
     "DriveFile",
@@ -315,6 +318,7 @@ __all__ = [
     "VoiceBriefingRequest",
     "VoiceBriefingResponse",
     "VoiceTranscription",
+    "VoiceVadCheck",
     "OutboxItem",
     "Pass",
     "Payment",

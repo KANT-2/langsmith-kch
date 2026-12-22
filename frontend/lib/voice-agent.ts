@@ -35,6 +35,27 @@ export const VOICE_STATE_LABEL: Record<AgentVoiceState, string> = {
 export const expressionFace = (expression: string | null | undefined): string =>
   ({ caution: VOICE_FACE.caution, check: VOICE_FACE.check, success: VOICE_FACE.success, relief: VOICE_FACE.relief } as Record<string, string>)[expression ?? ""] ?? VOICE_FACE.speaking;
 
+// 대화 말풍선·브리핑의 캐릭터 표정: 오류·확인 대기·읽는 중(speaking)·준비 중(loading)을 상태에 맞춘다
+export type TurnSpeech = "loading" | "playing" | null | undefined;
+export function turnFace(t: { error?: string; pending?: boolean; speech?: TurnSpeech }): string {
+  if (t.error) return "E14";
+  if (t.speech === "playing") return VOICE_FACE.speaking;
+  if (t.speech === "loading") return VOICE_FACE.thinking;
+  if (t.pending) return "E09";
+  return "E07";
+}
+export function briefFace(voice: "idle" | "loading" | "playing" | "error"): string {
+  if (voice === "loading") return VOICE_FACE.thinking;
+  if (voice === "playing") return VOICE_FACE.speaking;
+  return "E15";
+}
+
+// 재생이 끝난 뒤 'listening'으로 돌아갈지. 끼어들기(barge-in)·끝내기로 새 발화가 상태를
+// 가져갔거나(phase !== 'speaking') 이미 끊긴 경우(intentAbort)에는 기존 재생 완료가 상태를 덮어쓰지 않는다.
+export function restoreListeningAfterPlayback(s: { phase: AgentVoiceState; intentAbort: boolean }): boolean {
+  return !s.intentAbort && s.phase === "speaking";
+}
+
 // ── VAD ──────────────────────────────────────────────────────────────
 export type VadConfig = {
   startRms: number; // 이 이상이면 말소리 후보
