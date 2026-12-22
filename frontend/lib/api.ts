@@ -100,7 +100,18 @@ export type LoanView = { loan: Loan; balance: number | null; repayment_snapshot:
   preference: { reminder: "d3" | "d0" | "off" | null; tone: string | null; goal?: "deadline_matters" | "flexible" | null; version: number }; cases?: LoanCase[];
   repayment_progress?: { principal: number | null; confirmed_received_amount: number; confirmed_principal_paid: number; pending_amount: number; balance: number | null; progress_pct: number | null; next_check_on: string | null } };
 export type Profile = { display_name: string | null; profile_version: number };
+// 동네 양도·양수 (가상 양도글, 읽기 전용) — backend/app/v15/transfer_nearby.py 그대로
+export type TransferListingSide = "sell" | "buy";
+export type TransferPrefill = { role: "buyer" | "seller"; listing_only: boolean; text: string; remaining_sessions: number | null; expires_on: string | null; biz_reg_no: string | null };
+export type TransferListing = { listing_id: string; side: TransferListingSide; side_label: string; category: string; business_name: string; branch: string | null; gu: string; dong: string;
+  distance_rank: number; distance_label: string | null; remaining_sessions: number | null; expires_on: string | null; days_left: number | null; asking_price: number | null;
+  price_per_session: number | null; original_price_per_session: number | null; transfer_fee_known: boolean; transfer_fee: number | null; posted_on: string;
+  flags: { code: string; label: string }[]; demo: boolean; review_prefill: TransferPrefill };
+export type TransferListings = { items: TransferListing[]; count: number; filters: { gu: string | null; dong: string | null; category: string | null; side: TransferListingSide | null };
+  defaults_from_pass: { gu: string; dong: string; category: string } | null; regions: { gu: string; dongs: string[] }[]; categories: string[]; demo: boolean; note: string };
 export const v15 = {
+  transferListings: (query: string, signal?: AbortSignal) => request<TransferListings>(`/api/transfer-listings${query}`, { signal }),
+  transferListing: (id: string, signal?: AbortSignal) => request<TransferListing>(`/api/transfer-listings/${encodeURIComponent(id)}`, { signal }),
   cases: (signal?: AbortSignal) => request<Case[]>("/api/cases", { signal }),
   notifications: (signal?: AbortSignal) => request<{ items: Notification[]; unread: number }>("/api/notifications", { signal }),
   read: (id: string) => request<{ read: boolean }>(`/api/notifications/${encodeURIComponent(id)}/read`, { method: "POST" }),

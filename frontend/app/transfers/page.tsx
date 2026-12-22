@@ -3,7 +3,9 @@
 import { Suspense, useEffect, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { ProductShell } from "@/components/product-shell";
-import { ApiError, request } from "@/lib/api";
+import { RowLink } from "@/components/td/flow";
+import { ApiError, request, v15 } from "@/lib/api";
+import { prefillAnswers } from "@/lib/transfer-nearby";
 import styles from "./transfer.module.css";
 
 type Review = {
@@ -34,15 +36,19 @@ export default function Page() {
 }
 
 function Conversation() {
-  const pass = useSearchParams().get("pass");
-  return <ProductShell title="이용권 양도·양수" current="/passes" back="/passes">
-    <Guide key={pass} pass={pass} />
+  const params = useSearchParams();
+  const pass = params.get("pass");
+  // 동네 양도글에서 왔으면 그 글의 조건(횟수·만료일·양도 조건 문장)을 미리 채워요. 등록 이용권이 우선이에요.
+  const listing = pass ? null : params.get("listing");
+  return <ProductShell title="이용권 양도·양수" current="/passes" back={listing ? "/transfers/nearby" : "/passes"}>
+    {!listing && <RowLink href={pass ? `/transfers/nearby?pass=${encodeURIComponent(pass)}` : "/transfers/nearby"} title="우리 동네 양도글 보기" sub="가까운 가상 양도글의 조건을 바로 점검해 봐요" />}
+    <Guide key={`${pass}|${listing}`} pass={pass} listing={listing} />
   </ProductShell>;
 }
 
 type Step = {id:string; title:string; choices?:string[][]; hint?:string; type?:string};
 
-function Guide({pass}:{pass:string|null}) {
+function Guide({pass,listing}:{pass:string|null; listing:string|null}) {
   const [answers,setAnswers] = useState<Record<string,string>>({});
   const original=useRef<Record<string,string>>({});
   const [editing,setEditing]=useState(false);
@@ -52,6 +58,17 @@ function Guide({pass}:{pass:string|null}) {
   const [error,setError] = useState("");
   const pending = useRef<AbortController | null>(null);
   const heading = useRef<HTMLElement>(null);
+  const [from,setFrom]=useState("");
+  useEffect(()=>{
+    if(!listing) return;
+    const abort=new AbortController();
+    v15.transferListing(listing,abort.signal).then(l=>{
+      if(abort.signal.aborted) return;
+      setAnswers(prefillAnswers(l.review_prefill)); setIndex(1);
+      setFrom(`${l.business_name}${l.branch?" "+l.branch:""} · ${l.side_label} 글의 조건을 채워 뒀어요. 답을 고르면서 고칠 수 있어요.`);
+    }).catch(()=>{ if(!abort.signal.aborted) setFrom("양도글을 불러오지 못했어요. 직접 입력해서 확인해 주세요."); });
+    return ()=>abort.abort();
+  },[listing]);
   useEffect(()=>{
     function expire(){
       pending.current?.abort();
@@ -96,7 +113,7 @@ function Guide({pass}:{pass:string|null}) {
   }
   function next(answer:string) {
     const nextAnswers = {...answers,[step.id]:answer};
-    if (["role","situation","source"].includes(step.id) && answers[step.id]!==answer) {
+    if (["role","situation","source"].includes(step.id) && answers[step.id]!==undefined && answers[step.id]!==answer) {
       for (const s of steps.slice(index+1)) delete nextAnswers[s.id];
       if(step.id==="source") delete nextAnswers.text;
     }
@@ -145,6 +162,7 @@ function Guide({pass}:{pass:string|null}) {
     step.type==="tel" && value && !/^\d{10}$/.test(value) ? "사업자등록번호는 숫자 10자리예요." : "";
   return <section ref={heading} className={styles.guide}>
     <p className={styles.tag}>{!pass && index===0 ? "거래 전후 확인" : succession && index>0 ? "센터 운영자 변경" : buyer?"넘겨받는 분 · 양수인":"넘기는 분 · 양도인"}</p>
+    {from && !result && <p className="sub" role="status">{from}</p>}
     {result ? <Report data={result}/> : <>
       <h2 tabIndex={-1} aria-live="polite">{step.title}</h2>
       {error && step.id!=="review" && <p role="alert">{error}</p>}
