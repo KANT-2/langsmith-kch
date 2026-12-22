@@ -9,7 +9,7 @@ if (!CLOCK) throw new Error("CLOCK_FILE이 필요해요");
 mkdirSync(OUT, { recursive: true });
 const server = (hours) => writeFileSync(CLOCK, String(hours * 3600));
 const rows = [], CLOSURE = "안녕하세요 A필라테스 연남점입니다. 사정으로 12월 15일부로 운영을 종료합니다.";
-const browser = await chromium.launch({ args: ["--lang=ko-KR"] });
+const browser = await chromium.launch({ args: ["--lang=ko-KR"], ...(process.env.CHROMIUM ? { executablePath: process.env.CHROMIUM } : {}) });
 const REVERIFY = "지금 자료로 다시 확인하기", REVIEW = "내용 확인했어요", APPROVE = "승인하고 모의 저장";
 /** 한 장면: 새 사용자로 요청서를 만들고 화면을 연다. uiHours는 브라우저 시계를 앞으로 돌린 시간. */
 async function scene(name, { uiHours = 0, before }, act) {

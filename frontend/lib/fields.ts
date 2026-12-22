@@ -31,6 +31,11 @@ export function longDate(iso: string): string {
   const v = parseIso(iso);
   return v ? `${v.y}년 ${v.m}월 ${v.d}일 (${WEEK[weekday(v)]})` : "";
 }
+/** 좁은 칸 표시: 2027.01.25 (요일은 달력·읽어주기 이름표에 남김) */
+export function shortDate(iso: string): string {
+  const v = parseIso(iso);
+  return v ? `${v.y}.${pad(v.m)}.${pad(v.d)}` : "";
+}
 /** 직접 입력 해석: 2027-01-25 · 2027.1.25 · 2027/01/25 · 20270125 · 1.25(올해) */
 export function parseTyped(raw: string, base: string = todayKst()): string | null {
   const s = raw.trim().replace(/\s+/g, "").replace(/[년월]/g, ".").replace(/일$/, "");

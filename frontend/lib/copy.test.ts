@@ -28,3 +28,9 @@ test("findBannedWords: 정상 표현은 걸리지 않는다", () => {
   assert.deepEqual(findBannedWords("모의 보낸 편지함에 저장돼요"), []);
   assert.deepEqual(findBannedWords("체험 수업", ["체험 수업"]), []);
 });
+
+test("friendlyDates: 올해는 연도 없이, 다른 해는 연도까지", async () => {
+  const { friendlyDates } = await import("./copy.ts");
+  assert.equal(friendlyDates("기한은 2027-01-25이에요.", 2026), "기한은 2027년 1월 25일이에요.");
+  assert.equal(friendlyDates("다음 확인 2026-12-21", 2026), "다음 확인 12월 21일");
+});

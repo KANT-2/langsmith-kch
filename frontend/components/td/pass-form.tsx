@@ -29,7 +29,7 @@ export function PassFields({ f, set, errors, show, missing = [], disabled, uncer
   const money = (key: keyof PassForm, ph: string) => <AmountInput id={`pf-${key}`} value={f[key]} disabled={disabled} placeholder={ph} onFocus={() => onFocusField?.(key)}
     invalid={!!((show && errors[key]) || (missing.includes(key) && !f[key]))} extraClass={uncertain.includes(key) && !(show && errors[key]) ? "uncertain" : ""}
     onChange={(v) => { onFocusField?.(key); set({ ...f, [key]: v }); }} />;
-  const date = (key: keyof PassForm, opt = false) => <DateInput id={`pf-${key}`} value={f[key]} disabled={disabled} optional={opt}
+  const date = (key: keyof PassForm, opt = false, compact = true) => <DateInput id={`pf-${key}`} value={f[key]} disabled={disabled} optional={opt} compact={compact} clearLabel="날짜 지우기"
     invalid={!!((show && errors[key]) || (missing.includes(key) && !f[key]))} extraClass={uncertain.includes(key) && !(show && errors[key]) ? "uncertain" : ""}
     onChange={(v) => { onFocusField?.(key); set({ ...f, [key]: v }); }} />;
   return <>
@@ -58,7 +58,7 @@ export function PassFields({ f, set, errors, show, missing = [], disabled, uncer
         {field("months", "할부 개월 수", text("months", "예: 6", { inputMode: "numeric" }))}
         {field("paidCount", "지금까지 낸 회차", text("paidCount", "예: 2", { inputMode: "numeric" }))}
       </div>
-      {field("nextBilling", "다음 청구일 (선택)", date("nextBilling", true), "카드 할부 항변 안내에 써요.")}
+      {field("nextBilling", "다음 청구일 (선택)", date("nextBilling", true, false), "카드 할부 항변 안내에 써요.")}
     </>}
   </>;
 }

@@ -5,10 +5,12 @@ import { Button, Sheet } from "@/components/ui";
 import { Fold, TaskTimeline, type StepState } from "@/components/td/flow";
 import { errorMessage, request } from "@/lib/api";
 import { formatDate } from "@/lib/copy";
+import { GOAL_STATUS } from "@/lib/goal";
 
 type Step = { kind: string; title: string; status: string; result: Record<string, unknown> };
 type LG = { goal_id: string; loan_id: string; status: string; plan_version: number; next_check_on: string | null; steps: Step[]; replan_reasons: { reason: string }[] };
-const STATUS: Record<string, string> = { running: "진행 중", waiting_external: "기다리는 중", partial: "일부 받음", on_hold: "확인 필요", completed: "끝났어요", cancelled: "취소됨" };
+// 맡긴 일 상태 이름은 이용권·차용 모두 lib/goal.ts 한 곳에서 씁니다.
+const STATUS: Record<string, string> = Object.fromEntries(Object.entries(GOAL_STATUS).map(([k, v]) => [k, v.label]));
 const STEP: Record<string, string> = { done: "완료", waiting_external: "기다림", blocked: "멈춤", pending: "대기" };
 
 export function LoanGoal({ loanId, onChange }: { loanId: string; onChange?: () => void }) {
@@ -34,7 +36,7 @@ export function LoanGoal({ loanId, onChange }: { loanId: string; onChange?: () =
   const final = g.status === "completed" || g.status === "cancelled";
   const state = (x: string): StepState => x === "done" ? "done" : x === "waiting_external" ? "wait" : x === "blocked" ? "fail" : "next";
   const steps = g.steps.map((s) => ({ key: s.kind, state: state(s.status), title: s.title, detail: STEP[s.status] }));
-  return <Fold title="떼돈이 맡은 일" sub={`${STATUS[g.status] ?? "진행 중"}${g.next_check_on ? ` · 다음 확인 ${formatDate(g.next_check_on)}` : ""}`} open>
+  return <Fold title="떼돈이 맡은 일" sub={`${STATUS[g.status] ?? "확인하는 중"}${g.next_check_on ? ` · 다음 확인 ${formatDate(g.next_check_on)}` : ""}`} open>
     <TaskTimeline groups={[{ title: "끝낸 일", steps: steps.filter((s) => s.state === "done") }, { title: "기다리는 일", steps: steps.filter((s) => s.state === "wait" || s.state === "fail") }, { title: "다음에 할 일", steps: steps.filter((s) => s.state === "next") }]} />
     {g.replan_reasons.length > 0 && <p className="sub">다음 계획을 바꿨어요 · {g.replan_reasons[g.replan_reasons.length - 1].reason}</p>}
     {!final && <div className="btn-row mt-12">

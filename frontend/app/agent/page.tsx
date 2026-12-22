@@ -19,6 +19,7 @@ import { ActiveGoals } from "@/components/active-goals";
 import { Lead, RowLink } from "@/components/td/flow";
 import { VoiceConversation } from "@/components/voice-conversation";
 import { playSpeech, stopSpeech } from "@/lib/voice-play";
+import { friendlyDates } from "@/lib/copy";
 
 type Turn = { id: number; me: string; voice?: boolean; reply?: AgentReply; error?: string; dismissed?: boolean;
   speech?: "loading" | "playing"; speechNote?: string };
@@ -65,7 +66,7 @@ export default function Agent() {
     try {
       const reply = await wave.chat(message.slice(0, 2000), viaVoice ? "voice" : "text");
       setTurns((t) => t.map((x) => x.id === id ? { ...x, reply } : x));
-      if (viaVoice && reply.reply) void speakReply(id, reply.reply);
+      if (viaVoice && reply.reply) void speakReply(id, friendlyDates(reply.reply));
     } catch (e) {
       setTurns((t) => t.map((x) => x.id === id ? { ...x, error: errorMessage(e) } : x));
     } finally { lock.current = false; setBusy(false); }
@@ -179,11 +180,11 @@ export default function Agent() {
         <div className="botrow"><span className="av"><Face k={t.error ? "E14" : t.reply?.pending_confirmation ? "E09" : "E07"} /></span><div className="msg bot">
           {!t.reply && !t.error && <span role="status">살펴보고 있어요…</span>}
           {t.error && <span role="alert">{t.error}</span>}
-          {t.reply && <>{t.reply.reply}
+          {t.reply && <>{friendlyDates(t.reply.reply)}
             {t.reply.reply && <span style={{ display: "flex", gap: 8, alignItems: "center", marginTop: 8 }}>
               {t.speech === "playing"
                 ? <button type="button" className="btn xs sec" onClick={stop} aria-label="답변 읽기 멈추기"><TdIcon name="pause" /> 멈추기</button>
-                : <button type="button" className="btn xs sec" disabled={t.speech === "loading"} aria-label="답변 듣기" onClick={() => speakReply(t.id, t.reply!.reply)}>
+                : <button type="button" className="btn xs sec" disabled={t.speech === "loading"} aria-label="답변 듣기" onClick={() => speakReply(t.id, friendlyDates(t.reply!.reply))}>
                   <TdIcon name="volume" /> {t.speech === "loading" ? "소리 만드는 중…" : "듣기"}</button>}
               {t.speech === "playing" && <span className="cap" role="status">읽는 중</span>}
             </span>}

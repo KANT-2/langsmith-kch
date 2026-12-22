@@ -35,6 +35,9 @@ const SOURCE_NAME: Record<string, string> = {
 export const sourceName = (id: string) => SOURCE_NAME[id] ?? "출처 이름 확인 필요";
 
 /** 문장 속 2026-12-25 같은 날짜를 12월 25일로 바꿔요. */
+/** 서버 문장 속 2027-01-25 → "2027년 1월 25일"(올해면 "1월 25일"). 떼돈에게 답·음성에 씁니다. */
+export const friendlyDates = (text: string, thisYear = new Date(Date.now() + 9 * 3600e3).getUTCFullYear()) =>
+  text.replace(/(\d{4})-(\d{2})-(\d{2})/g, (_, y, m, d) => `${Number(y) === thisYear ? "" : `${Number(y)}년 `}${Number(m)}월 ${Number(d)}일`);
 export const easyDates = (text: string) => text.replace(/\d{4}-(\d{2})-(\d{2})/g, (_, m, d) => `${Number(m)}월 ${Number(d)}일`);
 
 /** 모의 발송 고지 문구 (리뷰 1번). 보내기 확인 창과 처리 기록에 반드시 씁니다. */

@@ -17,3 +17,23 @@
 /* 눌림 상태(모든 버튼) */
 .td button:not(:disabled):active, .td a.btn:active { transform: translateY(1px); }
 .td .inp:focus-visible, .td button:focus-visible, .td a:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+
+/* 불러오는 중 */
+.td .skel { display: grid; gap: 10px; padding: 8px 0; }
+.td .skel-line { display: block; height: 14px; border-radius: 4px; background: linear-gradient(90deg, var(--bg-2) 0%, var(--line-2) 50%, var(--bg-2) 100%); background-size: 200% 100%; animation: td-skel 1.2s ease-in-out infinite; }
+.td .skel-line.w60 { width: 60%; height: 20px; } .td .skel-line.w90 { width: 90%; } .td .skel-line.w40 { width: 40%; }
+.td .skel .sub { margin-top: 4px; color: var(--ink-3); }
+@keyframes td-skel { from { background-position: 100% 0; } to { background-position: -100% 0; } }
+@media (prefers-reduced-motion: reduce) { .td .skel-line { animation: none; } }
+
+/* 체크박스·라디오: 브라우저 기본 모양 대신 같은 모양(진짜 input이라 키보드·읽어주기 그대로) */
+.td input[type="checkbox"]:not(.switch), .td input[type="radio"] { appearance: none; -webkit-appearance: none; flex: none; width: 22px; height: 22px; margin: 1px 0 0; border: 1.5px solid #9aa59c; background: #fff; display: inline-grid; place-content: center; cursor: pointer; transition: background .15s, border-color .15s; }
+.td input[type="checkbox"]:not(.switch) { border-radius: 6px; }
+.td input[type="radio"] { border-radius: 50%; }
+.td input[type="checkbox"]:not(.switch)::after { content: ""; width: 11px; height: 6px; border-left: 2px solid #fff; border-bottom: 2px solid #fff; transform: rotate(-45deg) translate(1px, -1px); opacity: 0; }
+.td input[type="radio"]::after { content: ""; width: 10px; height: 10px; border-radius: 50%; background: var(--forest-700); opacity: 0; }
+.td input[type="checkbox"]:not(.switch):checked { background: var(--forest-700); border-color: var(--forest-700); }
+.td input[type="checkbox"]:not(.switch):checked::after, .td input[type="radio"]:checked::after { opacity: 1; }
+.td input[type="radio"]:checked { border-color: var(--forest-700); }
+.td input[type="checkbox"]:disabled, .td input[type="radio"]:disabled { background: var(--bg); border-color: var(--line); cursor: not-allowed; }
+.td input[type="checkbox"]:focus-visible, .td input[type="radio"]:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }

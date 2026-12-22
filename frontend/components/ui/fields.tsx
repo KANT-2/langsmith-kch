@@ -12,7 +12,7 @@
  */
 import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 
-import { WEEK, addDays, addMonths, amountOf, daysIn, dateProblem, digitsOf, longDate, parseIso, parseTyped, toIso, todayKst, weekday, withCommas, type Ymd } from "@/lib/fields";
+import { WEEK, addDays, addMonths, amountOf, daysIn, dateProblem, digitsOf, longDate, shortDate, parseIso, parseTyped, toIso, todayKst, weekday, withCommas, type Ymd } from "@/lib/fields";
 export { amountOf, dateProblem, longDate, parseIso, parseTyped, toIso, todayKst, withCommas } from "@/lib/fields";
 
 /* ───────────── 달력 ───────────── */
@@ -131,9 +131,11 @@ const clamp = (iso: string, min?: string, max?: string) => (min && iso < min ? m
 
 /* ───────────── 날짜 칸 ───────────── */
 /** 라벨 없는 날짜 입력(칸 + 달력). 라벨·도움말은 바깥 field가 그리는 화면(이용권 입력 등)에서 씁니다. */
-export function DateInput({ id, value, onChange, min, max, disabled, invalid, optional, describedBy, clearLabel = "날짜 지우기", placeholder = "날짜 고르기", dialogLabel = "날짜 고르기", extraClass = "" }: {
+export function DateInput({ id, value, onChange, min, max, disabled, invalid, optional, describedBy, clearLabel = "날짜 지우기", placeholder = "날짜 고르기", dialogLabel = "날짜 고르기", extraClass = "", compact }: {
   id: string; value: string; onChange: (iso: string) => void; min?: string; max?: string; disabled?: boolean; invalid?: boolean;
   optional?: boolean; describedBy?: string; clearLabel?: string; placeholder?: string; dialogLabel?: string; extraClass?: string;
+  /** 두 칸 나란히 놓일 때: 2027.01.25 */
+  compact?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
@@ -161,9 +163,10 @@ export function DateInput({ id, value, onChange, min, max, disabled, invalid, op
       <div className="df-row">
         <button ref={button} id={id} type="button" className={`inp df-btn ${invalid ? "err" : ""} ${value ? "" : "empty"} ${extraClass}`} disabled={disabled}
           aria-haspopup="dialog" aria-expanded={open} aria-controls={open ? dlgId : undefined} aria-describedby={describedBy}
+          title={value && compact ? longDate(value) : undefined}
           onClick={() => setOpen((o) => !o)}
           onKeyDown={(e) => { if (e.key === "ArrowDown" && !open) { e.preventDefault(); setOpen(true); } }}>
-          <span className="df-val">{value ? longDate(value) : placeholder}</span>
+          <span className="df-val">{value ? (compact ? shortDate(value) : longDate(value)) : placeholder}</span>
           <svg className="df-ic" viewBox="0 0 24 24" aria-hidden><rect x="4" y="5" width="16" height="15" rx="2" /><path d="M4 10h16M9 3v4M15 3v4" /></svg>
         </button>
         {optional && value && !disabled && <button type="button" className="df-clear" aria-label={clearLabel} onClick={() => { onChange(""); button.current?.focus(); }}>×</button>}

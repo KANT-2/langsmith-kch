@@ -6,7 +6,7 @@ const UI = process.env.UI_URL || "http://127.0.0.1:13106", API = process.env.API
 for (const url of [UI, API]) if (!/^http:\/\/(localhost|127\.0\.0\.1):\d+$/.test(url)) throw new Error("로컬 주소만 허용");
 const results = [];
 const check = (name, ok, detail = "") => { results.push({ name, ok: !!ok, detail: String(detail).slice(0, 400) }); };
-const browser = await chromium.launch({ args: ["--lang=ko-KR"] });
+const browser = await chromium.launch({ args: ["--lang=ko-KR"], ...(process.env.CHROMIUM ? { executablePath: process.env.CHROMIUM } : {}) });
 const open = async (width) => {
   const ctx = await browser.newContext({ viewport: { width, height: width < 700 ? 844 : 900 }, reducedMotion: "reduce" });
   ctx.setDefaultTimeout(8000);

@@ -7,7 +7,7 @@ const UI = process.env.UI_URL || "http://127.0.0.1:13106", API = process.env.API
 for (const url of [UI, API]) if (!/^http:\/\/(localhost|127\.0\.0\.1):\d+$/.test(url)) throw new Error("로컬 주소만 허용");
 mkdirSync(OUT, { recursive: true });
 const day = (n) => new Date(Date.now() + 9 * 3600e3 + n * 864e5).toISOString().slice(0, 10), rows = [];
-const browser = await chromium.launch({ args: ["--lang=ko-KR"] });
+const browser = await chromium.launch({ args: ["--lang=ko-KR"], ...(process.env.CHROMIUM ? { executablePath: process.env.CHROMIUM } : {}) });
 const client = async () => {
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, reducedMotion: "reduce" }); ctx.setDefaultTimeout(6000); await ctx.request.post(`${API}/api/session`);
   const call = async (method, path, data) => { const r = await ctx.request.fetch(API + path, { method, data }); const j = await r.json().catch(() => null); if (r.status() >= 400) rows.push({ name: `준비 ${method} ${path}`, ok: false, detail: `${r.status()} ${JSON.stringify(j).slice(0, 200)}` }); return j; };
