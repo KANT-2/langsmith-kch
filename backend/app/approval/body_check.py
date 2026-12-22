@@ -143,7 +143,13 @@ def money_issues(store, d: Draft) -> list[str]:
     root = _root(store, d) or d
     verified = {
         v
-        for v in (latest.unused_value, latest.remaining_installment_principal)
+        # 요청서 작성기가 쓸 수 있는 서버 확정 금액과 같은 목록 (request_writer PLACEHOLDERS)
+        for v in (
+            latest.unused_value,
+            latest.remaining_installment_principal,
+            p.contract.price,
+            p.payment.amount,
+        )
         if isinstance(v, int) and v > 0
     }
     found = amounts(root.body)

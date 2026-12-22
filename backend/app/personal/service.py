@@ -372,6 +372,9 @@ def set_pass_preference(store, pass_id: str, updates: dict) -> dict:
         except VersionConflict as e:
             raise VersionConflict(e.current) from e
         _sync_profile_preference(store, pref)
+        from app.approval.service import invalidate_changed_goal  # 순환 import 방지
+
+        invalidate_changed_goal(store, pass_id)
         return pref.model_dump(mode="json")
 
 

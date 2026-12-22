@@ -85,14 +85,20 @@ GET  /api/outbox · /api/records?case_id= · /api/passes
 
 | 요청 | 성공 | 실패 |
 |---|---|---|
-| `POST /api/drafts/{id}/approve` (보내는 값 없음) | 200 Draft `status: "mock_sent"`. 다시 눌러도 200 같은 결과, 모의 발송함 1건 | 409 `stale`, `rejected`, `busy`, `incomplete` |
+| `POST /api/drafts/{id}/approve` (보내는 값 없음) | 200 Draft `status: "mock_sent"`. 다시 눌러도 200 같은 결과, 모의 발송함 1건 | 409 `stale`, `rejected`, `busy`, `incomplete`, `approval_expired` |
+| `POST /api/drafts/{id}/reverify` (보내는 값 없음) | 201 **새** Draft (`pending_approval`, 새 `draft_id`·`verified_at`). 옛 것은 `superseded`. 자동 승인은 하지 않음 | 409 `approval_not_expired`(`expires_at`), `stale`, `incomplete`, `rejected`, `already_sent`, `busy` |
 | `POST /api/drafts/{id}/reject` | 200 Draft `status: "rejected"` | 409 `already_sent`, 409 `stale` |
 | `PUT /api/drafts/{id}` `{"body": "…"}` | 201 **새** Draft (`origin: "user_edit"`, `supersedes_draft_id`). 옛 것은 `superseded`. 빈칸(`missing_info`)은 그대로 남음 | 422 `banned_words`(`words`), 422 `invalid_body`, 409 `not_editable`, `stale`, `busy` |
 | `POST /api/drafts/{id}/info` `{"items": [{"label": "카드 승인번호", "value": "12345678"}]}` | 201 **새** Draft. 채운 빈칸은 `missing_info`에서 빠지고 `provided_info`에 들어감. 옛 것은 `superseded` | 422 `invalid_info`(`errors: [{label, reason}]`, 하나라도 틀리면 아무것도 안 바뀜), 409 `not_editable`, `stale`, `busy` |
 
 실패 본문: `{ "error": "<코드>", "draft": {…지금 상태}, "new_case_id": …, "new_draft_id": … }`
 
-- **`stale`**: 승인 직전에 다시 확인해 보니 공지·계약·결제·이용 기록이 바뀌어 무효. `new_case_id`(정정 사건)나 `new_draft_id`(고친 요청서)를 다시 불러옵니다. 둘 다 `null`이면(예: 결제·이용 기록만 바뀜) 사건 목록을 새로 고치고 안내만 보여 줍니다
+- **`stale`**: 다시 확인해 보니 공지·계약·결제·이용 기록·확인된 목표·사건 판단 중 하나가 바뀌어 무효. `new_case_id`(정정 사건)나 `new_draft_id`(고친 요청서)를 다시 불러옵니다. 둘 다 `null`이면(예: 목표나 결제·이용 기록만 바뀜) 사건 목록을 새로 고치고 안내를 보여 줍니다
+  - `reverify_issues`: 바뀐 것을 화면 문구로 줍니다. 예: `["확인된 목표가 바뀌었어요"]`. 이미 바뀐 새 버전이 있어서 무효면 `[]`일 수 있습니다
+  - 한 사건의 요청서가 모두 무효이고 이어받은 사건이 없으면, 같은 공지를 다시 보낼 때 중복으로 보지 않고 지금 목표·기록으로 새 사건과 요청서를 만듭니다. 한 건이라도 보냈거나 거절했으면 그대로 중복입니다
+- **`approval_expired`**: 마지막 검증(`verified_at`)부터 24시간이 지남. `expires_at`·`server_time_utc`(UTC, `Z`), `ttl_seconds`, `recover_url`(`/api/drafts/{id}/reverify`)을 줍니다. 요청서는 `pending_approval` 그대로이고 발송은 0건입니다. 화면은 만료 안내와 재검증 버튼을 보여 주고, 재검증이 201이면 **새 `draft_id`로** 다시 승인받습니다
+  - 만료 시각은 Draft의 `verified_at` + 24시간입니다(`verified_at`이 `null`이면 `created_at`). 본문 수정·빈칸 채우기로 새 Draft가 생겨도 `verified_at`은 그대로라 유효기간이 늘지 않습니다. 만료 뒤에도 빈칸을 채우고 고칠 수는 있습니다
+  - 이용권 목표(`PUT /api/passes/{id}/preference`의 `goal`)를 바꾸면 그 이용권의 대기 중 요청서는 바로 `invalidated`가 됩니다. 알림 날짜·말투·조용한 시간만 바꾸거나 같은 목표를 다시 저장하면 그대로입니다
 - **`busy`**: 같은 이용권의 새 공지를 처리하는 중. 그 사건의 SSE가 `case.done`이 되거나 `retry_after_s`(2초) 뒤 다시 시도합니다. 처리 결과에 따라 이 요청서가 `stale`이 될 수 있습니다
 - **`incomplete`**: 근거 인용이 없거나, 승인 직전 원문 대조를 통과하지 못했거나(`citation_issues`), 승인을 막는 빈칸(`missing_info`)이 남았거나, 채운 값이 다시 검사에서 틀림(`info_issues`). `missing_info`를 화면에 보여 줍니다
 - **빈칸 세 가지** (나누기는 서버 `app/approval/info.py`, AI가 아님):
