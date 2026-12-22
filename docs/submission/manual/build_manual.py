@@ -26,7 +26,7 @@ FOREST = colors.HexColor("#1F5A3D"); MINT = colors.HexColor("#E6F3EA"); LINE = c
 INK = colors.HexColor("#1C2A22"); SUB = colors.HexColor("#4D5F55"); AMBER = colors.HexColor("#FFF6E5"); AMBERL = colors.HexColor("#E8C27A")
 IMG = os.environ.get("IMG_DIR", "img/")
 SHOTS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "shots")  # 390px 화면 캡처 (키 없는 로컬 실행)
-CODE_SHA = os.environ.get("CODE_SHA", "a430cf2")  # 평가·시험을 실제로 돌린 커밋  # frontend/public/characters/*.webp를 PNG로 바꾼 파일
+CODE_SHA = os.environ.get("CODE_SHA", "6c31c83")  # 평가·시험을 실제로 돌린 커밋  # frontend/public/characters/*.webp를 PNG로 바꾼 파일
 
 base = ParagraphStyle("b", fontName="P", fontSize=9.4, leading=14, textColor=INK, spaceAfter=4)
 small = ParagraphStyle("s", parent=base, fontSize=8, leading=11.5, textColor=SUB)
@@ -177,7 +177,7 @@ S += T([["단계", "구현", "담당 · PR"],
 S += [H3("S1 실제 인용 (규칙 모드 실행 기록)")]
 S += T([["경로", "붙은 인용"], ["카드사", "할부거래법 16조 ② · ①3호 · ③"], ["센터", "표준약관 9조 ① + 계약서 c7"]], [0.2, 0.8])
 S += BOX("<b>한계</b> \"이 상황에 맞는 조항인가\"는 코드가 판단하지 않고, 필수 조항표를 만든 사람의 판단이에요. 법률 판단을 확정하지 않아요. "
-         f"BM25 Hit@3는 0.800, MRR@3 0.678이에요({CODE_SHA}에서 키 없이, 40문항 중 정답이 있는 30문항 채점, {C('eval/experiments/hit_at_3.py')}). "
+         f"BM25 Hit@3는 0.833, MRR@3 0.711이에요({CODE_SHA}에서 키 없이, 40문항 중 정답이 있는 30문항 채점, {C('eval/experiments/hit_at_3.py')}). "
          f"Dense·Hybrid는 유료 임베딩으로 main {C('38ff47e')}에서 잰 팀원 기록이 있어요(Hit@3 Dense small 0.733, Hybrid small 0.667, {C('docs/pm/runs/1222/README.md')}). 차용 질문 범위 조정(#127) 전 숫자라 이 커밋과 섞어 비교하지 않아요.", warn=True)
 S.append(PageBreak())
 
@@ -262,8 +262,8 @@ S += T([["실행", "정책 수준 실행기<br/>93건 pass / fail / 차단", "�
         ["CI, Postgres 있음 (v1.4)", "54 / 29 / 10", "36 / 2 / 0", "8 / 3 / 82 · 7 / 0 / 31"],
         ["CI, Postgres 있음 (v1.5 rev1)", "56 / 27 / 10", "38 / 0 / 0", "—"],
         ["로컬, Postgres 없음 (v1.4)", "53 / 29 / 11", "35 / 2 / 1", "—"]], [0.27, 0.27, 0.2, 0.26], fs=8.5)
-S += [P(f"CI는 2026-12-22 16:57에 {CODE_SHA}를 main {C('e4c99a3')}에 합친 상태로 final-integration 워크플로에서 돌렸어요. 로컬 한 건 차이는 EXEC-02(서버 재시작)가 Postgres를 요구해서예요. "
-        f"같은 커밋에서 백엔드 시험 2,933건 통과(CI), 프런트 시험 141건 통과(로컬). 앞선 후보(acd133d 25 / 21 / 47)와는 실행기가 달라 섞어 비교하지 않아요.", small)]
+S += [P(f"CI는 2026-12-22 17:05에 {C('c7b49bd')}(코드는 {CODE_SHA}와 같고 README 한 줄만 다름)를 main {C('e4c99a3')}에 합친 상태로 final-integration 워크플로에서 돌렸어요. 로컬 한 건 차이는 EXEC-02(서버 재시작)가 Postgres를 요구해서예요. "
+        f"같은 코드에서 백엔드 시험 2,935건 통과(CI), 프런트 시험 141건 통과(로컬, a430cf2 이후 프런트 변경 없음). 앞선 후보(acd133d 25 / 21 / 47)와는 실행기가 달라 섞어 비교하지 않아요.", small)]
 S += [H3("정책 수준 차단 10건의 사유 (CI)")]
 S += T([["사유", "건수", "누가 풀 수 있나"],
         ["브라우저 조작이 필요한 화면 사례(UI-01·05·06·07·09~12)", "8", "브라우저 시험"],
@@ -275,7 +275,7 @@ S += T([["실모델 실행 기록 (팀원, 키 있음)", "결과"],
         ["S01 폐업 공지 4회 (gpt-6-luna)", "4회 모두 ACTION, 요청서 2건 승인 대기, 외부 발송 0. 메인 에이전트가 하위 에이전트 3곳에 위임"],
         ["Personal 공식 LIVE 게이트", "분류기 정확도 0.963(기준 0.95), 파이프라인 20/20, 필수 안전 실패 0, LangSmith Run 190건 검증"]], [0.36, 0.64], fs=8.5)
 S += BOX(f"<b>LangSmith</b> 위 기록은 팀원이 실제 키로 돌린 것이고, Run ID는 {C('docs/traces/S01_LIVE_1222.md')}와 {C('docs/pm/runs/1222/live-gates/')}에 있어요. "
-         f"S01은 커밋 {C('8e26861')}·{C('c95f400')}, 공식 게이트는 {C('4fe18f0')}(원격 저장소에서는 찾지 못한 로컬 커밋)에서 돌렸고, {CODE_SHA}에서 다시 돌리지는 않았어요. 이 문서에는 실행한 Run ID만 넣어요.", warn=True)
+         f"S01은 커밋 {C('8e26861')}·{C('c95f400')}, 공식 게이트는 {C('4fe18f0')}(원격 {C('live-official-4fe18f0')} 브랜치, 같은 변경이 #126의 {C('887a9b1')}로 RC8에 들어옴)에서 돌렸고, {CODE_SHA}에서 다시 돌리지는 않았어요. 이 문서에는 실행한 Run ID만 넣어요.", warn=True)
 S.append(PageBreak())
 
 # ── 10 팀
