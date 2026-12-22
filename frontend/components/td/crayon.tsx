@@ -16,11 +16,12 @@ export function CrayonDefs() {
     </filter>
   </defs></svg>;
 }
-/** 오늘 날짜: 두 번 돌려 그린 빨간 크레용 동그라미 */
+/** 오늘 날짜: 두 번 돌려 그린 빨간 크레용 동그라미와 별 */
 export function CrayonCircle() {
   return <svg className="crayon circle" viewBox="0 0 48 44" aria-hidden="true"><g filter="url(#crayon)">
     <path pathLength="1" d="M36 3.5C23 .5 7 6 4.5 18c-2.5 12.5 8.5 22 21 21.5 12-.5 19.5-9 18-20C42 8.5 30 3 14.5 8.5" />
-    <path pathLength="1" d="M17 5.5C8 9.5 4.5 19 8 28.5c3.5 8.5 14 11 23 8 9.5-3.5 13-12.5 9.5-21.5" /></g></svg>;
+    <path pathLength="1" d="M17 5.5C8 9.5 4.5 19 8 28.5c3.5 8.5 14 11 23 8 9.5-3.5 13-12.5 9.5-21.5" />
+    <path className="star" pathLength="1" d="M41.5 -3.5l2.2 5.2 5.6.3-4.3 3.7 1.5 5.5-5-3-4.8 3.2 1.3-5.7-4.5-3.5 5.7-.6z" /></g></svg>;
 }
 /** 강조 밑줄: 삐뚤빼뚤 한 줄 */
 export function CrayonLine({ tone = "lime" }: { tone?: "lime" | "red" }) {

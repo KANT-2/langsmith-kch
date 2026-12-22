@@ -64,7 +64,7 @@ await Promise.all([
     await c.call("PUT", `/api/loans/${id}/preference`, { reminder: "d3", tone: "warm", goal: "flexible" });
     await c.see("빌려준돈_펼침", `/loans/${id}`, ["어떤 말투로 쓸까요?", "상대가 보낸 말", "떼돈에게 끝까지 맡기기", /관계/]);
     await c.see("기억", "/memory", ["새로 기억할 것"]); await c.see("실험실", "/lab", ["같은 공지, 다른 선택"]); await c.see("기록_성과", "/records", [/떼돈이 한 일|아직 없어요|줄어든|기록/]);
-    await c.see("설정_펼침", "/settings", ["떼돈 목소리", "맞춤 추천", "잠금화면", "판단 방식", "나가기"]); await c.see("계약전확인", "/register/pass?before=1", ["결제하기 전에 물어보세요."]);
+    await c.see("설정_펼침", "/settings", ["떼돈 목소리", "맞춤 추천", "잠금화면", "나가기"]); await c.see("계약전확인", "/register/pass?before=1", ["결제하기 전에 물어보세요."]);
     await c.ctx.close(); })(),
 ]);
 await browser.close();

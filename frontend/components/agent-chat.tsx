@@ -10,7 +10,9 @@ import Link from "next/link";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ProductShell } from "@/components/product-shell";
 import { TdIcon } from "@/components/td/icon";
-import { Chip, Face, Guard, SCENE } from "@/components/td/ui";
+import { ChatCards } from "@/components/chat-cards";
+import { moodOf, nextAsks } from "@/lib/chat-cards";
+import { Chip, Face, Guard, MOOD } from "@/components/td/ui";
 import { errorMessage, wave, type VoiceBriefing } from "@/lib/api";
 import { clearChat, loadChat, saveChat, type ChatTurn } from "@/lib/chat-log";
 import { MAX_RECORD_S, SPEECH_NOTE, TRANSCRIPT_NOTE, clock, formatFromMime, micErrorMessage, pickRecordingFormat, recordingBlocker,
@@ -206,7 +208,7 @@ export function AgentChat({ current, title, intro, passId, about, first, suggest
       {turns.map((t) => <div key={t.id} style={{ display: "contents" }}>
         <div className="msg me">{t.voice && <span style={{ display: "flex", alignItems: "center", gap: 4, fontSize: 12, fontWeight: 700, opacity: .85, marginBottom: 2 }}>
           <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21" /></svg>음성으로 말함</span>}{t.me}</div>
-        <div className="botrow"><span className="av"><Face k={turnFace({ error: t.error, pending: !!t.reply?.pending_confirmation, speech: t.speech })} /></span><div className="msg bot">
+        <div className="botrow"><span className="av"><Face k={t.speech ? turnFace({ speech: t.speech }) : MOOD[moodOf(t.reply, t.error)]} /></span><div className="msg bot">
           {!t.reply && !t.error && <span role="status" className="thinking">내 약속을 살펴보고 있어요</span>}
           {t.error && <span role="alert">{t.error}</span>}
           {t.reply && <><div className="answer">{friendlyDates(t.reply.reply).split("\n").map((line, i) =>
@@ -214,6 +216,7 @@ export function AgentChat({ current, title, intro, passId, about, first, suggest
                 {line.split(/(\d[\d,]*원|\d{1,2}월\s*\d{1,2}일|\d{4}-\d{2}-\d{2})/g).map((part, j) =>
                   j % 2 ? <strong key={j}>{part}</strong> : part)}
               </div>)}</div>
+            <ChatCards reply={t.reply} />
             {t.reply.reply && <span style={{ display: "flex", gap: 8, alignItems: "center", marginTop: 8 }}>
               {t.speech === "playing"
                 ? <button type="button" className="btn xs sec" onClick={stop} aria-label="답변 읽기 멈추기"><TdIcon name="pause" /> 멈추기</button>
@@ -244,7 +247,7 @@ export function AgentChat({ current, title, intro, passId, about, first, suggest
       {talk && <VoiceConversation onClose={() => setTalk(false)} onTurn={(me, reply) => { stopAll(); const id = ++seq.current; setTurns((t) => [...t, { id, me, voice: true, reply }]); }} />}
       {about && <p className="about"><TdIcon name="ticket" />{about} 이야기를 하고 있어요</p>}
       {!talk && <div className="sugg"><button type="button" className="talk" disabled={busy || rec !== "idle"} onClick={() => { stopAll(); setTalk(true); }}><TdIcon name="mic" />말로 대화하기</button>
-        {suggest.map((q) => <button key={q} type="button" disabled={busy} onClick={() => ask(q)}>{q}</button>)}</div>}
+        {(turns.length ? nextAsks(turns.at(-1)?.reply?.intent) : suggest).map((q) => <button key={q} type="button" disabled={busy} onClick={() => ask(q)}>{q}</button>)}</div>}
       {(rec !== "idle" || recNote || busy) && <p className="cap" role={recNote?.tone === "error" ? "alert" : "status"} aria-live="polite"
         style={{ margin: "0 4px 8px", color: recNote?.tone === "error" && rec === "idle" ? "var(--red)" : undefined }}>
         {rec === "asking" ? "마이크 권한을 묻고 있어요. 브라우저 창에서 허용을 눌러 주세요."
@@ -256,7 +259,7 @@ export function AgentChat({ current, title, intro, passId, about, first, suggest
         <button type="button" className="ib" aria-label="녹음 취소" onClick={() => stopRec(true)}><TdIcon name="x" /></button>
         <button type="button" className="send" aria-label="다 말했어요" onClick={() => stopRec()}><TdIcon name="check" /></button>
       </div> : <form className="box say" onSubmit={(e) => { e.preventDefault(); ask(text, fromVoice); }}>
-        <span className="pal" aria-hidden="true"><Face k={busy ? SCENE.think : SCENE.speak} /></span>
+        <span className="pal" aria-hidden="true"><Face k={MOOD[busy ? "think" : text ? "listen" : "wait"]} /></span>
         <input ref={inputRef} placeholder="떼돈에게 편하게 말해 주세요" maxLength={2000} value={text} disabled={busy || rec !== "idle"} aria-label="메시지"
           onChange={(e) => { setText(e.target.value); if (!e.target.value) setFromVoice(false); }} />
         <button type="button" className="ib" aria-label="음성으로 말하기" disabled={busy || rec !== "idle" || talk} onClick={startRec}
