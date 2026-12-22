@@ -46,14 +46,15 @@ Google 로그인은 Google Cloud Console의 승인된 리디렉션 URI에 아래
 
 ## 떼돈 목소리 켜기 (선택)
 
-모델 약 400MB를 서버 폴더에 받아 두면 다음 시작부터 떼돈 목소리 4종을 써요. 비용은 없고 메모리를 약 500MB 더 써요.
+모델 묶음(약 160MB)을 서버 폴더에 두면 다음 시작부터 떼돈 목소리 4종을 써요. 비용은 없고 메모리를 약 300MB 더 써요(개발 PC에서 잰 값).
 **이 서버(t3.small)에서는 아직 재지 않았어요.** 켠 뒤 `free -m`과 `scripts/voice_latency_check.py`로 확인하고, 느리거나 메모리가 모자라면 폴더를 비우고 다시 시작하면 원래대로 돌아가요.
 
 ```bash
-sudo mkdir -p /opt/ttedon/voice/supertonic-3
-cd /opt/ttedon-src && sudo python3 backend/scripts/voice_supertonic_setup.py --dir /opt/ttedon/voice/supertonic-3
+sudo mkdir -p /opt/ttedon/voice/character
+# 개발 PC에서 만든 묶음을 이 폴더에 옮긴 뒤 (만드는 법: docs/voice/CHARACTER_VOICES.md)
+cd /opt/ttedon/voice/character && python3 -c "import json,hashlib as h;d=json.load(open('SHA256.json'));print([k for k,v in d.items() if h.sha256(open(k,'rb').read()).hexdigest()!=v] or 'OK')"
 sudo ttedon up -d backend
-curl -s https://<API 주소>/api/voice/capabilities | head -c 200   # provider.name이 supertonic이면 켜진 거예요
+curl -s https://<API 주소>/api/voice/capabilities | head -c 200   # provider.name이 pocket이면 켜진 거예요
 ```
 
 ## 운영
