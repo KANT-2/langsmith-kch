@@ -7,6 +7,7 @@
   GET  /api/auth/kakao/callback   → Google과 같은 흐름 (state·PKCE 확인 → 계정 연결 → 세션 쿠키)
   GET  /api/auth/providers        → 화면이 어떤 로그인 버튼을 실제로 켤지 (키 값은 내보내지 않음)
   POST /api/auth/logout           → 쿠키 끊기 (사용자 데이터는 계정에 남음)
+  DELETE /api/account             → 로그인한 계정과 연결된 모든 데이터 삭제 (되돌릴 수 없음)
   GET  /api/me                    → 지금 로그인한 사용자 (게스트면 authenticated=false)
 
 게스트 흐름은 그대로다. 로그인하지 않으면 예전처럼 kch_session 쿠키 하나로 동작한다.
@@ -25,6 +26,7 @@ from app.auth import (
     new_pkce_pair,
 )
 from app.config import get_settings
+from app.connectors import tokens as connector_tokens
 from app.session import COOKIE
 
 from .deps import Store
@@ -214,6 +216,75 @@ def logout(request: Request):
         request.app.state.sessions.logout(sid)
     response = JSONResponse({"logged_out": True})
     _clear_cookie(response, COOKIE)
+    return response
+
+
+def _revoke_stored_tokens(request: Request, sid: str | None) -> tuple[bool, bool]:
+    """계정 삭제 전에 저장된 외부 연결 토큰(Google Workspace)의 권한 철회를 시도한다.
+
+    반환: (철회할 토큰이 있었는지, 권한 철회에 성공했는지). 로그인용 Google 액세스 토큰은
+    저장하지 않으므로(access_type=online) 저장된 연결 토큰만 철회한다. 철회가 실패해도 삭제는
+    계속한다 (로컬 토큰 문서는 세션 삭제와 함께 사라진다).
+    """
+    store = request.app.state.sessions.get(sid)
+    if store is None:
+        return False, False
+    settings = get_settings()
+    try:
+        key = connector_tokens.connector_key(settings)
+        bundle = connector_tokens.load_token(store, "google", key)
+    except Exception:  # 암호화 키 없음·손상된 문서 — 철회할 토큰을 읽지 못해도 삭제는 계속
+        bundle = None
+    if bundle is None:
+        return False, False
+    ws = getattr(request.app.state, "workspace_provider", None)
+    if ws is None:
+        from app.connectors.google import make_workspace_provider
+
+        ws = make_workspace_provider(settings)
+    token = bundle.refresh_token or bundle.access_token
+    try:
+        return True, bool(ws.revoke(token))
+    except Exception:  # revoke 실패가 계정 삭제를 막지 않는다
+        return True, False
+
+
+@router.delete("/account")
+def delete_account(request: Request):
+    """로그인한 계정과 연결된 모든 데이터를 서버에서 지운다 (되돌릴 수 없음).
+
+    - 게스트는 대상이 아니다(DELETE /api/session). 로그인하지 않았으면 401 login_required
+    - 저장된 Google 연결 토큰의 권한 철회(revoke)를 먼저 시도하고, 성공 여부와 무관하게
+      본인 소유 세션 데이터 전부와 계정(users)·OAuth 연결(oauth_accounts)·로그인 토큰을 지운다
+    - 다른 사용자의 데이터는 건드리지 않는다
+    """
+    sid = request.cookies.get(COOKIE)
+    reg = request.app.state.sessions
+    user = reg.user_for_session(sid)
+    if user is None:
+        return JSONResponse(
+            {"error": "login_required", "detail": "로그인한 계정만 삭제할 수 있어요"},
+            status_code=401,
+        )
+    attempted, revoked = _revoke_stored_tokens(request, sid)
+    result = reg.delete_account(sid)
+    if result is None:  # 그사이 로그아웃·만료됨
+        return JSONResponse(
+            {"error": "login_required", "detail": "로그인한 계정만 삭제할 수 있어요"},
+            status_code=401,
+        )
+    response = JSONResponse(
+        {
+            "deleted": True,
+            "user_id": result["user_id"],
+            "sessions": result["sessions"],
+            "oauth_accounts": result["oauth_accounts"],
+            "revoke_attempted": attempted,
+            "tokens_revoked": revoked,
+        }
+    )
+    _clear_cookie(response, COOKIE)
+    _clear_cookie(response, STATE_COOKIE)
     return response
 
 

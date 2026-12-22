@@ -35,6 +35,19 @@ export async function deleteSession() {
   if (!res.ok) throw new ApiError(res.status, {});
   session = undefined;
 }
+/** 로그인한 계정과 연결된 모든 데이터를 서버에서 지워요 (DELETE /api/account). 되돌릴 수 없어요.
+ *  게스트는 대상이 아니며(401 login_required), 그때는 deleteSession()을 써요. */
+export type AccountDeleted = { deleted: boolean; user_id?: string; sessions?: number; oauth_accounts?: number; revoke_attempted?: boolean; tokens_revoked?: boolean };
+export async function deleteAccount(): Promise<AccountDeleted> {
+  if (session) await session;
+  const res = await fetch(`${API_BASE}/api/account`, {
+    method: "DELETE", credentials: "include", cache: "no-store", signal: AbortSignal.timeout(15000),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new ApiError(res.status, data);
+  session = undefined;
+  return data as AccountDeleted;
+}
 export async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   await ensureSession();
   init.signal?.throwIfAborted();

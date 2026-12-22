@@ -28,7 +28,7 @@ const TOC = [
   ["a14", "제14조 준거법·분쟁 해결"],
 ] as const;
 
-const TODO_EMAIL = "[문의 이메일 확인 필요]";
+const CONTACT_EMAIL = "zciop0115@gmail.com";
 
 export default function TermsPage() {
   return (
@@ -59,7 +59,7 @@ export default function TermsPage() {
             <div>
               <dt>문의</dt>
               <dd>
-                <span className="legal-todo">{TODO_EMAIL}</span>
+                <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a>
               </dd>
             </div>
           </dl>
@@ -67,7 +67,7 @@ export default function TermsPage() {
           <p className="legal-note">
             이 약관은 떼돈이 공개한 소스 코드와 문서에서 확인되는 실제 동작을
             기준으로 작성했습니다. 구현되지 않았거나 운영 정책이 정해지지 않은 부분은 &ldquo;미구현&rdquo;·&ldquo;확인
-            필요&rdquo;로 표시했으며, 운영자 이름·문의 이메일·시행일은 확정 전 자리표시자일 수 있습니다.
+            필요&rdquo;로 표시했으며, 운영자 이름·시행일은 확정 전 자리표시자일 수 있습니다.
           </p>
 
           <nav className="legal-toc mt-20" aria-label="목차">
@@ -208,8 +208,9 @@ export default function TermsPage() {
               <li>로그인하지 않은 게스트 기록은 마지막 사용 후 24시간이 지나면 서버에서 자동 삭제됩니다.</li>
               <li>로그인한 계정의 데이터는 계정에 유지되며, 로그아웃해도 남습니다.</li>
               <li>
-                이용자는 설정에서 &ldquo;내 데이터 모두 지우기&rdquo;로 세션 데이터를 지울 수 있습니다. 계정 자체
-                삭제는 앱 내 기능이 아직 없으며(<strong>미구현</strong>) 문의처로 요청해야 합니다.
+                이용자는 설정에서 &ldquo;내 데이터 모두 지우기&rdquo;로 세션 데이터를 지울 수 있고, 로그인한
+                계정은 설정 &gt; 계정 &gt; &ldquo;계정 삭제&rdquo;로 계정과 연결된 모든 데이터(계정 정보·로그인
+                연결·이용 기록)를 서버에서 삭제할 수 있습니다. 삭제한 뒤에는 되돌릴 수 없습니다.
               </li>
               <li>
                 Google·카카오 계정과의 연결, 제3자 서비스 이용에는 해당 서비스의 약관이 함께 적용됩니다.
@@ -293,7 +294,7 @@ export default function TermsPage() {
             <ol>
               <li>이 약관은 2026년 12월 22일부터 시행합니다.</li>
               <li>
-                운영자: 떼돈 팀 · 문의: <span className="legal-todo">{TODO_EMAIL}</span>
+                운영자: 떼돈 팀 · 문의: <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a>
               </li>
             </ol>
           </section>
@@ -307,7 +308,7 @@ export default function TermsPage() {
             </Link>
           </nav>
           <p className="legal-foot">
-            떼돈 팀 · 이 문서는 공개 코드 기준으로 작성된 초안이며, 운영자명·문의 이메일·시행일은 확정 전
+            떼돈 팀 · 이 문서는 공개 코드 기준으로 작성된 초안이며, 운영자명·시행일은 확정 전
             자리표시자일 수 있습니다.
           </p>
         </main>

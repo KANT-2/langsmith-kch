@@ -27,7 +27,7 @@ const TOC = [
   ["s12", "12. 문의처"],
 ] as const;
 
-const TODO_EMAIL = "[문의 이메일 확인 필요]";
+const CONTACT_EMAIL = "zciop0115@gmail.com";
 const GOOGLE_POLICY_URL = "https://developers.google.com/terms/api-services-user-data-policy";
 
 export default function PrivacyPage() {
@@ -59,7 +59,7 @@ export default function PrivacyPage() {
             <div>
               <dt>문의</dt>
               <dd>
-                <span className="legal-todo">{TODO_EMAIL}</span>
+                <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a>
               </dd>
             </div>
           </dl>
@@ -67,7 +67,7 @@ export default function PrivacyPage() {
           <p className="legal-note">
             이 방침은 떼돈이 공개한 소스 코드와 문서에서 확인되는 실제 처리
             흐름을 기준으로 작성했습니다. 아직 구현되지 않았거나 운영 환경에서 확인되지 않은 항목은
-            &ldquo;미구현&rdquo;·&ldquo;확인 필요&rdquo;로 표시했고, 운영자 이름·문의 이메일·시행일은
+            &ldquo;미구현&rdquo;·&ldquo;확인 필요&rdquo;로 표시했고, 운영자 이름·시행일은
             확정 전 자리표시자일 수 있습니다.
           </p>
 
@@ -202,8 +202,14 @@ export default function PrivacyPage() {
               <li>
                 &ldquo;내 데이터 모두 지우기&rdquo;는 세션 데이터(이용권·약속·공지·요청서·기억·연결 토큰 문서
                 포함)를 서버에서 지웁니다. 다만 <strong>계정 레코드(이메일·이름 등)와 Google 로그인 연결
-                정보는 이 기능으로 지워지지 않으며, 앱 안에서 계정 자체를 삭제하는 기능은 아직 구현되어 있지
-                않습니다.</strong> 계정 삭제를 원하시면 아래 문의처로 요청해 주세요.
+                정보는 이 기능으로 지워지지 않습니다.</strong>
+              </li>
+              <li>
+                <strong>계정 자체 삭제</strong>: 설정 &gt; 계정 &gt; &ldquo;계정 삭제&rdquo;를 누르면 서버가{" "}
+                <code>DELETE /api/account</code>로 본인 소유 세션 데이터 전체, 모든 기기의 로그인 토큰,
+                계정 레코드(<code>users</code>·<code>oauth_accounts</code>)를 실제로 삭제합니다. 저장된 Google
+                연결 토큰이 있으면 Google 권한 철회(revoke)를 먼저 시도합니다. 로그인한 본인만 할 수 있으며
+                되돌릴 수 없습니다. 자세한 내용은 <a href="#s6">6장 아</a>에 있습니다.
               </li>
               <li>
                 운영 환경에서 계정 데이터의 자동 만료·보관 기간 제한은 아직 코드에 구현되어 있지 않습니다
@@ -227,7 +233,29 @@ export default function PrivacyPage() {
                 데이터베이스(Postgres) 또는 메모리 저장소에서 해당 기록을 삭제합니다. 세션을 지우면 그 세션에
                 속한 문서가 함께 지워지도록(ON DELETE CASCADE) 되어 있습니다.
               </li>
-              <li>계정 삭제 요청은 문의처에서 처리합니다. 처리 절차·기한은 운영 정책 확정이 필요합니다.</li>
+              <li>
+                계정 자체 삭제(<code>DELETE /api/account</code>)는 본인 소유 세션 데이터 전체(이용권·사건·문서·
+                요청서·증빙·기록·기억·연결 토큰 문서 포함)와 로그인 토큰·계정 레코드(<code>users</code>·{" "}
+                <code>oauth_accounts</code>)를 함께 지웁니다. 문의처로 요청하시면 운영자가 같은 절차로
+                처리합니다.
+              </li>
+            </ul>
+
+            <h3>마. 데이터베이스 백업</h3>
+            <ul>
+              <li>
+                <strong>현재 시점(2026년 12월 22일) 기준으로 운영 데이터베이스(Postgres)의 자동 백업·스냅샷은
+                아직 구축되어 있지 않습니다.</strong> 운영 데이터베이스는 AWS 서울 리전(<code>ap-northeast-2</code>)에서
+                운영하며, 현재 별도의 백업 사본을 보관하지 않습니다.
+              </li>
+              <li>
+                <strong>향후 계획</strong>: 자동 스냅샷과 백업으로부터의 복구 절차를 도입할 예정입니다. 도입 시
+                백업의 보관 기간·암호화·삭제(파기) 절차를 이 방침에 반영하겠습니다.
+              </li>
+              <li>
+                현재는 백업 사본이 없으므로, 삭제한 데이터는 복구할 수 없습니다. 백업을 도입한 뒤에도 삭제한
+                데이터가 백업 보존 기간이 지나면 함께 파기되도록 설계할 계획입니다.
+              </li>
             </ul>
           </section>
 
@@ -291,11 +319,12 @@ export default function PrivacyPage() {
                   </tr>
                   <tr>
                     <th scope="row">AWS</th>
-                    <td>확인 필요</td>
-                    <td>운영 백엔드·DB (12/22 기준 배포 진행 중)</td>
+                    <td>대한민국 (서울 리전, <code>ap-northeast-2</code>)</td>
+                    <td>운영 백엔드·DB (12/22 기준 배포 준비 중)</td>
                     <td>
-                      서버 실행, Postgres 저장소. 코드·문서상 운영 배포는 AWS 기준으로 준비 중이며, 이전 Render
-                      설정 파일은 이력 보존용입니다. 실제 운영 주소·리전은 확정 시 확인이 필요합니다.
+                      서버 실행, Postgres 저장소. 운영 배포는 <strong>AWS 서울 리전(<code>ap-northeast-2</code>)</strong>을
+                      사용합니다. 이전 Render 설정 파일은 이력 보존용입니다. 운영 DB의 자동 백업·스냅샷은 아직
+                      구축되어 있지 않습니다(<a href="#s4">4장 마</a>).
                     </td>
                   </tr>
                   <tr>
@@ -540,8 +569,8 @@ export default function PrivacyPage() {
                     있습니다.
                   </li>
                   <li>
-                    <strong>호스팅 사업자</strong>: Vercel(프런트)과 AWS(운영 백엔드·DB, 준비 중)가 서비스 운영을
-                    위해 데이터를 처리합니다.
+                    <strong>호스팅 사업자</strong>: Vercel(프런트)과 AWS(운영 백엔드·DB, 서울 리전{" "}
+                    <code>ap-northeast-2</code>, 준비 중)가 서비스 운영을 위해 데이터를 처리합니다.
                   </li>
                   <li>
                     Calendar 일정과 Drive 파일 내용은 위 AI·LangSmith 경로로 전송되지 않습니다(Drive 가져오기는
@@ -562,9 +591,14 @@ export default function PrivacyPage() {
               </li>
               <li>
                 Gmail·Drive에서 만든 공지·초안·마스킹 텍스트는 해당 세션 데이터와 같은 기간 동안 보관합니다.
-                게스트 세션은 마지막 사용 후 24시간, 계정 세션은 계정에 남습니다.
+                게스트 세션은 마지막 사용 후 24시간, 계정 세션은 계정에 남으며, 계정을 삭제하면 함께
+                삭제됩니다.
               </li>
               <li>Calendar 일정은 보관하지 않습니다.</li>
+              <li>
+                운영 데이터베이스(AWS 서울 리전 <code>ap-northeast-2</code>)의 자동 백업·스냅샷은 현재
+                구축되어 있지 않습니다(<a href="#s4">4장 마</a>).
+              </li>
             </ul>
 
             <h3>아. 삭제·동의 철회 (Deletion &amp; Revocation) — 구현 여부 포함</h3>
@@ -605,13 +639,15 @@ export default function PrivacyPage() {
                   <tr>
                     <th scope="row">계정 자체 삭제</th>
                     <td>
-                      앱 내 기능 <strong>미구현</strong> — 문의 이메일(<span className="legal-todo">{TODO_EMAIL}</span>
-                      )로 요청
+                      설정 &gt; 계정 &gt; <strong>&ldquo;계정 삭제&rdquo;</strong> (구현됨)
                     </td>
                     <td>
-                      앱 안에서 계정 레코드와 Google 로그인 연결 정보를 지우는 기능은 아직 구현되어 있지 않습니다.
-                      요청 시 운영자가 계정 레코드·연결 정보를 삭제하는 절차가 필요하며, 처리 기한은 운영 정책
-                      확정이 필요합니다.
+                      <code>DELETE /api/account</code>. 로그인한 본인 계정만 삭제할 수 있습니다(게스트는 대상이
+                      아닙니다). 저장된 Google 연결 토큰이 있으면 Google 토큰 철회(<code>oauth2.googleapis.com/revoke</code>)를
+                      먼저 시도하고, 성공 여부와 관계없이 서버에서 계정 레코드(<code>users</code>·{" "}
+                      <code>oauth_accounts</code>: 이메일·이름·Google <code>sub</code>), 모든 기기의 로그인 토큰,
+                      본인 소유 세션 데이터 전체(이용권·약속·공지·사건·요청서·증빙·기록·기억·문서·연결 토큰
+                      문서)를 삭제하고 쿠키를 지웁니다. 되돌릴 수 없습니다.
                     </td>
                   </tr>
                   <tr>
@@ -621,17 +657,19 @@ export default function PrivacyPage() {
                     </td>
                     <td>
                       Google이 토큰을 무효화합니다. 이후 서비스는 &ldquo;다시 연결 필요&rdquo;로 표시하며, 저장된
-                      토큰은 이용자가 &ldquo;연결 끊기&rdquo;를 누르거나 세션을 지울 때 삭제됩니다.
+                      토큰은 이용자가 &ldquo;연결 끊기&rdquo;를 누르거나 데이터·계정을 삭제할 때 삭제됩니다.
                     </td>
                   </tr>
                 </tbody>
               </table>
             </div>
             <p className="legal-note">
-              <strong>정직하게 안내</strong>: 앱 안에서 계정 자체를 삭제하는 기능(계정 레코드·Google 로그인 연결
-              정보 삭제)은 아직 구현되어 있지 않습니다. 또한 &ldquo;내 데이터 모두 지우기&rdquo;는 Google 쪽 권한
-              철회를 자동으로 호출하지 않으므로, Google 권한까지 완전히 정리하려면 <strong>&ldquo;연결 끊기&rdquo;
-              와 &ldquo;내 데이터 모두 지우기&rdquo;를 함께</strong> 사용해 주세요.
+              <strong>정직하게 안내</strong>: 로그인용 Google 액세스 토큰은 저장하지 않으므로({" "}
+              <code>access_type=online</code>) 따로 철회할 로그인 토큰은 없습니다. 저장해 둔 Google 연결
+              토큰은 &ldquo;연결 끊기&rdquo; 또는 &ldquo;계정 삭제&rdquo;가 Google 권한 철회(revoke)를 먼저
+              시도하고, 철회 결과와 무관하게 서버 저장 토큰을 삭제합니다. 다만 &ldquo;내 데이터 모두
+              지우기&rdquo;는 Google 권한 철회를 자동으로 호출하지 않으므로, 계정 레코드와 권한까지 완전히
+              정리하려면 <strong>&ldquo;계정 삭제&rdquo;</strong>를 사용해 주세요.
             </p>
           </section>
 
@@ -680,7 +718,7 @@ export default function PrivacyPage() {
                     토큰 삭제)
                   </li>
                   <li>푸시 구독: 설정의 알림 설정에서 해제</li>
-                  <li>계정 자체 삭제: 앱 내 기능 <strong>미구현</strong> — 문의처로 요청</li>
+                  <li>계정 자체 삭제: 설정 &gt; 계정 &gt; &ldquo;계정 삭제&rdquo; (구현됨, 로그인한 본인만, 되돌릴 수 없음)</li>
                 </ul>
               </li>
               <li>
@@ -688,8 +726,8 @@ export default function PrivacyPage() {
                 떼돈 연결을 해제할 수 있습니다.
               </li>
               <li>
-                <strong>동의 철회·문의</strong>: 아래 문의처로 요청해 주세요. 다만 계정 삭제·열람 요청의 처리
-                절차는 운영 정책 확정이 필요합니다.
+                <strong>동의 철회·문의</strong>: 아래 문의처로 요청해 주세요. 계정 삭제는 앱 안에서 직접 할 수
+                있으며, 그 밖의 열람·정정·삭제 요청은 문의처에서 처리합니다.
               </li>
             </ol>
           </section>
@@ -697,6 +735,10 @@ export default function PrivacyPage() {
           <section id="s9" aria-labelledby="h-s9">
             <h2 id="h-s9">9. 개인정보의 안전성 확보 조치</h2>
             <ul>
+              <li>
+                데이터베이스는 AWS 서울 리전(<code>ap-northeast-2</code>)에서 운영하고, 전송 구간은 https를
+                씁니다.
+              </li>
               <li>
                 연결 토큰(액세스·리프레시)은 HMAC-SHA256 기반 스트림 암호화와 인증 태그로 암호화해 저장하며,
                 운영에서는 OAuth 비밀과 다른 32바이트 이상의 <code>CONNECTOR_TOKEN_KEY</code>가 없으면
@@ -712,8 +754,10 @@ export default function PrivacyPage() {
               <li>로그에는 토큰·음성 본문을 남기지 않습니다(음성 서버는 요청마다 요청 ID만 남깁니다).</li>
             </ul>
             <p className="legal-note">
-              <strong>확인 필요</strong>: 운영 환경의 접근 통제, 백업, 암호화 키 관리, 침해 사고 대응 절차는 아직
-              문서로 확정되지 않았습니다.
+              <strong>확인 필요·미구현</strong>: 운영 환경의 접근 통제, 암호화 키 관리, 침해 사고 대응 절차는 아직
+              문서로 확정되지 않았습니다. 운영 데이터베이스(Postgres, AWS 서울 리전{" "}
+              <code>ap-northeast-2</code>)의 자동 백업·스냅샷은 현재(2026년 12월 22일) 구축되어 있지 않으며,
+              향후 자동 스냅샷과 복구 절차를 도입할 계획입니다(<a href="#s4">4장 마</a>).
             </p>
           </section>
 
@@ -738,7 +782,7 @@ export default function PrivacyPage() {
             <ul>
               <li>운영자: 떼돈 팀</li>
               <li>
-                문의 이메일: <span className="legal-todo">{TODO_EMAIL}</span>
+                문의 이메일: <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a>
               </li>
               <li>시행일: 2026년 12월 22일</li>
             </ul>
@@ -753,7 +797,7 @@ export default function PrivacyPage() {
             </Link>
           </nav>
           <p className="legal-foot">
-            떼돈 팀 · 이 문서는 공개 코드 기준으로 작성된 초안이며, 운영자명·문의 이메일·시행일은 확정 전
+            떼돈 팀 · 이 문서는 공개 코드 기준으로 작성된 초안이며, 운영자명·시행일은 확정 전
             자리표시자일 수 있습니다.
           </p>
         </main>

@@ -277,6 +277,37 @@ class SessionRegistry:
         entry.store.close()
         return True
 
+    def delete_account(self, session_id: str | None) -> dict | None:
+        """로그인한 사용자의 계정과 연결된 모든 데이터를 지운다 (되돌릴 수 없음).
+
+        - 본인 소유 데이터 세션 전부(이용권·사건·요청서·증빙·기억·연결 토큰 문서 등)를 닫고 지운다
+        - 그 세션에 연결된 로그인 토큰(모든 기기), OAuth 연결, 계정 레코드를 함께 지운다
+        - 다른 사용자의 세션·계정은 건드리지 않는다
+        - 게스트 세션이거나 없는 세션이면 None (게스트는 DELETE /api/session)
+        """
+        closed: list[InMemoryStore] = []
+        with self.lock:
+            hit = self._resolve_locked(session_id)
+            if hit is None:
+                return None
+            _sid, entry, login = hit
+            if login is None or entry.user_id is None:
+                return None
+            uid = entry.user_id
+            sids = [s for s, e in self._sessions.items() if e.user_id == uid]
+            for s in sids:
+                closed.append(self._sessions.pop(s).store)
+                for h in [h for h, lg in self._logins.items() if lg.session_id == s]:
+                    del self._logins[h]
+            self._user_sessions.pop(uid, None)
+            oauth_keys = [k for k, u in self._oauth.items() if u == uid]
+            for k in oauth_keys:
+                del self._oauth[k]
+            self._users.pop(uid, None)
+        for store in closed:
+            store.close()
+        return {"user_id": uid, "sessions": len(sids), "oauth_accounts": len(oauth_keys)}
+
     def account_counts(self) -> tuple[int, int]:
         """(users, oauth_accounts) — 진단·테스트용."""
         with self.lock:
@@ -599,6 +630,44 @@ class PgSessionRegistry:
             if (store := self._stores.pop(session_id, None)) is not None:
                 store.close()
             return True
+
+    def delete_account(self, session_id: str | None) -> dict | None:
+        """로그인한 사용자의 계정과 연결된 모든 데이터를 지운다 (되돌릴 수 없음).
+
+        - 본인 소유 세션 행을 지우면 ON DELETE CASCADE로 이용권·공지·사건·요청서·발송함·기록·문서·
+          로그인 토큰이 모두 지워진다
+        - oauth_accounts와 users도 같은 user_id 조건으로만 지운다 (다른 사용자 격리)
+        - 게스트 세션이거나 없는 세션이면 None
+        """
+        if not session_id:
+            return None
+        closed: list[PgStore] = []
+        with self.lock:
+            t = self.clock()
+            with self.pool.connection() as conn:
+                hit = self._resolve(conn, session_id, t)
+                if hit is None:
+                    return None
+                _sid, user_id, is_login = hit
+                if not is_login or user_id is None:
+                    return None
+                sids = [
+                    r[0]
+                    for r in conn.execute(
+                        "SELECT session_id FROM sessions WHERE user_id = %s", (user_id,)
+                    ).fetchall()
+                ]
+                oauth = conn.execute(
+                    "DELETE FROM oauth_accounts WHERE user_id = %s", (user_id,)
+                ).rowcount
+                conn.execute("DELETE FROM sessions WHERE user_id = %s", (user_id,))
+                conn.execute("DELETE FROM users WHERE user_id = %s", (user_id,))
+            for s in sids:
+                if (store := self._stores.pop(s, None)) is not None:
+                    closed.append(store)
+        for store in closed:
+            store.close()
+        return {"user_id": user_id, "sessions": len(sids), "oauth_accounts": int(oauth or 0)}
 
     def account_counts(self) -> tuple[int, int]:
         with self.pool.connection() as conn:
