@@ -59,3 +59,9 @@
   - 가상 번호 → 미등록 → HOLD
   - 형식 오류 → HOLD
   - 폐업 실사례는 공개 번호가 없어 미확인(가짜 명부 테스트로만 확인)
+
+## 5. 같이 올린 것
+- `analysis/`: 키 없이 검증(NOKEY_VERIFY), 차용 질문 검색 실패 분석(RAG_LOAN_MISS), 실제 임베딩·LIVE 정리(LIVE_RAG), 사업자 조회 UX 문구 개선안(UX_WRITING_BIZSTATUS)
+- `scripts/`: 분석에 쓴 임시 스크립트(`_yr_*.py`). 저장소 루트에서 실행
+- 12/21 P0 검증: `../1221/` (P0_VERIFY, P0_REMAINING, scripts/)
+- 업무일지: `../WORKLOG_여름_1221-1222.md`
