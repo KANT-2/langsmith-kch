@@ -62,6 +62,58 @@
       "title": "BlockedAction",
       "type": "object"
     },
+    "ChatBriefingSummary": {
+      "additionalProperties": false,
+      "description": "채팅·음성 질의로 브리핑을 요청했을 때의 응답 요약 (오디오는 /api/voice/briefing).",
+      "properties": {
+        "scope": {
+          "default": "today",
+          "enum": [
+            "today",
+            "week"
+          ],
+          "title": "Scope",
+          "type": "string"
+        },
+        "focus": {
+          "default": "full",
+          "enum": [
+            "full",
+            "notifications"
+          ],
+          "title": "Focus",
+          "type": "string"
+        },
+        "script": {
+          "title": "Script",
+          "type": "string"
+        },
+        "item_count": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Item Count",
+          "type": "integer"
+        },
+        "items": {
+          "items": {
+            "$ref": "#/$defs/VoiceBriefingItem"
+          },
+          "title": "Items",
+          "type": "array"
+        },
+        "goal_count": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Goal Count",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "script"
+      ],
+      "title": "ChatBriefingSummary",
+      "type": "object"
+    },
     "ChatBudget": {
       "additionalProperties": false,
       "properties": {
@@ -147,10 +199,139 @@
       ],
       "title": "PendingConfirmation",
       "type": "object"
+    },
+    "VoiceBriefingItem": {
+      "additionalProperties": false,
+      "description": "브리핑 대본을 만든 근거 항목 하나 (알림·이용권 만료·차용 기한).",
+      "properties": {
+        "kind": {
+          "enum": [
+            "notification",
+            "pass_expiry",
+            "loan_due"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "title": {
+          "title": "Title",
+          "type": "string"
+        },
+        "detail": {
+          "default": "",
+          "title": "Detail",
+          "type": "string"
+        },
+        "when": {
+          "default": "",
+          "title": "When",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "title"
+      ],
+      "title": "VoiceBriefingItem",
+      "type": "object"
+    },
+    "VoiceGoalSummary": {
+      "additionalProperties": false,
+      "description": "음성/채팅으로 '맡긴 일(목표)'을 조회할 때 돌려주는 요약 계약.",
+      "properties": {
+        "goal_id": {
+          "title": "Goal Id",
+          "type": "string"
+        },
+        "source": {
+          "enum": [
+            "case_goal",
+            "loan_goal"
+          ],
+          "title": "Source",
+          "type": "string"
+        },
+        "title": {
+          "title": "Title",
+          "type": "string"
+        },
+        "status": {
+          "title": "Status",
+          "type": "string"
+        },
+        "progress_done": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Progress Done",
+          "type": "integer"
+        },
+        "progress_total": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Progress Total",
+          "type": "integer"
+        },
+        "current_step": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Current Step"
+        },
+        "next_check_on": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Next Check On"
+        },
+        "needs_approval": {
+          "default": false,
+          "title": "Needs Approval",
+          "type": "boolean"
+        },
+        "updated_at": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Updated At"
+        }
+      },
+      "required": [
+        "goal_id",
+        "source",
+        "title",
+        "status"
+      ],
+      "title": "VoiceGoalSummary",
+      "type": "object"
     }
   },
   "additionalProperties": false,
+  "description": "음성·채팅 질의 1건의 응답 계약.\n\n- 읽기 의도(passes·cases·notifications·loans·goals·briefing·overview)만 도구를 부른다\n- 변경은 ``pending_confirmation`` 카드, 외부 발송·결제는 ``blocked``\n- 서버는 턴 상태를 저장하지 않는다(``stateless``) — 끊기면 같은 요청을 다시 보내면 된다",
   "properties": {
+    "contract_version": {
+      "const": "voice-chat-v1",
+      "default": "voice-chat-v1",
+      "title": "Contract Version",
+      "type": "string"
+    },
     "reply": {
       "title": "Reply",
       "type": "string"
@@ -179,6 +360,24 @@
       "additionalProperties": true,
       "title": "Data",
       "type": "object"
+    },
+    "goals": {
+      "items": {
+        "$ref": "#/$defs/VoiceGoalSummary"
+      },
+      "title": "Goals",
+      "type": "array"
+    },
+    "briefing": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/ChatBriefingSummary"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
     },
     "pending_confirmation": {
       "anyOf": [

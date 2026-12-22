@@ -1,0 +1,25 @@
+{
+  "version": "rag-evidence-gate-v1",
+  "fitted_on": "dev",
+  "created_on": "2026-12-22",
+  "dataset": "yaksokssi-retrieval-v1",
+  "dataset_sha256": "3964cf0a6a3824bbf98bb6300b47199d687f6a9d9cec18a9c09dc0d479b1b1c7",
+  "policy": {
+    "version": "rag-evidence-gate-v1",
+    "min_bm25_score": 2.0,
+    "min_dense_score": 0.3,
+    "min_rrf_score": 0.0,
+    "min_query_coverage": 0.2,
+    "min_matched_terms": 1,
+    "check_scope": true
+  },
+  "provenance": {
+    "tuning_split": "dev",
+    "holdout_used_for_tuning": false,
+    "calibration_result": "eval/results/2026-12-22/rag_dev_calibration_v1.json",
+    "calibration_script": "eval/experiments/rag_threshold_calibration.py",
+    "validation_script": "eval/experiments/holdout_validate_rag.py",
+    "review_basis": "docs/data/review/RAG_40문항_근거검토.md §2 (지원 범위 밖 질의 구분 · 고정 점수 하한 금지)",
+    "note": "임계값은 dev 분할에서만 정했다. holdout 문항은 이 파일을 만드는 데 쓰지 않았다. 변경 금지(동결) — 바꾸려면 새 버전 파일을 만든다."
+  }
+}

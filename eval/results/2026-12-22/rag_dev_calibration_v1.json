@@ -1,0 +1,82 @@
+{
+  "kind": "rag_dev_threshold_calibration",
+  "version": 1,
+  "dataset": "yaksokssi-retrieval-v1",
+  "dataset_sha256": "3964cf0a6a3824bbf98bb6300b47199d687f6a9d9cec18a9c09dc0d479b1b1c7",
+  "fitted_on": "dev",
+  "tuning_split": "dev",
+  "holdout_questions_not_used_for_tuning": true,
+  "n_dev_questions": 25,
+  "n_holdout_questions_untouched": 15,
+  "run_at": "2026-12-21T23:48:41+00:00",
+  "search_modes_measured": [
+    "bm25"
+  ],
+  "search_modes_existing_external": {
+    "note": "Dense·Hybrid 5종 실측은 기존 결과(eval/results/2026-12-22/rag_compare_*)를 그대로 쓴다. 이 스크립트는 키 없이 BM25만 다시 돌린다."
+  },
+  "raw_bm25": {
+    "n_scored": 20,
+    "n_no_evidence": 4,
+    "hit@3": 0.7,
+    "mrr@3": 0.5167,
+    "no_evidence_wrong_returns": 3,
+    "no_evidence_wrong_ids": [
+      "RQ-N01",
+      "RQ-N03",
+      "RQ-N04"
+    ],
+    "no_evidence_wrong_return_rate": 0.75,
+    "scored_without_any_gated_row": []
+  },
+  "chosen_policy": {
+    "version": "rag-evidence-gate-v1",
+    "min_bm25_score": 2.0,
+    "min_dense_score": 0.3,
+    "min_rrf_score": 0.0,
+    "min_query_coverage": 0.2,
+    "min_matched_terms": 1,
+    "check_scope": true
+  },
+  "chosen_on_dev": {
+    "n_scored": 20,
+    "n_no_evidence": 4,
+    "hit@3": 0.7,
+    "mrr@3": 0.5167,
+    "no_evidence_wrong_returns": 0,
+    "no_evidence_wrong_ids": [],
+    "no_evidence_wrong_return_rate": 0.0,
+    "scored_without_any_gated_row": []
+  },
+  "dev_criteria_passed": true,
+  "loosest_passing_grid_policy": {
+    "min_bm25_score": 0.0,
+    "min_query_coverage": 0.0,
+    "min_matched_terms": 0,
+    "no_evidence_wrong_returns": 0,
+    "hit@3": 0.7,
+    "mrr@3": 0.5167,
+    "scored_without_any_gated_row": [],
+    "dev_pass": true
+  },
+  "scope_categories": [
+    "form_preference",
+    "health_effect",
+    "personal_trace",
+    "tax"
+  ],
+  "scope_classified_dev": {
+    "RQ-N01": "personal_trace",
+    "RQ-N03": "health_effect",
+    "RQ-N04": "tax",
+    "RQ-N06": "form_preference"
+  },
+  "latency_ms_dev": {
+    "p50": 3.81,
+    "p95": 7.81
+  },
+  "grid_size": 108,
+  "grid_pass_count": 45,
+  "holdout_evaluation": "separate: eval/experiments/holdout_validate_rag.py (frozen policy only)",
+  "policy_file_expected": "eval/configs/rag_evidence_policy_v1.json"
+}
