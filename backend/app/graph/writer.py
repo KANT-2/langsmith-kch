@@ -53,7 +53,17 @@ SUSPENSION_TEXT = {
         "남은 수업 {remaining}회가 그대로 유지되는지 서면으로 확인해 주시기를 요청드립니다.{extra}",
     ),
 }
+# 공식 공지로 이용 기한이 줄어 남은 횟수를 다 쓰기 어려울 때 (12/21 나경님 정책 2)
+EXPIRY_TEXT = {
+    Route.BUSINESS: (
+        "이용 기한 단축에 대한 기한 유지·환급 요청",
+        "{biz}에서 이용권 이용 기한을 줄인다는 공지({changes})를 받았습니다. "
+        "남은 수업 {remaining}회를 줄어든 기한 안에 다 쓰기 어려우면, 원래 기한을 유지하거나 "
+        "쓰지 못하는 횟수에 해당하는 금액을 환급해 주시기를 서면으로 요청드립니다.",
+    ),
+}
 NOTICE_LABEL = {
+    ReasonCode.EXPIRY_SHORTENED: "이용 기한 단축 공지",
     ReasonCode.SUSPENSION_AFFECTS_AGREEMENT: "휴업 공지",
     ReasonCode.SUCCESSION_NOTICE: "승계 공지",
 }
@@ -74,8 +84,12 @@ def suspension_fill(facts: list[str]) -> dict[str, str]:
     return {"changes": ", ".join(facts) or "이용 조건이 바뀐다는", "extra": extra}
 
 
-def texts_for(reasons: list[ReasonCode], base: dict, suspension: dict) -> dict:
-    """판정 이유에 맞는 경로별 문장표. 영향 있는 휴업이면 휴업 문장을 먼저 쓴다."""
+def texts_for(
+    reasons: list[ReasonCode], base: dict, suspension: dict, expiry: dict | None = None
+) -> dict:
+    """판정 이유에 맞는 경로별 문장표. 영향 있는 휴업·기한 단축이면 그 문장을 먼저 쓴다."""
+    if expiry is not None and ReasonCode.EXPIRY_SHORTENED in reasons:
+        return {**base, **expiry}
     if ReasonCode.SUSPENSION_AFFECTS_AGREEMENT in reasons:
         return {**base, **suspension}
     return base
@@ -106,7 +120,7 @@ def template_writer(inp: RequestWriterInput) -> WriterOutcome:
         "principal": _won(money.remaining_installment_principal),
         **suspension_fill(inp.facts),
     }
-    text = texts_for(inp.case.reasons, DRAFT_TEXT, SUSPENSION_TEXT)
+    text = texts_for(inp.case.reasons, DRAFT_TEXT, SUSPENSION_TEXT, EXPIRY_TEXT)
     label = notice_label(inp.case.reasons)
     drafts = [
         WriterDraft(

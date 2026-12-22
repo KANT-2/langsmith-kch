@@ -1,0 +1,12 @@
+{
+  "candidate": "edb253d0db60997820f8c76d4a354632656ef066",
+  "environment": "isolated loopback PostgreSQL 16.2, original #34",
+  "checks": [
+    {"scenario": "SQL exception", "expected": "rollback prior write", "observed": "rolled back", "status": "pass"},
+    {"scenario": "unexpected Python exception", "expected": "rollback prior write", "observed": "prior write committed", "status": "fail"},
+    {"scenario": "stale draft business outcome", "expected": "persist invalidation, no outbox", "observed": "INVALIDATED, outbox empty", "status": "pass"},
+    {"scenario": "actual PostgreSQL stop/start", "expected": "recover abandoned running job", "observed": "daemon PID 11 to 35, one abandoned running job changed to error", "status": "pass"},
+    {"scenario": "overlap two API workers on live database", "expected": "second worker leaves first live worker's jobs untouched", "observed": "second startup marked first live worker's running job error", "status": "fail"}
+  ],
+  "deployment_verified": false
+}

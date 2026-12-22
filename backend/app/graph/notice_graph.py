@@ -27,6 +27,7 @@ import asyncio
 import logging
 import re
 from dataclasses import dataclass
+from datetime import date, datetime, time, timedelta
 from enum import StrEnum
 from typing import Any, TypedDict
 
@@ -35,7 +36,9 @@ from langgraph.graph import END, START, StateGraph
 
 from app.approval import snapshot
 from app.approval.info import split_missing
-from app.approval.store import InMemoryStore, SessionClosed, new_id, now
+from app.approval.store import KST, InMemoryStore, SessionClosed, new_id, now
+from app.bizstatus.judge import judge_with_bizstatus
+from app.passes.cooldown import active_decline
 from app.schemas import (
     Case,
     Decision,
@@ -51,7 +54,9 @@ from app.schemas import (
     RecordKind,
     RequestWriterInput,
     Route,
+    SourceTrust,
 )
+from app.schemas.cooldown import condition_from_notice_type
 from app.verify.money import summarize
 from app.verify.routes import plan_routes
 
@@ -61,14 +66,18 @@ from .classify import (
     Classifier,
     SuspensionImpact,
     expiry_kept,
+    expiry_shortened,
+    explicit_dates,
     impact_signal,
     negated,
     rule_classifier,
+    shortened_until,
     suspension_changes,
     suspension_conflicts,
     suspension_impact,
 )
 from .evidence import (
+    EXPIRY_CLAUSE,
     MISSING_EVIDENCE,
     REFUND_CLAUSE,
     REFUND_SENTENCE,
@@ -191,6 +200,10 @@ class Deps:
     writer: DraftWriter = template_writer
     evidence: EvidenceFinder | None = None  # 없으면 근거 검색 없이 (요청서는 승인 불가로 남음)
     personal_model: Any = None  # #20 Personal 판단 보조용 모델. 없으면 'Personal 미실행' 기록만
+    status_provider: Any = None  # 사업자 상태 조회기 (app/bizstatus). 없으면 상태 조회를 건너뛴다
+    today: date | None = None  # 판단 기준 날짜 (시험·재생용). 없으면 오늘 (KST)
+    # Deep Agents 메인(app/agents/main_agent.py)용 모델. 없으면 검토를 건너뛰고 기록만 남긴다
+    main_model: Any = None
 
 
 class State(TypedDict, total=False):
@@ -201,9 +214,12 @@ class State(TypedDict, total=False):
     cls: NoticeClassification
     impact: SuspensionImpact | None  # 휴업 공지일 때만 (S09)
     changes: list[str]  # 휴업 공지에 확정으로 적힌 변경 ('예약 취소' 등)
+    expiry: bool  # 공식 공지로 이용 기한이 줄어 남은 횟수에 영향이 확인됨 (정책 2)
     correction: list[ReasonCode]
     superseded: str | None
     evidence: RouteEvidence  # 경로마다 검증을 통과한 인용 (근거 검색을 했을 때만)
+    confirmed_goal: str | None
+    recommendation: str | None  # 확인된 목표에서만 나온 추천 (추정하지 않음)
     done: bool  # 판정이 나서 끝
 
 
@@ -268,12 +284,34 @@ async def precheck(st: State, config: RunnableConfig) -> State:
             p.usage.used_sessions == p.contract.total_sessions
         ):
             pre = (ReasonCode.NO_REMAINING_SESSIONS, "남은 수업이 없어요")
+        elif n.source_trust is SourceTrust.COMMUNITY:
+            # 공식 근거 없이 커뮤니티 글만 있으면 판단하지 않고 보류한다 (알림 정책 N24).
+            # 커뮤니티 전용 키로 중복을 막되 공식 공지는 별도로 처리한다.
+            community_key = f"community:{h}"
+            if store.seen_case(pass_id, community_key) is not None:
+                pre = (ReasonCode.DUPLICATE_NOTICE, "같은 커뮤니티 글을 다시 받았어요")
+            else:
+                pre = None
+                store.mark_seen(pass_id, community_key, case_id)
         else:
             pre = None
             store.mark_seen(pass_id, h, case_id)
     if pre:
         await _step(d, case_id, S.PRECHECK_DONE, "사전 확인에서 멈춤")
         return _finish(d, st, Decision.SILENT, [pre[0]], pre[1])
+    if n.source_trust is SourceTrust.COMMUNITY:
+        await _step(d, case_id, S.PRECHECK_DONE, "커뮤니티 글만 있어 보류")
+        return _finish(
+            d,
+            st,
+            Decision.HOLD,
+            [ReasonCode.MISSING_NOTICE_SOURCE],
+            "공식 공지 없이 커뮤니티 글만 있어서 알리지 않고 보류했어요",
+            checklist=[
+                "센터의 공식 채널 공지나 공식 문자를 받아 주세요",
+                "공식 공지가 확인되면 다시 판단할게요",
+            ],
+        )
     if branch is BranchMatch.UNCLEAR:
         # 요청서를 만들지 않고, 기존 대기 요청서도 무효화하지 않는다 (리뷰 004 라운드 3)
         await _step(d, case_id, S.PRECHECK_DONE, "어느 지점 공지인지 확인 필요")
@@ -310,6 +348,114 @@ async def classify(st: State, config: RunnableConfig) -> State:
     return {"cls": cls, "impact": None, "changes": []}
 
 
+def _refund_update(d: Deps, st: State, n: Notice) -> State | None:
+    """S08-B-new: 기존 종료 사건에서 센터 접수 조건만 바뀌면 새 초안 없이 안내한다."""
+    store, pid = d.store, st["pass_id"]
+    with store.lock:
+        p = _pass(store, pid)
+        biz = f"{p.business.name} {p.business.branch or ''}".strip()
+        body = n.body.strip().removeprefix(biz).lstrip(":： ").rstrip(".。")
+        if not re.fullmatch(
+            r"환[급불]\s*(?:신청\s*)?접수\s*"
+            r"(?:창구가\s*변경(?:되었|됐)습니다|는\s*"
+            r"(?:1[0-2]|[1-9])월\s*(?:3[01]|[12]\d|[1-9])일까지\s*받습니다)",
+            body,
+        ):
+            return None
+        previous = store.relevant_notice_of(pid)
+        case = store.case_for_notice(pid, previous) if previous else None
+        resolved = p.resolved_routes()
+        if (
+            case is None
+            or case.decision != Decision.ACTION
+            or ReasonCode.CLOSURE_WITH_REMAINING not in case.reasons
+            or Route.BUSINESS not in case.routes
+            or Route.CARD_COMPANY not in resolved
+            or Route.BUSINESS in resolved
+            or p.is_settled()
+        ):
+            return None
+        if not store.is_latest_relevant(pid, n.notice_id):
+            return _finish(d, st, Decision.SILENT, [NEWER[0]], NEWER[1], classification=st["cls"])
+        # 접수 안내는 정정이 아니다. 기존 환불 장부를 대체하지 않는다.
+        store.set_relevant_notice(pid, n.notice_id)
+        _invalidate_pending(store, pid, n.notice_id)
+        return _finish(
+            d,
+            st,
+            Decision.ACTION,
+            [ReasonCode.CLOSURE_WITH_REMAINING],
+            "센터 환급 접수 안내가 새로 왔어요",
+            classification=st["cls"],
+            routes=[Route.BUSINESS],
+            checklist=["원문에서 접수 창구와 마감일을 확인해 주세요"],
+        )
+
+
+STALE_DAYS = 180  # 받은 날·공지 날짜가 이보다 오래되면 지금도 유효한지 묻는다 (정책 1)
+_TRUST_RANK = {SourceTrust.OFFICIAL: 3, SourceTrust.SMS: 2, SourceTrust.COMMUNITY: 1}
+_DRAFTING_TYPES = (NoticeType.CLOSURE, NoticeType.TRANSFER, NoticeType.SUSPENSION)
+
+
+def _stale_notice(d: Deps, st: State, p: Pass, n: Notice) -> State | None:
+    """정책 1: 오래된 공지는 지금 이용권과 관련 있는지·아직 유효한지 확인되기 전에는 HOLD.
+
+    공지 날짜(연도까지 적힌 것)나 받은 날이 계약일보다 앞서면 이 이용권과 관련이 불확실하고,
+    오늘보다 STALE_DAYS 넘게 지난 공지면 지금도 유효한지 불확실하다. 둘 다 요청서를 만들지
+    않고, 기존 대기 요청서도 무효로 하지 않는다.
+    """
+    signed = p.contract.signed_on
+    received = n.received_at.astimezone(KST).date()
+    dates = explicit_dates(n.body)
+    on = min(dates) if dates else None
+    today = d.today or now().date()
+    cls = st["cls"]
+    if signed is not None and ((on is not None and on < signed) or received < signed):
+        when = on or received
+        return _finish(
+            d,
+            st,
+            Decision.HOLD,
+            [ReasonCode.AGREEMENT_UNCONFIRMED],
+            f"공지 날짜({when:%Y-%m-%d})가 이 이용권 계약일({signed:%Y-%m-%d})보다 앞서 "
+            "이 이용권과 관련 있는지 확인이 필요해요",
+            checklist=[
+                "이 공지가 지금 쓰는 이용권에 대한 것인지 센터에 확인해 주세요",
+                "최근 공지가 있으면 그 원문을 넣어 주세요. 다시 판단할게요",
+            ],
+            classification=cls,
+        )
+    limit = today - timedelta(days=STALE_DAYS)
+    if (on is not None and on < limit) or received < limit:
+        when = on or received
+        return _finish(
+            d,
+            st,
+            Decision.HOLD,
+            [ReasonCode.IMPACT_UNKNOWN],
+            f"{when:%Y-%m-%d} 날짜의 오래된 공지라 지금도 유효한지 확인이 필요해요",
+            checklist=[
+                "센터가 지금도 이 공지대로 운영하는지 확인해 주세요",
+                "최근 공지가 있으면 그 원문을 넣어 주세요. 다시 판단할게요",
+            ],
+            classification=cls,
+        )
+    return None
+
+
+def _lower_than_relevant(store: InMemoryStore, pass_id: str, n: Notice) -> Notice | None:
+    """정책 3: 지금 기준 공지보다 낮은 출처(공유 문자 등)면 그 기준 공지를 돌려준다."""
+    cur_id = store.relevant_notice_of(pass_id)
+    if cur_id is None or cur_id == n.notice_id:
+        return None
+    cur = store.get_notice(cur_id)
+    if cur is None:
+        return None
+    if _TRUST_RANK.get(n.source_trust, 0) < _TRUST_RANK.get(cur.source_trust, 0):
+        return cur
+    return None
+
+
 async def order(st: State, config: RunnableConfig) -> State:
     """관련 공지면 기준 공지를 갱신하고 대기 요청서를 무효로 한다 (S03)."""
     d, pass_id, notice_id = _deps(config), st["pass_id"], st["notice_id"]
@@ -317,9 +463,37 @@ async def order(st: State, config: RunnableConfig) -> State:
     n = _notice(store, notice_id)
     superseded: str | None = None
     correction = [ReasonCode.CORRECTION_RECEIVED] if n.corrects_notice_id else []
+    if not correction and cls.notice_type == NoticeType.OTHER:
+        update = _refund_update(d, st, n)
+        if update is not None:
+            return update
+    if not correction and cls.notice_type in _DRAFTING_TYPES:
+        with store.lock:
+            p = _pass(store, pass_id)
+        stale = _stale_notice(d, st, p, n)
+        if stale is not None:
+            return stale
     uncertain = cls.notice_type in (NoticeType.CLOSURE, NoticeType.TRANSFER) and negated(
         n.body, cls.notice_type
     )
+    if correction or (_relevant(n, cls, st.get("impact")) and not uncertain):
+        with store.lock:
+            higher = _lower_than_relevant(store, pass_id, n)
+        if higher is not None:
+            # 낮은 출처는 공식 공지 사건·승인 대기 요청서를 바꾸지 않는다.
+            # 공식 정정만 기존 정정 정책을 따른다 (정책 3)
+            return _finish(
+                d,
+                st,
+                Decision.HOLD,
+                [ReasonCode.EVIDENCE_CONFLICT, *correction],
+                "공식 공지와 다른 내용이 더 낮은 출처로 왔어요. 기존 사건과 요청서는 그대로 둬요",
+                checklist=[
+                    "센터 공식 채널에서 바뀐 내용이 맞는지 확인해 주세요",
+                    "공식 정정 공지가 오면 그 원문을 '센터 공식 안내'로 넣어 주세요",
+                ],
+                classification=cls,
+            )
     # 일반 부정문은 기존 요청서를 유지한다. 명시적 정정은 HOLD 전에도 무효화한다 (#39)
     if correction or (_relevant(n, cls, st.get("impact")) and not uncertain):
         with store.lock:
@@ -404,12 +578,80 @@ def _triage_suspension(d: Deps, st: State) -> State:
     return _finish(d, st, Decision.SILENT, reasons, msg, **_common(st))
 
 
+def _kdate(day: date, base: date) -> str:
+    """화면·요청서용 날짜: 같은 해면 '12월 31일', 다른 해면 '2027년 1월 5일'."""
+    md = f"{day.month}월 {day.day}일"
+    return md if day.year == base.year else f"{day.year}년 {md}"
+
+
+def _triage_expiry(d: Deps, st: State) -> State:
+    """정책 2: 이용 기한 단축 공지. 돈과 무관하다고 넘기지 않는다.
+
+    남은 횟수가 있고 새 기한이 지금 기한보다 이르면(기한이 없던 이용권 포함) 영향 확인 → ACTION
+    (계약서 근거가 없으면 rules_search에서 HOLD). 새 기한·남은 횟수를 모르면 HOLD.
+    새 기한이 지금 기한보다 늦거나 같으면 줄어드는 게 없어 SILENT.
+    """
+    correction = st["correction"]
+    with d.store.lock:
+        p, n = _pass(d.store, st["pass_id"]), _notice(d.store, st["notice_id"])
+    received = n.received_at.astimezone(KST).date()
+    until = shortened_until(n.body, received)
+    total, used = p.contract.total_sessions, p.usage.used_sessions
+    remaining = total - used if total is not None and used is not None else None
+    cur = p.contract.expires_on
+    if until is None or remaining is None:
+        return _finish(
+            d,
+            st,
+            Decision.HOLD,
+            [ReasonCode.IMPACT_UNKNOWN, *correction],
+            "이용 기한을 줄인다는 공지지만 새 기한이나 남은 횟수를 확인하지 못했어요",
+            checklist=[
+                "센터에 줄어든 이용 기한이 정확히 언제인지 물어봐 주세요",
+                "남은 횟수를 그 안에 쓸 수 있는지 확인해 주세요",
+                "답을 받으면 그 내용을 새 공지로 넣어 주세요. 다시 판단할게요",
+            ],
+            **_common(st),
+        )
+    if until < received:
+        # 받은 날보다 앞선 새 기한은 날짜를 잘못 읽었거나 공지가 오래된 것. 연도를 바꿔
+        # 공지에 없는 날짜를 요청서에 넣지 않고 확인을 받는다.
+        return _finish(
+            d,
+            st,
+            Decision.HOLD,
+            [ReasonCode.IMPACT_UNKNOWN, *correction],
+            f"공지의 새 기한({_kdate(until, received)})이 공지를 받은 날"
+            f"({_kdate(received, received)})보다 앞서 날짜를 확인해야 해요",
+            checklist=[
+                "센터에 줄어든 이용 기한이 정확히 언제인지 물어봐 주세요",
+                "답을 받으면 그 내용을 새 공지로 넣어 주세요. 다시 판단할게요",
+            ],
+            **_common(st),
+        )
+    if cur is not None and until >= cur:
+        return _finish(
+            d,
+            st,
+            Decision.SILENT,
+            [ReasonCode.NO_IMPACT, *correction],
+            f"공지의 새 기한({_kdate(until, received)})이 지금 기한"
+            f"({_kdate(cur, received)})보다 이르지 않아요",
+            **_common(st),
+        )
+    # 새 기한을 분류의 적용일로 남겨 요청서 검사가 '입력에 있는 날짜'로 확인할 수 있게 한다
+    cls = st["cls"].model_copy(update={"effective_on": until})
+    return {"expiry": True, "cls": cls, "changes": [f"{_kdate(until, received)}까지"]}
+
+
 async def triage(st: State, config: RunnableConfig) -> State:
     """요청서가 필요 없는 종류는 여기서 끝: 영향 없는 휴업(SILENT)·영향 모르는 휴업(HOLD),
     기타(SILENT), 소문(HOLD). 영향이 확정된 휴업은 요청서 단계로 간다 (S09-B)."""
     d, t, correction = _deps(config), st["cls"].notice_type, st["correction"]
     if t == NoticeType.SUSPENSION:
         return _triage_suspension(d, st)
+    if t == NoticeType.OTHER and expiry_shortened(_notice_body(d, st)):
+        return _triage_expiry(d, st)
     if t == NoticeType.OTHER and impact_signal(_notice_body(d, st)):
         # 분류는 '기타'지만 예약 취소·환불 같은 말이 있다 (영어 공지 등). 잘못된 SILENT 대신 확인
         return _finish(
@@ -440,6 +682,105 @@ async def triage(st: State, config: RunnableConfig) -> State:
     return {}
 
 
+async def cooldown(st: State, config: RunnableConfig) -> State:
+    """거절한 추천 7일 쿨다운 (떼돈_v1.5_PM반영.html S.memory).
+
+    같은 이용권·같은 조건(공지 종류: closure/transfer/suspension)의 추천을 거절했으면
+    declined_until까지 다시 추천·알림을 만들지 않는다 (SILENT). 7일이 지나면 다시 허용하고,
+    다른 조건(새로운 위험)은 막지 않는다. 판단 기준 날짜는 d.today(시험·재생용) 또는 오늘(KST).
+    """
+    d = _deps(config)
+    cls = st.get("cls")
+    if cls is None:
+        return {}
+    condition = condition_from_notice_type(cls.notice_type)
+    if condition is None:
+        return {}
+    with d.store.lock:
+        p = _pass(d.store, st["pass_id"])
+        hit = active_decline(d.store, p.pass_id, condition, _cooldown_as_of(d))
+    if hit is None:
+        return {}
+    until = hit.declined_until.astimezone(KST).strftime("%m/%d")
+    return _finish(
+        d,
+        st,
+        Decision.SILENT,
+        [ReasonCode.RECOMMEND_DECLINED],
+        f"거절한 추천이라 같은 조건은 {until}까지 다시 권하지 않아요",
+        **_common(st),
+    )
+
+
+def _cooldown_as_of(d: Deps) -> datetime:
+    """쿨다운 판단 시각. d.today(날짜)가 있으면 그 날의 끝으로 본다 (그 날은 7일이 지난 것으로)."""
+    if d.today is None:
+        return now()
+    day = d.today
+    if isinstance(day, str):
+        day = date.fromisoformat(day)
+    return datetime.combine(day, time.max, KST)
+
+
+async def bizstatus(st: State, config: RunnableConfig) -> State:
+    """종료 공지 + 사업자번호가 있으면 국세청 상태를 조회해 judge_with_bizstatus 규칙을 얹는다.
+
+    - 종료일이 지났는데 아직 '계속사업자' → HOLD (STATUS_CONFLICT)
+    - 종료일 전 '계속사업자'·폐업 조회 → 조회가 공지와 맞음 → 공지 판단(요청서) 그대로
+    - 조회 실패·없는 번호·휴업 → HOLD (EXECUTION_FAILED · IMPACT_UNKNOWN · STATUS_CONFLICT)
+    사업자번호가 없거나 상태 조회기가 없으면 건너뛴다 (기존 흐름 그대로).
+    """
+    d, case_id = _deps(config), st["case_id"]
+    cls = st.get("cls")
+    if cls is None or cls.notice_type is not NoticeType.CLOSURE:
+        return {}
+    provider = d.status_provider
+    if provider is None:
+        return {}
+    with d.store.lock:
+        p = _pass(d.store, st["pass_id"])
+    biz_no = p.business.biz_reg_no
+    if not biz_no:
+        return {}
+    as_of = d.today or now().date()
+    lookup = await asyncio.to_thread(provider.lookup, biz_no)
+    combined = judge_with_bizstatus(Decision.ACTION, cls.effective_on, lookup, as_of)
+    with d.store.lock:
+        d.store.record(
+            RecordKind.DECIDED,
+            f"사업자 상태 조회({lookup.source}): {lookup.status or '실패'} · {combined.message}",
+            case_id,
+        )
+    if not combined.overridden:
+        return {}
+    reason = combined.reason or ReasonCode.EXECUTION_FAILED
+    checklist = {
+        ReasonCode.STATUS_CONFLICT: [
+            "센터에 실제 운영 상태를 확인해 주세요",
+            "국세청 사업자 상태 조회 결과와 공지가 달라요. 공지 원문(캡처)을 남겨 두세요",
+        ],
+        ReasonCode.EXECUTION_FAILED: [
+            "사업자 상태를 조회하지 못했어요. 잠시 뒤 다시 시도하거나 센터에 확인해 주세요"
+        ],
+        ReasonCode.IMPACT_UNKNOWN: [
+            "국세청에 등록되지 않은 번호예요. 사업자번호를 다시 확인해 주세요",
+            "센터에 실제 운영 상태를 확인해 주세요",
+        ],
+    }.get(reason, [])
+    with d.store.lock:
+        if d.store.relevant_notice_of(st["pass_id"]) != st["notice_id"]:
+            return _finish(d, st, Decision.SILENT, [NEWER[0]], NEWER[1], **_common(st))
+        return _finish(
+            d,
+            st,
+            combined.decision,
+            [reason, *st["correction"]],
+            combined.message,
+            checklist=checklist,
+            **_common(st),
+        )
+
+
 async def contract(st: State, config: RunnableConfig) -> State:
     d = _deps(config)
     await _step(d, st["case_id"], S.CONTRACT_READ)
@@ -466,11 +807,21 @@ async def personal(st: State, config: RunnableConfig) -> State:
         prev = d.store.latest_case_for_pass(pass_id, exclude=case_id)
     cls = st["cls"]
     remaining = summarize(p).remaining_sessions
-    impact_confirmed = {
-        NoticeType.CLOSURE: remaining > 0,
-        NoticeType.TRANSFER: True,
-        NoticeType.SUSPENSION: st.get("impact") == SuspensionImpact.AFFECTED,
-    }.get(cls.notice_type)
+    impact_confirmed = (
+        True  # 이용 기한 단축 영향은 triage에서 확인됨 (정책 2)
+        if st.get("expiry")
+        else {
+            NoticeType.CLOSURE: remaining > 0,
+            NoticeType.TRANSFER: True,
+            NoticeType.SUSPENSION: st.get("impact") == SuspensionImpact.AFFECTED,
+        }.get(cls.notice_type)
+    )
+    # Wave 2: Wave 1 프로필·pass_pref·확인된 기억을 구조화된 사실로 판단 노드에 넘긴다
+    try:
+        ctx = personal_step.load_context(d.store, pass_id)
+    except Exception:  # 개인 설정을 읽지 못해도 판단 자체는 계속한다
+        log.exception("Personal 컨텍스트 읽기 실패: %s", pass_id)
+        ctx = {}
     inp = personal_step.build_input(
         p=p,
         notice_body=n.body,
@@ -479,12 +830,18 @@ async def personal(st: State, config: RunnableConfig) -> State:
         impact_confirmed=impact_confirmed,
         correction=bool(n.corrects_notice_id),
         previous_artifact=bool(prev and prev.draft_ids),
+        context=ctx,
+        verified_source=n.source_trust is not SourceTrust.COMMUNITY and cls.is_official,
     )
-    v = await personal_step.consult(d.personal_model, inp)
+    kind = "expiry" if st.get("expiry") else cls.notice_type
+    v = await personal_step.consult(d.personal_model, inp, notice_type=kind, context=ctx)
     with d.store.lock:
         d.store.record(RecordKind.DECIDED, v.note, case_id)
     if not v.follow or v.decision is None:
-        return {}
+        return {
+            "confirmed_goal": inp.goal if inp.goal_confirmed else None,
+            "recommendation": v.recommendation,
+        }
     return _finish(
         d,
         st,
@@ -500,6 +857,7 @@ class Kind(StrEnum):
     CLOSURE = "closure"  # 운영 종료 (S01)
     SUCCESSION = "succession"  # 승계 (S03 정정)
     SUSPENSION = "suspension"  # 예약·기한에 영향이 확정된 휴업 (S09-B)
+    EXPIRY = "expiry"  # 공식 공지로 이용 기한이 줄어 남은 횟수에 영향 (12/21 정책 2)
 
 
 @dataclass
@@ -518,6 +876,7 @@ class Plan:
 _NOT_NOW = {
     Kind.SUCCESSION: "승계 조건을 아직 확인하지 못해 지금은 이 요청서를 만들지 않아요",
     Kind.SUSPENSION: "휴업이라 운영이 끝난 것은 아니어서 지금은 이 요청서를 만들지 않아요",
+    Kind.EXPIRY: "운영이 끝난 것이 아니라 이용 기한만 바뀌어 지금은 이 요청서를 만들지 않아요",
 }
 _DEADLINE = re.compile(r"(\d+)\s*일\s*전까지")
 
@@ -534,9 +893,19 @@ def _clause_checks(p: Pass, clause: re.Pattern[str], what: str) -> list[str]:
     return out
 
 
-def _plan(p: Pass, cls: NoticeClassification, impact: SuspensionImpact | None) -> Plan:
+def _plan(
+    p: Pass, cls: NoticeClassification, impact: SuspensionImpact | None, expiry: bool = False
+) -> Plan:
     base = plan_routes(p)
-    if cls.notice_type == NoticeType.TRANSFER:
+    if expiry:
+        kind, reason, routes = Kind.EXPIRY, ReasonCode.EXPIRY_SHORTENED, [Route.BUSINESS]
+        clause, name = EXPIRY_CLAUSE, "이용 기한·환급"
+        checklist = [
+            "이용 기한을 줄인다는 공지 원문(캡처)을 남겨 두세요",
+            "줄어든 기한 안에 남은 횟수를 다 쓸 수 있는지 예약 가능 시간을 확인해 주세요",
+            "기한 유지나 쓰지 못하는 횟수의 환급을 서면으로 요청해 주세요",
+        ]
+    elif cls.notice_type == NoticeType.TRANSFER:
         kind, reason, routes = Kind.SUCCESSION, ReasonCode.SUCCESSION_NOTICE, [Route.SUCCESSOR]
         clause, name = SUCCESSION_CLAUSE, "양도·승계"
         checklist = [
@@ -574,6 +943,7 @@ _SUMMARY = {
     Kind.CLOSURE: "{biz} 운영 종료, 요청서 {n}건 준비",
     Kind.SUCCESSION: "{biz} 회원권 승계 안내, 승계 조건 확인 요청서 {n}건 준비",
     Kind.SUSPENSION: "{biz} 휴업 ({changes}), 남은 횟수 유지 확인 요청서 {n}건 준비",
+    Kind.EXPIRY: "{biz} 이용 기한 단축 ({changes}), 기한 유지·환급 요청서 {n}건 준비",
 }
 
 
@@ -589,7 +959,7 @@ async def rules_search(st: State, config: RunnableConfig) -> State:
         return {}
     with d.store.lock:
         p = _pass(d.store, st["pass_id"])
-    plan = _plan(p, st["cls"], st.get("impact"))
+    plan = _plan(p, st["cls"], st.get("impact"), st.get("expiry", False))
     routes = plan.routes
     if plan.clause is not None:  # 승계·휴업: 내 계약서 조항이 근거 (검색 안 함)
         ev = RouteEvidence()
@@ -630,6 +1000,17 @@ async def rules_search(st: State, config: RunnableConfig) -> State:
     return {"evidence": ev}
 
 
+def _not_current(store: InMemoryStore, st: State) -> bool:
+    """요청서를 저장하기 직전, 이 공지보다 새 관련 공지가 이미 기준이 됐나 (lock 안에서).
+
+    종료·승계·휴업 공지는 자기가 기준 공지여야 한다. 기한 단축 공지는 기준 공지를 바꾸지 않으므로
+    자기보다 늦게 접수된 기준 공지가 없을 때만 만든다 (정책 2).
+    """
+    if st.get("expiry"):
+        return not store.is_latest_relevant(st["pass_id"], st["notice_id"])
+    return store.relevant_notice_of(st["pass_id"]) != st["notice_id"]
+
+
 async def draft(st: State, config: RunnableConfig) -> State:
     """금액·경로는 코드로 계산하고(app/verify), 경로마다 요청서를 만든다."""
     d, case_id, pass_id, notice_id = _deps(config), st["case_id"], st["pass_id"], st["notice_id"]
@@ -637,15 +1018,33 @@ async def draft(st: State, config: RunnableConfig) -> State:
     with store.lock:
         p = _pass(store, pass_id)
     money = summarize(p)
-    plan = _plan(p, cls, st.get("impact"))
+    plan = _plan(p, cls, st.get("impact"), st.get("expiry", False))
     routes = plan.routes
     ev = st.get("evidence")
     await _step(d, case_id, S.VERIFY_DONE)
 
     biz = f"{p.business.name} {p.business.branch or ''}".strip()
     reasons = [plan.reason, *st["correction"]]
-    facts = st.get("changes", []) if plan.kind == Kind.SUSPENSION else []
+    facts = st.get("changes", []) if plan.kind in (Kind.SUSPENSION, Kind.EXPIRY) else []
     summary = _SUMMARY[plan.kind].format(biz=biz, n=len(routes), changes=", ".join(facts))
+    recommendation = st.get("recommendation")
+    if plan.kind == Kind.SUCCESSION:
+        if st.get("confirmed_goal") == "continue_using":
+            summary += " · 계속 이용하려면 승계 조건을 먼저 확인해 주세요"
+            recommendation = recommendation or "continuation_terms"
+            plan.checklist = [
+                "남은 횟수와 이용 기한이 그대로 승계되는지 서면으로 확인해 주세요",
+                "예약 가능 시간과 추가 비용 여부를 확인해 주세요",
+                *plan.checklist,
+            ]
+        elif st.get("confirmed_goal") == "want_to_end":
+            summary += " · 이용을 끝내려면 환불 조건을 먼저 확인해 주세요"
+            recommendation = recommendation or "refund_review"
+            plan.checklist = [
+                "이용 종료를 선택할 수 있는지 서면으로 확인해 주세요",
+                "남은 이용료 환급 조건과 신청 절차를 확인해 주세요",
+                *plan.checklist,
+            ]
     planned = Case(
         case_id=case_id,
         pass_id=pass_id,
@@ -658,6 +1057,7 @@ async def draft(st: State, config: RunnableConfig) -> State:
         routes=routes,
         excluded_routes=plan.excluded,
         checklist=plan.checklist,
+        recommendation=recommendation,
         **common,
     )
     inp = RequestWriterInput(
@@ -669,13 +1069,31 @@ async def draft(st: State, config: RunnableConfig) -> State:
         citations=ev.all() if ev else [],
         facts=facts,
     )
+
     # 작성기(검사·재작성 포함)는 lock 밖에서. 실패하면 요청서 없이 HOLD → 승인·발송 불가 (S01-V06)
-    res = await write(d.writer, inp)
+    async def goal_writer(writer_input: RequestWriterInput):
+        result = await write(d.writer, writer_input)
+        if result.ok and result.output is not None and plan.kind == Kind.SUCCESSION:
+            goal = st.get("confirmed_goal")
+            suffix = {
+                "continue_using": "남은 이용 횟수와 기한, 예약 가능 조건을 우선 확인 부탁드립니다.",
+                "want_to_end": (
+                    "이용 종료 선택 가능 여부와 환급 조건 및 절차를 우선 확인 부탁드립니다."
+                ),
+            }.get(goal)
+            if suffix:
+                for item in result.output.drafts:
+                    if item.route == Route.SUCCESSOR:
+                        # 목적별 문장을 앞에 붙이되 원래 요청서 본문(계약·근거 안내)은 유지한다
+                        item.body = suffix + "\n\n" + item.body
+        return result
+
+    res = await write(goal_writer, inp)
     if not res.ok or res.output is None:
         # 재확인과 저장을 한 lock 구간에서 (RLock이라 _finish가 다시 잡아도 됨). 그사이 정정이
         # 처리돼 옛 사건이 HOLD로 남는 경합을 막는다 (리뷰 010 재리뷰 2)
         with store.lock:
-            if store.relevant_notice_of(pass_id) != notice_id:
+            if _not_current(store, st):
                 return _finish(d, st, Decision.SILENT, [NEWER[0]], NEWER[1], **common)
             issues = "; ".join(res.issues[:3]) or "사유 없음"
             store.record(
@@ -693,7 +1111,7 @@ async def draft(st: State, config: RunnableConfig) -> State:
             )
     with store.lock:
         # 저장 직전 재확인: 그사이 더 새 관련 공지가 처리됐으면 옛 공지로 요청서를 만들지 않는다
-        if store.relevant_notice_of(pass_id) != notice_id:
+        if _not_current(store, st):
             return _finish(d, st, Decision.SILENT, [NEWER[0]], NEWER[1], **common)
         snap = snapshot.take(store, pass_id, notice_id)
         draft_ids = []
@@ -730,14 +1148,87 @@ async def draft(st: State, config: RunnableConfig) -> State:
     return {"done": True}
 
 
+DEEP_REVIEW_DOC = "deep_review"  # case_id → Deep Agents 검토 보고 (답·도구·위임 수)
+DEEP_REVIEW_QUESTION = (
+    "이 사건의 계약·결제·이용 기록을 contract_checker로 확인하고, 근거 조항을 "
+    "rules_researcher로 찾아 원문을 읽고, request_writer로 요청서 미리보기와 증빙 목록을 "
+    "준비한 뒤 세 결과를 한국어로 요약해 주세요. 판정을 바꾸거나 저장·발송하지 마세요."
+)
+
+
+async def deep_review(st: State, config: RunnableConfig) -> State:
+    """Deep Agents 메인 + 하위 3역할 교차 검토 (계약 확인 · 근거 조사 · 요청서 미리보기).
+
+    결정형 경로(분류·Personal·근거 검증)가 ACTION으로 요청서를 만들기 직전에 돈다.
+    - 낮추기만 한다: 실행 실패·예산 초과·빈 응답이면 요청서 없이 HOLD(execution_failed).
+      성공해도 판정·금액·인용은 바꾸지 않는다 (요청서는 draft 노드가 코드로 만든다)
+    - 도구는 읽기 전용 허용목록뿐이고 외부 발송·결제는 막혀 있다 (app/agents/tools.py)
+    - 모델이 없으면(키 없음) 실행하지 않고 그 사실을 처리 기록에 남긴다
+    """
+    d, case_id, pass_id = _deps(config), st["case_id"], st["pass_id"]
+    if d.main_model is None:
+        with d.store.lock:
+            d.store.record(
+                RecordKind.DECIDED, "Deep Agents 검토: 모델 키가 없어 실행하지 않았어요", case_id
+            )
+        return {}
+    from app.agents.main_agent import build_main_agent, run_main_agent
+
+    def _run() -> dict[str, Any]:
+        searcher = d.evidence.searcher() if d.evidence is not None else None
+        agent = build_main_agent(d.main_model, d.store, pass_id, searcher=searcher, case_id=case_id)
+        return run_main_agent(agent, DEEP_REVIEW_QUESTION)
+
+    try:
+        out = await asyncio.to_thread(_run)
+    except Exception as exc:  # 허용목록 위반(PermissionError) 포함, 실패는 모두 사람 확인으로
+        log.warning("Deep Agents 검토 실패: %s (%s)", case_id, type(exc).__name__)
+        out = {"answer": None, "tools": [], "delegations": 0, "failure": type(exc).__name__}
+    report = {
+        "status": "failed" if out.get("failure") else "done",
+        "failure": out.get("failure"),
+        "delegations": int(out.get("delegations") or 0),
+        "tools": [t.get("name") for t in out.get("tools", [])],
+        "read_audit": out.get("read_audit", []),
+        "answer": (out.get("answer") or "")[:2000],
+        "at": now().isoformat(),
+    }
+    with d.store.lock:
+        d.store.put_doc(DEEP_REVIEW_DOC, case_id, report)
+    if report["status"] == "failed":
+        with d.store.lock:
+            p = _pass(d.store, pass_id)
+        return _finish(
+            d,
+            st,
+            Decision.HOLD,
+            [ReasonCode.EXECUTION_FAILED],
+            "에이전트 교차 검토를 끝내지 못해 요청서를 만들지 않았어요",
+            checklist=["잠시 뒤 다시 시도하거나 공지와 계약서를 직접 확인해 주세요"],
+            money=summarize(p),
+            **_common(st),
+        )
+    with d.store.lock:
+        d.store.record(
+            RecordKind.DECIDED,
+            f"Deep Agents 검토: 하위 역할 {report['delegations']}번 위임, "
+            f"읽기 도구 {len(report['tools'])}번 호출 (판정은 바꾸지 않음)",
+            case_id,
+        )
+    return {}
+
+
 ORDER = [
     "precheck",
     "classify",
     "order",
     "triage",
+    "bizstatus",
     "contract",
     "personal",
     "rules_search",
+    "cooldown",
+    "deep_review",
     "draft",
 ]
 NODES = {
@@ -745,6 +1236,9 @@ NODES = {
     "classify": classify,
     "order": order,
     "triage": triage,
+    "cooldown": cooldown,
+    "deep_review": deep_review,
+    "bizstatus": bizstatus,
     "contract": contract,
     "personal": personal,
     "rules_search": rules_search,
@@ -777,6 +1271,9 @@ async def run(
     writer: DraftWriter | None = None,
     evidence: EvidenceFinder | None = None,
     personal_model: Any = None,
+    status_provider: Any = None,
+    today: date | None = None,
+    main_model: Any = None,
 ) -> None:
     deps = Deps(
         store,
@@ -785,16 +1282,31 @@ async def run(
         writer or template_writer,
         evidence,
         personal_model,
+        status_provider,
+        today,
+        main_model,
     )
     try:
+        from app.agents.tracing import trace_config
+
+        trace = trace_config(
+            run_name="notice_graph",
+            tags=("notice", "S01"),
+            metadata={
+                "case_id": case_id,
+                "pass_id": pass_id,
+                "notice_id": notice_id,
+                "personal_model": deps.personal_model is not None,
+                "deep_agents": deps.main_model is not None,
+            },
+        )
+        cfg = {
+            **trace,
+            "configurable": {"deps": deps},
+        }
         await GRAPH.ainvoke(
             {"case_id": case_id, "notice_id": notice_id, "pass_id": pass_id},
-            config={
-                "configurable": {"deps": deps},
-                "run_name": "notice_graph",
-                "tags": ["notice", "S01"],
-                "metadata": {"case_id": case_id, "pass_id": pass_id},
-            },
+            config=cfg,
         )
     except SessionClosed:  # 세션이 지워짐. 볼 사람이 없으니 그냥 멈춘다
         log.info("세션 종료로 처리 중단: %s", case_id)

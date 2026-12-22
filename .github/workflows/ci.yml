@@ -18,7 +18,7 @@ jobs:
           POSTGRES_DB: kch_test
         ports: ["5432:5432"]
         options: >-
-          --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+          --health-cmd "pg_isready -U kch -d kch_test" --health-interval 5s --health-timeout 5s --health-retries 10
     env:
       TEST_DATABASE_URL: postgresql://kch:kch@localhost:5432/kch_test
     defaults:
@@ -31,6 +31,12 @@ jobs:
       - run: uv run ruff check .
       - run: uv run ruff format --check .
       - run: uv run pytest -q
+      - name: PM evaluation runner tests
+        run: PYTHONPATH=. uv run pytest -q ../docs/pm --ignore=../docs/pm/qa
+      - name: 93-case evaluation regression gate (stub, production approval)
+        run: |
+          uv run python ../docs/pm/stub_pack_runner.py --backend . --production-approval > /tmp/eval-now.json || true
+          uv run python ../docs/pm/regression_gate.py ../eval/results/2026-12-22/runner-adapters/stub-production-approval.json /tmp/eval-now.json
 
   frontend:
     runs-on: ubuntu-latest

@@ -6,8 +6,9 @@ from fastapi import APIRouter, BackgroundTasks, HTTPException, Request
 from pydantic import BaseModel
 
 from app.approval.store import new_id, now
+from app.config import get_settings
 from app.graph import notice_graph
-from app.schemas import Notice, NoticeChannel
+from app.schemas import Notice, NoticeChannel, SourceTrust
 
 from .deps import Store
 
@@ -22,6 +23,8 @@ class NoticeIn(BaseModel):
     branch_text: str | None = None
     corrects_notice_id: str | None = None
     received_at: datetime | None = None
+    # 출처 미지정 수동 입력은 미검증으로 처리한다. 문자 채널 기본값은 SMS.
+    source_trust: SourceTrust | None = None
 
 
 class NoticeAccepted(BaseModel):
@@ -48,6 +51,15 @@ def post_notice(
         ):
             # 다른 세션·이용권 여부를 노출하지 않고, 접수와 무효화 전에 차단한다.
             raise HTTPException(404, "이 이용권에서 정정할 원래 공지를 찾지 못했어요.")
+        trust = data.source_trust
+        if get_settings().production_mode or (
+            data.channel is NoticeChannel.MANUAL and data.source_trust is None
+        ):
+            # A pasted message cannot authenticate its own origin. In production every
+            # notice on this public route is client-submitted, whatever channel it claims
+            # (group_chat/sms/email/replay/status_lookup): verified sources come only from
+            # server-side paths (Gmail connector, business status scan).
+            trust = SourceTrust.COMMUNITY
         notice = Notice(
             notice_id=new_id("notice"),
             business_id=data.business_id or p.business.business_id,
@@ -56,6 +68,8 @@ def post_notice(
             received_at=data.received_at or now(),
             body=data.body,
             corrects_notice_id=data.corrects_notice_id,
+            source_trust=trust
+            or (SourceTrust.SMS if data.channel is NoticeChannel.SMS else SourceTrust.OFFICIAL),
         )
         case_id = store.accept_notice(notice, data.pass_id)
     background.add_task(
@@ -69,6 +83,9 @@ def post_notice(
         getattr(request.app.state, "writer", None),  # main.py: 키가 있으면 AI, 없으면 규칙 문장
         getattr(request.app.state, "evidence", None),  # main.py: 근거 검색·인용 검증
         getattr(request.app.state, "personal_model", None),  # main.py: #20 Personal 판단 보조
+        status_provider=getattr(request.app.state, "status_provider", None),
+        today=getattr(request.app.state, "status_as_of", None),
+        main_model=getattr(request.app.state, "main_model", None),  # Deep Agents 교차 검토
     )
     return NoticeAccepted(
         notice_id=notice.notice_id,

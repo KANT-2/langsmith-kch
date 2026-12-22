@@ -69,6 +69,8 @@ class ReasonCode(StrEnum):
     STATUS_CLOSED_NO_NOTICE = "status_closed_no_notice"  # 공지 없이 조회상 폐업 (잠수 폐업)
     # 순서
     NEWER_NOTICE_EXISTS = "newer_notice_exists"  # 처리 중 더 최근 관련 공지가 먼저 반영됨 (SILENT)
+    # 거절한 추천 7일 쿨다운 (S.memory)
+    RECOMMEND_DECLINED = "recommend_declined"  # 같은 조건 추천을 거절해 7일 동안 다시 권하지 않음
 
     # Personal 판단(PR #20)이 내는 이유 — PM 합의 12/17. 공지·공통 사용분
     # SILENT
@@ -86,6 +88,8 @@ class ReasonCode(StrEnum):
     # ACTION
     SUSPENSION_AFFECTS_AGREEMENT = "suspension_affects_agreement"  # 휴업이 이용에 영향 (근거 필요)
     SUCCESSION_NOTICE = "succession_notice"  # 양도·승계 공지 (근거 필요)
+    # 공식 공지로 이용 기한이 줄어 남은 횟수에 영향 (근거 필요, 12/21 정책 2)
+    EXPIRY_SHORTENED = "expiry_shortened"
 
 
 class Route(StrEnum):

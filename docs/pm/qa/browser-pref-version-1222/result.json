@@ -1,0 +1,58 @@
+{
+ "version_before": 1,
+ "after_tab1": {
+  "reminder": "d0",
+  "tone": "warm",
+  "version": 2
+ },
+ "tab2_alert": [
+  "다른 화면에서 설정이 먼저 바뀌었어요. 새로 고친 뒤 다시 골라 주세요.",
+  ""
+ ],
+ "after_tab2": {
+  "reminder": "d0",
+  "tone": "warm",
+  "version": 2
+ },
+ "goal_card": true,
+ "tick": 200,
+ "goals": [
+  201,
+  201
+ ],
+ "priorities_api": [
+  {
+   "kind": "loan_goal",
+   "id": "lgoal-f956fd19c245",
+   "status": "waiting_external",
+   "due": "2027-01-20",
+   "amount": 300000,
+   "needs_approval": false,
+   "deadline_matters": true,
+   "rank": 1,
+   "why": [
+    "다음 확인 2027-01-20",
+    "기한이 중요하다고 고르셨어요",
+    "걸린 금액 300,000원"
+   ]
+  },
+  {
+   "kind": "loan_goal",
+   "id": "lgoal-ac405df31a5f",
+   "status": "waiting_external",
+   "due": "2027-01-25",
+   "amount": 1000000,
+   "needs_approval": false,
+   "deadline_matters": false,
+   "rank": 2,
+   "why": [
+    "다음 확인 2027-01-25",
+    "걸린 금액 1,000,000원"
+   ]
+  }
+ ],
+ "home_priorities": true,
+ "outbox": 0,
+ "overflow": false,
+ "errors": []
+}

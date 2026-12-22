@@ -17,6 +17,7 @@ from datetime import date, datetime
 from typing import Protocol
 from zoneinfo import ZoneInfo
 
+from app.passes.cooldown import record_case_reject_decline
 from app.schemas import (
     Case,
     Citation,
@@ -32,6 +33,7 @@ from app.verify.citations import CONTRACT_SOURCE_PREFIX, ContractCorpus, validat
 from app.verify.wording import find_banned_words
 
 from . import snapshot
+from .body_check import edited_body_issues
 from .info import InfoKind, check_value, classify_info, split_missing
 from .store import InMemoryStore, KeepWrites, new_id, now
 
@@ -241,6 +243,8 @@ def approve(
                 for p in d.provided_info
                 if (why := _provided_issue(p.label, p.value))
             ]
+            # 고친 본문은 원래 본문의 검증된 금액을 그대로 담아야 한다 (UI-08)
+            info_issues += edited_body_issues(store, d)
             if issues or blocking or info_issues:
                 raise DraftError(
                     "incomplete",
@@ -260,7 +264,7 @@ def approve(
         return d
 
 
-def reject(store: InMemoryStore, draft_id: str) -> Draft:
+def reject(store: InMemoryStore, draft_id: str, at: datetime | None = None) -> Draft:
     with store.lock:
         d = _get(store, draft_id)
         if d.status == DraftStatus.REJECTED:
@@ -272,6 +276,8 @@ def reject(store: InMemoryStore, draft_id: str) -> Draft:
         d.status = DraftStatus.REJECTED
         store.save_draft(d)
         store.record(RecordKind.REJECTED, f"{d.draft_id} 거절", d.case_id)
+        # 거절한 추천 7일 쿨다운: 같은 이용권·같은 조건(공지 종류)은 7일 동안 다시 권하지 않는다
+        record_case_reject_decline(store, _case(store, d), d.route, at=at or now())
         return d
 
 

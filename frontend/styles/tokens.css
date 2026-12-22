@@ -1,25 +1,101 @@
-/* 선결제 지킴이 디자인 토큰 — 원본: 디자인 시스템 tokens.json. 값을 바꿀 땐 이 파일과 docs/design/design-system.md를 함께 고칩니다. */
+/*
+ * 떼돈 디자인 토큰 v1.5 · 소프트 포레스트
+ * 원본: 떼돈 v1.5 스튜디오 프로토타입(PM 반영본 HTML)의 :root 토큰과 "디자인 시스템" 탭.
+ * 값을 바꿀 땐 이 파일과 docs/design/design-system.md를 함께 고칩니다.
+ *
+ * 두 층으로 나눴어요.
+ *  1) v1.5 원본 토큰: 프로토타입과 같은 이름(--forest-700, --mint-100, --coral-ink …)
+ *  2) 의미 토큰: 기존 화면이 쓰던 이름(--brand, --surface-2, --due …)을 그대로 두고 v1.5 값에 연결.
+ *     이름은 하나도 지우지 않았어요. 기존 화면은 코드 수정 없이 v1.5 색·모서리·그림자로 바뀝니다.
+ *
+ * 색 쓰임: Forest(브랜드·행동) · Sage/Mint(면·선) · Lime(캐릭터) · Coral(기한·위험에만) · Amber(보류에만) · Red(오류에만)
+ * 본문·보조·주의·보류 글자색은 흰 바탕과 앱 바탕(--bg)에서 모두 대비 4.5:1 이상.
+ */
 :root {
+  /* ── 1) v1.5 원본 토큰 ─────────────────────────────── */
+  /* 면 */
+  --bg: #f5f6f1; /* 앱 바탕 (세이지) */
+  --bg-2: #ecefe6;
+  --card: #ffffff;
+  --line-2: #eef1ea;
+  /* 민트 (면·칩·선택) */
+  --mint-50: #f2f7ec;
+  --mint-100: #e6f0dc;
+  --mint-200: #cfe2bf;
+  --mint-300: #a9cb90;
+  /* 포레스트 (브랜드·행동) */
+  --forest-950: #0a2a1b;
+  --forest-900: #0d3824;
+  --forest-800: #11472d;
+  --forest-700: #165a37;
+  --forest-600: #1d7444;
+  --forest-500: #2a8c51;
+  /* 라임 (캐릭터·강조점) */
+  --lime: #8cc63f;
+  --lime-100: #eef6df;
+  --lime-ink: #3e6116;
+  /* 코랄 (기한·위험에만) */
+  --coral: #f0602e;
+  --coral-ink: #b93e0b;
+  --coral-100: #ffeee6;
+  --coral-50: #fff6f1;
+  /* 앰버 (보류에만) */
+  --amber: #f6b51e;
+  --amber-ink: #8a5a00;
+  --amber-100: #fff4d6;
+  /* 빨강 (오류에만) */
+  --red: #c8352a;
+  --red-100: #fce8e5;
+  /* 글자 */
+  --ink-2: #343f37; /* 본문 문단 */
+  --ink-3: #5a665d; /* 보조 설명 */
+  --ink-4: #616c65; /* 캡션·출처·시간 */
+  --ink-5: #b8bfb4; /* 비활성 */
+  --focus: #2563eb;
+  /* 그림자 */
+  --sh-1: 0 1px 2px rgba(16, 46, 26, 0.05), 0 2px 8px rgba(16, 46, 26, 0.04);
+  --sh-2: 0 2px 4px rgba(16, 46, 26, 0.05), 0 10px 24px rgba(16, 46, 26, 0.08);
+  --sh-3: 0 20px 48px rgba(10, 38, 22, 0.18);
+  /* 모서리 */
+  --r-xs: 8px;
+  --r-sm: 12px;
+  --r-md: 16px;
+  --r-lg: 20px;
+  --r-xl: 28px;
+  /* 여백 (4px 그리드) */
+  --g: 20px; /* 화면 좌우 거터 */
+  --sp: 20px; /* 카드 안쪽 */
+  --gap: 12px; /* 카드 사이 */
+  --section-gap: 28px; /* 섹션 사이 */
+  --btn-h: 56px; /* 주 버튼 높이 */
+  /* 움직임 */
+  --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+
+  /* ── 2) 의미 토큰 (기존 이름 유지 → v1.5 값) ───────────── */
   /* color */
-  --surface: #ffffff;
-  --surface-2: #f4f8f6;
-  --brand: #156b52;
-  --brand-tint: #e8f2ee;
+  --surface: var(--card);
+  --surface-2: var(--bg);
+  --brand: var(--forest-700);
+  --brand-tint: var(--mint-100);
   --tabbar-h: 64px; /* 모바일 하단 탭 높이 */
-  --brand-strong: #0f5641; /* 주 버튼 hover */
+  --brand-strong: var(--forest-800); /* 주 버튼 hover */
   --on-brand: #ffffff;
-  --ink: #191f28;
-  --ink-sub: #4e5968;
-  --ink-mute: #636d7b;
-  --line: #e5e8eb;
-  --highlight: #ffe27a;
-  --due: #a15c07;
-  --due-tint: #fff4e0;
-  --quiet: #5e6875;
-  --quiet-tint: #f2f4f6;
-  --quiet-hover: #e5e8eb; /* 보조 버튼 hover */
-  --danger: #c0392b;
-  --scrim: rgba(10, 14, 12, 0.42);
+  --ink: #151f18;
+  --ink-sub: var(--ink-3);
+  --ink-mute: var(--ink-4);
+  --line: #e3e7dd;
+  --highlight: #ffe3a3; /* 근거 문장 형광펜 */
+  --due: var(--coral-ink);
+  --due-tint: var(--coral-100);
+  --hold: var(--amber-ink); /* v1.5 신규: 보류(HOLD) */
+  --hold-tint: var(--amber-100);
+  --quiet: var(--ink-3);
+  --quiet-tint: var(--bg-2);
+  --quiet-hover: var(--line); /* 보조 버튼 hover */
+  --danger: var(--red);
+  --danger-tint: var(--red-100);
+  --scrim: rgba(10, 42, 27, 0.42);
   /* spacing */
   --space-1: 4px;
   --space-2: 8px;
@@ -27,19 +103,21 @@
   --space-4: 16px;
   --space-5: 20px;
   --space-6: 24px;
+  --space-7: 28px;
   --space-8: 32px;
   --space-10: 44px;
-  /* radius */
-  --radius-xs: 2px;
-  --radius-sm: 4px;
-  --radius-md: 6px;
-  --radius-lg: 8px;
-  --radius-xl: 10px;
-  --radius-sheet: 12px;
+  /* radius (v1.2 2~12px → v1.5 6~28px) */
+  --radius-xs: 6px;
+  --radius-sm: var(--r-xs);
+  --radius-md: var(--r-sm);
+  --radius-lg: var(--r-md);
+  --radius-xl: var(--r-lg);
+  --radius-sheet: var(--r-xl);
   --radius-full: 999px;
   /* shadow */
-  --shadow-pop: 0 8px 24px rgba(16, 24, 20, 0.1);
-  --shadow-sheet: 0 20px 60px rgba(0, 0, 0, 0.25);
+  --shadow-card: var(--sh-1);
+  --shadow-pop: var(--sh-2);
+  --shadow-sheet: var(--sh-3);
   /* stroke */
   --stroke-hair: 1px;
   --stroke-rule: 1.5px;

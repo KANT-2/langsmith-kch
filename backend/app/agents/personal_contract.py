@@ -24,6 +24,8 @@ def deadline_facts(
     sent_cycles=(),
     default_tone_confirmed=False,
     payment_check_required=False,
+    paid_claim_pending=False,
+    memories=(),
 ) -> dict:
     """Verify scope, version/hash, source and time against the current agreement."""
     owner = authorized_owner_id
@@ -113,9 +115,65 @@ def deadline_facts(
             and offset == 0
             and event.as_of.astimezone(KST).date() >= loan.due_on
         ),
+        # 증빙 없는 '갚았다' 응답이 이 약속 버전·상환 버전에서 아직 풀리지 않았는가 (S14-E2)
+        "paid_claim_pending": paid_claim_pending is True,
         "trigger_offset": offset,
+        # Wave 2 / 02b: 확인된 기억만 구조화된 사실로 넘긴다 (미확인 기억은 버림)
+        "confirmed_memories": _confirmed_memories(memories),
+        "profile_context": _profile_context(profile, default_tone_confirmed),
     }
     return facts
+
+
+def _confirmed_memories(memories) -> list[dict]:
+    out: list[dict] = []
+    for m in memories or ():
+        if isinstance(m, dict):
+            if m.get("confirmed_at") is None:
+                continue
+            out.append(
+                {
+                    "memory_id": m.get("memory_id"),
+                    "tier": str(m.get("tier")),
+                    "scope": str(m.get("scope")),
+                    "kind": m.get("kind"),
+                    "content": m.get("content"),
+                }
+            )
+            continue
+        if getattr(m, "confirmed_at", None) is None:
+            continue
+        out.append(
+            {
+                "memory_id": m.memory_id,
+                "tier": getattr(m.tier, "value", str(m.tier)),
+                "scope": getattr(m.scope, "value", str(m.scope)),
+                "kind": m.kind,
+                "content": m.content,
+            }
+        )
+    return out
+
+
+def _profile_context(profile, default_tone_confirmed: bool) -> dict:
+    if profile is None:
+        return {"profile_version": 0, "default_tone": None}
+    quiet = getattr(profile, "quiet_hours", None)
+    quiet_facts = None
+    if quiet is not None:
+        quiet_facts = {
+            "enabled": quiet.enabled,
+            "start": quiet.start.isoformat(),
+            "end": quiet.end.isoformat(),
+        }
+    return {
+        "profile_version": getattr(profile, "profile_version", 0),
+        "default_tone": (
+            getattr(profile, "default_tone", None) if default_tone_confirmed is True else None
+        ),
+        "quiet_hours": quiet_facts,
+        "daily_notification_limit": getattr(profile, "daily_notification_limit", None),
+    }
 
 
 def evaluate_deadline(event, loan, profile, **kwargs) -> Plan:

@@ -1,0 +1,48 @@
+[
+ {
+  "step": "first_meet",
+  "previewNote": "음성 키가 없어 소리로 읽지 못해요(시험 모드). 글로 읽어 주세요."
+ },
+ {
+  "step": "after_first_meet",
+  "firstMeetShown": true,
+  "name": "민지",
+  "voice": "coral",
+  "proactive": false,
+  "privacy": "summary",
+  "greeting": true
+ },
+ {
+  "step": "settings_persist",
+  "consentOn": "true",
+  "privacyOn": "true",
+  "current": "지금 목소리 · 포근한"
+ },
+ {
+  "step": "keyboard_choose",
+  "voice": "sage"
+ },
+ {
+  "step": "conversation",
+  "during": [
+   "대화 중 · 마이크 켜짐",
+   "말소리가 들려요"
+  ],
+  "after": [
+   "음성 인식 키가 없어 실제로 알아듣지 못했어요(시험 모드). 하고 싶은 말을 글로 입력해 주세요."
+  ],
+  "micLive": true
+ },
+ {
+  "step": "end_button",
+  "text": "대화를 끝냈어요. 마이크를 껐어요."
+ },
+ {
+  "step": "outbox",
+  "count": 0
+ },
+ {
+  "step": "page_errors",
+  "errs": []
+ }
+]

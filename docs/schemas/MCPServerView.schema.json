@@ -1,0 +1,117 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$defs": {
+    "MCPToolView": {
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "description": {
+          "default": "",
+          "title": "Description",
+          "type": "string"
+        },
+        "risk": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Risk"
+        },
+        "read_only": {
+          "title": "Read Only",
+          "type": "boolean"
+        },
+        "allowed": {
+          "title": "Allowed",
+          "type": "boolean"
+        },
+        "reason": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Reason"
+        }
+      },
+      "required": [
+        "name",
+        "read_only",
+        "allowed"
+      ],
+      "title": "MCPToolView",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "server_id": {
+      "title": "Server Id",
+      "type": "string"
+    },
+    "name": {
+      "title": "Name",
+      "type": "string"
+    },
+    "url": {
+      "title": "Url",
+      "type": "string"
+    },
+    "transport": {
+      "title": "Transport",
+      "type": "string"
+    },
+    "tools": {
+      "items": {
+        "$ref": "#/$defs/MCPToolView"
+      },
+      "title": "Tools",
+      "type": "array"
+    },
+    "allowlist": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Allowlist",
+      "type": "array"
+    },
+    "auth_masked": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Auth Masked"
+    },
+    "created_at": {
+      "format": "date-time",
+      "title": "Created At",
+      "type": "string"
+    }
+  },
+  "required": [
+    "server_id",
+    "name",
+    "url",
+    "transport",
+    "created_at"
+  ],
+  "title": "MCPServerView",
+  "type": "object"
+}

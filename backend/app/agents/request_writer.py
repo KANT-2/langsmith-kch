@@ -1231,6 +1231,7 @@ def default_generator() -> Generator:
     from langchain.chat_models import init_chat_model
 
     from app.config import get_settings
+    from app.usage.service_budget import service_callbacks
 
     s = get_settings()
     if not s.openai_api_key:
@@ -1241,6 +1242,7 @@ def default_generator() -> Generator:
         temperature=0,
         timeout=MODEL_TIMEOUT_S,  # 멈춘 호출도 시간 초과 → 모델 호출 실패로 기록
         max_retries=0,  # 재시도는 그래프에서만, 3회 호출 예산을 넘기지 않는다
+        callbacks=service_callbacks(),
     ).with_structured_output(RequestWriterOutput)
 
     def generate(msgs: list[BaseMessage]) -> RequestWriterOutput:

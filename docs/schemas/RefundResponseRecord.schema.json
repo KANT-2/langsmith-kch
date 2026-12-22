@@ -1,0 +1,111 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$defs": {
+    "RefundCheckReply": {
+      "description": "POST /api/cases/{case_id}/refund-check 의 응답 값 (H9 선택지 4개).",
+      "enum": [
+        "received",
+        "partial",
+        "not_received",
+        "later"
+      ],
+      "title": "RefundCheckReply",
+      "type": "string"
+    }
+  },
+  "additionalProperties": false,
+  "description": "이전 응답 이력. 새 예정일을 재등록해도 지난 응답을 남긴다.",
+  "properties": {
+    "response": {
+      "$ref": "#/$defs/RefundCheckReply"
+    },
+    "at": {
+      "format": "date-time",
+      "title": "At",
+      "type": "string"
+    },
+    "expected_refund_on": {
+      "anyOf": [
+        {
+          "format": "date",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Expected Refund On"
+    },
+    "received_amount": {
+      "anyOf": [
+        {
+          "minimum": 0,
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Received Amount"
+    },
+    "remaining_amount": {
+      "anyOf": [
+        {
+          "minimum": 0,
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Remaining Amount"
+    },
+    "received_total": {
+      "anyOf": [
+        {
+          "minimum": 0,
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Received Total"
+    },
+    "snooze_until": {
+      "anyOf": [
+        {
+          "format": "date",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Snooze Until"
+    },
+    "request_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Request Id"
+    }
+  },
+  "required": [
+    "response",
+    "at"
+  ],
+  "title": "RefundResponseRecord",
+  "type": "object"
+}

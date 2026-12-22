@@ -1,11 +1,14 @@
 "use client";
+import { changeConditions } from "@/lib/decision-change";
+import { CorrectionImpact } from "@/components/correction-impact";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { Banner, Button, TextArea, Callout, Checklist, Chip, ConsultTable, DecisionChip, ProgressSteps, SectionHeader, Sheet, Stat, Stats, Tabs, TabPanel } from "@/components/ui";
 import { ProductShell } from "./product-shell";
 import { NoticeForm } from "./notice-form";
-import { api, API_BASE, ApiError, errorMessage, getCase } from "@/lib/api";
+import { GoalEntry } from "./goal-entry";
+import { api, API_BASE, ApiError, errorMessage, getCase, v15 } from "@/lib/api";
 import { monitorCase, STEPS } from "@/lib/case-monitor";
 import { canApprove, invalidatePending, DRAFT_LABEL, holdTitle, isPending, missingLabel, moneyLabel, ROUTE_LABEL } from "@/lib/presentation";
 import { MOCK_SEND_NOTICE, formatDate } from "@/lib/copy";
@@ -39,6 +42,8 @@ export function CaseScreen({ id }: { id: string }) {
       onReady: (value) => {
         setData(value);
         api.drafts(id, abort.signal).then(setDrafts).catch((e) => { if (!abort.signal.aborted) setError(errorMessage(e)); });
+        // 정정 공지로 새 사건이 생겼다면 옛 사건에서 먼저 알려요 (승인은 서버가 409 stale로도 막아요).
+        v15.cases(abort.signal).then((all) => { const next = all.find((c) => c.supersedes_case_id === id); if (next) setLatestCase(next.case_id); }).catch(() => {});
       },
       onError: setError, onFallback: () => setFallback(true),
     });
@@ -65,6 +70,8 @@ export function CaseScreen({ id }: { id: string }) {
         if (fail.draft) setDrafts((old) => old.map((d) => d.draft_id === fail.draft!.draft_id ? fail.draft! : d));
         setMissing(fail.missing_info || fail.draft?.missing_info || []);
         if (fail.error === "incomplete" && !fail.draft?.citations?.length) setMissing((old) => [...old, "검증된 근거 인용"]);
+        // 고친 본문이 확인된 금액을 빠뜨리거나 확인되지 않은 금액을 넣으면 서버가 이유를 돌려줘요 (UI-08)
+        if (fail.error === "incomplete" && fail.info_issues?.length) setMissing((old) => [...old, ...fail.info_issues!]);
         if (fail.error === "stale") {
           setEditing(null);
           setLatestCase(fail.new_case_id || null);
@@ -85,8 +92,7 @@ export function CaseScreen({ id }: { id: string }) {
   }
   const clauses = pass?.contract.clauses?.filter(c => !c.text.includes("데이터·도메인이 채움"));
   const cites = drafts.flatMap((d) => d.citations || []).filter((c, i, all) => all.findIndex((other) => other.citation_id === c.citation_id) === i);
-  return <ProductShell current="/">
-    <Link href="/" className="sj-btn sj-btn--text">← 홈으로</Link>
+  return <ProductShell current="/" back="/" title="내 이용권 확인"><div className="sj td-sj">
     <SectionHeader level="display" eyebrow="내 이용권 확인" title={data?.summary || "내 이용권과 대조하고 있어요"} />
     {error && <div className="product-section" ref={el => { el?.scrollIntoView({ block: "nearest" }); }}><Banner title={error}>
       {missing.length > 0 && <Checklist items={missing.map((label) => ({ label: missingLabel(label), checked: false }))} />}
@@ -98,10 +104,18 @@ export function CaseScreen({ id }: { id: string }) {
       <ProgressSteps steps={events.filter((e) => STEPS.includes(e.step as typeof STEPS[number])).map((e) => ({ event: e.step, label: STEP_LABELS[STEPS.indexOf(e.step as typeof STEPS[number])], state: "done" }))} />
     </section> : <>
       <div className="product-section"><DecisionChip decision={data.decision} /> {pass?.member.display_name} · {pass?.contract.product_name}</div>
+      {(data.decision === "ACTION" || data.decision === "HOLD") && !latestCase && <GoalEntry caseId={id} />}
+      {data.decision === "ACTION" && !latestCase && data.reasons.includes("expiry_shortened") && <div className="product-section"><Callout lead="기한 확인">가게가 기한을 되돌리거나 남은 횟수를 환급하겠다고 답하면 그 답을 새 공지로 넣어 주세요. 다시 판단할게요.</Callout></div>}
+      {data.decision === "ACTION" && !latestCase && !data.reasons.includes("expiry_shortened") && <div className="product-section"><Callout lead="환불 확인">가게가 환불 날짜를 약속했다면 적어 두세요. 그날이 지나면 받았는지 여쭤볼게요.
+        {" "}<Link className="sj-btn sj-btn--text" href={`/cases/${encodeURIComponent(id)}/refund`}>환불 예정일·받았는지 기록하기</Link></Callout></div>}
       {data.classification?.evidence_quote && <blockquote className="notice-quote"><strong>받은 소식 발췌</strong><p>{data.classification.evidence_quote}</p></blockquote>}
       {data.supersedes_case_id && <div className="product-section"><Banner title="정정 공지를 기준으로 다시 확인했어요.">이전 요청서는 사용할 수 없어요.</Banner></div>}
+      {data.supersedes_case_id && <CorrectionImpact caseId={id} />}
+      {latestCase && <div className="product-section"><Banner tone="warn" title="정정 공지로 다시 판단했어요.">이 사건의 요청서는 더 이상 승인할 수 없어요.
+        {" "}<Button variant="text" onClick={() => router.push(`/cases/${encodeURIComponent(latestCase)}`)}>최신 사건 확인하기</Button></Banner></div>}
       {data.decision !== "ACTION" ? <div className="product-section"><Banner tone={data.decision === "SILENT" ? "quiet" : "warn"} title={data.decision === "SILENT" ? "새 할 일을 만들지 않았어요." : holdTitle(data.reasons)}>{data.summary}</Banner>
         <Checklist items={(data.checklist || []).map((label) => ({ label: missingLabel(label), checked: false }))} />
+        {changeConditions(data.reasons).length > 0 && <div className="product-section"><Callout lead="판단이 바뀌려면">{changeConditions(data.reasons).join(" ")}</Callout></div>}
         <Link href="/records" className="sj-btn sj-btn--text">이유와 처리 기록 보기</Link></div> : <>
         <Tabs id="case" label="사건 상세" value={tab} onChange={setTab} items={[{ value: "analysis", label: "확인 결과" }, { value: "consult", label: "근거 보기" }, { value: "drafts", label: "요청서", count: drafts.length }]} />
         <TabPanel id="case" value={tab}><div className="product-section">
@@ -143,5 +157,5 @@ export function CaseScreen({ id }: { id: string }) {
       <p>{selected?.title}</p>
       {!!selected?.missing_info?.length && <Callout lead="채워야 할 것">{selected.missing_info.map(missingLabel).join(" · ")}</Callout>}<div className="product-draft-body">{selected?.body}</div><Callout>{MOCK_SEND_NOTICE}</Callout>
     </Sheet>
-  </ProductShell>;
+  </div></ProductShell>;
 }

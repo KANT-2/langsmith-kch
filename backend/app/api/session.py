@@ -1,6 +1,7 @@
 """게스트 세션 시작 · 끝내기. 화면은 처음 열 때 POST /api/session을 한 번 부른다."""
 
 import ipaddress
+import logging
 
 from fastapi import APIRouter, HTTPException, Request, Response
 from pydantic import BaseModel
@@ -8,6 +9,7 @@ from pydantic import BaseModel
 from app.config import get_settings
 from app.session import COOKIE, CapacityFull
 
+log = logging.getLogger(__name__)
 router = APIRouter(prefix="/api", tags=["session"])
 
 TOO_MANY = "잠시 뒤 다시 시도해 주세요 (새 세션을 너무 자주 만들었어요)"
@@ -27,6 +29,33 @@ def _trusted(ip: str, cidrs: list[str]) -> bool:
     return any(addr in ipaddress.ip_network(c, strict=False) for c in cidrs)
 
 
+_PROXY_WARNED = False
+
+
+def _warn_unconfigured_proxy(request: Request, peer: str) -> None:
+    """프록시 뒤인데 신뢰 설정이 없으면, 모든 사용자가 프록시 IP 하나로 묶여 IP 제한이 공유된다.
+
+    운영자가 TRUSTED_PROXY_CIDRS를 정할 수 있게 **프록시(peer) 대역과 헤더 칸 수만** 한 번 남긴다.
+    클라이언트 IP(헤더 값)는 로그에 넣지 않는다.
+    """
+    global _PROXY_WARNED
+    xff = request.headers.get("x-forwarded-for", "")
+    if _PROXY_WARNED or not xff:
+        return
+    _PROXY_WARNED = True
+    try:
+        net = ipaddress.ip_network(f"{peer}/24", strict=False) if ":" not in peer else None
+    except ValueError:
+        net = None
+    log.warning(
+        "x-forwarded-for present but proxy not trusted: peer_net=%s hops_in_header=%d "
+        "trusted_proxy_hops=%d — set TRUSTED_PROXY_HOPS/TRUSTED_PROXY_CIDRS (docs/deploy.md)",
+        net or "ipv6",
+        len([x for x in xff.split(",") if x.strip()]),
+        get_settings().trusted_proxy_hops,
+    )
+
+
 def client_key(request: Request) -> str:
     """생성 제한에 쓸 클라이언트 IP.
 
@@ -37,6 +66,7 @@ def client_key(request: Request) -> str:
     s = get_settings()
     peer = request.client.host if request.client else "unknown"
     if s.trusted_proxy_hops == 0 or not _trusted(peer, s.trusted_proxy_cidrs):
+        _warn_unconfigured_proxy(request, peer)
         return peer
     chain = [x.strip() for x in request.headers.get("x-forwarded-for", "").split(",") if x.strip()]
     client = peer

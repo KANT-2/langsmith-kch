@@ -148,6 +148,8 @@ class RouteEvidence:
 # 내 계약서 조항이 직접 근거다 (PR #35 코멘트: S03 → c3, S09-B → c9)
 SUCCESSION_CLAUSE = re.compile(r"양도|승계|인수")
 SUSPENSION_CLAUSE = re.compile(r"휴업|휴관")
+# 이용 기한 단축: 계약서의 이용 기한 조항, 없으면 센터 사정 환급 조항이 근거 (12/21 정책 2)
+EXPIRY_CLAUSE = re.compile(r"유효\s*기간|이용\s*기간|이용\s*기한|만료|환급|환불")
 # 운영 종료(S01) 센터 요청서: 계약서 환불 조항 중 '센터 사정으로 수업을 못 하면 환급' 문장만.
 # 회원 사정 해지 공제 문장은 인용하지 않는다 (종료와 무관)
 REFUND_CLAUSE = re.compile(r"환급|환불")

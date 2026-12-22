@@ -1,0 +1,112 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$defs": {
+    "ConnectorStatus": {
+      "additionalProperties": false,
+      "properties": {
+        "provider": {
+          "title": "Provider",
+          "type": "string"
+        },
+        "connected": {
+          "title": "Connected",
+          "type": "boolean"
+        },
+        "scopes": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Scopes",
+          "type": "array"
+        },
+        "connected_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Connected At"
+        },
+        "expires_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Expires At"
+        },
+        "token_masked": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Token Masked"
+        },
+        "has_refresh_token": {
+          "default": false,
+          "title": "Has Refresh Token",
+          "type": "boolean"
+        },
+        "needs_reauth": {
+          "default": false,
+          "title": "Needs Reauth",
+          "type": "boolean"
+        },
+        "capabilities": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Capabilities",
+          "type": "array"
+        }
+      },
+      "required": [
+        "provider",
+        "connected"
+      ],
+      "title": "ConnectorStatus",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "connectors": {
+      "items": {
+        "$ref": "#/$defs/ConnectorStatus"
+      },
+      "title": "Connectors",
+      "type": "array"
+    },
+    "oauth_mode": {
+      "title": "Oauth Mode",
+      "type": "string"
+    },
+    "mcp_servers": {
+      "minimum": 0,
+      "title": "Mcp Servers",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "connectors",
+    "oauth_mode",
+    "mcp_servers"
+  ],
+  "title": "ConnectorStatusList",
+  "type": "object"
+}

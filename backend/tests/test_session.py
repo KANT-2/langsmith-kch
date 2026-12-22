@@ -52,7 +52,8 @@ def guest() -> TestClient:
 
 
 def finished_case(c: TestClient) -> dict:
-    acc = c.post("/api/notices", json={"pass_id": "pass-a", "body": CLOSURE}).json()
+    payload = {"pass_id": "pass-a", "body": CLOSURE, "source_trust": "official"}
+    acc = c.post("/api/notices", json=payload).json()
     case = c.get(acc["case_url"])
     assert case.status_code == 200, case.text
     return case.json()
@@ -324,3 +325,16 @@ def test_session_ids_are_unguessable(registry, new_registry):
     reg = new_registry(ttl_s=60, max_sessions=30)
     ids = {reg.create()[0] for _ in range(20)}
     assert len(ids) == 20 and all(len(i) >= 40 for i in ids)
+
+
+def test_voice_preferences_isolated_between_sessions(registry):
+    """V3-06: 목소리·능동 음성 동의는 세션(사용자)별. 다른 세션의 설정이 보이지 않는다."""
+    a, b = guest(), guest()
+    r = a.patch(
+        "/api/voice/preferences",
+        json={"voice": "coral", "proactive_voice": True, "expected_version": 0},
+    )
+    assert r.status_code == 200
+    assert a.get("/api/voice/preferences").json()["voice"] == "coral"
+    other = b.get("/api/voice/preferences").json()
+    assert other["voice"] == "alloy" and other["proactive_voice"] is False and other["version"] == 0

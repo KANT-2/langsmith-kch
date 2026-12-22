@@ -45,12 +45,20 @@ RULE_SUSPENSION_TEXT = {
         "남은 수업 횟수가 그대로 유지되는지 서면으로 확인해 주시기를 요청드립니다.{extra}",
     ),
 }
+RULE_EXPIRY_TEXT = {
+    Route.BUSINESS: (
+        "이용 기한 단축에 대한 기한 유지·환급 요청",
+        "{biz}에서 이용권 이용 기한을 줄인다는 공지({changes})를 받았습니다. "
+        "남은 수업을 줄어든 기한 안에 다 쓰기 어려우면, 원래 기한을 유지하거나 쓰지 못하는 횟수에 "
+        "해당하는 금액을 환급해 주시기를 서면으로 요청드립니다.",
+    ),
+}
 
 
 def rule_output(inp: RequestWriterInput) -> RequestWriterOutput:
     p = inp.pass_record
     biz = f"{p.business.name} {p.business.branch or ''}".strip()
-    text = texts_for(inp.case.reasons, RULE_TEXT, RULE_SUSPENSION_TEXT)
+    text = texts_for(inp.case.reasons, RULE_TEXT, RULE_SUSPENSION_TEXT, RULE_EXPIRY_TEXT)
     label = notice_label(inp.case.reasons)
     fill = suspension_fill(inp.facts)
     drafts = []

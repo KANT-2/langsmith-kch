@@ -1,0 +1,154 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$defs": {
+    "MCPToolAnnotations": {
+      "additionalProperties": false,
+      "description": "MCP tools/list의 annotations 중 안전 판단에 쓰는 것만 (가산 필드).",
+      "properties": {
+        "readOnlyHint": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Readonlyhint"
+        },
+        "destructiveHint": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Destructivehint"
+        }
+      },
+      "title": "MCPToolAnnotations",
+      "type": "object"
+    },
+    "MCPToolSpec": {
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "maxLength": 128,
+          "minLength": 1,
+          "title": "Name",
+          "type": "string"
+        },
+        "description": {
+          "default": "",
+          "maxLength": 500,
+          "title": "Description",
+          "type": "string"
+        },
+        "risk": {
+          "anyOf": [
+            {
+              "enum": [
+                "read",
+                "write",
+                "destructive"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Risk"
+        },
+        "annotations": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/MCPToolAnnotations"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "title": "MCPToolSpec",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "name": {
+      "maxLength": 80,
+      "minLength": 1,
+      "title": "Name",
+      "type": "string"
+    },
+    "url": {
+      "maxLength": 500,
+      "minLength": 1,
+      "title": "Url",
+      "type": "string"
+    },
+    "transport": {
+      "default": "http",
+      "enum": [
+        "http",
+        "stub"
+      ],
+      "title": "Transport",
+      "type": "string"
+    },
+    "tools": {
+      "items": {
+        "$ref": "#/$defs/MCPToolSpec"
+      },
+      "maxItems": 100,
+      "title": "Tools",
+      "type": "array"
+    },
+    "allowlist": {
+      "anyOf": [
+        {
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 100,
+          "type": "array"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Allowlist"
+    },
+    "auth_token": {
+      "anyOf": [
+        {
+          "maxLength": 4096,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Auth Token"
+    }
+  },
+  "required": [
+    "name",
+    "url"
+  ],
+  "title": "MCPServerCreate",
+  "type": "object"
+}

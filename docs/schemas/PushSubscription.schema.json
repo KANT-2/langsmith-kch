@@ -1,0 +1,87 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$defs": {
+    "PushKeys": {
+      "additionalProperties": false,
+      "description": "브라우저가 만든 키. p256dh = P-256 공개키(base64url), auth = 16바이트 비밀.",
+      "properties": {
+        "p256dh": {
+          "maxLength": 512,
+          "minLength": 16,
+          "title": "P256Dh",
+          "type": "string"
+        },
+        "auth": {
+          "maxLength": 512,
+          "minLength": 8,
+          "title": "Auth",
+          "type": "string"
+        }
+      },
+      "required": [
+        "p256dh",
+        "auth"
+      ],
+      "title": "PushKeys",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "저장된 구독. subscription_id는 endpoint 해시에서 나온다 (같은 기기는 하나).",
+  "properties": {
+    "subscription_id": {
+      "title": "Subscription Id",
+      "type": "string"
+    },
+    "endpoint": {
+      "title": "Endpoint",
+      "type": "string"
+    },
+    "keys": {
+      "$ref": "#/$defs/PushKeys"
+    },
+    "expiration_time": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Expiration Time"
+    },
+    "user_agent": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "User Agent"
+    },
+    "created_at": {
+      "format": "date-time",
+      "title": "Created At",
+      "type": "string"
+    },
+    "updated_at": {
+      "format": "date-time",
+      "title": "Updated At",
+      "type": "string"
+    }
+  },
+  "required": [
+    "subscription_id",
+    "endpoint",
+    "keys",
+    "created_at",
+    "updated_at"
+  ],
+  "title": "PushSubscription",
+  "type": "object"
+}

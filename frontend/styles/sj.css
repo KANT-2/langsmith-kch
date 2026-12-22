@@ -24,7 +24,8 @@
   letter-spacing: inherit;
 }
 .sj :focus-visible {
-  outline: 2px solid var(--brand);
+  /* v1.5: 초록 위에서도 보이도록 파란 3px 포커스 링 */
+  outline: 3px solid var(--focus);
   outline-offset: 2px;
   border-radius: var(--radius-lg);
 }
@@ -49,29 +50,33 @@
   margin: 0 0 6px;
 }
 .sj-display {
-  font-size: clamp(24px, 3.4vw, 32px);
-  line-height: 1.28;
+  /* v1.5 히어로 제목 28 */
+  font-size: clamp(24px, 3.4vw, 28px);
+  line-height: 1.32;
   font-weight: 700;
-  letter-spacing: -0.028em;
+  letter-spacing: -0.03em;
   margin: 0;
 }
 .sj-title {
-  font-size: 19px;
-  line-height: 1.35;
+  /* v1.5 섹션 제목 20 */
+  font-size: 20px;
+  line-height: 1.4;
   font-weight: 700;
   letter-spacing: -0.02em;
   margin: 0;
 }
 .sj-subtitle {
-  font-size: 16px;
-  line-height: 1.4;
+  /* v1.5 카드 제목 17 */
+  font-size: 17px;
+  line-height: 1.45;
   font-weight: 700;
   letter-spacing: -0.015em;
   margin: 0;
 }
 .sj-lead {
-  font-size: 15.5px;
-  line-height: 1.6;
+  /* v1.5 본문 15 */
+  font-size: 15px;
+  line-height: 1.65;
   color: var(--ink-sub);
   max-width: 760px;
   margin: 8px 0 0;
@@ -102,14 +107,18 @@
   align-items: center;
   justify-content: center;
   gap: 6px;
-  min-height: 48px;
-  padding: 0 20px;
+  min-height: var(--btn-h);
+  padding: 0 22px;
   border: 0;
-  border-radius: var(--radius-lg);
-  background: var(--brand);
+  border-radius: var(--r-md);
+  /* v1.5 주 버튼: 포레스트 600→800 그라디언트 + 초록 그림자 */
+  background: linear-gradient(180deg, var(--forest-600), var(--forest-800));
+  box-shadow:
+    0 6px 14px rgba(22, 90, 55, 0.24),
+    inset 0 1px 0 rgba(255, 255, 255, 0.14);
   color: var(--on-brand);
-  font-size: 16px;
-  font-weight: 600;
+  font-size: 16.5px;
+  font-weight: 700;
   cursor: pointer;
   transition:
     background-color 0.15s,
@@ -119,36 +128,41 @@
 }
 .sj-btn:hover {
   /* 밝게 하면 회색·흰 버튼이 흰색으로 날아가서, 변형마다 한 단계 진하게 합니다. */
-  background: var(--brand-strong);
+  background: linear-gradient(180deg, var(--forest-500), var(--forest-700));
 }
 .sj-btn:active {
-  transform: scale(0.985);
+  transform: scale(0.98);
 }
 .sj-btn--sm {
-  min-height: 40px;
-  padding: 0 14px;
-  font-size: 14px;
-  border-radius: 7px;
+  min-height: 46px;
+  padding: 0 16px;
+  font-size: 15px;
+  border-radius: 13px;
 }
+/* v1.5 고스트: 민트 면 + 포레스트 글자 */
 .sj-btn--secondary {
-  background: var(--quiet-tint);
-  color: var(--ink);
+  background: var(--mint-100);
+  color: var(--forest-800);
+  box-shadow: none;
 }
 .sj-btn--secondary:hover {
-  background: var(--quiet-hover);
+  background: var(--mint-200);
 }
+/* v1.5 보조: 흰 면 + 포레스트 1.5px 테두리 */
 .sj-btn--outline {
   background: var(--surface);
-  color: var(--ink);
-  box-shadow: inset 0 0 0 1px var(--ink);
+  color: var(--forest-800);
+  box-shadow: inset 0 0 0 1.5px var(--forest-700);
 }
 .sj-btn--outline:hover {
-  background: var(--quiet-tint);
+  background: var(--mint-50);
 }
 .sj-btn--text {
   background: transparent;
   color: var(--brand);
   padding: 0 8px;
+  box-shadow: none;
+  min-height: 44px;
 }
 .sj-btn--text:hover {
   background: var(--brand-tint);
@@ -158,7 +172,10 @@
 }
 .sj-btn:disabled,
 .sj-btn[aria-disabled="true"] {
-  opacity: 0.45;
+  /* 비활성도 버튼 모양이 보이게: 옅은 면 + 테두리, 글자는 ink-4 (ink-5는 너무 옅어 버튼인지 몰랐어요) */
+  background: var(--bg-2);
+  color: var(--ink-4);
+  box-shadow: inset 0 0 0 1px var(--line);
   pointer-events: none;
 }
 /* chip */
@@ -166,19 +183,23 @@
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  height: 23px;
-  padding: 0 8px;
-  border-radius: var(--radius-sm);
+  height: 26px;
+  padding: 0 10px;
+  border-radius: var(--radius-full);
   font-size: 12.5px;
-  font-weight: 600;
+  font-weight: 700;
   line-height: 1;
   white-space: nowrap;
 }
 .sj-chip--action {
   background: var(--brand-tint);
-  color: var(--brand);
+  color: var(--forest-800);
 }
-.sj-chip--hold,
+/* v1.5: 보류는 앰버, 기한·위험은 코랄로 나눔 */
+.sj-chip--hold {
+  background: var(--hold-tint);
+  color: var(--hold);
+}
 .sj-chip--due {
   background: var(--due-tint);
   color: var(--due);
@@ -746,8 +767,8 @@
   color: var(--quiet);
 }
 .sj-req--ask .sj-req__ic {
-  background: var(--due-tint);
-  color: var(--due);
+  background: var(--hold-tint);
+  color: var(--hold);
 }
 /* timeline */
 .sj-timeline {

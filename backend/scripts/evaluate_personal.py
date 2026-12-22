@@ -116,6 +116,10 @@ def run_dataset(baseline_model=None, trace=False, ids=None):
     if baseline_model is not None:
         single = [r["single_call"] for r in rows]
         result["single_call_summary"] = summarize(single)
+        # 판단(ACTION/HOLD/SILENT)만 맞았는지 따로 — 엄격 비교(전 필드)와 섞지 않음
+        result["single_call_decision_summary"] = summarize(
+            single, ok=lambda r: r.get("decision_match") is True
+        )
         result["single_call_failures"] = failure_analysis(single)
     return result
 
@@ -135,13 +139,43 @@ def plan_matches(plan, expected):
     return True
 
 
-def allowed_reasons():
-    """Reason vocabulary shared by both arms (the graph cannot emit anything else).
+def _policy_reason_codes():
+    """Reason codes the product policy can emit, read from its own source (runtime vocabulary).
 
-    This is the label *vocabulary*, not any case's answer; see the leakage test.
+    Independent of the gold answers (1222 QA D04/07-07): the list is what
+    ``app.agents.personal_policy`` passes to ``_silent``/``_hold``/``_action``/``Plan``.
     """
-    expected = json.loads((FIXTURES / "expected_plans.json").read_text())
-    return sorted({v["reason"] for v in expected.values() if "reason" in v})
+    import ast
+    import inspect
+
+    from app.agents import personal_policy
+
+    tree = ast.parse(inspect.getsource(personal_policy))
+    codes = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Call) and getattr(node.func, "id", None) in {
+            "_silent",
+            "_hold",
+            "_action",
+            "Plan",
+        }:
+            args = node.args[1:2] if getattr(node.func, "id", None) == "Plan" else node.args[:1]
+            for arg in args:
+                if isinstance(arg, ast.Constant) and isinstance(arg.value, str):
+                    codes.add(arg.value)
+    return codes
+
+
+def allowed_reasons():
+    """Reason vocabulary shared by both arms = the policy's runtime codes (not the gold set)."""
+    return sorted(_policy_reason_codes())
+
+
+def allowed_recommendations():
+    """Recommendation vocabulary from the product (goal → recommendation, tone labels)."""
+    from app.agents.personal_policy import GOALS, TONES
+
+    return sorted(set(GOALS.values()) | set(TONES.values()))
 
 
 class PlanOutput(BaseModel):
@@ -166,7 +200,11 @@ def single_call_messages(facts):
                 + SKILL.read_text()
                 + "\n\nUse one reason code from: "
                 + ", ".join(allowed_reasons())
-                + ". Never infer financial facts or send anything."
+                + ". If a confirmed preference applies, recommendation must be one of: "
+                + ", ".join(allowed_recommendations())
+                + " (otherwise null). Output rules the agent also follows: only ACTION may"
+                " carry artifact_kind or tone_reason; HOLD must list at least one checklist item."
+                " Never infer financial facts or send anything."
             )
         ),
         HumanMessage(content=json.dumps(facts, ensure_ascii=False)),
@@ -197,6 +235,7 @@ def single_call(model, facts, expected, *, trace=False):
         values = result["parsed"].model_dump()
         return {
             "passed": plan_matches(values, expected),
+            "decision_match": values["decision"] == expected.get("decision"),
             "actual": values["decision"],
             "reason": values["reason"],
             "langsmith_run_id": run_id,

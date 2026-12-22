@@ -1,0 +1,53 @@
+{
+  "replay_id": "replay-s01",
+  "case_ids": [
+    "S01"
+  ],
+  "title": "S01 정상: 사용자 A에게 운영 종료 공지",
+  "expected_source": "team/feat/pm-personal-policy:docs/pm/expected_cases_v1_4.json",
+  "pm_expected": {
+    "S01": {
+      "decision": "ACTION",
+      "unused_value": 1920000,
+      "remaining_installment_principal": 1600000,
+      "draft_routes": [
+        "business",
+        "card_company"
+      ],
+      "minimum_verified_citations": 3
+    }
+  },
+  "agreement_fixture": "data/fixtures/pass_user_a.json",
+  "sources": {
+    "notices": [
+      {
+        "notice_id": "n-closure-1",
+        "business_id": "biz-a-yeonnam",
+        "branch_text": "연남점",
+        "channel": "group_chat",
+        "received_at": "2026-12-14T19:30:00+09:00",
+        "body": "안녕하세요 A필라테스 연남점입니다. 사정으로 12월 15일부로 운영을 종료합니다."
+      }
+    ]
+  },
+  "events": [
+    {
+      "event_id": "replay-s01-e1",
+      "owner_id": "user-a",
+      "ref": {
+        "kind": "pass",
+        "ref_id": "pass-a",
+        "owner_id": "user-a"
+      },
+      "kind": "notice",
+      "source_kind": "replay",
+      "source_ref": "n-closure-1",
+      "payload_hash": "sha256:b22c2ae705714bd164fd1fdd0b6d7159e3c11867c720ab0e1074933eddbcc7f9",
+      "occurred_at": "2026-12-14T19:30:00+09:00",
+      "received_at": "2026-12-14T19:30:00+09:00",
+      "as_of": "2026-12-14T19:30:00+09:00",
+      "sequence": 1,
+      "replay_id": "replay-s01"
+    }
+  ]
+}

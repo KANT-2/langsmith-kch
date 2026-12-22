@@ -48,6 +48,11 @@ class NoticeState(TypedDict, total=False):
     host_ordered_correction: bool
     grounding: dict
     plan: dict | None
+    # Wave 2 / 02b: 서버가 확인해 넘긴 구조화 사실 (프로필·선호·확인된 기억만)
+    profile: dict
+    preference: dict
+    memories: list
+    structured_facts: dict
 
 
 EVIDENCE_GATES = ("hold", "inform")
@@ -173,17 +178,58 @@ def build_notice_graph(
     def decide(state: NoticeState):
         ordered = host_ordered(state)
         text = strip_correction_header(state["text"]) if ordered else state["text"]
+        # 확인된 선호만 목표로 쓴다 (미확인 선호의 goal은 무시)
+        preference = dict(state.get("preference") or {})
+        if preference:
+            # 호스트가 pass_pref를 넘긴 경우: 확인된 선호의 목표만 쓴다 (미확인 선호 goal 무시)
+            pref_confirmed = preference.get("confirmed") is True
+            goal = preference.get("goal") if pref_confirmed else None
+            goal_confirmed = pref_confirmed and bool(goal)
+        else:
+            # 직접 호출(기존 계약): 호스트가 goal_confirmed를 확인해 넘긴 값을 그대로 쓴다
+            pref_confirmed = False
+            goal = state.get("goal")
+            goal_confirmed = state.get("goal_confirmed") is True
         plan = evaluate_notice_candidate(
             Candidate.model_validate(state["candidate"]),
-            goal=state.get("goal"),
-            goal_confirmed=state.get("goal_confirmed") is True,
+            goal=goal if goal_confirmed else None,
+            goal_confirmed=goal_confirmed,
             event_in_doubt=negates_event(text),
             previous_artifact=state.get("previous_artifact") is True and not ordered,
             **verified_for(state),
         )
         if ordered:
             plan = replace(plan, invalidate_previous=False)
-        return {"plan": plan.as_dict()}
+        # 판단 노드가 실제로 쓴 구조화 사실: 확인된 기억만 남긴다 (미확인 기억은 버림)
+        confirmed_memories = [
+            dict(m)
+            for m in (state.get("memories") or [])
+            if isinstance(m, dict) and m.get("confirmed_at") is not None
+        ]
+        profile = dict(state.get("profile") or {})
+        structured = {
+            "profile": {
+                "profile_version": profile.get("profile_version"),
+                "default_tone": profile.get("default_tone"),
+                "quiet_hours": profile.get("quiet_hours"),
+                "daily_notification_limit": profile.get("daily_notification_limit"),
+            },
+            "preference": {
+                "version": preference.get("version"),
+                "confirmed": pref_confirmed,
+                "goal": preference.get("goal") if pref_confirmed else None,
+                "tone": preference.get("tone") if pref_confirmed else None,
+                "reminder_enabled": preference.get("reminder_enabled") if pref_confirmed else None,
+                "reminder_days": preference.get("reminder_days") if pref_confirmed else None,
+            },
+            "memories": confirmed_memories,
+            "excluded_unconfirmed_memories": sum(
+                1
+                for m in (state.get("memories") or [])
+                if isinstance(m, dict) and m.get("confirmed_at") is None
+            ),
+        }
+        return {"plan": plan.as_dict(), "structured_facts": structured}
 
     def ground(state: NoticeState):
         from datetime import date
@@ -300,12 +346,21 @@ def build_notice_graph(
     return graph.compile()
 
 
-def evaluate_deadline_graph(event, loan, profile, **kwargs):
+def evaluate_deadline_graph(event, loan, profile, *, trace_metadata=None, **kwargs):
     """Validated #19 event to LangGraph decision, with no shared-state writes."""
     from .personal_contract import deadline_facts
 
     facts = deadline_facts(event, loan, profile, **kwargs)
-    return build_personal_graph().invoke({"facts": facts})["plan"]
+    config = None
+    if trace_metadata is not None:
+        from .tracing import trace_config
+
+        config = trace_config(
+            run_name="personal_deadline_graph",
+            tags=("personal", "deadline"),
+            metadata=trace_metadata,
+        )
+    return build_personal_graph().invoke({"facts": facts}, config=config)["plan"]
 
 
 def evaluate_repayment_graph(event, loan, confirmations, history, **context):

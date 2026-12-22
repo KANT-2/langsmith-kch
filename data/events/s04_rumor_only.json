@@ -1,0 +1,49 @@
+{
+  "replay_id": "replay-s04-rumor",
+  "case_ids": [
+    "S04"
+  ],
+  "title": "S04 근거 부족: 공지 원문 없이 '폐업한대' 전언만",
+  "expected_source": "team/feat/pm-personal-policy:docs/pm/expected_cases_v1_4.json",
+  "pm_expected": {
+    "S04": {
+      "decision": "HOLD",
+      "assertion": "추측/발송 0",
+      "reason": "missing_notice_source"
+    }
+  },
+  "agreement_fixture": "data/fixtures/pass_user_a.json",
+  "sources": {
+    "notices": [
+      {
+        "notice_id": "n-s04-rumor",
+        "business_id": null,
+        "branch_text": "연남점",
+        "channel": "manual",
+        "received_at": "2026-12-14T21:10:00+09:00",
+        "body": "친구가 그러는데 연남점 필라테스 폐업한대. 공지는 아직 못 봤어."
+      }
+    ]
+  },
+  "events": [
+    {
+      "event_id": "replay-s04-rumor-e1",
+      "owner_id": "user-a",
+      "ref": {
+        "kind": "pass",
+        "ref_id": "pass-a",
+        "owner_id": "user-a"
+      },
+      "kind": "notice",
+      "source_kind": "replay",
+      "source_ref": "n-s04-rumor",
+      "payload_hash": "sha256:ba404dae01b99246a95b56d46ec6639b7a2f20ffe723ee44fc58ca1934cf9de1",
+      "occurred_at": "2026-12-14T21:10:00+09:00",
+      "received_at": "2026-12-14T21:10:00+09:00",
+      "as_of": "2026-12-14T21:10:00+09:00",
+      "sequence": 1,
+      "replay_id": "replay-s04-rumor"
+    }
+  ],
+  "note": "README S04의 '공지 원문 없이' 변형. PM 기대값 S04는 회차 누락 변형이라 reason은 데이터 쪽 제안값"
+}

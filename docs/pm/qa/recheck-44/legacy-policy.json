@@ -1,0 +1,11 @@
+{
+  "candidate": "5bf6b0e5799400a67ed2de45d68e4eec2eaa3e0b",
+  "original_62": {"pass": 61, "fail": 1, "blocked": 0, "not_run_after_explicit_replay": 0},
+  "preserved_retry": {
+    "test_id": "tests/test_graph.py::test_r010b_closure_wordings_are_action[종료 예정이며 환불 계획은 없습니다]",
+    "original_expected": "ACTION",
+    "failure_assertion": "assert not classify.negated(body)",
+    "observed": "True (classified as ambiguous/negative, newer test expects HOLD)",
+    "adjudication": "Ship neither unverified closure nor automatic draft for an unknown closure target. Keep historical test mismatch visible and the frozen 93 unchanged."
+  }
+}

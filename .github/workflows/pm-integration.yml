@@ -1,0 +1,119 @@
+name: PM integration snapshot
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/pm-integration.yml'
+permissions:
+  contents: read
+jobs:
+  integration:
+    if: github.head_ref == 'feat/pm-personal-policy'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+      - name: Merge pinned team heads locally
+        run: |
+          git config user.name "PM integration"
+          git config user.email "pm-integration@example.invalid"
+          git merge --no-edit ${{ github.event.pull_request.base.sha }}
+          # #14 and #17 are already squash-merged into main. Apply only
+          # each stacked branch's own delta, not its obsolete parent history.
+          apply_delta() {
+            git diff --binary "$1" "$2" | git apply --3way --index
+            git commit -m "Snapshot delta $2"
+          }
+          # #23 now sits on the writer base synced with main 6676459.
+          git fetch origin refs/pull/23/head
+          apply_delta 6676459e104d059534a8968cb1f5de38e850a30e 5d8bdb24faa74bd820723112af82005b078577ee
+          git fetch origin refs/pull/20/head
+          git merge --no-edit 9a5dd063d0b67bfeeabb3e924a863e14679d8a57
+          git fetch origin refs/pull/21/head
+          git merge --no-edit 037703e084131c5d9b1ad6bc6f4d520a2b5d780a
+          git fetch origin refs/pull/22/head
+          apply_delta 6676459e104d059534a8968cb1f5de38e850a30e 8d260b76b2d622a4b5c06a5cb68d81479b38d517
+          # #24 is now merged into main; do not replay its old branch.
+          git fetch origin refs/pull/25/head
+          # Both schema branches add independent reasons. Preserve both.
+          if ! git merge --no-edit a891c16f3f2cb48f52fa3aa7984d0395b3868459; then
+            test "$(git diff --name-only --diff-filter=U | sort)" = "$(printf '%s\n' backend/app/schemas/common.py docs/schemas/Case.schema.json docs/schemas/RequestWriterInput.schema.json)"
+            git checkout --ours -- backend/app/schemas/common.py docs/schemas/Case.schema.json docs/schemas/RequestWriterInput.schema.json
+            python - <<'PY'
+          from pathlib import Path
+          p = Path("backend/app/schemas/common.py")
+          source = p.read_text()
+          anchor = '    BRANCH_UNCLEAR = "branch_unclear"'
+          assert source.count(anchor) == 1
+          assert 'CLASSIFICATION_UNCERTAIN' not in source
+          p.write_text(source.replace(anchor, '    CLASSIFICATION_UNCERTAIN = "classification_uncertain"\n' + anchor))
+          PY
+            git add backend/app/schemas/common.py docs/schemas/Case.schema.json docs/schemas/RequestWriterInput.schema.json
+            git commit --no-edit
+          fi
+          test ! -e backend/app/graph/stub_pipeline.py
+          python docs/pm/apply_notice_integration.py
+          git log -1 --format=%H
+          git status --short
+      - uses: astral-sh/setup-uv@v6
+      - name: Backend
+        working-directory: backend
+        run: |
+          uv sync --frozen
+          uv run python -m app.schemas.export
+          uv run ruff format app/graph/notice_graph.py tests/test_flow.py tests/test_graph.py
+          uv run ruff check .
+          uv run ruff format --check .
+          PYTHONPATH=. uv run python ../docs/pm/check_shared_reasons.py
+          uv run pytest -q
+      - name: Supplemental HTTP evidence (partial, not LIVE)
+        if: success()
+        working-directory: backend
+        run: |
+          set +e
+          uv run python ../docs/pm/service_smoke.py --backend . > ../pm-http-evidence.json
+          status=$?
+          set -e
+          cat ../pm-http-evidence.json
+          echo "HTTP acceptance exit: $status" >> "$GITHUB_STEP_SUMMARY"
+          if [ "$status" = 3 ]; then
+            echo "::warning::Acceptance blocked: missing observations remain"
+          elif [ "$status" != 0 ]; then
+            exit "$status"
+          fi
+      - name: 93-case stub pack vs v1.4 baseline (stub, not integration)
+        if: success()
+        working-directory: backend
+        run: |
+          set +e
+          PYTHONPATH=. uv run python ../docs/pm/stub_pack_runner.py --backend . > ../pm-pack.json
+          set -e
+          python ../docs/pm/integration_handover.py compare ../pm-pack.json | tee ../pm-pack-compare.json
+          python ../docs/pm/integration_handover.py requirements ../pm-pack.json > ../pm-blocked-requirements.json
+          PYTHONPATH=. uv run python ../docs/pm/integration_handover.py detect . > ../pm-api-detect.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pm-http-evidence
+          path: |
+            pm-http-evidence.json
+            pm-pack.json
+            pm-pack-compare.json
+            pm-blocked-requirements.json
+            pm-api-detect.json
+          if-no-files-found: warn
+      - uses: actions/setup-node@v4
+        if: success()
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Frontend
+        if: success()
+        working-directory: frontend
+        run: |
+          npm ci
+          npm run lint
+          npm run build

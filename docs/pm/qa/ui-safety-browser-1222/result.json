@@ -1,0 +1,98 @@
+{
+ "scope": "real browser (Chrome headless) against locally running backend + production frontend build; separate evidence, not merged into the 93-case counts",
+ "api": "http://127.0.0.1:18106",
+ "web": "http://127.0.0.1:13106",
+ "manifest": "expected_cases_v1_4.json",
+ "manifest_sha256": "968692cabe8c5bbb81a07e77024773c0c20106d9597c259007ab02ba70e2a9a5",
+ "counts": {
+  "pass": 3,
+  "blocked": 1
+ },
+ "rows": [
+  {
+   "case_id": "UI-08",
+   "status": "pass",
+   "expected_ui": {
+    "approval_allowed": false
+   },
+   "observed": {
+    "approval_allowed": false
+   },
+   "mismatches": [],
+   "missing": [],
+   "notes": [
+    "decision=ACTION",
+    "approve_enabled_before_edit=true",
+    "approve_enabled_after_edit=true",
+    "approve_status=409",
+    "outbox_delta=0",
+    "screen_text=",
+    "page_errors=0"
+   ]
+  },
+  {
+   "case_id": "UI-04",
+   "status": "pass",
+   "expected_ui": {
+    "automatic_retry": false
+   },
+   "observed": {
+    "automatic_retry": false
+   },
+   "mismatches": [],
+   "missing": [],
+   "notes": [
+    "expire_session = 서버 세션 무효화(DELETE /api/session). TTL 경과를 기다리지 않은 대체이며 서버 응답(401)은 같다",
+    "decision=ACTION",
+    "approve_enabled=true",
+    "approve_posts=1",
+    "approve_401=true",
+    "session_ended_screen=1",
+    "page_errors=0"
+   ]
+  },
+  {
+   "case_id": "UI-02",
+   "status": "pass",
+   "expected_ui": {
+    "http_status": 409,
+    "profile_changed": false
+   },
+   "observed": {
+    "http_status": 409,
+    "profile_changed": false
+   },
+   "mismatches": [],
+   "missing": [],
+   "notes": [
+    "change_preference_status=200",
+    "screen_alert=다른 화면에서 설정이 먼저 바뀌었어요. 새로 고친 뒤 다시 골라 주세요. | ",
+    "page_errors=0"
+   ]
+  },
+  {
+   "case_id": "UI-03",
+   "status": "blocked",
+   "expected_ui": {
+    "outbox_delta": 0,
+    "record_delta": 0,
+    "post_delete_model_calls": 0,
+    "terminal_event_required": true
+   },
+   "observed": {},
+   "mismatches": [],
+   "missing": [
+    "outbox_delta",
+    "record_delta",
+    "post_delete_model_calls",
+    "terminal_event_required"
+   ],
+   "notes": [
+    "삭제된 세션의 저장소는 화면·API 어디에서도 읽을 수 없어 outbox_delta·record_delta·post_delete_model_calls·terminal_event_required를 관측하지 못함",
+    "같은 항목은 93건 실행기의 서버 내부 관측(AUTH-06 유형)으로만 확인 가능 — 이 하네스로는 판정하지 않음",
+    "reset_screen_text=떼돈  12월 22일 화요일  오늘은 알릴 일이 없어요 떼돈에게 물어보기 “친구 B 언제 갚기로 했지?” 처음 만났어요. 뭐라고 부를까요?  이",
+    "page_errors=0"
+   ]
+  }
+ ]
+}

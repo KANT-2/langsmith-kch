@@ -1,0 +1,216 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$defs": {
+    "AgentToolCall": {
+      "additionalProperties": false,
+      "description": "이번 질의에서 실제로 호출한 읽기 도구 기록.",
+      "properties": {
+        "tool": {
+          "title": "Tool",
+          "type": "string"
+        },
+        "arguments": {
+          "additionalProperties": true,
+          "title": "Arguments",
+          "type": "object"
+        },
+        "ok": {
+          "default": true,
+          "title": "Ok",
+          "type": "boolean"
+        },
+        "count": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Count"
+        }
+      },
+      "required": [
+        "tool"
+      ],
+      "title": "AgentToolCall",
+      "type": "object"
+    },
+    "BlockedAction": {
+      "additionalProperties": false,
+      "description": "외부 발송·결제처럼 이 경로에서 실행하면 안 되는 요청.",
+      "properties": {
+        "reason": {
+          "enum": [
+            "external_send_blocked",
+            "payment_blocked"
+          ],
+          "title": "Reason",
+          "type": "string"
+        },
+        "detail": {
+          "title": "Detail",
+          "type": "string"
+        }
+      },
+      "required": [
+        "reason",
+        "detail"
+      ],
+      "title": "BlockedAction",
+      "type": "object"
+    },
+    "ChatBudget": {
+      "additionalProperties": false,
+      "properties": {
+        "requests_used": {
+          "minimum": 0,
+          "title": "Requests Used",
+          "type": "integer"
+        },
+        "requests_limit": {
+          "minimum": 0,
+          "title": "Requests Limit",
+          "type": "integer"
+        },
+        "tokens_used": {
+          "minimum": 0,
+          "title": "Tokens Used",
+          "type": "integer"
+        },
+        "tokens_limit": {
+          "minimum": 0,
+          "title": "Tokens Limit",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "requests_used",
+        "requests_limit",
+        "tokens_used",
+        "tokens_limit"
+      ],
+      "title": "ChatBudget",
+      "type": "object"
+    },
+    "PendingConfirmation": {
+      "additionalProperties": false,
+      "description": "실행·변경 전에 사용자 확인을 받는 카드. 이 응답에서는 아무것도 실행하지 않는다.",
+      "properties": {
+        "confirmation_id": {
+          "title": "Confirmation Id",
+          "type": "string"
+        },
+        "action": {
+          "title": "Action",
+          "type": "string"
+        },
+        "summary": {
+          "title": "Summary",
+          "type": "string"
+        },
+        "details": {
+          "additionalProperties": true,
+          "title": "Details",
+          "type": "object"
+        },
+        "requires_confirmation": {
+          "default": true,
+          "title": "Requires Confirmation",
+          "type": "boolean"
+        },
+        "status": {
+          "const": "pending",
+          "default": "pending",
+          "title": "Status",
+          "type": "string"
+        },
+        "created_at": {
+          "format": "date-time",
+          "title": "Created At",
+          "type": "string"
+        },
+        "expires_at": {
+          "format": "date-time",
+          "title": "Expires At",
+          "type": "string"
+        }
+      },
+      "required": [
+        "confirmation_id",
+        "action",
+        "summary",
+        "created_at",
+        "expires_at"
+      ],
+      "title": "PendingConfirmation",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "reply": {
+      "title": "Reply",
+      "type": "string"
+    },
+    "intent": {
+      "title": "Intent",
+      "type": "string"
+    },
+    "channel": {
+      "default": "text",
+      "enum": [
+        "text",
+        "voice"
+      ],
+      "title": "Channel",
+      "type": "string"
+    },
+    "tool_calls": {
+      "items": {
+        "$ref": "#/$defs/AgentToolCall"
+      },
+      "title": "Tool Calls",
+      "type": "array"
+    },
+    "data": {
+      "additionalProperties": true,
+      "title": "Data",
+      "type": "object"
+    },
+    "pending_confirmation": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/PendingConfirmation"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "blocked": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/BlockedAction"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "budget": {
+      "$ref": "#/$defs/ChatBudget"
+    }
+  },
+  "required": [
+    "reply",
+    "intent",
+    "budget"
+  ],
+  "title": "AgentChatResponse",
+  "type": "object"
+}
