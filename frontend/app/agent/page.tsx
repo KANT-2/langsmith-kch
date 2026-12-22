@@ -48,6 +48,21 @@ export default function Agent() {
   const chunks = useRef<Blob[]>([]);
   const cancelled = useRef(false);
   const timer = useRef<ReturnType<typeof setInterval> | null>(null);
+  const composer = useRef<HTMLDivElement>(null);
+  const chat = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const box = composer.current, log = chat.current;
+    if (!box || !log) return;
+    const size = () => {
+      const height = box.getBoundingClientRect().height;
+      log.style.paddingBottom = (height + 16) + "px";
+      log.style.setProperty("--input-space", (height + 96) + "px");
+    };
+    const observer = new ResizeObserver(size);
+    observer.observe(box);
+    size();
+    return () => observer.disconnect();
+  }, []);
   const inputRef = useRef<HTMLInputElement>(null);
   const [talk, setTalk] = useState(false); // 음성 5단계 연속 대화 패널
   function release() {
@@ -165,7 +180,7 @@ export default function Agent() {
     {!turns.length && <><Lead face="E04" title="무엇을 챙겨 드릴까요?">약속을 읽고 답해 드려요. 바꾸거나 보내는 건 항상 직접 정하세요.</Lead>
       <RowLink href="/passes" title="환불 끝까지 챙겨 줘" sub="약속을 고르고 맡기면 답변과 입금까지 챙겨요" />
       <ActiveGoals /></>}
-    <div className="chat" style={{ paddingBottom: 150 }}>
+    <div className="chat" ref={chat}>
       {(brief || voice !== "idle") && <div className="botrow"><span className="av"><Face k="E15" /></span><div className="msg bot">
         <b style={{ display: "block", marginBottom: 4 }}>오늘 브리핑{voice === "playing" ? " · 읽는 중" : voice === "loading" ? " · 준비 중" : ""}</b>
         {voice === "loading" && !brief ? "브리핑을 만들고 있어요." : brief?.script}
@@ -180,7 +195,11 @@ export default function Agent() {
         <div className="botrow"><span className="av"><Face k={t.error ? "E14" : t.reply?.pending_confirmation ? "E09" : "E07"} /></span><div className="msg bot">
           {!t.reply && !t.error && <span role="status">살펴보고 있어요…</span>}
           {t.error && <span role="alert">{t.error}</span>}
-          {t.reply && <>{friendlyDates(t.reply.reply)}
+          {t.reply && <><div className="answer">{friendlyDates(t.reply.reply).split("\n").map((line, i) =>
+              <div key={i} className={/^(근거|출처|다음 행동|기한|금액)\s*[:：]/.test(line) ? "fact" : undefined}>
+                {line.split(/(\d[\d,]*원|\d{1,2}월\s*\d{1,2}일|\d{4}-\d{2}-\d{2})/g).map((part, j) =>
+                  j % 2 ? <strong key={j}>{part}</strong> : part)}
+              </div>)}</div>
             {t.reply.reply && <span style={{ display: "flex", gap: 8, alignItems: "center", marginTop: 8 }}>
               {t.speech === "playing"
                 ? <button type="button" className="btn xs sec" onClick={stop} aria-label="답변 읽기 멈추기"><TdIcon name="pause" /> 멈추기</button>
@@ -207,11 +226,11 @@ export default function Agent() {
       </div>)}
       <div ref={end} />
     </div>
-    <div className="composer">
+    <div className="composer" ref={composer}>
       {talk && <VoiceConversation onClose={() => setTalk(false)} onTurn={(me, reply) => { stopAll(); const id = ++seq.current; setTurns((t) => [...t, { id, me, voice: true, reply }]); }} />}
       {!talk && <button type="button" className="btn xs text talk" disabled={busy || rec !== "idle"} onClick={() => { stopAll(); setTalk(true); }}>
         <TdIcon name="mic" /> 말로 이어서 대화하기</button>}
-      <div className="sugg">{SUGGEST.map((q) => <button key={q} type="button" disabled={busy} onClick={() => ask(q)}>{q}</button>)}</div>
+      {!talk && turns.length === 0 && <div className="sugg">{SUGGEST.map((q) => <button key={q} type="button" disabled={busy} onClick={() => ask(q)}>{q}</button>)}</div>}
       {(rec !== "idle" || recNote || busy) && <p className="cap" role={recNote?.tone === "error" ? "alert" : "status"} aria-live="polite"
         style={{ margin: "0 4px 8px", color: recNote?.tone === "error" && rec === "idle" ? "var(--red)" : undefined }}>
         {rec === "asking" ? "마이크 권한을 묻고 있어요. 브라우저 창에서 허용을 눌러 주세요."

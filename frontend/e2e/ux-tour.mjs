@@ -1,4 +1,4 @@
-// 화면 전수 순회: 23개 경로와 대표 상태를 네 폭(320·390·768·1280)에서 열어 캡처하고 기본 품질을 검사한다.
+// 화면 전수 순회: 23개 경로와 대표 상태를 다섯 폭(320·375·390·768·1280)에서 열어 캡처하고 기본 품질을 검사한다.
 // 실제 백엔드(대역 모드)와 production build에 붙는다. 외부 발송·결제·유료 호출 없음.
 // 사용: OUT=/tmp/shots/after WIDTHS=320,390 ONLY=home,case node e2e/ux-tour.mjs
 // 이름이 mock- 으로 시작하는 상태만 응답을 가짜로 바꾼다(빈 화면·서버 오류). 나머지는 실제 API 값이다.
@@ -6,7 +6,7 @@ import { createRequire } from "node:module";
 import { mkdirSync, writeFileSync } from "node:fs";
 const { chromium } = createRequire(import.meta.url)("playwright");
 const UI = process.env.UI_URL || "http://127.0.0.1:13106", API = process.env.API_URL || "http://127.0.0.1:18106";
-const OUT = process.env.OUT || "/tmp/ux-tour", WIDTHS = (process.env.WIDTHS || "320,390,768,1280").split(",").map(Number);
+const OUT = process.env.OUT || "/tmp/ux-tour", WIDTHS = (process.env.WIDTHS || "320,375,390,768,1280").split(",").map(Number);
 const ONLY = process.env.ONLY ? new Set(process.env.ONLY.split(",")) : null;
 const SCALE = Number(process.env.SCALE || 1);
 for (const url of [UI, API]) if (!/^http:\/\/(localhost|127\.0\.0\.1):\d+$/.test(url)) throw new Error("로컬 주소만 허용");
@@ -139,6 +139,14 @@ try {
     await shot(main, "refund-done", `/cases/${act.case_id}/refund`);
     await shot(main, "agent", "/agent");
     await shot(main, "agent-reply", "/agent", { act: async (p) => { await p.getByLabel("메시지", { exact: true }).fill("친구 B 언제 갚기로 했지?"); await p.getByRole("button", { name: "보내기" }).click(); await p.waitForTimeout(1200); } });
+    await shot(main, "demo-tools", "/records", { act: async (p) => { await p.locator(".demo-tools summary").click(); } });
+    await shot(main, "reset-cancel", "/records", { full: false, act: async (p) => {
+      await p.locator(".demo-tools summary").click();
+      await p.getByRole("button", { name: "내 데이터 초기화" }).click();
+      await p.getByRole("dialog").waitFor();
+      await p.keyboard.press("Escape");
+      await p.getByRole("dialog").waitFor({ state: "hidden", timeout: 3000 });
+    } });
     await shot(main, "settings", "/settings"); await shot(main, "memory", "/memory"); await shot(main, "login", "/login"); await shot(main, "lab", "/lab"); await shot(main, "design", "/design");
     rows.push({ width, name: "_seed", path: "", issues: main.issues.filter((i) => i.startsWith("seed")) });
     for (const c of [main, empty, down]) await c.ctx.close();

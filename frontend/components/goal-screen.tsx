@@ -19,7 +19,7 @@ import { STEP_MARK, TOOL_LABEL, goalStatus, stepSummary, stepTitle } from "@/lib
 
 const when = (iso: string) => new Date(iso).toLocaleString("ko-KR", { timeZone: "Asia/Seoul", month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" });
 const isPast = (day: string) => day < new Date().toLocaleDateString("sv-SE", { timeZone: "Asia/Seoul" });
-const stateOf = (s: GoalStep["status"]): StepState => s === "done" ? "done" : s === "waiting_approval" ? "mine" : s === "waiting_external" || s === "running" ? "wait"
+const stateOf = (s: GoalStep["status"]): StepState => s === "done" ? "done" : s === "waiting_approval" ? "mine" : s === "running" ? "running" : s === "waiting_external" ? "wait"
   : s === "failed" || s === "blocked" ? "fail" : s === "skipped" || s === "cancelled" ? "skip" : "next";
 const LEFT = ["pending", "running", "waiting_approval", "waiting_external", "blocked", "failed"];
 
@@ -66,8 +66,10 @@ export function GoalScreen({ id }: { id: string }) {
       <div className="btn-row mt-8"><button type="button" className="btn sec sm" disabled={!!busy} onClick={() => setAsk("cancel")}>여기서 그만두기</button>
         <button type="button" className="btn sec sm" disabled={!!busy || g.status === "paused"} onClick={() => act("advance")}>{busy === "advance" ? "확인 중…" : "계속 챙기기"}</button></div></>}
 
-    <TaskTimeline groups={[{ title: "끝낸 일", steps: by("done") }, { title: "내가 할 일", steps: by("mine") }, { title: "막힌 일", steps: by("fail") },
-      { title: "기다리는 일", steps: by("wait") }, { title: "다음", steps: by("next") }, { title: "이번에는 건너뛴 일", steps: by("skip") }]} />
+    <TaskTimeline groups={[{ title: "내가 할 일", steps: by("mine") }, { title: "막힌 일", steps: by("fail") },
+      { title: "떼돈이 진행 중인 일", steps: by("running") },
+      { title: "답을 기다리는 일", steps: by("wait") },
+      { title: "다음 행동", steps: by("next") }, { title: "끝낸 일", steps: by("done") }, { title: "이번에는 건너뛴 일", steps: by("skip") }]} />
 
     <h2 className="lbl-s">더 보기</h2>
     <RowLink href={caseHref} title="어떤 일 때문인지 보기" sub="확인 결과와 근거" />

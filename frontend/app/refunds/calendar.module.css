@@ -2,24 +2,24 @@
 .ledger { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; padding: 16px; }
 .ledger > div { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .ledger > div + div { border-left: 1px solid var(--line-2); padding-left: 10px; }
-.ledger b { font-size: 17px; color: var(--forest-800); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ledger b { font-size: 17px; color: var(--forest-800); overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
 .k { font-size: 12px; font-weight: 700; color: var(--ink-3); }
-.sm { font-size: 11px; color: var(--ink-4); }
+.sm { font-size: 13px; color: var(--ink-4); }
 
 .attn { display: flex; align-items: center; gap: 4px; font-size: 14px; color: var(--ink-2); padding: 2px 0; }
 .attn + .attn { margin-top: 4px; }
 .attn svg { margin-left: auto; width: 16px; height: 16px; flex: none; }
 
-.cal { padding: 12px 10px 14px; }
+.cal { padding: 12px 0 16px; }
 .head { display: flex; align-items: center; justify-content: space-between; padding: 0 2px 8px; }
 .head h2 { font-size: 17px; font-weight: 700; margin: 0; color: var(--forest-900); }
 .grid { display: flex; flex-direction: column; gap: 4px; }
-.week { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; }
+.week { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 0; }
 .week > span:not(.day):not(.blank) { text-align: center; font-size: 12px; font-weight: 700; color: var(--ink-4); padding: 2px 0 4px; }
 .sun { color: var(--coral-ink) !important; }
 .sat { color: var(--forest-600) !important; }
 
-.blank, .day { min-height: 54px; border-radius: 12px; }
+.blank, .day { min-height: 56px; border-radius: 4px; }
 .day { display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 6px 0 4px; background: var(--bg); border: 1.5px solid transparent; font: inherit; color: var(--ink-2); min-width: 0; }
 button.day { background: var(--mint-50); border-color: var(--mint-200); cursor: pointer; }
 button.day:focus-visible { outline: 2px solid var(--forest-600); outline-offset: 1px; }

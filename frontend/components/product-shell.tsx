@@ -90,8 +90,10 @@ export function ProductShell({ current, children, title, back, cta, action }: Pr
           <button type="button" className="btn pri mt-16" onClick={() => window.location.replace("/")}>홈에서 다시 시작하기</button>
         </section> : <>{children}
           {tab && <footer className="td-footer sj">
+            <details className="demo-tools"><summary>데모 안내 · 데이터 관리</summary>
             <Callout lead="데모 안내">연습용 자료와 고정 규칙으로 확인해요. 서버가 다시 시작되면 기록이 사라져요. 실제 제출은 직접 해 주세요.</Callout>
             <Button variant="text" onClick={() => { setError(""); setReset(true); }}>내 데이터 초기화</Button>
+            </details>
           </footer>}
         </>}
       </main>

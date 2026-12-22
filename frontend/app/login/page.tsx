@@ -48,7 +48,7 @@ export default function Login() {
 
         <div className="lg-hero">
           <span className="lg-ch bob" aria-hidden="true"><Face k="E15" /></span>
-          <h1 className="h-xl">미리 낸 돈,<br />남은 권리까지 같이 챙겨요</h1>
+          <h1 className="h-xl">낸 돈은 끝까지,<br />약속은 잊지 않게.</h1>
           <p className="sub">이용권 · 빌려준 돈 · 받은 소식을 한곳에서 지켜볼게요.</p>
         </div>
 

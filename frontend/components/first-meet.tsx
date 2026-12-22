@@ -35,7 +35,7 @@ export function FirstVisit({ name, onLook }: { name: string | null; onLook: () =
   }
   return <section aria-label="처음 만났어요">
     <div style={{ width: 132, marginTop: 8 }}><Face k="E15" /></div>
-    <h2 className="h-xl mt-16" style={{ fontSize: 26 }}>돈은 냈고.<br />기억은 맡겼다.</h2>
+    <h2 className="h-xl mt-16" style={{ fontSize: 24 }}>돈은 냈고.<br />기억은 맡겼다.</h2>
     <p className="p dim">선결제 이용권과 빌려준 돈, 약속한 날까지 떼돈이 챙겨요.</p>
     <div className="field mt-24"><label htmlFor="fv-name">뭐라고 부를까요? <span className="dim">(선택)</span></label>
       <input id="fv-name" className={`inp ${error ? "err" : ""}`} maxLength={20} placeholder="예: 민지" value={value} disabled={busy} onChange={(e) => setValue(e.target.value)} />
@@ -71,7 +71,7 @@ export function FirstMeet({ name, onNamed }: { name: string | null; onNamed: (n:
   const close = () => { remember(); setHidden(true); };
 
   // 매일 보는 홈에서는 한 줄로만 묻고, 누르면 펼쳐요.
-  if (!open) return <button type="button" className="rowlink mt-16" onClick={() => setOpen(true)}><span className="t"><b>처음 만났어요. 뭐라고 부를까요?</b><span>이름은 화면 인사에만 써요 · 선택</span></span><TdIcon name="right" /></button>;
+  if (!open) return <button type="button" className="rowlink mt-16" onClick={() => setOpen(true)}><span className="t"><b>부를 이름 설정하기 · 선택</b></span><TdIcon name="right" /></button>;
 
   return <div className="card mint-soft mt-16" role="region" aria-label="처음 만났어요">
     <div className="row" style={{ gap: 12, alignItems: "center" }}>

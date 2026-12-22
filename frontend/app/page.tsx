@@ -95,7 +95,7 @@ export default function Home() {
         {!more && rest.length > 2 && <p className="cap">외 {rest.length - 2}개도 그대로 챙기고 있어요.</p>}
       </section>}
     </> : <>
-      <h2 className="h-xl">{empty ? "아직 챙길 약속이 없어요." : "오늘은 별일 없어요."}</h2>
+      <h2 className="h-xl">{empty ? "아직 챙길 약속이 없어요." : "오늘은 마음 놓으세요."}</h2>
       <p className="p dim">{empty ? "이용권이나 빌려준 돈을 하나만 알려 주세요. 기한과 소식은 제가 지켜볼게요." : "떼돈이 챙기고 있어요. 새 소식이 오면 먼저 살펴볼게요."}</p>
       <div style={{ width: 148, margin: "28px auto 8px" }}><Face k={empty ? "E10" : "E11"} /></div>
     </>}
@@ -109,13 +109,13 @@ export default function Home() {
 
     {empty ? <Link className="btn pri" href="/register">약속 등록하기</Link>
       : !first && <button type="button" className="btn sec" onClick={() => setWeek(true)}>이번 주 일정 보기</button>}
-    <FirstMeet name={data.name} onNamed={(name) => setData({ ...data, name })} />
     <ProactiveVoiceCard />
     <div className="mt-16">
       {!empty && <RowLink href="/register" title="약속 등록하기" sub="이용권 · 빌려준 돈" />}
       <RowLink href="/notices/new" title="받은 소식 넣기" sub="가게 문자나 공지를 넣으면 내 약속과 대조해요" />
     </div>
 
+    <FirstMeet name={data.name} onNamed={(name) => setData({ ...data, name })} />
     <div className="sj"><Sheet open={week} title="이번 주 일정" onClose={() => setWeek(false)}
       footer={<Link className="sj-btn sj-btn--outline sj-btn--block" href="/refunds">환불 달력 보기</Link>}>
       <div className="td">

@@ -41,8 +41,8 @@ export function Band({ title, more, href, children, label }: { title?: string; m
   </section>;
 }
 
-export type StepState = "done" | "mine" | "wait" | "next" | "fail" | "skip";
-const MARK: Record<StepState, [string, string]> = { done: ["✓", "끝남"], mine: ["", "내가 할 일"], wait: ["", "기다리는 중"], next: ["", "다음"], fail: ["!", "실패"], skip: ["–", "건너뜀"] };
+export type StepState = "done" | "mine" | "running" | "wait" | "next" | "fail" | "skip";
+const MARK: Record<StepState, [string, string]> = { done: ["✓", "끝남"], mine: ["", "내가 할 일"], running: ["", "진행 중"], wait: ["", "기다리는 중"], next: ["", "다음"], fail: ["!", "실패"], skip: ["–", "건너뜀"] };
 export type FlowStep = { key: string; state: StepState; title: ReactNode; detail?: ReactNode };
 /** TaskTimeline: 끝낸 일 / 내가 할 일 / 기다리는 일 / 다음 일. 실패와 건너뜀을 성공처럼 보이게 하지 않아요. */
 export function TaskTimeline({ groups }: { groups: { title: string; steps: FlowStep[] }[] }) {
