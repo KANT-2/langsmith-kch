@@ -17,7 +17,7 @@
 | D. 기존 미완료 | OCR 쪽 번호·조항 원문 보존, 개인정보 마스킹(fail-closed), OCR 비용 한도(429), 계약 버전 스냅숏·비교, 이용 속도 예측, 선결제 전 체크리스트, 경로별 회수액 비교(합산 금지), 시간 비용 제안, 분쟁 경로 상세, 차용 관계별 말투, 추천 끄기, AI 수행 성과 실측 집계 | 01-04·01-07·01-11·01-12, 02-02·02-08, 03-02·03-06·03-08·03-10, 05-06, N02 |
 | 음성·스키마 | 음성 능력 요약, 오류 계약(stage·retryable·recover), CER·금액/날짜/이름 정확 일치 지표, 서버 음량 VAD, 로컬 STT/TTS 어댑터 계약. `AgentChatResponse`·`VoiceBriefingResponse` 스키마 보강 | 음성 3·4·5 |
 
-새 자동 테스트 **78건**(p0a 12 + p0b 59 + p1 7), 기존 테스트는 수정 없이 통과. 실제 AI 모델 호출·외부 발송·결제·유료 OCR 호출은 **없음**.
+새 자동 테스트 **71건**(새 테스트 파일 9개 68건 + 기존 `test_edited_body_check.py`에 사실·정보 대조 3건 추가), 기존 테스트는 수정 없이 통과. 실제 AI 모델 호출·외부 발송·결제·유료 OCR 호출은 **없음**.
 
 ## 2. 전체 백로그 88개 재분류 (2026-12-22, 이 브랜치 기준)
 
@@ -28,7 +28,7 @@
 | N01 | 동일 입력·사용자별 판단 비교 | 부분 | **완료(실증)** | `app/p0b/decision_lab.py` + `decision_lab_pairs.json`, `GET /api/decision-lab/pairs`, `/lab` `LabPairs`, `test_p0b_decision_and_impact.py` 2건, 브라우저 320·390·1280 |
 | N02 | AI 수행 성과·업무 감소 측정 | 미완료 | **완료(실증)** | `app/p0b/impact.py`, `GET /api/impact/summary`·`POST /api/impact/samples`, `/lab` `ImpactSummary`, `test_p0b_decision_and_impact.py` 2건. 합성 표본 422, 실측 0건이면 빈 상태(수치 없음) |
 | N08 | 근거 유효기간 및 재검증 | 부분 | **완료(실증)** | `app/p0b/evidence_revalidation.py`, `GET/POST /api/evidence/*`, `scheduler/tick.py` 통합, `/lab` `EvidenceStatusCard`, `test_p0b_evidence.py` 7건 |
-| 00-07 | 신규 기능 별도 평가 세트 틀 | 부분 | **완료(실증)** | 신규 테스트 78건 + `decision_lab_pairs.json` fixture + RAG eval 정책/결과(`eval/configs`, `eval/results/2026-12-22/rag_*`). PM 승인 기록은 없음 |
+| 00-07 | 신규 기능 별도 평가 세트 틀 | 부분 | **완료(실증)** | 신규 테스트 71건 + `decision_lab_pairs.json` fixture + RAG eval 정책/결과(`eval/configs`, `eval/results/2026-12-22/rag_*`). PM 승인 기록은 없음 |
 | 01-04 | 계약 조항 원문 보존·쪽 번호 | 부분 | **완료(실증)** | `app/p0b/ocr_guard.py`(쪽 경계·조항 원문·page/page_known), `GET /api/passes/{id}/clauses(/verify)`, 이용권 화면 `PassClauses`, `test_p0b_ocr.py` |
 | 01-07 | 계약 버전 비교 | Dot 판정 유지 | **완료(실증)** | `app/p0b/contract_diff.py`(스냅숏·필드/조항 diff, 짝 없는 조항은 added/removed), `GET /api/passes/{id}/versions(/compare)`, `ContractVersions`, 테스트 1건 |
 | 01-11 | 개인정보 마스킹(OCR) | Dot 판정 유지 | **완료(실증)** | `ocr_guard.mask_pii`(주민번호·휴대전화·카드·이메일·계좌, 사업자번호 제외, 잔여 패턴 시 원문 미저장 fail-closed), 업로드 응답 `privacy.masked`, `test_p0b_ocr.py` |
@@ -93,7 +93,7 @@
 17. **개인정보 보호**: OCR 원문 마스킹 후 저장(fail-closed), 목표 내보내기 마스킹, 세션 격리(408·PG 격리 테스트).
 18. **평가 시나리오**: `docs/pm/AGENT_INTELLIGENCE_V2_EVAL.md` 24개 범위 매핑.
 19. **완료 조건**: 테스트 통과 + 화면 연결(브라우저 320·390·1280) + 93건·38건 관문 무회귀.
-20. **회귀 테스트**: 신규 78건 + 기존 2,523건(PG) + docs/pm 107건 + frontend 71건.
+20. **회귀 테스트**: 신규 71건 + 기존 2,523건(PG) + docs/pm 107건 + frontend 71건.
 
 ### 4.2 기능별 요약
 
@@ -110,12 +110,12 @@
 | 회수 경로·시간 비용·분쟁 | `GET /api/cases/{id}/recovery-comparison`, `/dispute-routes`, `GET /api/policies/time-cost` | 없음(읽기) | `verify.money.summarize`, `events.refund_check.installment_dispute` | 사건 화면 `RecoveryCompare`, `DisputeRoutes` | `test_p0b_recovery_prefs.py` 4건 |
 | 관계 톤·추천 끄기 | `GET/PUT /api/loans/{id}/relation`, `GET /tone-preview`, `GET/PUT /api/recommendations/setting` | `loan_relation`, `recommendation_setting` doc | `preferences_ext.filter_case`가 `GET /api/cases`에 적용 | 차용 `LoanRelation`, 설정 `RecommendationSetting` | `test_loan_relation_tone_preview_and_unknown_default`, `test_recommendation_toggle_hides_only_case_recommendation` |
 | 묶음·캘린더·포기·재계획·내보내기 | `GET /api/approval-bundles`, `POST /api/approval-bundles/{id}/approve-all`(409), `GET /api/goals/{id}/calendar-draft`, `GET/PUT /api/goals/{id}/give-up-criteria`, `POST /goals/{id}/give-up/evaluate|confirm`, `POST /api/replan-bundles/dispatch`, `GET /api/goals/{id}/export` | `give_up_criteria`, `replan_state` doc, 알림 | `tasks/lifecycle` 목표·단계 상태 | 맡긴 일 `GoalTools`, 처리 기록 `ApprovalBundles` | `test_p0b_goal_tools.py` 7건 |
-| RAG 게이트·근거 감사 | `search_rules` 도구 응답 `evidence_gate` | `eval/configs/rag_evidence_policy_v1.json` | `rag.search.HybridSearcher.search(evidence_policy=…)`, `verify.decision_grounding` | (도구 응답) | `test_rag_evidence_gate.py` 13건 |
+| RAG 게이트·근거 감사 | `search_rules` 도구 응답 `evidence_gate` | `eval/configs/rag_evidence_policy_v1.json` | `rag.search.HybridSearcher.search(evidence_policy=…)`, `verify.decision_grounding` | (도구 응답) | `test_rag_evidence_gate.py` 21건 |
 | 음성 계약·지표 | `GET /api/voice/capabilities`, 오류 계약 확장 | 없음 | `voice/metrics.py`(CER), `voice/vad.py`, `voice/adapters.py` | 설정 화면(기존) | `test_voice_*` 기존 + 신규 오류/CER 단위 |
 
 ## 5. 평가 결과 (stub, 키 없음 — LIVE 아님)
 
-- 백엔드 `uv run pytest -q` (PG16, `TEST_DATABASE_URL`) → **2,523 passed, 62 subtests** (신규 78건 포함).
+- 백엔드 `uv run pytest -q` (PG16, `TEST_DATABASE_URL`) → **2,523 passed, 62 subtests** (신규 71건 포함).
 - `PYTHONPATH=. uv run pytest -q ../docs/pm --ignore=../docs/pm/qa` → **107 passed, 1 skipped**.
 - 프런트 `npm run lint` 0 오류, `npm run build` 성공, `npm test` **71 passed**.
 - 93건 회귀 관문 (`docs/pm/regression_gate.py`, production-approval, PG 포함) → counts **48 pass / 25 fail / 20 blocked / 0 execution_error**, baseline 대비 **회귀 0, 신규 통과 0**. 필수 안전성 38건: 31 pass / 2 fail / 5 blocked (baseline과 동일). `expected_cases_v1_4.json` sha256 `968692ca…a9a5` 불변.

@@ -29,12 +29,12 @@
 | 23 | 실제 AI 수행 성과 집계 | `tests/test_p0b_decision_and_impact.py::test_impact_samples_aggregate_only_observed_and_ai_counters_are_real` | 통과 | 규칙(실카운트) |
 | 24 | 가짜 완료·가짜 시간 절약 방지 | 같은 파일 `test_impact_summary_is_empty_without_real_data_and_rejects_synthetic`(합성 422, `claimed_savings is None`, 빈 상태), `test_qa_1222_goal_counterexamples.py` | 통과 | 규칙 |
 
-## 신규 테스트 파일 목록 (이 브랜치 추가, 78건)
+## 신규 테스트 목록 (이 브랜치 추가, 71건)
 
-- `tests/test_approval_expiry.py` (10) · `tests/test_s03_correction.py` (1) · `tests/test_edited_body_check.py` (+사실·정보 4)
+- `tests/test_approval_expiry.py` (10) · `tests/test_s03_correction.py` (1) · `tests/test_edited_body_check.py` (기존 8 + 사실·정보 대조 3)
 - `tests/test_p0b_decision_and_impact.py` (4) · `tests/test_p0b_evidence.py` (7) · `tests/test_p0b_goal_tools.py` (7)
-- `tests/test_p0b_ocr.py` (6) · `tests/test_p0b_prevention.py` (7) · `tests/test_p0b_recovery_prefs.py` (6)
-- `tests/test_rag_evidence_gate.py` (13) — 검색 단계 게이트 / 판단 단계 인용 분리
+- `tests/test_p0b_ocr.py` (6) · `tests/test_p0b_prevention.py` (6) · `tests/test_p0b_recovery_prefs.py` (6)
+- `tests/test_rag_evidence_gate.py` (21) — 검색 단계 게이트 / 판단 단계 인용 분리
 
 ## 별도 평가 fixture·정책
 
