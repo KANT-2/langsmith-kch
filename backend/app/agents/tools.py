@@ -233,13 +233,10 @@ def build_tools(
         return _json(items)
 
     @tool
-    def draft_request(route: str) -> dict:
+    def draft_request(route: Route) -> dict:  # Route라야 모델이 쓸 수 있는 경로 이름을 본다
         """경로 하나의 요청서 미리보기를 만든다. 저장·승인·발송은 하지 않는다."""
         p = _get_pass(store, pass_id)
-        try:
-            r = Route(route)
-        except ValueError as exc:
-            raise ValueError(f"unknown route: {route}") from exc
+        r = Route(route)
         money = summarize(p)
         plan = plan_routes(p)
         biz = f"{p.business.name} {p.business.branch or ''}".strip()

@@ -547,7 +547,6 @@ class OpenAIVisionParser(DocumentParser):
             {
                 "model": self.model,
                 "messages": messages,
-                "temperature": 0,
                 "response_format": {"type": "json_object"},
             },
         )

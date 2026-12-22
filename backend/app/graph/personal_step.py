@@ -284,7 +284,6 @@ def make_personal_model(api_key: str, model: str) -> Any:
     return ChatOpenAI(
         model=model,
         api_key=api_key,
-        temperature=0,
         timeout=20,
         max_retries=1,
         callbacks=service_callbacks(),
