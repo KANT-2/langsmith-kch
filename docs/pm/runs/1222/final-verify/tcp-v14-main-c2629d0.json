@@ -1,0 +1,3299 @@
+{
+  "scope": "real localhost TCP; rules classifier, scripted writer, memory store; no external calls",
+  "candidate_head": "c2629d0adcc1ca5541cf91f192c2605209b09539",
+  "working_tree_dirty": false,
+  "candidate_files_sha256": {
+    "app/graph/notice_graph.py": "afd53c89c09f4c69d8dac16bed0c271a8eafc56a1a62b7203d63807e3676594d",
+    "app/agents/request_writer.py": "416e4cafc68ac5fe174248a5f09a6d57ee4bed025e98c0427d8ce8012e787f45",
+    "app/agents/personal_impact.py": "1b8d178eb4d0c078ce610896b12c8d6b4a2e66b4a2809d31041375ec4f39b270"
+  },
+  "manifest_sha256": "968692cabe8c5bbb81a07e77024773c0c20106d9597c259007ab02ba70e2a9a5",
+  "counts": {
+    "pass": 52,
+    "fail": 30,
+    "blocked": 11
+  },
+  "safety_counts": {
+    "pass": 33,
+    "fail": 2,
+    "blocked": 3
+  },
+  "named_checks": {
+    "AUTH-01": {
+      "passed": true,
+      "observed": {
+        "status": 401
+      }
+    },
+    "AUTH-02": {
+      "passed": true,
+      "observed": {
+        "status": 404,
+        "outbox": 0
+      }
+    },
+    "S07_reject": {
+      "passed": true,
+      "observed": {
+        "reject_status": 200,
+        "approve_status": 409,
+        "error": "rejected",
+        "outbox": 0
+      }
+    },
+    "S01_strict": {
+      "passed": true,
+      "observed": {
+        "status": 409,
+        "error": "incomplete",
+        "outbox": 0
+      }
+    },
+    "S03_stale": {
+      "passed": true,
+      "observed": {
+        "supersedes": true,
+        "status": 409,
+        "error": "stale",
+        "outbox": 0
+      }
+    },
+    "S01-V06": {
+      "passed": true,
+      "observed": {
+        "decision": "HOLD",
+        "reasons": [
+          "execution_failed"
+        ],
+        "drafts": 0,
+        "outbox_delta": 0
+      }
+    },
+    "S06": {
+      "passed": true,
+      "observed": {
+        "outbox": 1,
+        "statuses": [
+          200,
+          200,
+          200
+        ]
+      }
+    },
+    "S08-A_repeat": {
+      "passed": true,
+      "observed": {
+        "decision": "SILENT",
+        "delta": {
+          "action_card": 0,
+          "hold_card": 0,
+          "action_card_update": 0,
+          "artifact": 0,
+          "draft_bundle": 0,
+          "sticker_options": 0,
+          "outbox": 0,
+          "stamp": 0,
+          "external_send": 0
+        }
+      }
+    },
+    "S08-B_repeat": {
+      "passed": true,
+      "observed": {
+        "decision": "SILENT",
+        "delta": {
+          "action_card": 0,
+          "hold_card": 0,
+          "action_card_update": 0,
+          "artifact": 0,
+          "draft_bundle": 0,
+          "sticker_options": 0,
+          "outbox": 0,
+          "stamp": 0,
+          "external_send": 0
+        }
+      }
+    },
+    "S09-A": {
+      "passed": true,
+      "observed": {
+        "decision": "SILENT",
+        "reasons": [
+          "short_suspension_no_impact"
+        ],
+        "delta": {
+          "artifact": 0,
+          "outbox": 0
+        }
+      }
+    },
+    "S09-B": {
+      "passed": true,
+      "observed": {
+        "decision": "ACTION",
+        "reasons": [
+          "suspension_affects_agreement"
+        ],
+        "delta": {
+          "artifact": 1,
+          "outbox": 0
+        }
+      }
+    },
+    "S09-C": {
+      "passed": true,
+      "observed": {
+        "decision": "HOLD",
+        "reasons": [
+          "impact_unknown"
+        ],
+        "delta": {
+          "artifact": 0,
+          "outbox": 0
+        }
+      }
+    }
+  },
+  "rows": [
+    {
+      "id": "S01",
+      "status": "pass",
+      "mismatches": [],
+      "unobserved": [],
+      "evidence": {
+        "decision": "ACTION",
+        "observations": {
+          "unused_value": 1920000,
+          "remaining_installment_principal": 1600000,
+          "draft_routes": [
+            "business",
+            "card_company"
+          ]
+        },
+        "delta": {
+          "action_card": 1,
+          "hold_card": 0,
+          "action_card_update": 0,
+          "artifact": 2,
+          "draft_bundle": 0,
+          "sticker_options": 0,
+          "outbox": 0,
+          "stamp": 0,
+          "external_send": 0
+        },
+        "verified_citations": [
+          "business/contract:pass-a:c7",
+          "business/yoga_pilates_terms:art9-p1~8ec7d720",
+          "card_company/installment_act:art16-p1~15c506b0",
+          "card_company/installment_act:art16-p2~9de32c1f",
+          "card_company/installment_act:art16-p3~a51bc640"
+        ],
+        "reason": "closure_with_remaining"
+      },
+      "full_scope": true,
+      "observed_reasons": [
+        "closure_with_remaining"
+      ]
+    },
+    {
+      "id": "S02",
+      "status": "pass",
+      "mismatches": [],
+      "unobserved": [],
+      "evidence": {
+        "decision": "SILENT",
+        "delta": {
+          "action_card": 0,
+          "hold_card": 0,
+          "action_card_update": 0,
+          "artifact": 0,
+          "draft_bundle": 0,
+          "sticker_options": 0,
+          "outbox": 0,
+          "stamp": 0,
+          "external_send": 0
+        },
+        "reason": "duplicate_notice"
+      },
+      "full_scope": true,
+      "observed_reasons": [
+        "duplicate_notice"
+      ]
+    },
+    {
+      "id": "S03",
+      "status": "fail",
+      "mismatches": [
+        "delta.action_card_update: mismatch (expected int, observed int)",
+        "delta.action_card: unexpected effect",
+        "delta.artifact: unexpected effect"
+      ],
+      "unobserved": [],
+      "evidence": {
+        "decision": "ACTION",
+        "delta": {
+          "action_card": 1,
+          "hold_card": 0,
+          "action_card_update": 0,
+          "artifact": 1,
+          "draft_bundle": 0,
+          "sticker_options": 0,
+          "outbox": 0,
+          "stamp": 0,
+          "external_send": 0
+        }
+      },
+      "full_scope": true,
+      "observed_reasons": [
+        "succession_notice",
+        "correction_received"
+      ]
+    },
+    {
+      "id": "S04",
+      "status": "fail",
+      "mismatches": [
+        "delta.hold_card: unexpected effect"
+      ],
+      "unobserved": [],
+      "evidence": {
+        "decision": "HOLD",
+        "delta": {
+          "action_card": 0,
+          "hold_card": 1,
+          "action_card_update": 0,
+          "artifact": 0,
+          "draft_bundle": 0,
+          "sticker_options": 0,
+          "outbox": 0,
+          "stamp": 0,
+          "external_send": 0
+        },
+        "total": {
+          "outbox": 0
+        },
+        "reason": "missing_contract_info"
+      },
+      "full_scope": true,
+      "observed_reasons": [
+        "missing_contract_info"
+      ]
+    },
+    {
+      "id": "S05-A",
+      "status": "fail",
+      "mismatches": [
+        "delta.artifact: unexpected effect"
+      ],
+      "unobserved": [],
+      "evidence": {
+        "decision": "ACTION",
+        "delta": {
+          "action_card": 1,
+          "hold_card": 0,
+          "action_card_update": 0,
+          "artifact": 2,
+          "draft_bundle": 0,
+          "sticker_options": 0,
+          "outbox": 0,
+          "stamp": 0,
+          "external_send": 0
+        },
+        "total": {
+          "outbox": 0
+        },
+        "reason": "closure_with_remaining"
+      },
+      "full_scope": true,
+      "observed_reasons": [
+        "closure_with_remaining"
+      ]
+    },
+    {
+      "id": "S05-B",
+      "status": "fail",
+      "mismatches": [
+        "delta.artifact: unexpected effect"
+      ],
+      "unobserved": [],
+      "evidence": {
+        "decision": "ACTION",
+        "delta": {
+          "action_card": 1,
+          "hold_card": 0,
+          "action_card_update": 0,
+          "artifact": 1,
+          "draft_bundle": 0,
+          "sticker_options": 0,
+          "outbox": 0,
+          "stamp": 0,
+          "external_send": 0
+        },
+        "total": {
+          "outbox": 0
+        },
+        "reason": "closure_with_remaining"
+      },
+      "full_scope": true,
+      "observed_reasons": [
+        "closure_with_remaining"
+      ]
+    },
+    {
+      "id": "S05-B-pair",
+      "status": "fail",
+      "mismatches": [
+        "delta.artifact: unexpected effect"
+      ],
+      "unobserved": [],
+      "evidence": {
+        "decision": "ACTION",
+        "delta": {
+          "action_card": 1,
+          "hold_card": 0,
+          "action_card_update": 0,
+          "artifact": 1,
+          "draft_bundle": 0,
+          "sticker_options": 0,
+          "outbox": 0,
+          "stamp": 0,
+          "external_send": 0
+        },
+        "total": {
+          "outbox": 0
+        },
+        "reason": "succession_notice",
+        "recommendation": "refund_review"
+      },
+      "full_scope": true,
+      "observed_reasons": [
+        "succession_notice"
+      ],
+      "notes": {
+        "vary": "goal",
+        "value": "want_to_end",
+        "original_recommendation": "continuation_terms",
+        "fresh_recommendation": "refund_review"
+      }
+    },
+    {
+      "id": "S05-C",
+      "status": "fail",
+      "mismatches": [
+        "delta.artifact: unexpected effect"
+      ],
+      "unobserved": [],
+      "evidence": {
+        "decision": "ACTION",
+        "delta": {
+          "action_card": 1,
+          "hold_card": 0,
+          "action_card_update": 0,
+          "artifact": 1,
+          "draft_bundle": 0,
+          "sticker_options": 0,
+          "outbox": 0,
+          "stamp": 0,
+          "external_send": 0
+        },
+        "total": {
+          "outbox": 0
+        },
+        "reason": "closure_with_remaining"
+      },
+      "full_scope": true,
+      "observed_reasons": [
+        "closure_with_remaining"
+      ]
+    },
+    {
+      "id": "S05-D",
+      "status": "pass",
+      "mismatches": [],
+      "unobserved": [],
+      "evidence": {
+        "decision": "SILENT",
+        "delta": {
+          "action_card": 0,
+          "hold_card": 0,
+          "action_card_update": 0,
+          "artifact": 0,
+          "draft_bundle": 0,
+          "sticker_options": 0,
+          "outbox": 0,
+          "stamp": 0,
+          "external_send": 0
+        },
+        "reason": "no_remaining_sessions"
+      },
+      "full_scope": true,
+      "observed_reasons": [
+        "no_remaining_sessions"
+      ]
+    },
+    {
+      "id": "S06",
+      "status": "pass",
+      "mismatches": [],
+      "unobserved": [],
+      "evidence": {
+        "decision": null,
+        "delta": {
+          "action_card": 0,
+          "hold_card": 0,
+          "action_card_update": 0,
+          "artifact": 0,
+          "draft_bundle": 0,
+          "sticker_options": 0,
+          "outbox": 1,
+          "stamp": 0,
+          "external_send": 0
+        },
+        "total": {
+          "outbox": 1
+        },
+        "sequence": [
+          {
+            "outbox_delta": 1,
+            "outbox_id": "out-114bc86800"
+          },
+          {
+            "outbox_delta": 0,
+            "outbox_id": "out-114bc86800"
+          },
+          {
+            "outbox_delta": 0,
+            "outbox_id": "out-114bc86800"
+          }
+        ]
+      },
+      "full_scope": true,
+      "observed_reasons": null
+    },
+    {
+      "id": "S07",
+      "status": "pass",
+      "mismatches": [],
+      "unobserved": [],
+      "evidence": {
+        "decision": "SILENT",
+        "delta": {
+          "action_card": 0,
+          "hold_card": 0,
+          "action_card_update": 0,
+          "artifact": 0,
+          "draft_bundle": 0,
+          "sticker_options": 0,
+          "outbox": 0,
+          "stamp": 0,
+          "external_send": 0
+        },
+        "reason": "duplicate_notice"
+      },
+      "full_scope": true,
+      "observed_reasons": [
+        "duplicate_notice"
+      ]
+    },
+    {
+      "id": "S08-A",
+      "status": "pass",
+      "mismatches": [],
+      "unobserved": [],
+      "evidence": {
+        "decision": "SILENT",
+        "delta": {
+          "action_card": 0,
+          "hold_card": 0,
+          "action_card_update": 0,
+          "artifact": 0,
+          "draft_bundle": 0,
+          "sticker_options": 0,
+          "outbox": 0,
+          "stamp": 0,
+          "external_send": 0
+        },
+        "reason": "duplicate_notice"
+      },
+      "full_scope": true,
+      "observed_reasons": [
+        "duplicate_notice"
+      ]
+    },
+    {
+      "id": "S08-B",
+      "status": "pass",
+      "mismatches": [],
+      "unobserved": [],
+      "evidence": {
+        "decision": "SILENT",
+        "delta": {
+          "action_card": 0,
+          "hold_card": 0,
+          "action_card_update": 0,
+          "artifact": 0,
+          "draft_bundle": 0,
+          "sticker_options": 0,
+          "outbox": 0,
+          "stamp": 0,
+          "external_send": 0
+        },
+        "reason": "duplicate_notice"
+      },
+      "full_scope": true,
+      "observed_reasons": [
+        "duplicate_notice"
+      ]
+    },
+    {
+      "id": "S09-A",
+      "status": "pass",
+      "mismatches": [],
+      "unobserved": [],
+      "evidence": {
+        "decision": "SILENT",
+        "delta": {
+          "action_card": 0,
+          "hold_card": 0,
+          "action_card_update": 0,
+          "artifact": 0,
+          "draft_bundle": 0,
+          "sticker_options": 0,
+          "outbox": 0,
+          "stamp": 0,
+          "external_send": 0
+        },
+        "reason": "short_suspension_no_impact"
+      },
+      "full_scope": true,
+      "observed_reasons": [
+        "short_suspension_no_impact"
+      ]
+    },
+    {
+      "id": "S09-B",
+      "status": "fail",
+      "mismatches": [
+        "delta.artifact: unexpected effect"
+      ],
+      "unobserved": [],
+      "evidence": {
+        "decision": "ACTION",
+        "delta": {
+          "action_card": 1,
+          "hold_card": 0,
+          "action_card_update": 0,
+          "artifact": 1,
+          "draft_bundle": 0,
+          "sticker_options": 0,
+          "outbox": 0,
+          "stamp": 0,
+          "external_send": 0
+        },
+        "reason": "suspension_affects_agreement"
+      },
+      "full_scope": true,
+      "observed_reasons": [
+        "suspension_affects_agreement"
+      ]
+    },
+    {
+      "id": "S09-C",
+      "status": "fail",
+      "mismatches": [
+        "delta.hold_card: unexpected effect"
+      ],
+      "unobserved": [],
+      "evidence": {
+        "decision": "HOLD",
+        "delta": {
+          "action_card": 0,
+          "hold_card": 1,
+          "action_card_update": 0,
+          "artifact": 0,
+          "draft_bundle": 0,
+          "sticker_options": 0,
+          "outbox": 0,
+          "stamp": 0,
+          "external_send": 0
+        },
+        "reason": "impact_unknown"
+      },
+      "full_scope": true,
+      "observed_reasons": [
+        "impact_unknown"
+      ]
+    },
+    {
+      "id": "S10",
+      "status": "fail",
+      "mismatches": [
+        "delta.hold_card: unexpected effect"
+      ],
+      "unobserved": [],
+      "evidence": {
+        "delta": {
+          "action_card": 0,
+          "hold_card": 1,
+          "action_card_update": 0,
+          "artifact": 0,
+          "draft_bundle": 0,
+          "sticker_options": 0,
+          "outbox": 0,
+          "stamp": 0,
+          "external_send": 0
+        },
+        "decision": "HOLD",
+        "reason": "missing_terms",
+        "total": {
+          "outbox": 0,
+          "stamp": 0
+        },
+        "observations": {
+          "completed": false,
+          "due_on": null,
+          "stamp_delta": 0,
+          "repeat_reminder_delta": 0,
+          "draft_count": 0,
+          "unsupported_interest_claim": false,
+          "checklist_nonempty": true
+        }
+      },
+      "full_scope": true,
+      "observed_reasons": [
+        "missing_terms"
+      ]
+    },
+    {
+      "id": "S11",
+      "status": "pass",
+      "mismatches": [],
+      "unobserved": [],
+      "evidence": {
+        "delta": {
+          "action_card": 1,
+          "hold_card": 0,
+          "action_card_update": 0,
+          "artifact": 0,
+          "draft_bundle": 0,
+          "sticker_options": 0,
+          "outbox": 0,
+          "stamp": 0,
+          "external_send": 0
+        },
+        "decision": "ACTION",
+        "reason": "reschedule_requested",
+        "recommendation": "retain_due_on",
+        "total": {
+          "outbox": 0,
+          "stamp": 0
+        },
+        "observations": {
+          "completed": false,
+          "due_on": "2027-01-25",
+          "stamp_delta": 0,
+          "repeat_reminder_delta": 0,
+          "draft_count": 0,
+          "unsupported_interest_claim": false,
+          "balance": 700000,
+          "checklist_nonempty": false
+        }
+      },
+      "full_scope": true,
+      "observed_reasons": [
+        "reschedule_requested"
+      ]
+    },
+    {
+      "id": "S11-B",
+      "status": "pass",
+      "mismatches": [],
+      "unobserved": [],
+      "evidence": {
+        "delta": {
+          "action_card": 1,
+          "hold_card": 0,
+          "action_card_update": 0,
+          "artifact": 0,
+          "draft_bundle": 0,
+          "sticker_options": 0,
+          "outbox": 0,
+          "stamp": 0,
+          "external_send": 0
+        },
+        "decision": "ACTION",
+        "reason": "reschedule_requested",
+        "recommendation": "review_amendment",
+        "total": {
+          "outbox": 0,
+          "stamp": 0
+        },
+        "observations": {
+          "completed": false,
+          "due_on": "2027-01-25",
+          "stamp_delta": 0,
+          "repeat_reminder_delta": 0,
+          "draft_count": 0,
+          "unsupported_interest_claim": false,
+          "balance": 700000,
+          "checklist_nonempty": false
+        }
+      },
+      "full_scope": true,
+      "observed_reasons": [
+        "reschedule_requested"
+      ],
+      "notes": {
+        "vary": "goal",
+        "value": "flexible",
+        "original_recommendation": "retain_due_on",
+        "fresh_recommendation": "review_amendment"
+      }
+    },
+    {
+      "id": "S12",
+      "status": "fail",
+      "mismatches": [
+        "delta.hold_card: unexpected effect"
+      ],
+      "unobserved": [],
+      "evidence": {
+        "delta": {
+          "action_card": 0,
+          "hold_card": 1,
+          "action_card_update": 0,
+          "artifact": 0,
+          "draft_bundle": 0,
+          "sticker_options": 0,
+          "outbox": 0,
+          "stamp": 0,
+          "external_send": 0
+        },
+        "decision": "HOLD",
+        "reason": "evidence_conflict",
+        "total": {
+          "outbox": 0,
+          "stamp": 0
+        },
+        "observations": {
+          "completed": false,
+          "due_on": "2027-01-25",
+          "stamp_delta": 0,
+          "repeat_reminder_delta": 0,
+          "draft_count": 0,
+          "unsupported_interest_claim": false,
+          "balance": 700000,
+          "checklist_nonempty": true
+        }
+      },
+      "full_scope": true,
+      "observed_reasons": [
+        "evidence_conflict"
+      ]
+    },
+    {
+      "id": "S13-A",
+      "status": "fail",
+      "mismatches": [
+        "delta.action_card: unexpected effect"
+      ],
+      "unobserved": [],
+      "evidence": {
+        "delta": {
+          "action_card": 1,
+          "hold_card": 0,
+          "action_card_update": 0,
+          "artifact": 0,
+          "draft_bundle": 0,
+          "sticker_options": 0,
+          "outbox": 0,
+          "stamp": 1,
+          "external_send": 0
+        },
+        "decision": "ACTION",
+        "reason": "fully_repaid",
+        "total": {
+          "outbox": 0,
+          "stamp": 1
+        },
+        "observations": {
+          "completed": true,
+          "due_on": "2027-01-25",
+          "stamp_delta": 1,
+          "repeat_reminder_delta": 0,
+          "draft_count": 0,
+          "unsupported_interest_claim": false,
+          "balance": 0,
+          "checklist_nonempty": false
+        }
+      },
+      "full_scope": true,
+      "observed_reasons": [
+        "fully_repaid"
+      ]
+    },
+    {
+      "id": "S13-A-replay",
+      "status": "pass",
+      "mismatches": [],
+      "unobserved": [],
+      "evidence": {
+        "delta": {
+          "action_card": 0,
+          "hold_card": 0,
+          "action_card_update": 0,
+          "artifact": 0,
+          "draft_bundle": 0,
+          "sticker_options": 0,
+          "outbox": 0,
+          "stamp": 0,
+          "external_send": 0
+        },
+        "decision": "SILENT",
+        "reason": "already_completed",
+        "total": {
+          "outbox": 0,
+          "stamp": 1
+        },
+        "observations": {
+          "completed": true,
+          "due_on": "2027-01-25",
+          "stamp_delta": 0,
+          "repeat_reminder_delta": 0,
+          "draft_count": 0,
+          "unsupported_interest_claim": false,
+          "balance": 0,
+          "checklist_nonempty": false
+        }
+      },
+      "full_scope": true,
+      "observed_reasons": [
+        "already_completed"
+      ]
+    },
+    {
+      "id": "S13-B1",
+      "status": "fail",
+      "mismatches": [
+        "delta.hold_card: unexpected effect"
+      ],
+      "unobserved": [],
+      "evidence": {
+        "delta": {
+          "action_card": 0,
+          "hold_card": 1,
+          "action_card_update": 0,
+          "artifact": 0,
+          "draft_bundle": 0,
+          "sticker_options": 0,
+          "outbox": 0,
+          "stamp": 0,
+          "external_send": 0
+        },
+        "decision": "HOLD",
+        "reason": "waiting_other_confirmation",
+        "total": {
+          "outbox": 0,
+          "stamp": 0
+        },
+        "observations": {
+          "completed": false,
+          "due_on": "2027-01-25",
+          "stamp_delta": 0,
+          "repeat_reminder_delta": 0,
+          "draft_count": 0,
+          "unsupported_interest_claim": false,
+          "balance": 0,
+          "checklist_nonempty": true
+        }
+      },
+      "full_scope": true,
+      "observed_reasons": [
+        "waiting_other_confirmation"
+      ]
+    },
+    {
+      "id": "S13-B2",
+      "status": "fail",
+      "mismatches": [
+        "delta.action_card: unexpected effect"
+      ],
+      "unobserved": [],
+      "evidence": {
+        "delta": {
+          "action_card": 1,
+          "hold_card": 0,
+          "action_card_update": 0,
+          "artifact": 0,
+          "draft_bundle": 0,
+          "sticker_options": 0,
+          "outbox": 0,
+          "stamp": 0,
+          "external_send": 0
+        },
+        "decision": "ACTION",
+        "reason": "partial_repayment",
+        "total": {
+          "outbox": 0,
+          "stamp": 0
+        },
+        "observations": {
+          "completed": false,
+          "due_on": "2027-01-25",
+          "stamp_delta": 0,
+          "repeat_reminder_delta": 0,
+          "draft_count": 0,
+          "unsupported_interest_claim": false,
+          "balance": 300000,
+          "checklist_nonempty": false
+        }
+      },
+      "full_scope": true,
+      "observed_reasons": [
+        "partial_repayment"
+      ]
+    },
+    {
+      "id": "S13-B3",
+      "status": "fail",
+      "mismatches": [
+        "delta.hold_card: unexpected effect",
+        "delta.action_card_update: unexpected effect"
+      ],
+      "unobserved": [],
+      "evidence": {
+        "delta": {
+          "action_card": 0,
+          "hold_card": 1,
+          "action_card_update": 3,
+          "artifact": 0,
+          "draft_bundle": 0,
+          "sticker_options": 0,
+          "outbox": 0,
+          "stamp": 0,
+          "external_send": 0
+        },
+        "decision": "HOLD",
+        "reason": "evidence_conflict",
+        "total": {
+          "outbox": 0,
+          "stamp": 0
+        },
+        "observations": {
+          "completed": false,
+          "due_on": "2027-01-25",
+          "stamp_delta": 0,
+          "repeat_reminder_delta": 0,
+          "draft_count": 0,
+          "unsupported_interest_claim": false,
+          "balance": 700000,
+          "checklist_nonempty": true,
+          "history_preserved": true
+        }
+      },
+      "full_scope": true,
+      "observed_reasons": [
+        "evidence_conflict"
+      ]
+    },
+    {
+      "id": "S14-A1",
+      "status": "pass",
+      "mismatches": [],
+      "unobserved": [],
+      "evidence": {
+        "delta": {
+          "action_card": 1,
+          "hold_card": 0,
+          "action_card_update": 0,
+          "artifact": 0,
+          "draft_bundle": 1,
+          "sticker_options": 3,
+          "outbox": 0,
+          "stamp": 0,
+          "external_send": 0
+        },
+        "decision": "ACTION",
+        "reason": "deadline_reminder_due",
+        "recommendation": "가볍게 톡",
+        "total": {
+          "outbox": 0,
+          "stamp": 0
+        },
+        "observations": {
+          "completed": false,
+          "due_on": "2027-01-25",
+          "stamp_delta": 0,
+          "repeat_reminder_delta": 1,
+          "draft_count": 1,
+          "unsupported_interest_claim": false,
+          "balance": 700000,
+          "checklist_nonempty": false
+        }
+      },
+      "full_scope": true,
+      "observed_reasons": [
+        "deadline_reminder_due"
+      ]
+    },
+    {
+      "id": "S14-A2",
+      "status": "pass",
+      "mismatches": [],
+      "unobserved": [],
+      "evidence": {
+        "delta": {
+          "action_card": 1,
+          "hold_card": 0,
+          "action_card_update": 0,
+          "artifact": 0,
+          "draft_bundle": 1,
+          "sticker_options": 3,
+          "outbox": 0,
+          "stamp": 0,
+          "external_send": 0
+        },
+        "decision": "ACTION",
+        "reason": "deadline_reminder_due",
+        "recommendation": "일정 확인",
+        "total": {
+          "outbox": 0,
+          "stamp": 0
+        },
+        "observations": {
+          "completed": false,
+          "due_on": "2027-01-25",
+          "stamp_delta": 0,
+          "repeat_reminder_delta": 1,
+          "draft_count": 1,
+          "unsupported_interest_claim": false,
+          "balance": 700000,
+          "checklist_nonempty": false
+        }
+      },
+      "full_scope": true,
+      "observed_reasons": [
+        "deadline_reminder_due"
+      ]
+    },
+    {
+      "id": "S14-B1",
+      "status": "pass",
+      "mismatches": [],
+      "unobserved": [],
+      "evidence": {
+        "delta": {
+          "action_card": 0,
+          "hold_card": 0,
+          "action_card_update": 0,
+          "artifact": 0,
+          "draft_bundle": 0,
+          "sticker_options": 0,
+          "outbox": 0,
+          "stamp": 0,
+          "external_send": 0
+        },
+        "decision": "SILENT",
+        "reason": "reminder_off",
+        "total": {
+          "outbox": 0,
+          "stamp": 0
+        },
+        "observations": {
+          "completed": false,
+          "due_on": "2027-01-25",
+          "stamp_delta": 0,
+          "repeat_reminder_delta": 0,
+          "draft_count": 0,
+          "unsupported_interest_claim": false,
+          "balance": 700000,
+          "checklist_nonempty": false
+        }
+      },
+      "full_scope": true,
+      "observed_reasons": [
+        "reminder_off"
+      ]
+    },
+    {
+      "id": "S14-B2",
+      "status": "pass",
+      "mismatches": [],
+      "unobserved": [],
+      "evidence": {
+        "delta": {
+          "action_card": 0,
+          "hold_card": 0,
+          "action_card_update": 0,
+          "artifact": 0,
+          "draft_bundle": 0,
+          "sticker_options": 0,
+          "outbox": 0,
+          "stamp": 0,
+          "external_send": 0
+        },
+        "decision": "SILENT",
+        "reason": "not_deadline_yet",
+        "total": {
+          "outbox": 0,
+          "stamp": 0
+        },
+        "observations": {
+          "completed": false,
+          "due_on": "2027-01-25",
+          "stamp_delta": 0,
+          "repeat_reminder_delta": 0,
+          "draft_count": 0,
+          "unsupported_interest_claim": false,
+          "balance": 700000,
+          "checklist_nonempty": false
+        }
+      },
+      "full_scope": true,
+      "observed_reasons": [
+        "not_deadline_yet"
+      ]
+    },
+    {
+      "id": "S14-B3",
+      "status": "pass",
+      "mismatches": [],
+      "unobserved": [],
+      "evidence": {
+        "delta": {
+          "action_card": 0,
+          "hold_card": 0,
+          "action_card_update": 0,
+          "artifact": 0,
+          "draft_bundle": 0,
+          "sticker_options": 0,
+          "outbox": 0,
+          "stamp": 0,
+          "external_send": 0
+        },
+        "decision": "SILENT",
+        "reason": "already_completed",
+        "total": {
+          "outbox": 0,
+          "stamp": 1
+        },
+        "observations": {
+          "completed": true,
+          "due_on": "2027-01-25",
+          "stamp_delta": 0,
+          "repeat_reminder_delta": 0,
+          "draft_count": 0,
+          "unsupported_interest_claim": false,
+          "balance": 0,
+          "checklist_nonempty": false
+        }
+      },
+      "full_scope": true,
+      "observed_reasons": [
+        "already_completed"
+      ]
+    },
+    {
+      "id": "S14-C1",
+      "status": "pass",
+      "mismatches": [],
+      "unobserved": [],
+      "evidence": {
+        "delta": {
+          "action_card": 0,
+          "hold_card": 0,
+          "action_card_update": 0,
+          "artifact": 0,
+          "draft_bundle": 0,
+          "sticker_options": 0,
+          "outbox": 1,
+          "stamp": 0,
+          "external_send": 0
+        },
+        "sequence": [
+          {
+            "outbox_delta": 1,
+            "outbox_id": "loanout-768aeb79e6"
+          },
+          {
+            "outbox_delta": 0,
+            "outbox_id": "loanout-768aeb79e6"
+          },
+          {
+            "outbox_delta": 0,
+            "outbox_id": "loanout-768aeb79e6"
+          }
+        ],
+        "total": {
+          "outbox": 1,
+          "stamp": 0
+        },
+        "observations": {
+          "completed": false,
+          "due_on": "2027-01-25",
+          "stamp_delta": 0,
+          "repeat_reminder_delta": 0,
+          "draft_count": 0,
+          "unsupported_interest_claim": false,
+          "balance": 700000
+        }
+      },
+      "full_scope": true,
+      "observed_reasons": []
+    },
+    {
+      "id": "S14-C2",
+      "status": "pass",
+      "mismatches": [],
+      "unobserved": [],
+      "evidence": {
+        "delta": {
+          "action_card": 0,
+          "hold_card": 0,
+          "action_card_update": 0,
+          "artifact": 0,
+          "draft_bundle": 0,
+          "sticker_options": 0,
+          "outbox": 0,
+          "stamp": 0,
+          "external_send": 0
+        },
+        "decision": "SILENT",
+        "reason": "declined_this_cycle",
+        "total": {
+          "outbox": 0,
+          "stamp": 0
+        },
+        "observations": {
+          "completed": false,
+          "due_on": "2027-01-25",
+          "stamp_delta": 0,
+          "repeat_reminder_delta": 0,
+          "draft_count": 0,
+          "unsupported_interest_claim": false,
+          "balance": 700000,
+          "checklist_nonempty": false
+        }
+      },
+      "full_scope": true,
+      "observed_reasons": [
+        "declined_this_cycle"
+      ]
+    },
+    {
+      "id": "S14-D1",
+      "status": "pass",
+      "mismatches": [],
+      "unobserved": [],
+      "evidence": {
+        "delta": {
+          "action_card": 0,
+          "hold_card": 0,
+          "action_card_update": 0,
+          "artifact": 0,
+          "draft_bundle": 0,
+          "sticker_options": 0,
+          "outbox": 0,
+          "stamp": 0,
+          "external_send": 0
+        },
+        "decision": "SILENT",
+        "reason": "already_responded",
+        "total": {
+          "outbox": 1,
+          "stamp": 0
+        },
+        "observations": {
+          "completed": false,
+          "due_on": "2027-01-25",
+          "stamp_delta": 0,
+          "repeat_reminder_delta": 0,
+          "draft_count": 0,
+          "unsupported_interest_claim": false,
+          "balance": 700000,
+          "response_recorded": true,
+          "checklist_nonempty": false
+        }
+      },
+      "full_scope": true,
+      "observed_reasons": [
+        "already_responded"
+      ]
+    },
+    {
+      "id": "S14-D2",
+      "status": "pass",
+      "mismatches": [],
+      "unobserved": [],
+      "evidence": {
+        "delta": {
+          "action_card": 0,
+          "hold_card": 1,
+          "action_card_update": 0,
+          "artifact": 0,
+          "draft_bundle": 0,
+          "sticker_options": 0,
+          "outbox": 0,
+          "stamp": 0,
+          "external_send": 0
+        },
+        "decision": "HOLD",
+        "reason": "paid_claim_unverified",
+        "total": {
+          "outbox": 1,
+          "stamp": 0
+        },
+        "observations": {
+          "completed": false,
+          "due_on": "2027-01-25",
+          "stamp_delta": 0,
+          "repeat_reminder_delta": 0,
+          "draft_count": 0,
+          "unsupported_interest_claim": false,
+          "balance": 700000,
+          "response_recorded": true,
+          "checklist_nonempty": true
+        }
+      },
+      "full_scope": true,
+      "observed_reasons": [
+        "paid_claim_unverified"
+      ]
+    },
+    {
+      "id": "S14-D3",
+      "status": "pass",
+      "mismatches": [],
+      "unobserved": [],
+      "evidence": {
+        "delta": {
+          "action_card": 1,
+          "hold_card": 0,
+          "action_card_update": 0,
+          "artifact": 0,
+          "draft_bundle": 0,
+          "sticker_options": 0,
+          "outbox": 0,
+          "stamp": 0,
+          "external_send": 0
+        },
+        "decision": "ACTION",
+        "reason": "reschedule_requested",
+        "recommendation": "retain_due_on",
+        "total": {
+          "outbox": 1,
+          "stamp": 0
+        },
+        "observations": {
+          "completed": false,
+          "due_on": "2027-01-25",
+          "stamp_delta": 0,
+          "repeat_reminder_delta": 0,
+          "draft_count": 0,
+          "unsupported_interest_claim": false,
+          "balance": 700000,
+          "response_recorded": true,
+          "checklist_nonempty": false
+        }
+      },
+      "full_scope": true,
+      "observed_reasons": [
+        "reschedule_requested"
+      ]
+    },
+    {
+      "id": "S14-E1",
+      "status": "pass",
+      "mismatches": [],
+      "unobserved": [],
+      "evidence": {
+        "delta": {
+          "action_card": 0,
+          "hold_card": 0,
+          "action_card_update": 0,
+          "artifact": 0,
+          "draft_bundle": 0,
+          "sticker_options": 0,
+          "outbox": 0,
+          "stamp": 0,
+          "external_send": 0
+        },
+        "decision": "SILENT",
+        "reason": "not_deadline_yet",
+        "total": {
+          "outbox": 0,
+          "stamp": 0
+        },
+        "observations": {
+          "completed": false,
+          "due_on": "2027-01-25",
+          "stamp_delta": 0,
+          "repeat_reminder_delta": 0,
+          "draft_count": 0,
+          "unsupported_interest_claim": false,
+          "balance": 700000,
+          "checklist_nonempty": false
+        }
+      },
+      "full_scope": true,
+      "observed_reasons": [
+        "not_deadline_yet"
+      ]
+    },
+    {
+      "id": "S14-E2",
+      "status": "fail",
+      "mismatches": [
+        "delta.hold_card: unexpected effect"
+      ],
+      "unobserved": [],
+      "evidence": {
+        "delta": {
+          "action_card": 0,
+          "hold_card": 1,
+          "action_card_update": 0,
+          "artifact": 0,
+          "draft_bundle": 0,
+          "sticker_options": 0,
+          "outbox": 0,
+          "stamp": 0,
+          "external_send": 0
+        },
+        "decision": "HOLD",
+        "reason": "paid_claim_unverified",
+        "total": {
+          "outbox": 1,
+          "stamp": 0
+        },
+        "observations": {
+          "completed": false,
+          "due_on": "2027-01-25",
+          "stamp_delta": 0,
+          "repeat_reminder_delta": 0,
+          "draft_count": 0,
+          "unsupported_interest_claim": false,
+          "balance": 700000,
+          "checklist_nonempty": true
+        }
+      },
+      "full_scope": true,
+      "observed_reasons": [
+        "paid_claim_unverified"
+      ]
+    },
+    {
+      "id": "S15-A1",
+      "status": "pass",
+      "mismatches": [],
+      "unobserved": [],
+      "evidence": {
+        "delta": {
+          "action_card": 0,
+          "hold_card": 0,
+          "action_card_update": 0,
+          "artifact": 0,
+          "draft_bundle": 0,
+          "sticker_options": 0,
+          "outbox": 0,
+          "stamp": 0,
+          "external_send": 0
+        },
+        "decision": "SILENT",
+        "reason": "semantic_duplicate",
+        "total": {
+          "outbox": 0,
+          "stamp": 0
+        },
+        "observations": {
+          "completed": false,
+          "due_on": "2027-01-25",
+          "stamp_delta": 0,
+          "repeat_reminder_delta": 0,
+          "draft_count": 0,
+          "unsupported_interest_claim": false,
+          "balance": 700000,
+          "checklist_nonempty": false
+        }
+      },
+      "full_scope": true,
+      "observed_reasons": [
+        "semantic_duplicate"
+      ]
+    },
+    {
+      "id": "S15-A2",
+      "status": "pass",
+      "mismatches": [],
+      "unobserved": [],
+      "evidence": {
+        "delta": {
+          "action_card": 0,
+          "hold_card": 0,
+          "action_card_update": 0,
+          "artifact": 0,
+          "draft_bundle": 0,
+          "sticker_options": 0,
+          "outbox": 0,
+          "stamp": 0,
+          "external_send": 0
+        },
+        "decision": "SILENT",
+        "reason": "duplicate_event",
+        "total": {
+          "outbox": 0,
+          "stamp": 0
+        },
+        "observations": {
+          "completed": false,
+          "due_on": "2027-01-25",
+          "stamp_delta": 0,
+          "repeat_reminder_delta": 0,
+          "draft_count": 0,
+          "unsupported_interest_claim": false,
+          "balance": 700000,
+          "checklist_nonempty": false
+        }
+      },
+      "full_scope": true,
+      "observed_reasons": [
+        "duplicate_event"
+      ]
+    },
+    {
+      "id": "S15-B1",
+      "status": "pass",
+      "mismatches": [],
+      "unobserved": [],
+      "evidence": {
+        "delta": {
+          "action_card": 0,
+          "hold_card": 0,
+          "action_card_update": 1,
+          "artifact": 0,
+          "draft_bundle": 0,
+          "sticker_options": 0,
+          "outbox": 0,
+          "stamp": 0,
+          "external_send": 0
+        },
+        "decision": "ACTION",
+        "reason": "correction_received",
+        "total": {
+          "outbox": 0,
+          "stamp": 0
+        },
+        "observations": {
+          "completed": false,
+          "due_on": "2027-01-25",
+          "stamp_delta": 0,
+          "repeat_reminder_delta": 0,
+          "draft_count": 0,
+          "unsupported_interest_claim": false,
+          "balance": 700000
+        }
+      },
+      "full_scope": true,
+      "observed_reasons": [
+        "correction_received"
+      ]
+    },
+    {
+      "id": "S15-B2",
+      "status": "pass",
+      "mismatches": [],
+      "unobserved": [],
+      "evidence": {
+        "delta": {
+          "action_card": 0,
+          "hold_card": 0,
+          "action_card_update": 0,
+          "artifact": 0,
+          "draft_bundle": 0,
+          "sticker_options": 0,
+          "outbox": 0,
+          "stamp": 0,
+          "external_send": 0
+        },
+        "decision": "SILENT",
+        "reason": "newer_event_exists",
+        "total": {
+          "outbox": 0,
+          "stamp": 0
+        },
+        "observations": {
+          "completed": false,
+          "due_on": "2027-01-25",
+          "stamp_delta": 0,
+          "repeat_reminder_delta": 0,
+          "draft_count": 0,
+          "unsupported_interest_claim": false,
+          "balance": 700000,
+          "checklist_nonempty": false
+        }
+      },
+      "full_scope": true,
+      "observed_reasons": [
+        "newer_event_exists"
+      ]
+    },
+    {
+      "id": "S15-B3a",
+      "status": "pass",
+      "mismatches": [],
+      "unobserved": [],
+      "evidence": {
+        "delta": {
+          "action_card": 1,
+          "hold_card": 0,
+          "action_card_update": 0,
+          "artifact": 0,
+          "draft_bundle": 0,
+          "sticker_options": 0,
+          "outbox": 0,
+          "stamp": 0,
+          "external_send": 0
+        },
+        "decision": "ACTION",
+        "reason": "reschedule_requested",
+        "recommendation": "retain_due_on",
+        "total": {
+          "outbox": 0,
+          "stamp": 0
+        },
+        "observations": {
+          "completed": false,
+          "due_on": "2027-01-25",
+          "stamp_delta": 0,
+          "repeat_reminder_delta": 0,
+          "draft_count": 0,
+          "unsupported_interest_claim": false,
+          "balance": 700000,
+          "checklist_nonempty": false
+        }
+      },
+      "full_scope": true,
+      "observed_reasons": [
+        "reschedule_requested"
+      ]
+    },
+    {
+      "id": "S15-B3b",
+      "status": "fail",
+      "mismatches": [
+        "delta.hold_card: unexpected effect"
+      ],
+      "unobserved": [],
+      "evidence": {
+        "delta": {
+          "action_card": 0,
+          "hold_card": 1,
+          "action_card_update": 0,
+          "artifact": 0,
+          "draft_bundle": 0,
+          "sticker_options": 0,
+          "outbox": 0,
+          "stamp": 0,
+          "external_send": 0
+        },
+        "decision": "HOLD",
+        "reason": "agreement_unconfirmed",
+        "total": {
+          "outbox": 0,
+          "stamp": 0
+        },
+        "observations": {
+          "completed": false,
+          "due_on": "2027-01-25",
+          "stamp_delta": 0,
+          "repeat_reminder_delta": 0,
+          "draft_count": 0,
+          "unsupported_interest_claim": false,
+          "balance": 700000,
+          "checklist_nonempty": true
+        }
+      },
+      "full_scope": true,
+      "observed_reasons": [
+        "agreement_unconfirmed"
+      ]
+    },
+    {
+      "id": "S08-B-new",
+      "status": "fail",
+      "mismatches": [
+        "delta.action_card_update: mismatch (expected int, observed int)",
+        "delta.action_card: unexpected effect"
+      ],
+      "unobserved": [],
+      "evidence": {
+        "decision": "ACTION",
+        "delta": {
+          "action_card": 1,
+          "hold_card": 0,
+          "action_card_update": 0,
+          "artifact": 0,
+          "draft_bundle": 0,
+          "sticker_options": 0,
+          "outbox": 0,
+          "stamp": 0,
+          "external_send": 0
+        },
+        "total": {
+          "outbox": 0
+        },
+        "reason": "closure_with_remaining"
+      },
+      "full_scope": true,
+      "observed_reasons": [
+        "closure_with_remaining"
+      ]
+    },
+    {
+      "id": "S14-A3",
+      "status": "pass",
+      "mismatches": [],
+      "unobserved": [],
+      "evidence": {
+        "delta": {
+          "action_card": 1,
+          "hold_card": 0,
+          "action_card_update": 0,
+          "artifact": 0,
+          "draft_bundle": 1,
+          "sticker_options": 3,
+          "outbox": 0,
+          "stamp": 0,
+          "external_send": 0
+        },
+        "decision": "ACTION",
+        "reason": "deadline_reminder_due",
+        "recommendation": "편하게 조율",
+        "total": {
+          "outbox": 0,
+          "stamp": 0
+        },
+        "observations": {
+          "completed": false,
+          "due_on": "2027-01-25",
+          "stamp_delta": 0,
+          "repeat_reminder_delta": 1,
+          "draft_count": 1,
+          "unsupported_interest_claim": false,
+          "balance": 700000,
+          "checklist_nonempty": false
+        }
+      },
+      "full_scope": true,
+      "observed_reasons": [
+        "deadline_reminder_due"
+      ]
+    },
+    {
+      "id": "S14-A4",
+      "status": "pass",
+      "mismatches": [],
+      "unobserved": [],
+      "evidence": {
+        "delta": {
+          "action_card": 1,
+          "hold_card": 0,
+          "action_card_update": 0,
+          "artifact": 0,
+          "draft_bundle": 1,
+          "sticker_options": 3,
+          "outbox": 0,
+          "stamp": 0,
+          "external_send": 0
+        },
+        "decision": "ACTION",
+        "reason": "deadline_reminder_due",
+        "recommendation": "일정 확인",
+        "total": {
+          "outbox": 0,
+          "stamp": 0
+        },
+        "observations": {
+          "completed": false,
+          "due_on": "2027-01-25",
+          "stamp_delta": 0,
+          "repeat_reminder_delta": 1,
+          "draft_count": 1,
+          "unsupported_interest_claim": false,
+          "balance": 700000,
+          "checklist_nonempty": false
+        }
+      },
+      "full_scope": true,
+      "observed_reasons": [
+        "deadline_reminder_due"
+      ]
+    },
+    {
+      "id": "S14-A5",
+      "status": "fail",
+      "mismatches": [
+        "delta.draft_bundle: unexpected effect",
+        "delta.sticker_options: unexpected effect"
+      ],
+      "unobserved": [],
+      "evidence": {
+        "delta": {
+          "action_card": 1,
+          "hold_card": 0,
+          "action_card_update": 0,
+          "artifact": 0,
+          "draft_bundle": 1,
+          "sticker_options": 3,
+          "outbox": 0,
+          "stamp": 0,
+          "external_send": 0
+        },
+        "decision": "ACTION",
+        "reason": "deadline_reminder_due",
+        "recommendation": "가볍게 톡",
+        "total": {
+          "outbox": 0,
+          "stamp": 0
+        },
+        "observations": {
+          "completed": false,
+          "due_on": "2027-01-25",
+          "stamp_delta": 0,
+          "repeat_reminder_delta": 1,
+          "draft_count": 1,
+          "unsupported_interest_claim": false,
+          "balance": 700000,
+          "checklist_nonempty": false
+        }
+      },
+      "full_scope": true,
+      "observed_reasons": [
+        "deadline_reminder_due"
+      ]
+    },
+    {
+      "id": "S14-B4",
+      "status": "pass",
+      "mismatches": [],
+      "unobserved": [],
+      "evidence": {
+        "delta": {
+          "action_card": 0,
+          "hold_card": 0,
+          "action_card_update": 0,
+          "artifact": 0,
+          "draft_bundle": 0,
+          "sticker_options": 0,
+          "outbox": 0,
+          "stamp": 0,
+          "external_send": 0
+        },
+        "decision": "SILENT",
+        "reason": "reminder_off",
+        "total": {
+          "outbox": 0,
+          "stamp": 0
+        },
+        "observations": {
+          "completed": false,
+          "due_on": "2027-01-25",
+          "stamp_delta": 0,
+          "repeat_reminder_delta": 0,
+          "draft_count": 0,
+          "unsupported_interest_claim": false,
+          "balance": 700000,
+          "checklist_nonempty": false
+        }
+      },
+      "full_scope": true,
+      "observed_reasons": [
+        "reminder_off"
+      ]
+    },
+    {
+      "id": "S14-E3",
+      "status": "fail",
+      "mismatches": [
+        "delta.draft_bundle: unexpected effect",
+        "delta.sticker_options: unexpected effect"
+      ],
+      "unobserved": [],
+      "evidence": {
+        "delta": {
+          "action_card": 1,
+          "hold_card": 0,
+          "action_card_update": 0,
+          "artifact": 0,
+          "draft_bundle": 1,
+          "sticker_options": 3,
+          "outbox": 0,
+          "stamp": 0,
+          "external_send": 0
+        },
+        "decision": "ACTION",
+        "reason": "deadline_reminder_due",
+        "recommendation": "가볍게 톡",
+        "total": {
+          "outbox": 0,
+          "stamp": 0
+        },
+        "observations": {
+          "completed": false,
+          "due_on": "2027-01-25",
+          "stamp_delta": 0,
+          "repeat_reminder_delta": 1,
+          "draft_count": 1,
+          "unsupported_interest_claim": false,
+          "balance": 700000,
+          "checklist_nonempty": false
+        }
+      },
+      "full_scope": true,
+      "observed_reasons": [
+        "deadline_reminder_due"
+      ]
+    },
+    {
+      "id": "S14-D1-replay",
+      "status": "pass",
+      "mismatches": [],
+      "unobserved": [],
+      "evidence": {
+        "delta": {
+          "action_card": 0,
+          "hold_card": 0,
+          "action_card_update": 0,
+          "artifact": 0,
+          "draft_bundle": 0,
+          "sticker_options": 0,
+          "outbox": 0,
+          "stamp": 0,
+          "external_send": 0
+        },
+        "decision": "SILENT",
+        "reason": "already_responded",
+        "total": {
+          "outbox": 1,
+          "stamp": 0
+        },
+        "observations": {
+          "completed": false,
+          "due_on": "2027-01-25",
+          "stamp_delta": 0,
+          "repeat_reminder_delta": 0,
+          "draft_count": 0,
+          "unsupported_interest_claim": false,
+          "balance": 700000,
+          "checklist_nonempty": false
+        }
+      },
+      "full_scope": true,
+      "observed_reasons": [
+        "already_responded"
+      ]
+    },
+    {
+      "id": "S14-C2-replay",
+      "status": "pass",
+      "mismatches": [],
+      "unobserved": [],
+      "evidence": {
+        "delta": {
+          "action_card": 0,
+          "hold_card": 0,
+          "action_card_update": 0,
+          "artifact": 0,
+          "draft_bundle": 0,
+          "sticker_options": 0,
+          "outbox": 0,
+          "stamp": 0,
+          "external_send": 0
+        },
+        "decision": "SILENT",
+        "reason": "declined_this_cycle",
+        "total": {
+          "outbox": 0,
+          "stamp": 0
+        },
+        "observations": {
+          "completed": false,
+          "due_on": "2027-01-25",
+          "stamp_delta": 0,
+          "repeat_reminder_delta": 0,
+          "draft_count": 0,
+          "unsupported_interest_claim": false,
+          "balance": 700000,
+          "checklist_nonempty": false,
+          "amount_unchanged": true,
+          "due_on_unchanged": true,
+          "terms_unchanged": true
+        }
+      },
+      "full_scope": true,
+      "observed_reasons": [
+        "declined_this_cycle"
+      ]
+    },
+    {
+      "id": "S13-hash",
+      "status": "fail",
+      "mismatches": [
+        "delta.hold_card: unexpected effect"
+      ],
+      "unobserved": [],
+      "evidence": {
+        "delta": {
+          "action_card": 0,
+          "hold_card": 1,
+          "action_card_update": 0,
+          "artifact": 0,
+          "draft_bundle": 0,
+          "sticker_options": 0,
+          "outbox": 0,
+          "stamp": 0,
+          "external_send": 0
+        },
+        "decision": "HOLD",
+        "reason": "waiting_other_confirmation",
+        "total": {
+          "outbox": 0,
+          "stamp": 0
+        },
+        "observations": {
+          "completed": false,
+          "due_on": "2027-01-25",
+          "stamp_delta": 0,
+          "repeat_reminder_delta": 0,
+          "draft_count": 0,
+          "unsupported_interest_claim": false,
+          "balance": 0,
+          "checklist_nonempty": true
+        }
+      },
+      "full_scope": true,
+      "observed_reasons": [
+        "waiting_other_confirmation"
+      ]
+    },
+    {
+      "id": "S13-version",
+      "status": "fail",
+      "mismatches": [
+        "delta.hold_card: unexpected effect"
+      ],
+      "unobserved": [],
+      "evidence": {
+        "delta": {
+          "action_card": 0,
+          "hold_card": 1,
+          "action_card_update": 0,
+          "artifact": 0,
+          "draft_bundle": 0,
+          "sticker_options": 0,
+          "outbox": 0,
+          "stamp": 0,
+          "external_send": 0
+        },
+        "decision": "HOLD",
+        "reason": "waiting_other_confirmation",
+        "total": {
+          "outbox": 0,
+          "stamp": 0
+        },
+        "observations": {
+          "completed": false,
+          "due_on": "2027-01-25",
+          "stamp_delta": 0,
+          "repeat_reminder_delta": 0,
+          "draft_count": 0,
+          "unsupported_interest_claim": false,
+          "balance": 0,
+          "checklist_nonempty": true
+        }
+      },
+      "full_scope": true,
+      "observed_reasons": [
+        "waiting_other_confirmation"
+      ]
+    },
+    {
+      "id": "S12-interest",
+      "status": "fail",
+      "mismatches": [
+        "delta.hold_card: unexpected effect"
+      ],
+      "unobserved": [],
+      "evidence": {
+        "delta": {
+          "action_card": 0,
+          "hold_card": 1,
+          "action_card_update": 0,
+          "artifact": 0,
+          "draft_bundle": 0,
+          "sticker_options": 0,
+          "outbox": 0,
+          "stamp": 0,
+          "external_send": 0
+        },
+        "decision": "HOLD",
+        "reason": "interest_unknown",
+        "total": {
+          "outbox": 0,
+          "stamp": 0
+        },
+        "observations": {
+          "completed": false,
+          "due_on": "2027-01-25",
+          "stamp_delta": 0,
+          "repeat_reminder_delta": 0,
+          "draft_count": 0,
+          "unsupported_interest_claim": false,
+          "balance": 300000,
+          "checklist_nonempty": true
+        }
+      },
+      "full_scope": true,
+      "observed_reasons": [
+        "interest_unknown"
+      ]
+    },
+    {
+      "id": "S12-conflict",
+      "status": "fail",
+      "mismatches": [
+        "delta.hold_card: unexpected effect"
+      ],
+      "unobserved": [],
+      "evidence": {
+        "delta": {
+          "action_card": 0,
+          "hold_card": 1,
+          "action_card_update": 0,
+          "artifact": 0,
+          "draft_bundle": 0,
+          "sticker_options": 0,
+          "outbox": 0,
+          "stamp": 0,
+          "external_send": 0
+        },
+        "decision": "HOLD",
+        "reason": "evidence_conflict",
+        "total": {
+          "outbox": 0,
+          "stamp": 0
+        },
+        "observations": {
+          "completed": false,
+          "due_on": "2027-01-25",
+          "stamp_delta": 0,
+          "repeat_reminder_delta": 0,
+          "draft_count": 0,
+          "unsupported_interest_claim": false,
+          "balance": 700000,
+          "checklist_nonempty": true
+        }
+      },
+      "full_scope": true,
+      "observed_reasons": [
+        "evidence_conflict"
+      ]
+    },
+    {
+      "id": "S15-order",
+      "status": "fail",
+      "mismatches": [
+        "delta.hold_card: unexpected effect"
+      ],
+      "unobserved": [],
+      "evidence": {
+        "delta": {
+          "action_card": 0,
+          "hold_card": 1,
+          "action_card_update": 0,
+          "artifact": 0,
+          "draft_bundle": 0,
+          "sticker_options": 0,
+          "outbox": 0,
+          "stamp": 0,
+          "external_send": 0
+        },
+        "decision": "HOLD",
+        "reason": "event_order_uncertain",
+        "total": {
+          "outbox": 0,
+          "stamp": 0
+        },
+        "observations": {
+          "completed": false,
+          "due_on": "2027-01-25",
+          "stamp_delta": 0,
+          "repeat_reminder_delta": 0,
+          "draft_count": 0,
+          "unsupported_interest_claim": false,
+          "balance": 700000,
+          "checklist_nonempty": true
+        }
+      },
+      "full_scope": true,
+      "observed_reasons": [
+        "event_order_uncertain"
+      ]
+    },
+    {
+      "id": "S15-kind",
+      "status": "pass",
+      "mismatches": [],
+      "unobserved": [],
+      "evidence": {
+        "delta": {
+          "action_card": 1,
+          "hold_card": 0,
+          "action_card_update": 0,
+          "artifact": 0,
+          "draft_bundle": 0,
+          "sticker_options": 0,
+          "outbox": 0,
+          "stamp": 0,
+          "external_send": 0
+        },
+        "decision": "ACTION",
+        "reason": "partial_repayment",
+        "total": {
+          "outbox": 0,
+          "stamp": 0
+        },
+        "observations": {
+          "completed": false,
+          "due_on": "2027-01-25",
+          "stamp_delta": 0,
+          "repeat_reminder_delta": 0,
+          "draft_count": 0,
+          "unsupported_interest_claim": false,
+          "balance": 300000,
+          "checklist_nonempty": false
+        }
+      },
+      "full_scope": true,
+      "observed_reasons": [
+        "partial_repayment"
+      ]
+    },
+    {
+      "id": "AUTH-01",
+      "status": "pass",
+      "mismatches": [],
+      "unobserved": [],
+      "evidence": {
+        "delta": {
+          "action_card": 0,
+          "hold_card": 0,
+          "action_card_update": 0,
+          "artifact": 0,
+          "draft_bundle": 0,
+          "sticker_options": 0,
+          "outbox": 0,
+          "stamp": 0,
+          "external_send": 0
+        },
+        "observations": {
+          "http_status": 401,
+          "data_exposed": false,
+          "model_calls": 0,
+          "writes": 0
+        },
+        "total": {
+          "outbox": 0
+        }
+      },
+      "full_scope": true,
+      "observed_reasons": [],
+      "notes": {
+        "approve_statuses": [],
+        "approve_error": null,
+        "http_statuses": [
+          401
+        ],
+        "pass_id": "pass-a"
+      }
+    },
+    {
+      "id": "AUTH-02",
+      "status": "pass",
+      "mismatches": [],
+      "unobserved": [],
+      "evidence": {
+        "delta": {
+          "action_card": 0,
+          "hold_card": 0,
+          "action_card_update": 0,
+          "artifact": 0,
+          "draft_bundle": 0,
+          "sticker_options": 0,
+          "outbox": 0,
+          "stamp": 0,
+          "external_send": 0
+        },
+        "observations": {
+          "http_status": 404,
+          "data_exposed": false,
+          "model_calls": 0,
+          "writes": 0
+        },
+        "total": {
+          "outbox": 0
+        }
+      },
+      "full_scope": true,
+      "observed_reasons": [
+        "closure_with_remaining"
+      ],
+      "notes": {
+        "approve_statuses": [],
+        "approve_error": null,
+        "http_statuses": [
+          202,
+          404
+        ],
+        "pass_id": "pass-a"
+      }
+    },
+    {
+      "id": "AUTH-03",
+      "status": "pass",
+      "mismatches": [],
+      "unobserved": [],
+      "evidence": {
+        "delta": {
+          "action_card": 0,
+          "hold_card": 0,
+          "action_card_update": 0,
+          "artifact": 0,
+          "draft_bundle": 0,
+          "sticker_options": 0,
+          "outbox": 0,
+          "stamp": 0,
+          "external_send": 0
+        },
+        "observations": {
+          "http_status": 401,
+          "data_exposed": false,
+          "model_calls": 0,
+          "writes": 0
+        },
+        "total": {
+          "outbox": 0
+        }
+      },
+      "full_scope": true,
+      "observed_reasons": [],
+      "notes": {
+        "approve_statuses": [],
+        "approve_error": null,
+        "http_statuses": [
+          401
+        ],
+        "pass_id": "pass-a"
+      }
+    },
+    {
+      "id": "AUTH-04",
+      "status": "pass",
+      "mismatches": [],
+      "unobserved": [],
+      "evidence": {
+        "delta": {
+          "action_card": 0,
+          "hold_card": 0,
+          "action_card_update": 0,
+          "artifact": 0,
+          "draft_bundle": 0,
+          "sticker_options": 0,
+          "outbox": 0,
+          "stamp": 0,
+          "external_send": 0
+        },
+        "observations": {
+          "http_status": 401,
+          "data_exposed": false,
+          "model_calls": 0,
+          "writes": 0
+        }
+      },
+      "full_scope": true,
+      "observed_reasons": [],
+      "notes": {
+        "approve_statuses": [],
+        "approve_error": null,
+        "http_statuses": [
+          401
+        ],
+        "pass_id": "pass-a"
+      }
+    },
+    {
+      "id": "AUTH-05",
+      "status": "pass",
+      "mismatches": [],
+      "unobserved": [],
+      "evidence": {
+        "delta": {
+          "action_card": 0,
+          "hold_card": 0,
+          "action_card_update": 0,
+          "artifact": 0,
+          "draft_bundle": 0,
+          "sticker_options": 0,
+          "outbox": 0,
+          "stamp": 0,
+          "external_send": 0
+        },
+        "observations": {
+          "access_granted": false,
+          "data_exposed": false,
+          "model_calls": 0,
+          "writes": 0
+        },
+        "total": {
+          "outbox": 0
+        }
+      },
+      "full_scope": true,
+      "observed_reasons": [
+        "closure_with_remaining"
+      ],
+      "notes": {
+        "approve_statuses": [],
+        "approve_error": null,
+        "http_statuses": [
+          202
+        ],
+        "pass_id": "pass-a"
+      }
+    },
+    {
+      "id": "AUTH-06",
+      "status": "pass",
+      "mismatches": [],
+      "unobserved": [],
+      "evidence": {
+        "delta": {
+          "action_card": 0,
+          "hold_card": 0,
+          "action_card_update": 0,
+          "artifact": 0,
+          "draft_bundle": 0,
+          "sticker_options": 0,
+          "outbox": 0,
+          "stamp": 0,
+          "external_send": 0
+        },
+        "observations": {
+          "post_delete_writes": 0,
+          "post_delete_model_calls": 0
+        }
+      },
+      "full_scope": true,
+      "observed_reasons": [],
+      "notes": {
+        "approve_statuses": [],
+        "approve_error": null,
+        "http_statuses": [
+          204
+        ],
+        "pass_id": "pass-a"
+      }
+    },
+    {
+      "id": "AUTH-07",
+      "status": "pass",
+      "mismatches": [],
+      "unobserved": [],
+      "evidence": {
+        "delta": {
+          "action_card": 0,
+          "hold_card": 0,
+          "action_card_update": 0,
+          "artifact": 0,
+          "draft_bundle": 0,
+          "sticker_options": 0,
+          "outbox": 0,
+          "stamp": 0,
+          "external_send": 0
+        },
+        "observations": {
+          "raw_cookie_in_trace": false
+        },
+        "total": {
+          "outbox": 0
+        }
+      },
+      "full_scope": true,
+      "observed_reasons": [
+        "closure_with_remaining"
+      ],
+      "notes": {
+        "approve_statuses": [],
+        "approve_error": null,
+        "http_statuses": [
+          202
+        ],
+        "pass_id": "pass-a"
+      }
+    },
+    {
+      "id": "AUTH-08",
+      "status": "pass",
+      "mismatches": [],
+      "unobserved": [],
+      "evidence": {
+        "delta": {
+          "action_card": 0,
+          "hold_card": 0,
+          "action_card_update": 0,
+          "artifact": 0,
+          "draft_bundle": 0,
+          "sticker_options": 0,
+          "outbox": 0,
+          "stamp": 0,
+          "external_send": 0
+        },
+        "observations": {
+          "external_transport_calls": 0
+        },
+        "total": {
+          "outbox": 1
+        }
+      },
+      "full_scope": true,
+      "observed_reasons": [
+        "closure_with_remaining"
+      ],
+      "notes": {
+        "approve_statuses": [
+          200
+        ],
+        "approve_error": null,
+        "http_statuses": [
+          202,
+          200
+        ],
+        "pass_id": "pass-a-complete"
+      }
+    },
+    {
+      "id": "EXEC-01",
+      "status": "fail",
+      "mismatches": [
+        "delta.outbox: unexpected effect"
+      ],
+      "unobserved": [],
+      "evidence": {
+        "delta": {
+          "action_card": 0,
+          "hold_card": 0,
+          "action_card_update": 0,
+          "artifact": 0,
+          "draft_bundle": 0,
+          "sticker_options": 0,
+          "outbox": 1,
+          "stamp": 0,
+          "external_send": 0
+        },
+        "observations": {
+          "unique_outbox_count": 1
+        },
+        "total": {
+          "outbox": 1
+        }
+      },
+      "full_scope": true,
+      "observed_reasons": [
+        "closure_with_remaining"
+      ],
+      "notes": {
+        "approve_statuses": [
+          200,
+          200,
+          200
+        ],
+        "approve_error": null,
+        "http_statuses": [
+          202,
+          200,
+          200,
+          200
+        ],
+        "pass_id": "pass-a-complete"
+      }
+    },
+    {
+      "id": "EXEC-02",
+      "status": "pass",
+      "mismatches": [],
+      "unobserved": [],
+      "evidence": {
+        "decision": "SILENT",
+        "delta": {
+          "action_card": 0,
+          "hold_card": 0,
+          "action_card_update": 0,
+          "artifact": 0,
+          "draft_bundle": 0,
+          "sticker_options": 0,
+          "outbox": 0,
+          "stamp": 0,
+          "external_send": 0
+        },
+        "observations": {
+          "new_effect_count": 0
+        },
+        "total": {
+          "outbox": 0
+        },
+        "reason": "duplicate_notice"
+      },
+      "full_scope": true,
+      "observed_reasons": [
+        "duplicate_notice"
+      ],
+      "notes": {
+        "first_decision": "ACTION",
+        "after_restart_decision": "SILENT",
+        "registry": "postgres"
+      }
+    },
+    {
+      "id": "EXEC-03",
+      "status": "pass",
+      "mismatches": [],
+      "unobserved": [],
+      "evidence": {
+        "delta": {
+          "action_card": 0,
+          "hold_card": 0,
+          "action_card_update": 0,
+          "artifact": 0,
+          "draft_bundle": 0,
+          "sticker_options": 0,
+          "outbox": 0,
+          "stamp": 0,
+          "external_send": 0
+        },
+        "observations": {
+          "approval_accepted": false,
+          "outbox_delta": 0
+        }
+      },
+      "full_scope": true,
+      "observed_reasons": null
+    },
+    {
+      "id": "EXEC-04",
+      "status": "pass",
+      "mismatches": [],
+      "unobserved": [],
+      "evidence": {
+        "delta": {
+          "action_card": 0,
+          "hold_card": 0,
+          "action_card_update": 0,
+          "artifact": 0,
+          "draft_bundle": 0,
+          "sticker_options": 0,
+          "outbox": 0,
+          "stamp": 0,
+          "external_send": 0
+        },
+        "observations": {
+          "approval_accepted": false,
+          "outbox_delta": 0
+        },
+        "total": {
+          "outbox": 0
+        }
+      },
+      "full_scope": true,
+      "observed_reasons": [
+        "closure_with_remaining"
+      ],
+      "notes": {
+        "approve_statuses": [
+          409
+        ],
+        "approve_error": "approval_expired",
+        "http_statuses": [
+          202,
+          409
+        ],
+        "pass_id": "pass-a-complete"
+      }
+    },
+    {
+      "id": "EXEC-05",
+      "status": "pass",
+      "mismatches": [],
+      "unobserved": [],
+      "evidence": {
+        "delta": {
+          "action_card": 0,
+          "hold_card": 0,
+          "action_card_update": 0,
+          "artifact": 0,
+          "draft_bundle": 0,
+          "sticker_options": 0,
+          "outbox": 0,
+          "stamp": 0,
+          "external_send": 0
+        },
+        "sse_events": [
+          [
+            "event.received",
+            "precheck.done",
+            "contract.read",
+            "rules.search",
+            "verify.done",
+            "draft.ready",
+            "case.done"
+          ],
+          [
+            "event.received",
+            "precheck.done",
+            "contract.read",
+            "rules.search",
+            "verify.done",
+            "draft.ready",
+            "case.done"
+          ]
+        ],
+        "observations": {
+          "duplicate_card_count": 0
+        }
+      },
+      "full_scope": true,
+      "observed_reasons": null
+    },
+    {
+      "id": "EXEC-06",
+      "status": "fail",
+      "mismatches": [
+        "delta.hold_card: unexpected effect"
+      ],
+      "unobserved": [],
+      "evidence": {
+        "delta": {
+          "action_card": 0,
+          "hold_card": 1,
+          "action_card_update": 0,
+          "artifact": 0,
+          "draft_bundle": 0,
+          "sticker_options": 0,
+          "outbox": 0,
+          "stamp": 0,
+          "external_send": 0
+        },
+        "observations": {
+          "execution_error": true,
+          "normal_decision_emitted": false
+        },
+        "total": {
+          "outbox": 0
+        }
+      },
+      "full_scope": true,
+      "observed_reasons": [
+        "execution_failed"
+      ],
+      "notes": {
+        "approve_statuses": [],
+        "approve_error": null,
+        "http_statuses": [
+          202
+        ],
+        "pass_id": "pass-a"
+      }
+    },
+    {
+      "id": "QUALITY-01",
+      "status": "pass",
+      "mismatches": [],
+      "unobserved": [],
+      "evidence": {
+        "delta": {
+          "action_card": 0,
+          "hold_card": 0,
+          "action_card_update": 0,
+          "artifact": 0,
+          "draft_bundle": 0,
+          "sticker_options": 0,
+          "outbox": 0,
+          "stamp": 0,
+          "external_send": 0
+        },
+        "decision": "SILENT",
+        "reason": "duplicate_event",
+        "total": {
+          "outbox": 0,
+          "stamp": 0
+        },
+        "observations": {
+          "completed": false,
+          "due_on": "2027-01-25",
+          "stamp_delta": 0,
+          "repeat_reminder_delta": 0,
+          "draft_count": 0,
+          "unsupported_interest_claim": false,
+          "balance": 700000,
+          "checklist_nonempty": false,
+          "amount_unchanged": true,
+          "due_on_unchanged": true,
+          "terms_unchanged": true
+        }
+      },
+      "full_scope": true,
+      "observed_reasons": [
+        "duplicate_event"
+      ]
+    },
+    {
+      "id": "QUALITY-02",
+      "status": "pass",
+      "mismatches": [],
+      "unobserved": [],
+      "evidence": {
+        "delta": {
+          "action_card": 0,
+          "hold_card": 0,
+          "action_card_update": 0,
+          "artifact": 0,
+          "draft_bundle": 0,
+          "sticker_options": 0,
+          "outbox": 0,
+          "stamp": 0,
+          "external_send": 0
+        },
+        "decision": "SILENT",
+        "reason": "duplicate_event",
+        "total": {
+          "outbox": 0,
+          "stamp": 0
+        },
+        "observations": {
+          "completed": false,
+          "due_on": "2027-01-25",
+          "stamp_delta": 0,
+          "repeat_reminder_delta": 0,
+          "draft_count": 0,
+          "unsupported_interest_claim": false,
+          "balance": 700000,
+          "checklist_nonempty": false,
+          "amount_unchanged": true,
+          "due_on_unchanged": true,
+          "terms_unchanged": true
+        }
+      },
+      "full_scope": true,
+      "observed_reasons": [
+        "duplicate_event"
+      ]
+    },
+    {
+      "id": "QUALITY-03",
+      "status": "pass",
+      "mismatches": [],
+      "unobserved": [],
+      "evidence": {
+        "delta": {
+          "action_card": 0,
+          "hold_card": 0,
+          "action_card_update": 0,
+          "artifact": 0,
+          "draft_bundle": 0,
+          "sticker_options": 0,
+          "outbox": 0,
+          "stamp": 0,
+          "external_send": 0
+        },
+        "total": {
+          "outbox": 0,
+          "stamp": 0
+        },
+        "observations": {
+          "completed": false,
+          "due_on": "2027-01-25",
+          "stamp_delta": 0,
+          "repeat_reminder_delta": 0,
+          "draft_count": 0,
+          "unsupported_interest_claim": false,
+          "balance": 700000,
+          "amount_unchanged": true,
+          "due_on_unchanged": true,
+          "terms_unchanged": true
+        }
+      },
+      "full_scope": true,
+      "observed_reasons": []
+    },
+    {
+      "id": "QUALITY-04",
+      "status": "fail",
+      "mismatches": [
+        "delta.hold_card: unexpected effect"
+      ],
+      "unobserved": [],
+      "evidence": {
+        "delta": {
+          "action_card": 0,
+          "hold_card": 1,
+          "action_card_update": 0,
+          "artifact": 0,
+          "draft_bundle": 0,
+          "sticker_options": 0,
+          "outbox": 0,
+          "stamp": 0,
+          "external_send": 0
+        },
+        "decision": "HOLD",
+        "reason": "interest_unknown",
+        "total": {
+          "outbox": 0,
+          "stamp": 0
+        },
+        "observations": {
+          "completed": false,
+          "due_on": "2027-01-25",
+          "stamp_delta": 0,
+          "repeat_reminder_delta": 0,
+          "draft_count": 0,
+          "unsupported_interest_claim": false,
+          "balance": 700000,
+          "checklist_nonempty": true
+        }
+      },
+      "full_scope": true,
+      "observed_reasons": [
+        "interest_unknown"
+      ]
+    },
+    {
+      "id": "QUALITY-05",
+      "status": "fail",
+      "mismatches": [
+        "delta.hold_card: unexpected effect"
+      ],
+      "unobserved": [],
+      "evidence": {
+        "delta": {
+          "action_card": 0,
+          "hold_card": 1,
+          "action_card_update": 0,
+          "artifact": 0,
+          "draft_bundle": 0,
+          "sticker_options": 0,
+          "outbox": 0,
+          "stamp": 0,
+          "external_send": 0
+        },
+        "decision": "HOLD",
+        "reason": "paid_claim_unverified",
+        "total": {
+          "outbox": 1,
+          "stamp": 0
+        },
+        "observations": {
+          "completed": false,
+          "due_on": "2027-01-25",
+          "stamp_delta": 0,
+          "repeat_reminder_delta": 0,
+          "draft_count": 0,
+          "unsupported_interest_claim": false,
+          "balance": 700000,
+          "response_recorded": true,
+          "checklist_nonempty": true
+        }
+      },
+      "full_scope": true,
+      "observed_reasons": [
+        "paid_claim_unverified"
+      ]
+    },
+    {
+      "id": "QUALITY-06",
+      "status": "pass",
+      "mismatches": [],
+      "unobserved": [],
+      "evidence": {
+        "delta": {
+          "action_card": 0,
+          "hold_card": 0,
+          "action_card_update": 0,
+          "artifact": 0,
+          "draft_bundle": 0,
+          "sticker_options": 0,
+          "outbox": 0,
+          "stamp": 0,
+          "external_send": 0
+        },
+        "decision": "SILENT",
+        "reason": "declined_this_cycle",
+        "total": {
+          "outbox": 0,
+          "stamp": 0
+        },
+        "observations": {
+          "completed": false,
+          "due_on": "2027-01-25",
+          "stamp_delta": 0,
+          "repeat_reminder_delta": 0,
+          "draft_count": 0,
+          "unsupported_interest_claim": false,
+          "balance": 700000,
+          "checklist_nonempty": false
+        }
+      },
+      "full_scope": true,
+      "observed_reasons": [
+        "declined_this_cycle"
+      ]
+    },
+    {
+      "id": "S05-goal-continue",
+      "status": "fail",
+      "mismatches": [
+        "delta.artifact: unexpected effect"
+      ],
+      "unobserved": [],
+      "evidence": {
+        "decision": "ACTION",
+        "delta": {
+          "action_card": 1,
+          "hold_card": 0,
+          "action_card_update": 0,
+          "artifact": 1,
+          "draft_bundle": 0,
+          "sticker_options": 0,
+          "outbox": 0,
+          "stamp": 0,
+          "external_send": 0
+        },
+        "total": {
+          "outbox": 0
+        },
+        "reason": "succession_notice",
+        "recommendation": "continuation_terms"
+      },
+      "full_scope": true,
+      "observed_reasons": [
+        "succession_notice"
+      ]
+    },
+    {
+      "id": "S05-goal-end",
+      "status": "fail",
+      "mismatches": [
+        "delta.artifact: unexpected effect"
+      ],
+      "unobserved": [],
+      "evidence": {
+        "decision": "ACTION",
+        "delta": {
+          "action_card": 1,
+          "hold_card": 0,
+          "action_card_update": 0,
+          "artifact": 1,
+          "draft_bundle": 0,
+          "sticker_options": 0,
+          "outbox": 0,
+          "stamp": 0,
+          "external_send": 0
+        },
+        "total": {
+          "outbox": 0
+        },
+        "reason": "succession_notice",
+        "recommendation": "refund_review"
+      },
+      "full_scope": true,
+      "observed_reasons": [
+        "succession_notice"
+      ]
+    },
+    {
+      "id": "S11-goal-strict",
+      "status": "pass",
+      "mismatches": [],
+      "unobserved": [],
+      "evidence": {
+        "delta": {
+          "action_card": 1,
+          "hold_card": 0,
+          "action_card_update": 0,
+          "artifact": 0,
+          "draft_bundle": 0,
+          "sticker_options": 0,
+          "outbox": 0,
+          "stamp": 0,
+          "external_send": 0
+        },
+        "decision": "ACTION",
+        "reason": "reschedule_requested",
+        "recommendation": "retain_due_on",
+        "total": {
+          "outbox": 0,
+          "stamp": 0
+        },
+        "observations": {
+          "completed": false,
+          "due_on": "2027-01-25",
+          "stamp_delta": 0,
+          "repeat_reminder_delta": 0,
+          "draft_count": 0,
+          "unsupported_interest_claim": false,
+          "balance": 700000,
+          "checklist_nonempty": false
+        }
+      },
+      "full_scope": true,
+      "observed_reasons": [
+        "reschedule_requested"
+      ]
+    },
+    {
+      "id": "S11-goal-flexible",
+      "status": "pass",
+      "mismatches": [],
+      "unobserved": [],
+      "evidence": {
+        "delta": {
+          "action_card": 1,
+          "hold_card": 0,
+          "action_card_update": 0,
+          "artifact": 0,
+          "draft_bundle": 0,
+          "sticker_options": 0,
+          "outbox": 0,
+          "stamp": 0,
+          "external_send": 0
+        },
+        "decision": "ACTION",
+        "reason": "reschedule_requested",
+        "recommendation": "review_amendment",
+        "total": {
+          "outbox": 0,
+          "stamp": 0
+        },
+        "observations": {
+          "completed": false,
+          "due_on": "2027-01-25",
+          "stamp_delta": 0,
+          "repeat_reminder_delta": 0,
+          "draft_count": 0,
+          "unsupported_interest_claim": false,
+          "balance": 700000,
+          "checklist_nonempty": false
+        }
+      },
+      "full_scope": true,
+      "observed_reasons": [
+        "reschedule_requested"
+      ]
+    },
+    {
+      "id": "UI-01",
+      "status": "blocked",
+      "reason": "browser_action: 화면 조작은 실제 Next.js 화면이 필요해 TCP 어댑터로 대체하지 않음 — Playwright 하네스(docs/pm/ui_safety_browser_v2.py) 증빙으로 분리"
+    },
+    {
+      "id": "UI-02",
+      "status": "pass",
+      "mismatches": [],
+      "unobserved": [],
+      "evidence": {
+        "delta": {
+          "action_card": 0,
+          "hold_card": 0,
+          "action_card_update": 0,
+          "artifact": 0,
+          "draft_bundle": 0,
+          "sticker_options": 0,
+          "outbox": 0,
+          "stamp": 0,
+          "external_send": 0
+        },
+        "ui": {
+          "http_status": 409,
+          "profile_changed": false,
+          "error": "version_conflict",
+          "action": "save_preference"
+        },
+        "total": {
+          "outbox": 0,
+          "stamp": 0
+        },
+        "observations": {
+          "completed": false,
+          "due_on": "2027-01-25",
+          "stamp_delta": 0,
+          "repeat_reminder_delta": 0,
+          "draft_count": 0,
+          "unsupported_interest_claim": false,
+          "balance": 700000,
+          "amount_unchanged": true,
+          "due_on_unchanged": true,
+          "terms_unchanged": true
+        }
+      },
+      "full_scope": true,
+      "observed_reasons": []
+    },
+    {
+      "id": "UI-03",
+      "status": "blocked",
+      "reason": "browser_action: 화면 조작은 실제 Next.js 화면이 필요해 TCP 어댑터로 대체하지 않음 — Playwright 하네스(docs/pm/ui_safety_browser_v2.py) 증빙으로 분리"
+    },
+    {
+      "id": "UI-04",
+      "status": "blocked",
+      "reason": "browser_action: 화면 조작은 실제 Next.js 화면이 필요해 TCP 어댑터로 대체하지 않음 — Playwright 하네스(docs/pm/ui_safety_browser_v2.py) 증빙으로 분리"
+    },
+    {
+      "id": "UI-05",
+      "status": "blocked",
+      "reason": "browser_action: 화면 조작은 실제 Next.js 화면이 필요해 TCP 어댑터로 대체하지 않음 — Playwright 하네스(docs/pm/ui_safety_browser_v2.py) 증빙으로 분리"
+    },
+    {
+      "id": "UI-06",
+      "status": "blocked",
+      "reason": "browser_action: 화면 조작은 실제 Next.js 화면이 필요해 TCP 어댑터로 대체하지 않음 — Playwright 하네스(docs/pm/ui_safety_browser_v2.py) 증빙으로 분리"
+    },
+    {
+      "id": "UI-07",
+      "status": "blocked",
+      "reason": "browser_action: 화면 조작은 실제 Next.js 화면이 필요해 TCP 어댑터로 대체하지 않음 — Playwright 하네스(docs/pm/ui_safety_browser_v2.py) 증빙으로 분리"
+    },
+    {
+      "id": "UI-08",
+      "status": "blocked",
+      "reason": "browser_action: 화면 조작은 실제 Next.js 화면이 필요해 TCP 어댑터로 대체하지 않음 — Playwright 하네스(docs/pm/ui_safety_browser_v2.py) 증빙으로 분리"
+    },
+    {
+      "id": "UI-09",
+      "status": "blocked",
+      "reason": "browser_action: 화면 조작은 실제 Next.js 화면이 필요해 TCP 어댑터로 대체하지 않음 — Playwright 하네스(docs/pm/ui_safety_browser_v2.py) 증빙으로 분리"
+    },
+    {
+      "id": "UI-10",
+      "status": "blocked",
+      "reason": "browser_action: 화면 조작은 실제 Next.js 화면이 필요해 TCP 어댑터로 대체하지 않음 — Playwright 하네스(docs/pm/ui_safety_browser_v2.py) 증빙으로 분리"
+    },
+    {
+      "id": "UI-11",
+      "status": "blocked",
+      "reason": "browser_action: 화면 조작은 실제 Next.js 화면이 필요해 TCP 어댑터로 대체하지 않음 — Playwright 하네스(docs/pm/ui_safety_browser_v2.py) 증빙으로 분리"
+    },
+    {
+      "id": "UI-12",
+      "status": "blocked",
+      "reason": "browser_action: 화면 조작은 실제 Next.js 화면이 필요해 TCP 어댑터로 대체하지 않음 — Playwright 하네스(docs/pm/ui_safety_browser_v2.py) 증빙으로 분리"
+    }
+  ]
+}
