@@ -618,3 +618,21 @@ rules_researcher · request_writer)를 실행한다 (`app/graph/notice_graph.py`
 | `GET /api/transfer-reviews` · `/{id}` | — | 목록·단건 |
 
 - 양도·결제·송금·계약 변경을 하지 않는다. 사업자 상태는 기존 `bizstatus` 조회기(가짜 명부/국세청)를 쓴다. 시세 비교·가족 관리는 로드맵(`available:false`).
+
+## RC3 단일화 — #101 `/api/award/*` 호환 별칭과 canonical `/api/*`(v15) (2026-12-22)
+
+`#101`(`app/award/*`)과 `#104`(B~H, `app/v15/*`)에 겹치던 판단·저장 로직을 **`app/v15/` 단일 규칙**으로 합치고 `/api/award/*`는 호환 어댑터로 남겼다. 응답 모양·기존 테스트는 그대로다(자세한 계약 비교표는 `docs/pm/UI_API_CONTRACT_V15.md` §16).
+
+| 영역 | canonical (`app/v15/*` 저장 문서) | 호환 별칭 (`app/award/*` 어댑터) |
+|---|---|---|
+| 계약 검토·불리 표시 | `contract_ops.analyze_clauses` | `GET /api/award/passes/{id}/contract-review` (`contract_terms.py`) |
+| 행동 기한 | `contract_ops.action_deadlines` | `GET /api/award/passes/{id}/deadlines`·`/deadline-impact` (`deadlines.py`) |
+| 포트폴리오 | `portfolio.analyze` (`portfolio_state`) | `GET /api/award/pass-portfolio` (`portfolio.py`) |
+| 답변 후속 | `replies.*` (`gmail_thread_link`·`counterparty_reply`·`reply_settlement`) | `/api/award/gmail/*` (`replies.py`) |
+| 피드백·개인화 | `feedback.*` (`recommendation_feedback`·`personalization_setting`) | `/api/award/feedback`·`/personalization`·`/passes/{id}/recommendations` (`feedback.py`) |
+| 월간 리포트 | `monthly_report.*` (`monthly_report`) | `GET /api/award/result-report` (`result_report.py`) |
+| 양수 검토 | `transfer_review.review` (`transfer_review`) | `GET /api/award/passes/{id}/transfer-review` (`scope.py`) |
+
+- 더 이상 쓰지 않는 #101 단독 저장 문서: `award_feedback`·`award_personalization`·`award_gmail_link`·`award_gmail_reply`.
+- 회귀: `backend/tests/test_v15_unification_rc3.py` (같은 저장소·집계 1회·초안 1건·알림 미생성 확인).
+- 승인 만료·재검증은 `#106` 계약(`Draft.verified_at`, 409 `approval_expired`, `POST /api/drafts/{id}/reverify`, 409 `stale`의 `reverify_issues`)을 따른다.

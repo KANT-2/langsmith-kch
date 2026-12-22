@@ -1,8 +1,8 @@
 # 떼돈 v1.5 — Claude UI/UX 개편용 API 계약 (V15)
 
-> 기준 브랜치: **`feat/v15-rc2-final`** (RC2 통합 후보) — `#103`(`feat/v15-rc-final`, `110aedd`; main `38ff47e` 위에 `#93 c0101c6`, `#94 3fe498a`, `#97 157ab53`, `#95 481f524`, `#96 10a9444`, `#98 6172093`, `#99 b9eddf9` 통합) 위에 **`#100` `a2288918`(카카오 로컬, 수아) · `#102` `937d9c37`(카카오 로그인, 수아 — 40a8975 + 문서 정정 937d9c3) · `#101` `a3d870ec`(P0-02~07·조건부 18~20, zciop-nk) · `#94` `be4cb1e1`(영우님 — Render `autoDeploy: false`)** 를 Merge commit으로 순서대로 통합 (2026-12-22).
-> 이 문서의 모든 필드·상태·오류 코드는 **RC2 통합 후보의 실제 백엔드 코드**에서 확인했다. 전체 엔드포인트 목록은 [`docs/api.md`](../api.md), JSON Schema는 [`docs/schemas/`](../schemas/)에 있다.
-> 이번 통합에서 백엔드는 **기존 응답을 바꾸지 않고 새 엔드포인트와 필드만 추가**했다(§11 `#103` · §13 `#101` · §14 `#100`·`#102`). 승인 만료·재검증 필드(§15)는 **영우님 PR 대기**이며 확정 전/후를 나눠 적었다.
+> 기준 브랜치: **`feat/v15-rc3-unified`** (RC3 최종 통합 후보, 2026-12-22) — RC2 `#105`(`feat/v15-rc2-final`, `dbaf70e0`) 위에 **`#104` `935eec9b`**(B~H 백엔드 통합: 증빙·계약 예방·포트폴리오·답변·피드백·월간 리포트·양수)와 **`#106` `10508c5d`**(영우님 승인 만료·재검증 수정)을 Merge commit으로 통합하고, **`#101`(`/api/award/*`)과 `#104`(`/api/v15/*`)의 중복 판단·저장 로직을 `app/v15/` 단일 규칙으로 합쳤다(§16)**. `main`(`38ff47e`)은 건드리지 않았다.
+> 이 문서의 모든 필드·상태·오류 코드는 **RC3 통합 후보의 실제 백엔드 코드**에서 확인했다. 전체 엔드포인트 목록은 [`docs/api.md`](../api.md), JSON Schema는 [`docs/schemas/`](../schemas/)에 있다.
+> 이번 통합에서 백엔드는 **기존 응답을 바꾸지 않고 새 엔드포인트와 필드만 추가**했다(§11 `#103` · §13 `#101` · §14 `#100`·`#102` · §15 `#106` 승인 만료·재검증 확정). **#101 호환 라우트(`/api/award/*`)는 그대로 남아 있고** 내부 판단·저장은 canonical(`app/v15/*`, `/api/*`)과 같은 구현을 쓴다(§16).
 
 ## 0. 공통 원칙 — UI가 계산하지 않는 것
 
@@ -13,7 +13,7 @@
 | 다음 행동·이동 경로 | `goal.next_action`, `priorities[].action_label`, `priorities[].href`, `notifications[].action_label`, `notifications[].route`, `notifications[].priority` |
 | 횟수·기간·예측 | `usage-pace`의 `total_sessions`, `used_sessions`, `remaining_sessions`, `days_left`, `exhaust_on`, `status`, `projected_*`, `message` · `pass-portfolio`의 `passes[].days_left`, `expiry_urgency`, `recommended_order`, `first_to_watch` |
 | 마감일 | `due_on`, `expires_on`, `next_billing_on`, `expected_refund_on`, `next_check_on`, `briefings/weekly.deadlines[].date` · `GET /api/award/passes/{id}/deadlines`의 `deadlines[].date`, `status`, `days_left` (§13.3) |
-| 승인 가능 여부 | 지금은 `Draft.status`와 409 `approval_expired`(§15.1) · 영우님 PR 확정 후 `can_approve`, `approval_status`, `blocked_reason`, `revalidation_required`, `expired_at`(§15.2) |
+| 승인 가능 여부 | `Draft.status`, `Draft.verified_at`(만료 시각 = `verified_at`+24시간, `null`이면 `created_at` 기준), 409 `approval_expired`(`expires_at`·`server_time_utc`·`ttl_seconds`·`recover_url`)·409 `stale`(`reverify_issues`), `POST /api/drafts/{id}/reverify` → 201 새 Draft (§15) |
 | 리포트 금액 분류 | `confirmed_received.total`, `remaining_unrecovered.total`, `confirmed_repayments.total`, `loan_receivables.total`, `potential_prevention.monetary_value`(항상 `null`), `expected_unconfirmed[]`(합계 제외) — §13.7 |
 | 추천·개인화 | `recommendations.items[]`의 `shown`, `suppressed`, `suppressed_reason` · `personalization.setting.enabled` (§13.6) |
 
@@ -617,15 +617,15 @@
 3. **증빙 자동 연결**(B 트랙): `field_evidence`/증빙 후보 API가 추가되면 §8 근거 표에 연결한다.
 4. **화면 경로(`href`/`route`)**: 현재 프론트 경로(`/cases/{id}`, `/cases/{id}/refund`, `/loans/{id}`, `/goals/{id}`, `/passes/{id}`)를 기준으로 서버가 돌려준다. Claude UI에서 경로 체계를 바꾸면 `kind`(예: `next_action.kind`, `notifications[].target.type`)로 매핑하고, 서버 문자열을 그대로 링크로 쓰지 않는다.
 5. **알림 문구/우선순위**: `priority`는 카탈로그(`N01`~`N50`) 기준이다. 카탈로그에 없는 저장 코드는 `priority:null` — 화면은 `kind`로만 분류한다.
-6. **승인 만료·재검증 필드(§15)**: 영우님 PR이 아직 없다. 올라와 통합되면 §15.2의 필드가 서버 응답에 붙는다. 그 전에는 §15.1(현재 후보)만 실제 응답에 있다.
+6. **승인 만료·재검증(§15)**: `#106`이 RC3에 통합됐다. `Draft.verified_at`·409 `approval_expired`·`POST /api/drafts/{id}/reverify`·409 `stale`의 `reverify_issues`가 **지금 실제 응답**에 있다(§15). 영우님 PR 본문의 5개 결함 중 4(알림 날짜만 변경)·5(PostgreSQL 롤백)도 함께 고쳐졌고, 3(화면의 만료 안내·재검증 버튼)만 UI 범위로 남는다.
 7. **카카오 실연동(§14)**: 카카오 로컬은 `KAKAO_REST_API_KEY`가 있어야 `connected`, 카카오 로그인은 `KAKAO_LOGIN_ENABLED=true`+키가 있어야 버튼이 켜진다. 키가 없으면 화면은 데모/준비 중 상태로 둔다.
-8. **신규 `/api/award/*` 화면 연결**: 현재 프론트에는 이 API를 쓰는 전용 화면이 없다(백엔드·테스트만). 계약은 이 문서가 기준이다.
+8. **신규 `/api/award/*` 화면 연결**: `/api/award/*`는 **#101 호환 별칭**이고 판단·저장은 canonical `/api/*`(v15)와 같다(§16). 프론트 `frontend/lib/api.ts`의 `award.*`와 컴포넌트(`contract-review`·`action-deadlines`·`pass-portfolio`·`reply-followups`·`recommendation-feedback`·`result-report-card`·`conditional-scope-card`)가 이 계약을 쓴다. 새 화면은 canonical 경로와 같은 필드인지 §16 비교표로 확인한다.
 
 ---
 
 ## 13. 수상 전략 신규 API (#101) — `/api/award/*`
 
-라우터 `backend/app/award/api.py` (prefix `/api/award`), 모듈 `backend/app/award/`. 모두 세션 쿠키가 필요하고 세션 저장소 안에서만 동작한다. **외부 발송·결제·금액 이동·자동 반영은 없다.** 없는 이용권은 `404 {"error":"pass_not_found","detail":"이용권 없음: <id>"}`다. 오류 본문은 §0.1의 업무 오류 모양(`{"error","detail",...}`)을 따른다. 날짜 인자는 `as_of=YYYY-MM-DD`(없으면 오늘 KST)이며, 날짜 형식이 틀리면 FastAPI 422다.
+라우터 `backend/app/award/api.py` (prefix `/api/award`), 모듈 `backend/app/award/`(← **RC3부터 호환 어댑터**). 판단·저장은 canonical `app/v15/*`가 맡고 `/api/award/*`는 #101 응답 모양만 유지한다(§16). 모두 세션 쿠키가 필요하고 세션 저장소 안에서만 동작한다. **외부 발송·결제·금액 이동·자동 반영은 없다.** 없는 이용권은 `404 {"error":"pass_not_found","detail":"이용권 없음: <id>"}`다. 오류 본문은 §0.1의 업무 오류 모양(`{"error","detail",...}`)을 따른다. 날짜 인자는 `as_of=YYYY-MM-DD`(없으면 오늘 KST)이며, 날짜 형식이 틀리면 FastAPI 422다.
 
 ### 13.1 엔드포인트 한눈에 보기
 
@@ -809,53 +809,65 @@
 
 ---
 
-## 15. 승인 만료 · 재검증 UI 계약 (영우님 PR 대기)
+## 15. 승인 만료 · 재검증 계약 — `#106` 반영 확정 (2026-12-22)
 
-기준 문서: `/workspace/downloads/APPROVAL_EXPIRY_INTEGRATION_CONTRACT.md` (2026-12-22). **영우님(`cyw0927`)의 승인 만료·재검증 백엔드 PR과 Render `autoDeploy` 비활성화 PR은 2026-12-22 RC2 통합 시점에 아직 열린 PR이 없다.** 백엔드 내부 수정은 영우님 PR 단독 담당이므로 이 통합 후보는 그 영역을 건드리지 않았다. 아래 §15.1은 **지금 RC2 후보에서 실제 동작하는 것**, §15.2는 **영우님 PR 확정 후 추가되는 계약(권장 필드)** 이다. UI는 §15.2 필드가 응답에 있으면 그것을 쓰고, 없으면 §15.1로 동작하도록 방어적으로 만든다.
+기준 구현: `#106` `10508c5d`(영우님, `fix/tech-approval-reverify`, `#93` 기반 → RC3에서 `#104`와 함께 통합). 문서 기준 파일 `/workspace/downloads/APPROVAL_EXPIRY_INTEGRATION_CONTRACT.md`의 권장 중 **실제 구현된 계약**은 아래와 같다. `#106` 회귀 테스트 52건(`backend/tests/test_approval_reverify_guards.py`)이 통과하고, RC2까지 `xfail`이던 승인 안전성 스펙 2건(`backend/tests/test_v15_safety_approval_boundary.py`)은 **xfail을 제거해 일반 회귀 테스트로 통과**한다(동결 38개 안전성 평가셋과는 별도 파일).
 
-### 15.1 지금 RC2 후보의 실제 계약 (영우님 PR 전)
+### 15.1 지금 RC3의 실제 계약
 
-- `Draft.status` 6종: `pending_approval` · `approved` · `mock_sent` · `rejected` · `invalidated` · `superseded`. **`expired`·`needs_revalidation` 상태 값은 아직 없다.**
-- 승인 유효기간(EXEC-04): `Draft.created_at`(최종 검증 시점) + `approval_ttl_s`(기본 24시간 = 86,400초). **서버 판정은 UTC, 화면 표시는 KST.** 만료 여부를 클라이언트 시계로 계산해 승인 버튼을 숨기지 말고, 서버 응답(409 본문)을 따른다.
-- `POST /api/drafts/{draft_id}/approve` → 만료 시 **409** `{"error":"approval_expired", "detail":"…", "draft": Draft, "expires_at": "…Z", "server_time_utc": "…Z", "ttl_seconds": 86400, "recover_url": "/api/drafts/{draft_id}/reverify"}`. 자동 승인·자동 발송하지 않는다. 이 409를 받으면 화면은 **승인 실패로 닫지 말고** "승인 기간(24시간)이 지났어요" 안내 + 다시 검증(`recover_url`) 버튼을 띄운다.
-- `POST /api/drafts/{draft_id}/reverify` → `201` 새 `Draft`(새 `draft_id`, 새 `created_at`으로 24시간 다시 시작. 이전 토큰은 다시 승인되지 않음). 아직 기간 안이면 **409** `{"error":"approval_not_expired", "draft": Draft, "expires_at": "…Z", …}`.
-- 기존 승인 409 코드(§10.5): `stale` · `rejected` · `already_sent` · `not_editable` · `busy` · `incomplete`. 24시간 만료 응답의 본문 추가 필드는 `draft`·`expires_at`·`server_time_utc`·`ttl_seconds`·`recover_url`이다.
-- `GET /api/drafts/{draft_id}`(및 사건 응답의 `Draft`)로 `status`·`created_at`·`snapshot`을 읽는다. 목록 화면은 `GET /api/cases/{case_id}/drafts`·`Case.draft_ids[]`·`Goal.approval.draft_ids[]`를 쓴다.
+- **유효기간 기준은 `verified_at`**: 만료 시각 = `Draft.verified_at + approval_ttl_s`(기본 24시간·86,400초). `verified_at`은 없을 수 있고(`null` 허용) 그때는 `created_at`이 기준이다. **서버 판정은 UTC, 화면 표시는 KST.**
+- **본문 수정·빈칸 채우기는 유효기간을 늘리지 않는다**: 고치거나 빈칸을 채워 새 `Draft`가 생겨도 `verified_at`은 원래 검증 시각 그대로다(만료 뒤에도 고치고 빈칸을 채울 수는 있다). 24시간을 새로 주는 것은 **재검증(`reverify`)만**이다.
+- **확인된 목표가 바뀌면** 그 목표로 만든 대기 중 요청서는 즉시 `invalidated`가 된다. 다른 경로로 목표가 바뀌어도 승인·수정·재검증 때 다시 확인해 잡는다. **알림 날짜·말투만 바뀐 것은 목표 변경이 아니다**(같은 목표를 다시 저장해도 그대로 유효).
+- `Draft.status` 6종: `pending_approval` · `approved` · `mock_sent` · `rejected` · `invalidated` · `superseded`. **`expired`·`needs_revalidation` 같은 새 상태 값은 없다** — 만료는 승인 시 409로 판정한다.
+- `POST /api/drafts/{draft_id}/approve` (보내는 값 없음) → 만료면 **409**
+  ```json
+  {"error":"approval_expired","detail":"…","draft":{…},"expires_at":"2026-12-23T02:31:41Z","server_time_utc":"2026-12-23T03:31:41Z","ttl_seconds":86400,"recover_url":"/api/drafts/{draft_id}/reverify"}
+  ```
+  요청서는 `pending_approval` 그대로, 자동 승인·자동 발송 없음. 화면은 409를 받으면 **승인 실패로 닫지 말고** "승인 기간(24시간)이 지났어요" 안내 + 다시 검증(`recover_url`) 버튼을 띄운다. 이미 `mock_sent`면 같은 결과를 돌려준다(두 번 눌러도 발송 1건).
+- `POST /api/drafts/{draft_id}/reverify` (**보내는 값 없음**) → **201 새 `Draft`** (새 `draft_id`, `status:"pending_approval"`, `verified_at`·`created_at`이 검증 시각으로 새로 찍혀 24시간이 다시 시작된다). **새 `draft_id`로 다시 승인**받아야 하고 이전 토큰은 다시 승인되지 않는다. 실패 409: `approval_not_expired`(아직 기간 안) · `stale` · `incomplete` · `rejected` · `already_sent` · `busy`.
+- **모든 409 `stale`에 `reverify_issues`**(바뀐 것을 화면 문구로 바꾼 목록, 예: `["확인된 목표가 바뀌었어요"]`)가 붙는다. `new_case_id`·`new_draft_id`가 둘 다 `null`이면 이어받은 요청서가 없다는 뜻이다 — 같은 공지를 다시 넣으면 새로 판단해 요청서를 만든다(그 사건의 요청서가 **모두 무효이고 이어받은 사건이 없을 때만**).
+- **동시성**: 두 워커가 동시에 수정·승인하거나 목표를 바꿔도 발송은 최대 1건이고, 바뀐 옛 토큰은 모두 `stale`이 된다. **PostgreSQL**: 무효 처리가 롤백되지 않고 저장된다(메모리와 동일, PG16 테스트 확인 — `#106` 결함 5 수정).
+- `GET /api/drafts/{draft_id}`·사건 응답의 `Draft`에서 `status`·`created_at`·`verified_at`·`snapshot`을 읽는다. 목록은 `GET /api/cases/{case_id}/drafts`·`Case.draft_ids[]`·`Goal.approval.draft_ids[]`.
 
-### 15.2 영우님 PR 확정 후 추가되는 계약 (권장 필드 — PR에서 최종 확정)
+### 15.2 화면이 할 일 (UI)
 
-**승인 요청서 조회/목록(`GET /api/approvals`·`GET /api/goals/{id}` 등)에 추가되길 기대하는 필드**
-
-| 필드 | 타입 | 의미 |
+| # | 상황 | 화면 행동 |
 |---|---|---|
-| `approval_status` | `"pending" \| "approved" \| "expired" \| "invalidated" \| "needs_revalidation" \| "rejected"` | 승인 요청서의 서버 판정 상태. **UI가 만료·무효를 직접 계산하지 않고 그대로 표시** |
-| `can_approve` | `boolean` | 지금 승인할 수 있는지. `false`면 승인 버튼을 비활성화하고 옆에 `blocked_reason` 안내 |
-| `blocked_reason` | `string \| null` | 승인이 막힌 이유 코드. 예: `approval_expired` · `goal_strategy_changed` · `revalidation_required` |
-| `revalidation_required` | `boolean` | 재검증이 필요한지(만료 요청서를 수정한 뒤 등) |
-| `expired_at` | ISO-8601 `string \| null` | 만료 시각(표시는 KST로 바꿔 보여 준다) |
+| 1 | 승인 409 `approval_expired` | "승인 기간(24시간)이 지났어요" 안내 + `recover_url`로 재검증 버튼. `draft`는 그대로 보여 준다. 클라이언트 시계로 버튼을 미리 숨기지 않고 서버 409를 따른다(남은 시간 표시가 필요하면 `expires_at`/`server_time_utc`를 쓰거나 `verified_at`+24h로 계산) |
+| 2 | 목표 변경으로 옛 요청서 `invalidated` · 409 `stale` | `reverify_issues` 문구를 보여 주고 새 요청서를 안내한다. 옛 요청서를 승인 버튼으로 다시 보내지 않는다 |
+| 3 | **만료 안내·재검증 버튼 (아직 UI 미구현 — 이 항목만 남음)** | 만료 요청서에는 만료 안내와 "다시 검증" CTA를 보여 준다. 재검증 응답의 **새 `draft_id`**로 화면을 바꿔 끼운다 |
+| 4 | 알림 날짜·말투만 변경 | 요청서 유효 — 무효화 문구를 띄우지 않는다 (`#106` 반영) |
+| 5 | PostgreSQL 무효 처리 | 409 뒤 `GET`으로 다시 읽어도 `invalidated` 유지 (`#106` 반영) |
 
-**승인 실행 실패 (`POST …/approve`) — HTTP `409 Conflict`**
+- `#106`가 추가한 권장 필드(`approval_status`·`can_approve`·`blocked_reason`·`revalidation_required`·`expired_at`)는 **아직 응답에 없다**. 화면은 `Draft.status`·`verified_at`·409 본문(`error` 코드)으로 동작한다. 409 본문 키는 기존처럼 `error`다(권장안의 `code`가 아니다 — `data.error`로 읽는다).
+- **동결 기대값과 분리**: 승인 우회 회귀는 `docs/pm/eval/expected_cases_v1_4.json`(SHA256 `968692ca…a9a5`)과 무관한 별도 파일(`tests/test_approval_reverify_guards.py`, `tests/test_v15_safety_approval_boundary.py`)로 관리한다. 동결 평가셋은 바꾸지 않았다.
 
-```json
-{ "code": "approval_expired", "message": "…", "approval_status": "expired", "can_approve": false }
-```
+---
 
-- `code` ∈ `approval_expired` · `goal_strategy_changed` · `revalidation_required`. **현재 후보는 `error` 키를 쓰고 이 계약은 `code` 키를 쓴다** — UI는 409 본문에서 `data.code ?? data.error`로 읽어 둘 다 받는다.
-- **PG 영속 조건**: 409를 반환한 뒤에도 DB의 무효/만료 상태가 **롤백되지 않고 커밋 유지**되어야 한다(영우님 PR 테스트 #5, PG16).
-- **재검증 트리거**: 영우님 PR에서 확정하는 재검증 엔드포인트가 성공하면 `approval_status`를 최신 근거·목표 전략 기준으로 다시 계산하고 `revalidation_required:false`, 새 만료 시각을 발급한다. (현재 후보의 `POST /api/drafts/{id}/reverify`는 새 요청서 버전을 만드는 방식 — §15.1)
+## 16. RC3 단일화 — canonical(`/api/*`, `app/v15/*`) vs 호환 별칭(`/api/award/*`)
 
-**영우님 코드 리뷰 5건 ↔ UI가 해야 할 일**
+`#101`(`/api/award/*`)과 `#104`(B~H, `/api/*` v15)에 겹치던 7개 영역의 **판단·저장 로직을 `app/v15/`의 강화된 정책으로 단일화**하고, `/api/award/*`와 #101 프런트 화면은 **호환 어댑터**로 유지한다. 중복 저장소(`award_feedback`·`award_gmail_link`·`award_gmail_reply`·`award_personalization`)는 더 이상 쓰지 않는다.
 
-| # | 결함 | UI 행동 |
-|---|---|---|
-| 1 | 만료 요청서를 단순 수정(edit)하면 재검증 없이 승인 가능 | `approval_status`가 `expired`·`needs_revalidation`이거나 `revalidation_required:true`면 "만료·재검증 필요" 배지 + 승인 버튼 비활성(`can_approve:false`) + `blocked_reason` 문구 |
-| 2 | 목표를 '계속 이용'으로 바꿔도 기존 해지 요청서 승인 가능 | `blocked_reason == "goal_strategy_changed"`면 변경 경고와 "새 요청서 만들기"·"다시 확인" 안내. 기존 요청서는 `invalidated`로 표시 |
-| 3 | 만료 안내 및 재검증 버튼 부재 | 만료 콜아웃(사유 `expiry_reason` 또는 `blocked_reason`) + "재검증 요청" CTA. 만료된 요청서의 본문은 보여 주되 승인은 막는다 |
-| 4 | 알림 날짜만 변경해도 목표 변경으로 잘못 판단 | `next_check_on` 등 알림 전용 필드만 바뀐 경우 "승인 요청서 유지" 안내(불필요한 무효화 문구를 띄우지 않는다) |
-| 5 | PostgreSQL에서 무효 처리 결과가 롤백돼 승인 대기로 남음 | (백엔드) 409 후 재조회에도 `invalidated` 유지 — UI는 409 뒤 `GET`으로 다시 읽어 서버 상태를 표시한다 |
+| 영역 | canonical (판단·저장) | 호환 별칭 (#101 유지) | 단일화 내용 |
+|---|---|---|---|
+| 계약 검토 | `app/v15/contract_ops.py` — `analyze_clauses`·`clauses_by_category`·`installment_defense_check` · `POST /api/prepay/contract-review`·`GET /api/passes/{id}/prevention-plan` | `GET /api/award/passes/{id}/contract-review` (`app/award/contract_terms.py` 어댑터) | 조항 카테고리·불리 표시·할부 항변 요건 판단을 v15 한 규칙으로. `expiry_forfeit`·`auto_pay_cancel_fee` 등 #101 패턴도 v15 불리 표시 kind로 판정하고 award는 패턴 id·근거 표시만 변환. award의 `basis`(원문 대조 `verified`)·`dispute_paths`·`legal_sources`는 표시 전용 |
+| 행동 기한 | `contract_ops.action_deadlines` (절대 날짜·월일·만료일 기준 N일 전/후) · `POST /api/passes/{id}/prevention-plan/recompute` | `GET /api/award/passes/{id}/deadlines`·`/deadline-impact` (`app/award/deadlines.py` 어댑터) | `analyze_clauses`+`action_deadlines` 결과를 8종 기한 계약으로 변환. #101 계약은 만료일 기준만 확정하고 결제일·청구일 기준은 미확인으로 둔다(정책 차이를 어댑터에서 명시). `refund_followup`은 환불 확인(H9) 기록의 예정일만 |
+| 포트폴리오 | `app/v15/portfolio.py` — `analyze` (이용 속도·위험·대안 가능성·환불 단순 환산액·개인화 반영) · `POST/GET /api/portfolio` | `GET /api/award/pass-portfolio` (`app/award/portfolio.py` 어댑터) | 위험·이용 속도·대안(조항 근거·`estimated_amount`)을 v15 `analyze`(저장 없음)에서. award는 N05 `cross_priorities` 순위·만료일 충돌(`expiry_collision`)·ICS 초안·Calendar 실제/대역 구분만 덧붙임 |
+| 답변 후속 | `app/v15/replies.py` — `link_thread`·`assess_reply`·`confirm_reply`·`prepare_followup` · `gmail_thread_link`·`counterparty_reply`·`reply_settlement` · `/api/replies*`·`/api/cases/{id}/followup-request` | `/api/award/gmail/*` (`app/award/replies.py` 어댑터) | 스레드·답변·합의를 **같은 저장소**에 한 번만. 답변 추출(금액·날짜·조건)·분류·중복 `message_id` 방어·신뢰 구분은 v15. 추출기에 월일 날짜·조건 종류를 보강해 두 화면 모두 같은 결과. award의 `baseline`·`comparison`·`suggested_h9_response`는 같은 문서에서 변환, 후속 요청서는 v15 `prepare_followup`→`prepare_re_request` 한 경로 |
+| 피드백·개인화 | `app/v15/feedback.py` — `record_feedback`·거절 쿨다운 사다리(7일→30일→유지)·`set_personalization` · `recommendation_feedback`·`personalization_setting` · `/api/recommendations/feedback`·`/api/personalization` | `/api/award/feedback`·`/api/award/personalization`·`/api/award/passes/{id}/recommendations` (`app/award/feedback.py` 어댑터) | 기록·설정 문서·기억 연결이 같은 저장소. 개인화 끄기는 두 API 어느 쪽으로 해도 같은 설정을 끈다. #101의 키별 `suppressed` 목록·`recommended` 후보는 같은 기록에서 변환(별도 테이블 없음) |
+| 월간 리포트 | `app/v15/monthly_report.py` — `collect_actual`·`collect_expected`·`collect_prevented`·`build_report` · `monthly_report` 문서 · `POST /api/reports/monthly/generate`·`GET /api/reports/monthly/*` | `GET /api/award/result-report` (`app/award/result_report.py` 어댑터) | 입금·상환·예상 잔액 집계(중복 입금 키 방지 포함)를 v15 수집기로 한 번만. award 결과 리포트는 같은 `monthly_report` 스냅샷과 같은 숫자를 쓰고, 섹션(`confirmed_received`·`remaining_unrecovered`·`confirmed_repayments`·`loan_receivables`·`ai_work`·`approval_history`)과 결과 PDF 레이아웃만 #101 계약으로 유지. `potential_prevention`은 #101 계약대로 금액 환산 없음(`monetary_value:null`) |
+| 양수 검토 | `app/v15/transfer_review.py` — `review` · `transfer_review` 문서 · `POST/GET /api/transfer-reviews*` | `GET /api/award/passes/{id}/transfer-review` (`app/award/scope.py` 어댑터) | 양도 가능성·잔여 횟수·수수료·사업자 상태 판단은 v15. award는 읽기 전용 체크리스트(`checklist[]`) 모양으로 변환하며 저장하지 않는다. `conditional-scope`(18~20 상태표)는 #101 고유 |
 
-- **동결 기대값과 분리**: 신규 승인 우회 회귀 5건은 `docs/pm/eval/expected_cases_v1_4.json`(SHA256 `968692ca…a9a5`)과 무관한 별도 파일(`backend/tests/test_approval_bypass_regression.py` 등)로 관리한다. 동결 평가셋은 바꾸지 않는다.
-- **통합 시 확인(체리)**: 영우님 PR이 올라오면 `feat/v15-rc2-final`에 Merge commit으로 포함 → §15.2 필드를 실제 응답에서 재확인 → 이 절의 "확정 후"를 "현재"로 옮긴다.
+**중복 방지 확인(단일화 회귀 테스트 `backend/tests/test_v15_unification_rc3.py` 4건)**
+- **저장**: 피드백 → `recommendation_feedback` 1건, 답변 → `counterparty_reply` 1건(같은 `message_id`를 반대 경로로 보내도 `duplicate:true`로 새 저장 없음), 월간 → `monthly_report` 스냅샷 1개를 두 API가 공유.
+- **집계**: 같은 환불 확인 응답을 두 번 보내도 `actual`·`confirmed_received` 모두 300,000원 1회만 집계된다.
+- **초안**: 후속 요청서는 award `prepare-request`·v15 `followup-request` 어느 쪽으로 눌러도 승인 대기 초안 1건(`created:false`로 같은 `draft_id`).
+- **알림**: `deadline-impact` 미리보기는 저장·알림 생성 없음. v15 계획 재계산 알림은 `notification_id`로 중복 차단(`#104` 그대로).
+
+**정책 차이를 그대로 보존한 곳(어댑터에서 명시)**
+- 만료일 기준을 넘어 결제일·청구일 기준 조항도 계산하는 v15 예방 계획과 달리, #101 `deadlines`는 만료일 기준 조항만 확정하고(§13.3) 결제일 기준은 미확인으로 둔다.
+- 피드백은 v15에서 `edited`가 "수정 문구 제안"으로 다시 보이지만, #101 `suppressed`는 거절·수정을 같은 키 반복 억제로 표시한다(같은 기록의 두 뷰).
+- 잠재 예방은 v15 월간 리포트에서 `prevented`(확정 아님·합계 제외 추정액)로, #101 결과 리포트에서는 `potential_prevention`(금액 환산 없음)으로 보여 준다. 두 보고서 모두 실제·예상 합계에 더하지 않는다.
 
 ## 부록. 현재 화면 경로(참고)
 
