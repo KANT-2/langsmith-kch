@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { ProductShell } from "@/components/product-shell";
+import { PassPortfolio } from "@/components/pass-portfolio";
 import { TdIcon } from "@/components/td/icon";
 import { LoanCard, PassCard } from "@/components/td/promise-card";
 import { Li, Peek, SecT } from "@/components/td/ui";
@@ -33,6 +34,7 @@ export default function Passes() {
   const done = data.loans.filter(l => l.loan.status === "completed");
   const count = need.length + use.length + done.length;
   return <ProductShell current="/passes" title="내 약속" action={plus}>
+    <PassPortfolio />
     <div className="filters" role="group" aria-label="약속 거르기">
       {([["all", `전체 ${count}`], ["need", `확인 필요 ${need.length}`], ["use", `이용 중 ${use.length}`], ["done", `완료 ${done.length}`]] as [F, string][])
         .map(([v, l]) => <button key={v} type="button" aria-pressed={f === v} onClick={() => setF(v)}>{l}</button>)}
