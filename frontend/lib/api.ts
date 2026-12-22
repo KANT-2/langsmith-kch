@@ -4,7 +4,9 @@ import type { PushStatusResponse, PushSubscriptionApi, PushSubscriptionJson } fr
 
 export const API_BASE = (process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000").replace(/\/$/, "");
 export type Failure = { error?: string; detail?: unknown; current_version?: number; latest?: unknown; draft?: Draft; new_case_id?: string | null;
-  new_draft_id?: string | null; missing_info?: string[]; retry_after_s?: number; words?: string[]; info_issues?: string[] };
+  new_draft_id?: string | null; missing_info?: string[]; retry_after_s?: number; words?: string[]; info_issues?: string[];
+  /** 409 stale일 때 마지막 확인 뒤에 바뀐 것 (#106). 화면에 그대로 보여 줘요. */
+  reverify_issues?: string[]; citation_issues?: string[]; expires_at?: string };
 export class ApiError extends Error {
   status: number;
   data: Failure;
