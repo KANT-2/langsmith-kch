@@ -1,12 +1,13 @@
 # 카카오 · Google 로그인 연결 안내
 
 화면은 `frontend/app/login/page.tsx`(주소 `/login`), 버튼은 `frontend/components/td/social-login.tsx`에 있어요.
-지금은 **키가 없는 데모 모드**라서 두 버튼 모두 "준비 중" 시트를 띄우고, "데모로 둘러보기"를 누르면 게스트로 홈에 들어가요.
+어떤 버튼을 실제로 켤지는 화면이 `GET /api/auth/providers`(`{"google": bool, "kakao": bool, "stub": bool}`, 키 값은 안 나옴)로 서버에 물어요.
+꺼져 있는 버튼은 "준비 중" 시트를 띄우고, "데모로 둘러보기"를 누르면 게스트로 홈에 들어가요.
 
-| 버튼 | 지금 동작 | 실제 로그인이 켜지는 조건 |
+| 버튼 | 꺼져 있을 때 | 켜지는 조건 |
 |---|---|---|
-| Google | 서버 `oauth_mode`가 `stub`이면 준비 중 시트 | 서버에 Google 키를 넣으면(`oauth_mode` = `google`) 바로 `/api/auth/google/login`으로 이동. 서버 코드는 이미 있음 |
-| 카카오 | 항상 준비 중 시트 | 서버에 카카오 경로를 새로 만들어야 함 (아래 2번) |
+| Google | 준비 중 시트 | `GOOGLE_OAUTH_CLIENT_ID`·`SECRET`이 있으면 `/api/auth/google/login` |
+| 카카오 | 준비 중 시트 | `KAKAO_LOGIN_ENABLED=true` + `KAKAO_REST_API_KEY`가 있으면 `/api/auth/kakao/login` |
 
 ## 1. Google (서버 코드 있음, 키만 넣으면 됨)
 
@@ -20,23 +21,31 @@
    - 배포에서 프런트·백 주소가 다르면 쿠키 설정(`SESSION_COOKIE_SAMESITE=none`, `SESSION_COOKIE_SECURE=true`)도 확인.
 4. 동의 화면이 "테스트" 상태면 등록한 테스트 사용자만 로그인돼요.
 
-## 2. 카카오 (서버 코드 새로 필요)
+## 2. 카카오 (서버 코드 있음, 콘솔 설정 + 키만 넣으면 됨)
 
-필요한 키 (카카오 디벨로퍼스 → 내 애플리케이션)
-- **REST API 키** → `KAKAO_REST_API_KEY` (client_id 자리)
-- **Client Secret** (보안 메뉴에서 켜기 권장) → `KAKAO_CLIENT_SECRET`
-- 카카오 로그인 활성화 ON, Redirect URI 등록: `{APP_BASE_URL}/api/auth/kakao/callback`
-- 동의 항목: 닉네임(`profile_nickname`). 이메일(`account_email`)을 필수로 받으려면 비즈 앱 전환이 필요해요. 이메일 없이도 `id`로 계정을 만들 수 있게 해 두는 걸 권해요.
+카카오 로컬(장소 검색)과 카카오 로그인은 **카카오 앱 하나, REST API 키 하나**를 같이 써요.
+그래서 로컬용 키만 넣어 둔 상태에서 로그인 버튼이 잘못 켜지지 않도록 `KAKAO_LOGIN_ENABLED`를 따로 둬요.
 
-서버에 할 일 (영우님 몫 예상, 약 반나절)
-1. `backend/app/auth/provider.py`에 `KakaoOAuthProvider` 추가
-   - 동의 화면: `https://kauth.kakao.com/oauth/authorize?client_id=…&redirect_uri=…&response_type=code&state=…`
-   - 토큰 교환: `POST https://kauth.kakao.com/oauth/token` (`grant_type=authorization_code`, `client_id`, `client_secret`, `redirect_uri`, `code`)
-   - 사용자 정보: `GET https://kapi.kakao.com/v2/user/me` (헤더 `Authorization: Bearer {access_token}`) → `id`, `kakao_account.profile.nickname`, `kakao_account.email`
-   - `OAuthIdentity(provider="kakao", subject=str(id), …)`로 돌려주기. 토큰은 저장하지 않기 (Google과 같은 원칙).
-2. `backend/app/api/auth.py`의 `/auth/google/login`·`/callback`을 `/auth/{provider}/login`·`/callback`으로 넓히거나 카카오 경로를 따로 추가. state 쿠키 확인은 그대로.
-3. 서버가 어떤 로그인이 켜져 있는지 알려 주는 값 추가 (예: `GET /api/auth/providers` → `{"google": true, "kakao": false}`).
-   지금 화면은 `/api/connectors/status`의 `oauth_mode`로만 Google을 판단해요. 이 값이 생기면 `app/login/page.tsx`의 `start()`에서 카카오도 `${API_BASE}/api/auth/kakao/login`으로 보내면 돼요.
+카카오 디벨로퍼스(developers.kakao.com) → 내 애플리케이션 → (로컬에 쓰는 그 앱)
+1. 앱 키: **REST API 키** → `KAKAO_REST_API_KEY` (로컬과 같은 값)
+2. 카카오 로그인 → 활성화 설정 **ON**
+3. 카카오 로그인 → **Redirect URI** 등록: `{APP_BASE_URL}/api/auth/kakao/callback`
+   (로컬 시험이면 `http://localhost:8000/api/auth/kakao/callback`도 함께)
+4. 앱 설정 → 플랫폼 → Web 사이트 도메인에 프런트 주소 등록
+5. 동의 항목: **닉네임**(필수 또는 선택), 프로필 사진(선택). 카카오계정(이메일)은 비즈 앱이 아니면 필수로 못 받아요.
+   이메일이 없어도 카카오 회원번호(`id`)로 계정을 만들어요.
+6. 카카오 로그인 → 보안 → **Client Secret** 코드 생성·활성화 → `KAKAO_CLIENT_SECRET`
+7. 서버 환경 변수: `KAKAO_REST_API_KEY`, `KAKAO_CLIENT_SECRET`, `KAKAO_LOGIN_ENABLED=true`
+   (`APP_BASE_URL`, `AUTH_SUCCESS_REDIRECT`는 Google과 같이 씀)
+
+키는 채팅·슬랙·GitHub에 붙이지 말고 배포 서비스(Render)의 환경 변수 화면에만 넣어요.
+
+서버 동작 (`backend/app/auth/provider.py` `KakaoOAuthProvider`, `backend/app/api/auth.py`)
+- 동의 화면 `https://kauth.kakao.com/oauth/authorize` (state + PKCE S256)
+- 토큰 `POST https://kauth.kakao.com/oauth/token` → 사용자 정보 `GET https://kapi.kakao.com/v2/user/me`
+- 계정은 (provider=`kakao`, 카카오 회원번호)로만 이어요. 이메일로 Google 계정과 합치지 않아요.
+- 이메일은 카카오가 유효·인증됐다고 한 값만 써요. 카카오 토큰은 저장하지 않아요.
+- 시험: `backend/tests/test_auth_kakao.py` (네트워크 없이 가짜 카카오 응답)
 
 ## 버튼 규칙 (바꾸지 말 것)
 

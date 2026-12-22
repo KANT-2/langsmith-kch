@@ -33,7 +33,7 @@ from app.api import (
     stream,
     voice,
 )
-from app.auth import make_provider
+from app.auth import make_kakao_provider, make_provider
 from app.bizstatus import get_provider as make_status_provider
 from app.config import get_settings
 from app.connectors.google import make_workspace_provider
@@ -118,6 +118,7 @@ app.state.status_provider = make_status_provider()
 app.state.status_as_of = None  # 시연·시험용 고정 날짜 (YYYY-MM-DD). None이면 오늘(KST)
 # OAuth provider: Google 키가 있으면 Google, 없으면 로컬·테스트용 stub (app/auth/provider.py)
 app.state.oauth_provider = make_provider(settings)
+app.state.kakao_provider = make_kakao_provider(settings)
 # 문서 인식: OPENAI_API_KEY가 있으면 Vision, 없으면 규칙 추출 stub (app/passes/ocr.py)
 app.state.pass_parser = make_parser(settings)
 # 음성 STT·TTS: OPENAI_API_KEY가 있으면 OpenAI, 없으면 stub (app/voice/provider.py)
