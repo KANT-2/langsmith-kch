@@ -6,6 +6,7 @@ import { ProductShell } from "@/components/product-shell";
 import { SourceClaims } from "@/components/source-claims";
 import { PassClauses } from "@/components/pass-clauses";
 import { OcrRecordPanel } from "@/components/ocr-record";
+import { PlaceFinder } from "@/components/place-finder";
 import { UsagePace } from "@/components/usage-pace";
 import { ContractVersions } from "@/components/contract-versions";
 import { Chip, Dec, Kv, Peek, SecT, man } from "@/components/td/ui";
@@ -54,6 +55,7 @@ export function PassDetail({ id }: { id: string }) {
       <Kv k="계약서 조항" v={`${p.contract.clauses?.length ?? 0}개`} icon="file" />
     </div>
     <Link className="btn ghost sm mt-12" href={`/passes/${encodeURIComponent(p.pass_id)}/edit`}>이용권 정보 고치기</Link>
+    <PlaceFinder name={p.business.name} branch={p.business.branch} />
     <SourceClaims passId={p.pass_id} />
     <UsagePace passId={p.pass_id} />
     <PassClauses passId={p.pass_id} />

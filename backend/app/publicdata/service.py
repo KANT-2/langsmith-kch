@@ -6,6 +6,7 @@
   CONSUMER_AGENCY_API_URL 에 넣는다). GET ...?serviceKey=&page=&perPage=&returnType=JSON
 - 카카오 로컬 키워드 장소 검색: GET https://dapi.kakao.com/v2/local/search/keyword.json
   header Authorization: KakaoAK {REST_API_KEY}, query query·size·page·x·y·radius·category_group_code
+  카카오 운영정책상 검색 결과는 실시간 호출로만 쓴다. 캐시하거나 이용권에 저장하지 않는다.
 
 키가 없으면 409 connection_pending. 가짜 응답으로 연결 완료를 만들지 않는다.
 """
@@ -29,6 +30,9 @@ from .cache import CACHE, LIMITER
 AUDIT_KIND = "public_data_audit"
 MAX_AUDIT = 200
 MAX_BODY_BYTES = 512 * 1024
+# 카카오 로컬은 실시간 호출만 허용된다 (임시 저장도 금지). 설정으로도 못 켜게 0으로 고정한다.
+# https://devtalk.kakao.com/t/api/150800 · https://devtalk.kakao.com/t/api-20/151271
+KAKAO_CACHE_TTL_S = 0
 SOURCE_IDS = ("nts", "consumer_agency", "kakao_local")
 
 SOURCE_META: dict[str, dict[str, Any]] = {
@@ -212,7 +216,7 @@ def get_status(settings: Any) -> dict[str, Any]:
             "kakao_local",
             configured=bool(kakao_key),
             missing=[] if kakao_key else ["KAKAO_REST_API_KEY"],
-            ttl_s=ttl,
+            ttl_s=KAKAO_CACHE_TTL_S,
             limit=limit,
             settings=settings,
             note=(
@@ -272,6 +276,31 @@ def _http_error(e: urllib.error.HTTPError) -> PublicDataError:
     )
 
 
+def _kakao_http_error(e: urllib.error.HTTPError) -> PublicDataError:
+    """카카오는 무료 사용량을 다 쓰면 429가 아니라 400 + code -10을 준다."""
+    status = int(e.code)
+    if status == 400:
+        try:
+            body = json.loads(e.read(MAX_BODY_BYTES).decode("utf-8"))
+        except Exception:  # noqa: BLE001 — 오류 본문은 참고용이라 못 읽어도 원래 오류로 처리한다
+            body = None
+        if isinstance(body, dict) and body.get("code") == -10:
+            return PublicDataError(
+                429,
+                "upstream_rate_limited",
+                "카카오 로컬 사용량을 다 썼어요. 앱 관리 페이지의 쿼터를 확인해 주세요",
+                upstream_status=status,
+            )
+    if status == 403:
+        return PublicDataError(
+            502,
+            "upstream_auth_failed",
+            "카카오 앱의 [카카오맵] > [사용 설정]이 켜져 있는지 확인해 주세요",
+            upstream_status=status,
+        )
+    return _http_error(e)
+
+
 def _read_json(resp: Any) -> Any:
     with resp:
         raw = resp.read(MAX_BODY_BYTES + 1)
@@ -283,11 +312,13 @@ def _read_json(resp: Any) -> Any:
         raise PublicDataError(502, "bad_response", "공개 API 응답을 읽지 못했어요") from e
 
 
-def _open_json(req: urllib.request.Request, *, timeout_s: float, opener: Any) -> Any:
+def _open_json(
+    req: urllib.request.Request, *, timeout_s: float, opener: Any, http_error: Any = _http_error
+) -> Any:
     try:
         resp = (opener or _open)(req, timeout_s)
     except urllib.error.HTTPError as e:
-        raise _http_error(e) from e
+        raise http_error(e) from e
     except (urllib.error.URLError, TimeoutError, OSError) as e:
         raise PublicDataError(502, "upstream_unreachable", "공개 API에 연결하지 못했어요") from e
     return _read_json(resp)
@@ -535,7 +566,6 @@ def kakao_local_search(
                 raise PublicDataError(422, "invalid_query", "반경은 0~20000m여야 해요")
             params["radius"] = str(radius)
     timeout_s = float(getattr(settings, "public_data_timeout_s", 8.0))
-    ttl_s = int(getattr(settings, "public_data_cache_ttl_s", 300))
     cache_key = "kakao|" + _key_hash(json.dumps(params, ensure_ascii=False, sort_keys=True))
 
     def fetch() -> dict[str, Any]:
@@ -545,7 +575,7 @@ def kakao_local_search(
             headers={"Authorization": f"KakaoAK {key}", "Accept": "application/json"},
             method="GET",
         )
-        body = _open_json(req, timeout_s=timeout_s, opener=opener)
+        body = _open_json(req, timeout_s=timeout_s, opener=opener, http_error=_kakao_http_error)
         if (
             not isinstance(body, dict)
             or not isinstance(body.get("documents"), list)
@@ -566,7 +596,7 @@ def kakao_local_search(
             "provenance": _provenance("kakao_local", endpoint=base_url, cached=False),
         }
 
-    return _cached(store, settings, "kakao_local", "search", cache_key, ttl_s, q, fetch)
+    return _cached(store, settings, "kakao_local", "search", cache_key, KAKAO_CACHE_TTL_S, q, fetch)
 
 
 # ── 국세청 사업자등록 상태조회 ──────────────────────────────────────────
