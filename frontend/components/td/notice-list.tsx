@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { api } from "@/lib/api";
 import { formatDate } from "@/lib/copy";
-import { placeOf } from "@/lib/today";
+import { passTag, placeOf } from "@/lib/today";
 import type { Case, Pass } from "@/lib/types";
 import { State } from "./flow";
 import { Dec } from "./ui";
@@ -19,7 +19,7 @@ export function NoticeList({ cases, inTab }: { cases: Case[]; inTab?: boolean })
   return <div className="mt-8">{rows.map((c) => { const p = passes.find((x) => x.pass_id === c.pass_id), t = c.classification?.notice_type;
     return <Link key={c.case_id} className="ev" style={{ display: "block" }} href={`/cases/${encodeURIComponent(c.case_id)}`}>
       <div className="row between"><Dec d={c.decision} /><span className="cap">{formatDate(c.created_at.slice(0, 10))}</span></div>
-      <h3 className="h-md mt-8">{p ? placeOf(p) : "이용권"}{t && <span className="dim"> · {TYPE[t] ?? "기타 소식"}</span>}</h3>
+      <h3 className="h-md mt-8">{p ? placeOf(p) : "이용권"}{p && passTag(p, passes) && <span className="dim"> ({passTag(p, passes)})</span>}{t && <span className="dim"> · {TYPE[t] ?? "기타 소식"}</span>}</h3>
       <p className="sub">{c.classification?.evidence_quote ? `“${c.classification.evidence_quote}”` : c.summary}</p>
       <p className="cap mt-8">{c.supersedes_case_id ? "정정 공지 · " : ""}{c.decision === "HOLD" ? "출처를 아직 확인하지 못했어요" : "직접 전달한 소식"}</p>
     </Link>; })}</div>;

@@ -1225,7 +1225,7 @@ async def deep_review(st: State, config: RunnableConfig) -> State:
             st,
             Decision.HOLD,
             [ReasonCode.EXECUTION_FAILED],
-            "에이전트 교차 검토를 끝내지 못해 요청서를 만들지 않았어요",
+            "AI 검토가 끝나지 않아 요청서는 아직 안 만들었어요",
             checklist=["잠시 뒤 다시 시도하거나 공지와 계약서를 직접 확인해 주세요"],
             money=summarize(p),
             **_common(st),

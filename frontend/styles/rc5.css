@@ -46,6 +46,7 @@ html { scroll-padding-block: 80px 160px; }
 .td :is(.ib,.btn,.rowlink,.fold summary):focus-visible, .sj :focus-visible {
   outline: 2px solid var(--focus); outline-offset: 2px;
 }
+.td .fold summary:focus-visible { outline-offset: 6px; border-radius: 4px; }
 .td .ch, .td .login .lg-ch { object-fit: contain; filter: none; }
 .td .login .lg-ch { width: 144px; margin: 0 0 24px; }
 .td .login .lg-actions { gap: 12px; }

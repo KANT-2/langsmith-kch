@@ -33,15 +33,15 @@ ACTIVE_DOC = "bizstatus_active"
 # 판단 이유별 확인 항목 (HOLD일 때 사용자에게 물을 것)
 _CHECKLIST: dict[ReasonCode, list[str]] = {
     ReasonCode.IMPACT_UNKNOWN: [
-        "센터에 휴업 기간과 남은 이용권을 어떻게 할 수 있는지 물어봐 주세요",
-        "공식 공지가 나오면 새 공지로 넣어 주세요. 다시 판단할게요",
+        "센터에 '언제까지 쉬어요?' 물어보기",
+        "새 공지가 오면 넣어 주기. 다시 볼게요",
     ],
     ReasonCode.EXECUTION_FAILED: [
-        "사업자 상태를 조회하지 못했어요. 잠시 뒤 다시 시도해 주세요",
-        "센터에 실제 운영 상태를 확인해 주세요",
+        "잠시 뒤 다시 누르기",
+        "급하면 센터에 전화해 보기",
     ],
     ReasonCode.STATUS_CONFLICT: [
-        "센터에 실제 운영 상태를 확인해 주세요",
+        "센터에 '지금 운영해요?' 물어보기",
     ],
 }
 
@@ -50,8 +50,8 @@ def _checklist_for(reason: ReasonCode | None) -> list[str]:
     if reason is ReasonCode.STATUS_CLOSED_NO_NOTICE:
         # ACTION: 바로 알림. 참고용 확인 항목
         return [
-            "남은 이용권이 있는지 확인해 주세요",
-            "계약서와 결제 내역을 준비해 두세요",
+            "남은 횟수 적어 두기",
+            "계약서·결제 내역 캡처해 두기",
         ]
     return list(_CHECKLIST.get(reason, [])) if reason is not None else []
 
