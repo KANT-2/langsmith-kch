@@ -247,6 +247,11 @@ def single_call(model, facts, expected, *, trace=False):
             "passed": False,
             "actual": None,
             "error_type": type(exc).__name__,
+            **(
+                {"langsmith_run_id": exc.langsmith_run_id}
+                if getattr(exc, "langsmith_run_id", None)
+                else {}
+            ),
             **meter.snapshot(),
             "elapsed_ms": round((monotonic() - start) * 1000, 3),
         }

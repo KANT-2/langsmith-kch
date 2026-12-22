@@ -178,7 +178,13 @@ def single_call_arm(model, case, *, trace=False):
             error_type=type(exc).__name__,
             unnecessary_action=False,
             missed_action=case["expected"]["decision"] == "ACTION",
+            **_run_id_of(exc),
         )
+
+
+def _run_id_of(exc):
+    run_id = getattr(exc, "langsmith_run_id", None)
+    return {"langsmith_run_id": run_id} if run_id else {}
 
 
 def arm_report(rows, ids):
@@ -195,7 +201,7 @@ def arm_report(rows, ids):
     }
 
 
-def run(model, *, trace=False, single_call=True, split="all", ids=None):
+def run(model, *, trace=False, single_call=True, split="all", ids=None, baseline_model=None):
     data = load_cases("pipeline", split)
     if ids is not None:
         data = [c for c in data if c["id"] in set(ids)]
@@ -208,6 +214,6 @@ def run(model, *, trace=False, single_call=True, split="all", ids=None):
     }
     if single_call:
         report["single_call"] = arm_report(
-            [single_call_arm(model, c, trace=trace) for c in data], ids
+            [single_call_arm(baseline_model or model, c, trace=trace) for c in data], ids
         )
     return report
