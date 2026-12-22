@@ -18,7 +18,7 @@
 cd backend && uv run python scripts/smoke.py https://<배포 주소>
 ```
 
-`모두 통과`가 나오면 공유. main에 머지될 때마다 자동 재배포 (`autoDeploy`).
+`모두 통과`가 나오면 공유. main에 머지돼도 자동으로 재배포되지 않아요(`autoDeploy: false`). 최종 검증 뒤 Render 대시보드에서 직접 배포하고, Blueprint를 연결할 때 대시보드의 Auto-Deploy도 꺼져 있는지 확인해요.
 
 ## 무엇이 되고 무엇이 안 되나
 
