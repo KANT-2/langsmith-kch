@@ -1,7 +1,7 @@
 """Strict acceptance aggregation regression checks; no service or provider calls."""
 import unittest
 
-from api_acceptance_v14 import matrix
+from api_acceptance_v14 import changed_store_count, matrix, store_counts
 
 
 def row(case, actual=None, full_scope=False):
@@ -47,3 +47,34 @@ class Acceptance(unittest.TestCase):
         definition = {"cases": [{"id": "c", **case}], "required_case_ids": ["c"]}
         result = matrix(definition, evidence)[0]
         assert result["status"] == "fail" and "silent_notification" in result["mismatches"]
+
+    def test_blocked_row_reports_its_own_reason(self):
+        definition = {"cases": [{"id": "c", "expected_decision": "HOLD"}], "required_case_ids": ["c"]}
+        result = matrix(definition, {}, {"c": "browser_action: separate Playwright evidence"})[0]
+        assert result["status"] == "blocked"
+        assert result["reason"] == "browser_action: separate Playwright evidence"
+
+    def test_write_count_only_counts_live_changed_stores(self):
+        before = {"a": {"passes": 1, "live": True}, "b": {"passes": 1, "live": True}}
+        after = {"a": {"passes": 1, "live": False}, "b": {"passes": 2, "live": True},
+                 "c": {"passes": 1, "live": True}}
+        # 만료·삭제된 a는 쓰기가 아니고, 바뀐 b와 새로 생긴 c만 센다
+        assert changed_store_count(before, after) == 2
+
+    def test_zero_effect_compare_ignores_closed_flag(self):
+        before = {"cases": 0, "drafts": 0, "outbox": 0, "closed": False}
+        after = {"cases": 0, "drafts": 0, "outbox": 0, "closed": True}
+        assert store_counts(before) == store_counts(after)
+
+
+class EvalHookIsolation(unittest.TestCase):
+    def test_eval_hooks_do_not_install_without_explicit_eval_env(self):
+        # 평가 전용 훅은 EVAL_HOOKS_ENABLED=true를 명시한 평가용 래퍼에서만 설치된다.
+        import os
+        from unittest import mock
+
+        import tcp_eval_hooks
+
+        with mock.patch.dict(os.environ, {}, clear=False):
+            os.environ.pop("EVAL_HOOKS_ENABLED", None)
+            assert tcp_eval_hooks.install(object()) is False
