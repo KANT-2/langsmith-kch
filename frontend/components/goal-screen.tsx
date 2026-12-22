@@ -12,7 +12,7 @@ import { TdIcon } from "@/components/td/icon";
 import { Failed, Loading, useServer } from "@/components/td/state";
 import { Button, Sheet } from "@/components/ui";
 import { api, errorMessage, wave, type Goal, type GoalStep } from "@/lib/api";
-import { formatDate } from "@/lib/copy";
+import { easyDates, formatDate } from "@/lib/copy";
 import { isPending } from "@/lib/presentation";
 import { STEP_MARK, TOOL_LABEL, goalStatus, stepSummary, stepTitle } from "@/lib/goal";
 
@@ -61,7 +61,7 @@ export function GoalScreen({ id }: { id: string }) {
 
     {last && !final && <><h2 className="lbl-s">다음 계획을 바꿨어요</h2>
       <PlanDiff was={before ? titles(before.steps.filter(([, s]) => LEFT.includes(s)).map(([k]) => k)) : "이전 계획"}
-        now={titles(g.steps.filter((s) => LEFT.includes(s.status)).map((s) => s.kind))} why={last.reason} />
+        now={titles(g.steps.filter((s) => LEFT.includes(s.status)).map((s) => s.kind))} why={easyDates(last.reason)} />
       <div className="btn-row mt-8"><button type="button" className="btn sec sm" disabled={!!busy} onClick={() => setAsk("cancel")}>여기서 그만두기</button>
         <button type="button" className="btn sec sm" disabled={!!busy || g.status === "paused"} onClick={() => act("advance")}>{busy === "advance" ? "확인 중…" : "계속 챙기기"}</button></div></>}
 

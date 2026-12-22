@@ -3,9 +3,10 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { ProductShell } from "@/components/product-shell";
+import { ImpactSummary } from "@/components/impact-summary";
 import { ApprovalBundles } from "@/components/approval-bundles";
 import { TdIcon } from "./icon";
-import { State } from "./flow";
+import { Fold, State } from "./flow";
 import { NoticeList } from "./notice-list";
 import { Chip, Dec } from "./ui";
 import { api, errorMessage, v15, type LoanView } from "@/lib/api";
@@ -82,5 +83,6 @@ f === "outbox" ? <>
           </div></li>; })}</ul>
         : <State face="E11" title={data.logs.length ? "여기에 맞는 기록이 없어요" : "아직 기록이 없어요"}>{data.logs.length ? "다른 종류를 골라 보세요." : "약속을 등록하면 떼돈이 한 일을 시간순으로 남겨요."}</State>}
     </div>}
+    {f === "all" && !!data.logs.length && <div className="folds"><Fold title="떼돈이 실제로 한 일" sub="센 것만 보여 드려요"><ImpactSummary plain /></Fold></div>}
   </>);
 }

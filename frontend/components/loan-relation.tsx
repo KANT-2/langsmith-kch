@@ -38,9 +38,9 @@ export function LoanRelation({ loanId }: { loanId: string }) {
     {msg && <p className="cap mt-8" role="status">{msg}</p>}
     {fail && <div className="td-err mt-8" role="alert">{fail}</div>}
     {preview && <div className="mt-16">
-      <p className="cap">미리보기 · {preview.rule}</p>
+      <p className="cap">{preview.rule}</p>
       <p className="sub mt-4" style={{ fontWeight: 700 }}>{preview.draft_lines[0]}</p>
-      <p className="cap mt-4">{preview.note}</p>
+      <p className="cap mt-4">미리보기예요. 실제로 보내지 않아요.</p>
     </div>}
   </section>;
 }

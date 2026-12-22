@@ -26,6 +26,17 @@ export const BANNED_WORDS = [
   "지켜드려요",
 ] as const;
 
+/** 법령·기준 이름. 서버가 준 자료 번호를 사람이 읽는 이름으로 바꿔요. 모르는 번호는 지어내지 않아요. */
+const SOURCE_NAME: Record<string, string> = {
+  installment_act: "할부거래법", installment_decree: "할부거래법 시행령", door_to_door_act: "방문판매법", civil_code: "민법",
+  interest_limit_act: "이자제한법", interest_limit_rate_decree: "이자제한법 최고이자율 규정",
+  dispute_criteria_sports: "소비자분쟁해결기준(체육시설)", yoga_pilates_terms: "요가·필라테스 표준약관", easylaw_card_installment: "찾기 쉬운 생활법령정보",
+};
+export const sourceName = (id: string) => SOURCE_NAME[id] ?? "출처 이름 확인 필요";
+
+/** 문장 속 2026-12-25 같은 날짜를 12월 25일로 바꿔요. */
+export const easyDates = (text: string) => text.replace(/\d{4}-(\d{2})-(\d{2})/g, (_, m, d) => `${Number(m)}월 ${Number(d)}일`);
+
 /** 모의 발송 고지 문구 (리뷰 1번). 보내기 확인 창과 처리 기록에 반드시 씁니다. */
 export const MOCK_SEND_NOTICE =
   "모의 보낸 편지함에 저장돼요. 실제로 카드사·센터에 보내지 않아요. 제출은 직접 해 주세요.";

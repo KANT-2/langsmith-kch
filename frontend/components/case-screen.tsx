@@ -17,7 +17,7 @@ import { GoalEntry } from "./goal-entry";
 import { api, API_BASE, ApiError, errorMessage, getCase, v15 } from "@/lib/api";
 import { monitorCase, STEPS } from "@/lib/case-monitor";
 import { canApprove, invalidatePending, DRAFT_LABEL, holdTitle, isPending, missingLabel, ROUTE_LABEL } from "@/lib/presentation";
-import { DECISION_LABEL, MOCK_SEND_NOTICE, formatDate } from "@/lib/copy";
+import { DECISION_LABEL, MOCK_SEND_NOTICE, formatDate, sourceName } from "@/lib/copy";
 import { josa, placeOf } from "@/lib/today";
 import type { Case, Draft, Pass, ProgressEvent } from "@/lib/types";
 
@@ -122,7 +122,7 @@ export function CaseScreen({ id }: { id: string }) {
   const evidence = <Fold title={action ? `확인한 근거 ${cites.length + clauses.length + (data.classification?.evidence_quote ? 1 : 0)}개` : "살펴본 내용"} sub="받은 소식 · 계약서 · 관련 기준">
     {data.classification?.evidence_quote && <EvidenceCard source="받은 소식" where="내가 전달한 원문에서" quote={data.classification.evidence_quote} />}
     {clauses.map((c) => <EvidenceCard key={c.clause_id} source={`계약서 · ${c.title}`} where={`${pass?.contract.version ?? 1}번째 판`} quote={c.text} />)}
-    {cites.map((c) => <EvidenceCard key={c.citation_id} source={c.article} where={`출처 ${c.source_id}${c.source_version ? ` · ${c.source_version}` : ""}`} quote={c.quote} />)}
+    {cites.map((c) => <EvidenceCard key={c.citation_id} source={`${sourceName(c.source_id)} ${c.article}`} where={c.source_version ? `${c.source_version.replaceAll("-", ".")} 판` : undefined} quote={c.quote} />)}
     {action && !cites.length && <p className="sub">요청서에 연결된 근거가 아직 없어요. 근거를 확인할 때까지 승인할 수 없어요.</p>}
   </Fold>;
   const corrected = <>

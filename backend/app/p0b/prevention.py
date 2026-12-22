@@ -274,7 +274,7 @@ def build_checklist(
         "count": len(items),
         "items": items,
         "note": (
-            "결제 전에 항목을 하나씩 확인해 보세요. 판단은 사용자가 하고, 떼돈은 이상 징후를 알려 줘요"
+            "결제 전에 항목을 하나씩 확인해 보세요. 판단은 직접 하고, 떼돈은 이상 징후만 알려요"
         ),
     }
     if biz_status and biz_status.get("ok") is True and biz_status.get("status"):

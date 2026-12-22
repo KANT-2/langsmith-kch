@@ -123,7 +123,7 @@ export function RefundScreen({ id }: { id: string }) {
     {status}
 
     {plan && <div className="mt-16">
-      <Kv k={plan.status === "later" ? "다시 여쭤볼 날" : "다음 확인"} v={formatDate(p.next_check_at ?? plan.expected_refund_on)} small={plan.history.length > 0 && plan.history[0].expected_refund_on && plan.history[0].expected_refund_on !== plan.expected_refund_on ? `처음 약속 ${formatDate(plan.history[0].expected_refund_on)}` : plan.expected_refund_on && plan.expected_refund_on < new Date().toLocaleDateString("sv-SE", { timeZone: "Asia/Seoul" }) && !p.next_check_at ? "약속한 날이 지났어요" : undefined} />
+      <Kv k={plan.status === "later" ? "다시 여쭤볼 날" : "다음 확인"} v={formatDate(p.next_check_at ?? plan.expected_refund_on)} small={plan.history.length > 0 && plan.history[0].expected_refund_on && plan.history[0].expected_refund_on !== plan.expected_refund_on ? `처음 약속 ${formatDate(plan.history[0].expected_refund_on)}` : (p.next_check_at ?? plan.expected_refund_on ?? "9999") < new Date().toLocaleDateString("sv-SE", { timeZone: "Asia/Seoul" }) ? "약속한 날이 지났어요" : undefined} />
       {/* 금액은 서버 값 그대로. 화면에서 더하거나 빼지 않아요. */}
       <Kv k="금액 성격" v="미사용 가치 · 단순 환산" small="실제로 돌려받는 금액은 다를 수 있어요" />
       <Kv k="증빙" v={EVIDENCE_LABEL[p.evidence_status]} />

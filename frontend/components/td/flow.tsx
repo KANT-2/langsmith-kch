@@ -52,6 +52,8 @@ export function TaskTimeline({ groups }: { groups: { title: string; steps: FlowS
 }
 
 export function PlanDiff({ was, now, why }: { was: ReactNode; now: ReactNode; why?: ReactNode }) {
+  // 할 일은 그대로고 날짜만 바뀌었으면 같은 줄을 두 번 보여 주지 않고 바뀐 이유만 말해요.
+  if (was === now) return <div className="diff"><div>{why && <><small>바뀐 것</small><b>{why}</b></>}</div><div><small>남은 일</small>{now}</div></div>;
   return <div className="diff"><div><small>전</small><span className="was">{was}</span></div><div><small>후</small><span className="now">{now}</span></div>{why && <div><small>바꾼 이유</small>{why}</div>}</div>;
 }
 

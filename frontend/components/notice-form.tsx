@@ -31,7 +31,7 @@ export function NoticeForm({ correctsNoticeId, passId }: { correctsNoticeId?: st
   return <section className="product-section" aria-label={correctsNoticeId ? "정정 공지 전달" : "공지 전달"}>
     {error && <Banner title={error}><Button variant="text" onClick={() => { setError(""); setLoading(true); setRetry((n) => n + 1); }}>이용권 다시 불러오기</Button></Banner>}
     {loading ? <p role="status">이용권을 불러오고 있어요.</p> : passes.length ? <>
-      <Dropdown label="확인할 이용권" value={selected} onChange={setSelected} options={passes.filter((p) => !passId || p.pass_id === passId).map((p) => ({ value: p.pass_id, label: `${p.member.display_name} · ${p.contract.product_name}`, description: `${p.business.name} ${p.business.branch || ""}` }))} />
+      <Dropdown label="확인할 이용권" value={selected} onChange={setSelected} options={passes.filter((p) => !passId || p.pass_id === passId).map((p) => ({ value: p.pass_id, label: `${passes.length > 1 ? `${p.member.display_name} · ` : ""}${p.contract.product_name}`, description: `${p.business.name} ${p.business.branch || ""}` }))} />
       <div className="product-section"><TextArea label={correctsNoticeId ? "정정 공지 원문" : "받은 공지 원문"} placeholder="센터에서 받은 공지를 그대로 붙여 넣어 주세요." value={body} onChange={(e) => setBody(e.target.value)} disabled={pending} maxLength={10000} /></div>
       <Dropdown label="어디서 받은 공지인가요?" value={source} disabled={pending} onChange={(v) => setSource(v as NoticeSourceChoice | "")}
         options={[{ value: "", label: "출처를 선택해 주세요" }, ...NOTICE_SOURCE_OPTIONS.map((o) => ({ value: o.value, label: o.label, description: o.description }))]} />

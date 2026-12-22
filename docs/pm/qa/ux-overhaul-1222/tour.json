@@ -1,0 +1,1813 @@
+[
+{
+"width": 320,
+"name": "mock-home-first",
+"path": "/",
+"overflow": false,
+"unnamed": [],
+"small": [],
+"issues": []
+},
+{
+"width": 320,
+"name": "mock-passes-empty",
+"path": "/passes",
+"overflow": false,
+"unnamed": [],
+"small": [],
+"issues": []
+},
+{
+"width": 320,
+"name": "mock-home-error",
+"path": "/",
+"overflow": false,
+"unnamed": [],
+"small": [],
+"issues": []
+},
+{
+"width": 320,
+"name": "mock-passes-error",
+"path": "/passes",
+"overflow": false,
+"unnamed": [],
+"small": [],
+"issues": []
+},
+{
+"width": 320,
+"name": "mock-notifications-error",
+"path": "/notifications",
+"overflow": false,
+"unnamed": [],
+"small": [],
+"issues": []
+},
+{
+"width": 320,
+"name": "home-calm",
+"path": "/",
+"overflow": false,
+"unnamed": [],
+"small": [],
+"issues": []
+},
+{
+"width": 320,
+"name": "notifications-empty",
+"path": "/notifications",
+"overflow": false,
+"unnamed": [],
+"small": [],
+"issues": []
+},
+{
+"width": 320,
+"name": "records-empty",
+"path": "/records",
+"overflow": false,
+"unnamed": [],
+"small": [],
+"issues": []
+},
+{
+"width": 320,
+"name": "refunds-empty",
+"path": "/refunds",
+"overflow": false,
+"unnamed": [],
+"small": [],
+"issues": []
+},
+{
+"width": 320,
+"name": "register",
+"path": "/register",
+"overflow": false,
+"unnamed": [],
+"small": [],
+"issues": []
+},
+{
+"width": 320,
+"name": "register-pass",
+"path": "/register/pass",
+"overflow": false,
+"unnamed": [],
+"small": [],
+"issues": []
+},
+{
+"width": 320,
+"name": "register-upload",
+"path": "/register/upload",
+"overflow": false,
+"unnamed": [],
+"small": [],
+"issues": []
+},
+{
+"width": 320,
+"name": "register-before",
+"path": "/register/pass?before=1",
+"overflow": false,
+"unnamed": [],
+"small": [],
+"issues": []
+},
+{
+"width": 320,
+"name": "loans-new",
+"path": "/loans/new",
+"overflow": false,
+"unnamed": [],
+"small": [],
+"issues": []
+},
+{
+"width": 320,
+"name": "pass",
+"path": "/passes/pass-a",
+"overflow": false,
+"unnamed": [],
+"small": [],
+"issues": []
+},
+{
+"width": 320,
+"name": "pass-edit",
+"path": "/passes/pass-a/edit",
+"overflow": false,
+"unnamed": [],
+"small": [],
+"issues": []
+},
+{
+"width": 320,
+"name": "home-action",
+"path": "/",
+"overflow": false,
+"unnamed": [],
+"small": [],
+"issues": []
+},
+{
+"width": 320,
+"name": "case-action",
+"path": "/cases/case-[id]",
+"overflow": false,
+"unnamed": [],
+"small": [],
+"issues": []
+},
+{
+"width": 320,
+"name": "case-hold",
+"path": "/cases/case-[id]",
+"overflow": false,
+"unnamed": [],
+"small": [],
+"issues": []
+},
+{
+"width": 320,
+"name": "case-silent",
+"path": "/cases/case-[id]",
+"overflow": false,
+"unnamed": [],
+"small": [],
+"issues": []
+},
+{
+"width": 320,
+"name": "case-drafts",
+"path": "/cases/case-[id]?view=drafts",
+"overflow": false,
+"unnamed": [],
+"small": [],
+"issues": []
+},
+{
+"width": 320,
+"name": "approve-sheet",
+"path": "/cases/case-[id]?view=drafts",
+"overflow": false,
+"unnamed": [],
+"small": [],
+"issues": []
+},
+{
+"width": 320,
+"name": "refund-none",
+"path": "/cases/case-[id]/refund",
+"overflow": false,
+"unnamed": [],
+"small": [],
+"issues": []
+},
+{
+"width": 320,
+"name": "goal-approval",
+"path": "/goals/goal-[id]",
+"overflow": false,
+"unnamed": [],
+"small": [],
+"issues": []
+},
+{
+"width": 320,
+"name": "refund-scheduled",
+"path": "/cases/case-[id]/refund",
+"overflow": false,
+"unnamed": [],
+"small": [],
+"issues": []
+},
+{
+"width": 320,
+"name": "home-overdue",
+"path": "/",
+"overflow": false,
+"unnamed": [],
+"small": [],
+"issues": []
+},
+{
+"width": 320,
+"name": "refund-asking",
+"path": "/cases/case-[id]/refund",
+"overflow": false,
+"unnamed": [],
+"small": [],
+"issues": []
+},
+{
+"width": 320,
+"name": "refund-partial",
+"path": "/cases/case-[id]/refund",
+"overflow": false,
+"unnamed": [],
+"small": [],
+"issues": []
+},
+{
+"width": 320,
+"name": "goal-waiting",
+"path": "/goals/goal-[id]",
+"overflow": false,
+"unnamed": [],
+"small": [],
+"issues": []
+},
+{
+"width": 320,
+"name": "refund-sheet",
+"path": "/cases/case-[id]/refund",
+"overflow": false,
+"unnamed": [],
+"small": [],
+"issues": []
+},
+{
+"width": 320,
+"name": "loan-new-active",
+"path": "/loans/loan-[id]",
+"overflow": false,
+"unnamed": [],
+"small": [],
+"issues": []
+},
+{
+"width": 320,
+"name": "loan-partial",
+"path": "/loans/loan-[id]",
+"overflow": false,
+"unnamed": [],
+"small": [],
+"issues": []
+},
+{
+"width": 320,
+"name": "passes",
+"path": "/passes",
+"overflow": false,
+"unnamed": [],
+"small": [],
+"issues": []
+},
+{
+"width": 320,
+"name": "loan-overdue",
+"path": "/loans/loan-[id]",
+"overflow": false,
+"unnamed": [],
+"small": [],
+"issues": []
+},
+{
+"width": 320,
+"name": "loan-wait-confirm",
+"path": "/loans/loan-[id]",
+"overflow": false,
+"unnamed": [],
+"small": [],
+"issues": []
+},
+{
+"width": 320,
+"name": "loan-done",
+"path": "/loans/loan-[id]",
+"overflow": false,
+"unnamed": [],
+"small": [],
+"issues": []
+},
+{
+"width": 320,
+"name": "refunds",
+"path": "/refunds",
+"overflow": false,
+"unnamed": [],
+"small": [
+"12월 21일, 환불 1건 35x54"
+],
+"issues": []
+},
+{
+"width": 320,
+"name": "notifications",
+"path": "/notifications",
+"overflow": false,
+"unnamed": [],
+"small": [],
+"issues": []
+},
+{
+"width": 320,
+"name": "notices",
+"path": "/notices",
+"overflow": false,
+"unnamed": [],
+"small": [],
+"issues": []
+},
+{
+"width": 320,
+"name": "notices-new",
+"path": "/notices/new",
+"overflow": false,
+"unnamed": [],
+"small": [],
+"issues": []
+},
+{
+"width": 320,
+"name": "records",
+"path": "/records",
+"overflow": false,
+"unnamed": [],
+"small": [],
+"issues": []
+},
+{
+"width": 320,
+"name": "outbox",
+"path": "/records?f=outbox",
+"overflow": false,
+"unnamed": [],
+"small": [],
+"issues": []
+},
+{
+"width": 320,
+"name": "refund-done",
+"path": "/cases/case-[id]/refund",
+"overflow": false,
+"unnamed": [],
+"small": [],
+"issues": []
+},
+{
+"width": 320,
+"name": "agent",
+"path": "/agent",
+"overflow": false,
+"unnamed": [],
+"small": [],
+"issues": []
+},
+{
+"width": 320,
+"name": "agent-reply",
+"path": "/agent",
+"overflow": false,
+"unnamed": [],
+"small": [],
+"issues": []
+},
+{
+"width": 320,
+"name": "settings",
+"path": "/settings",
+"overflow": false,
+"unnamed": [],
+"small": [],
+"issues": []
+},
+{
+"width": 320,
+"name": "memory",
+"path": "/memory",
+"overflow": false,
+"unnamed": [],
+"small": [],
+"issues": []
+},
+{
+"width": 320,
+"name": "login",
+"path": "/login",
+"overflow": false,
+"unnamed": [],
+"small": [],
+"issues": []
+},
+{
+"width": 320,
+"name": "lab",
+"path": "/lab",
+"overflow": false,
+"unnamed": [],
+"small": [],
+"issues": []
+},
+{
+"width": 320,
+"name": "design",
+"path": "/design",
+"overflow": false,
+"unnamed": [],
+"small": [
+"떼돈 63x28"
+],
+"issues": []
+},
+{
+"width": 390,
+"name": "mock-home-first",
+"path": "/",
+"overflow": false,
+"unnamed": [],
+"small": [],
+"issues": []
+},
+{
+"width": 390,
+"name": "mock-passes-empty",
+"path": "/passes",
+"overflow": false,
+"unnamed": [],
+"small": [],
+"issues": []
+},
+{
+"width": 390,
+"name": "mock-home-error",
+"path": "/",
+"overflow": false,
+"unnamed": [],
+"small": [],
+"issues": []
+},
+{
+"width": 390,
+"name": "mock-passes-error",
+"path": "/passes",
+"overflow": false,
+"unnamed": [],
+"small": [],
+"issues": []
+},
+{
+"width": 390,
+"name": "mock-notifications-error",
+"path": "/notifications",
+"overflow": false,
+"unnamed": [],
+"small": [],
+"issues": []
+},
+{
+"width": 390,
+"name": "home-calm",
+"path": "/",
+"overflow": false,
+"unnamed": [],
+"small": [],
+"issues": []
+},
+{
+"width": 390,
+"name": "notifications-empty",
+"path": "/notifications",
+"overflow": false,
+"unnamed": [],
+"small": [],
+"issues": []
+},
+{
+"width": 390,
+"name": "records-empty",
+"path": "/records",
+"overflow": false,
+"unnamed": [],
+"small": [],
+"issues": []
+},
+{
+"width": 390,
+"name": "refunds-empty",
+"path": "/refunds",
+"overflow": false,
+"unnamed": [],
+"small": [],
+"issues": []
+},
+{
+"width": 390,
+"name": "register",
+"path": "/register",
+"overflow": false,
+"unnamed": [],
+"small": [],
+"issues": []
+},
+{
+"width": 390,
+"name": "register-pass",
+"path": "/register/pass",
+"overflow": false,
+"unnamed": [],
+"small": [],
+"issues": []
+},
+{
+"width": 390,
+"name": "register-upload",
+"path": "/register/upload",
+"overflow": false,
+"unnamed": [],
+"small": [],
+"issues": []
+},
+{
+"width": 390,
+"name": "register-before",
+"path": "/register/pass?before=1",
+"overflow": false,
+"unnamed": [],
+"small": [],
+"issues": []
+},
+{
+"width": 390,
+"name": "loans-new",
+"path": "/loans/new",
+"overflow": false,
+"unnamed": [],
+"small": [],
+"issues": []
+},
+{
+"width": 390,
+"name": "pass",
+"path": "/passes/pass-a",
+"overflow": false,
+"unnamed": [],
+"small": [],
+"issues": []
+},
+{
+"width": 390,
+"name": "pass-edit",
+"path": "/passes/pass-a/edit",
+"overflow": false,
+"unnamed": [],
+"small": [],
+"issues": []
+},
+{
+"width": 390,
+"name": "home-action",
+"path": "/",
+"overflow": false,
+"unnamed": [],
+"small": [],
+"issues": []
+},
+{
+"width": 390,
+"name": "case-action",
+"path": "/cases/case-[id]",
+"overflow": false,
+"unnamed": [],
+"small": [],
+"issues": []
+},
+{
+"width": 390,
+"name": "case-hold",
+"path": "/cases/case-[id]",
+"overflow": false,
+"unnamed": [],
+"small": [],
+"issues": []
+},
+{
+"width": 390,
+"name": "case-silent",
+"path": "/cases/case-[id]",
+"overflow": false,
+"unnamed": [],
+"small": [],
+"issues": []
+},
+{
+"width": 390,
+"name": "case-drafts",
+"path": "/cases/case-[id]?view=drafts",
+"overflow": false,
+"unnamed": [],
+"small": [],
+"issues": []
+},
+{
+"width": 390,
+"name": "approve-sheet",
+"path": "/cases/case-[id]?view=drafts",
+"overflow": false,
+"unnamed": [],
+"small": [],
+"issues": []
+},
+{
+"width": 390,
+"name": "refund-none",
+"path": "/cases/case-[id]/refund",
+"overflow": false,
+"unnamed": [],
+"small": [],
+"issues": []
+},
+{
+"width": 390,
+"name": "goal-approval",
+"path": "/goals/goal-[id]",
+"overflow": false,
+"unnamed": [],
+"small": [],
+"issues": []
+},
+{
+"width": 390,
+"name": "refund-scheduled",
+"path": "/cases/case-[id]/refund",
+"overflow": false,
+"unnamed": [],
+"small": [],
+"issues": []
+},
+{
+"width": 390,
+"name": "home-overdue",
+"path": "/",
+"overflow": false,
+"unnamed": [],
+"small": [],
+"issues": []
+},
+{
+"width": 390,
+"name": "refund-asking",
+"path": "/cases/case-[id]/refund",
+"overflow": false,
+"unnamed": [],
+"small": [],
+"issues": []
+},
+{
+"width": 390,
+"name": "refund-partial",
+"path": "/cases/case-[id]/refund",
+"overflow": false,
+"unnamed": [],
+"small": [],
+"issues": []
+},
+{
+"width": 390,
+"name": "goal-waiting",
+"path": "/goals/goal-[id]",
+"overflow": false,
+"unnamed": [],
+"small": [],
+"issues": []
+},
+{
+"width": 390,
+"name": "refund-sheet",
+"path": "/cases/case-[id]/refund",
+"overflow": false,
+"unnamed": [],
+"small": [],
+"issues": []
+},
+{
+"width": 390,
+"name": "loan-new-active",
+"path": "/loans/loan-[id]",
+"overflow": false,
+"unnamed": [],
+"small": [],
+"issues": []
+},
+{
+"width": 390,
+"name": "loan-partial",
+"path": "/loans/loan-[id]",
+"overflow": false,
+"unnamed": [],
+"small": [],
+"issues": []
+},
+{
+"width": 390,
+"name": "passes",
+"path": "/passes",
+"overflow": false,
+"unnamed": [],
+"small": [],
+"issues": []
+},
+{
+"width": 390,
+"name": "loan-overdue",
+"path": "/loans/loan-[id]",
+"overflow": false,
+"unnamed": [],
+"small": [],
+"issues": []
+},
+{
+"width": 390,
+"name": "loan-wait-confirm",
+"path": "/loans/loan-[id]",
+"overflow": false,
+"unnamed": [],
+"small": [],
+"issues": []
+},
+{
+"width": 390,
+"name": "loan-done",
+"path": "/loans/loan-[id]",
+"overflow": false,
+"unnamed": [],
+"small": [],
+"issues": []
+},
+{
+"width": 390,
+"name": "refunds",
+"path": "/refunds",
+"overflow": false,
+"unnamed": [],
+"small": [],
+"issues": []
+},
+{
+"width": 390,
+"name": "notifications",
+"path": "/notifications",
+"overflow": false,
+"unnamed": [],
+"small": [],
+"issues": []
+},
+{
+"width": 390,
+"name": "notices",
+"path": "/notices",
+"overflow": false,
+"unnamed": [],
+"small": [],
+"issues": []
+},
+{
+"width": 390,
+"name": "notices-new",
+"path": "/notices/new",
+"overflow": false,
+"unnamed": [],
+"small": [],
+"issues": []
+},
+{
+"width": 390,
+"name": "records",
+"path": "/records",
+"overflow": false,
+"unnamed": [],
+"small": [],
+"issues": []
+},
+{
+"width": 390,
+"name": "outbox",
+"path": "/records?f=outbox",
+"overflow": false,
+"unnamed": [],
+"small": [],
+"issues": []
+},
+{
+"width": 390,
+"name": "refund-done",
+"path": "/cases/case-[id]/refund",
+"overflow": false,
+"unnamed": [],
+"small": [],
+"issues": []
+},
+{
+"width": 390,
+"name": "agent",
+"path": "/agent",
+"overflow": false,
+"unnamed": [],
+"small": [],
+"issues": []
+},
+{
+"width": 390,
+"name": "agent-reply",
+"path": "/agent",
+"overflow": false,
+"unnamed": [],
+"small": [],
+"issues": []
+},
+{
+"width": 390,
+"name": "settings",
+"path": "/settings",
+"overflow": false,
+"unnamed": [],
+"small": [],
+"issues": []
+},
+{
+"width": 390,
+"name": "memory",
+"path": "/memory",
+"overflow": false,
+"unnamed": [],
+"small": [],
+"issues": []
+},
+{
+"width": 390,
+"name": "login",
+"path": "/login",
+"overflow": false,
+"unnamed": [],
+"small": [],
+"issues": []
+},
+{
+"width": 390,
+"name": "lab",
+"path": "/lab",
+"overflow": false,
+"unnamed": [],
+"small": [],
+"issues": []
+},
+{
+"width": 390,
+"name": "design",
+"path": "/design",
+"overflow": false,
+"unnamed": [],
+"small": [
+"떼돈 63x28"
+],
+"issues": []
+},
+{
+"width": 768,
+"name": "mock-home-first",
+"path": "/",
+"overflow": false,
+"unnamed": [],
+"small": [],
+"issues": []
+},
+{
+"width": 768,
+"name": "mock-passes-empty",
+"path": "/passes",
+"overflow": false,
+"unnamed": [],
+"small": [],
+"issues": []
+},
+{
+"width": 768,
+"name": "mock-home-error",
+"path": "/",
+"overflow": false,
+"unnamed": [],
+"small": [],
+"issues": []
+},
+{
+"width": 768,
+"name": "mock-passes-error",
+"path": "/passes",
+"overflow": false,
+"unnamed": [],
+"small": [],
+"issues": []
+},
+{
+"width": 768,
+"name": "mock-notifications-error",
+"path": "/notifications",
+"overflow": false,
+"unnamed": [],
+"small": [],
+"issues": []
+},
+{
+"width": 768,
+"name": "home-calm",
+"path": "/",
+"overflow": false,
+"unnamed": [],
+"small": [],
+"issues": []
+},
+{
+"width": 768,
+"name": "notifications-empty",
+"path": "/notifications",
+"overflow": false,
+"unnamed": [],
+"small": [],
+"issues": []
+},
+{
+"width": 768,
+"name": "records-empty",
+"path": "/records",
+"overflow": false,
+"unnamed": [],
+"small": [],
+"issues": []
+},
+{
+"width": 768,
+"name": "refunds-empty",
+"path": "/refunds",
+"overflow": false,
+"unnamed": [],
+"small": [],
+"issues": []
+},
+{
+"width": 768,
+"name": "register",
+"path": "/register",
+"overflow": false,
+"unnamed": [],
+"small": [],
+"issues": []
+},
+{
+"width": 768,
+"name": "register-pass",
+"path": "/register/pass",
+"overflow": false,
+"unnamed": [],
+"small": [],
+"issues": []
+},
+{
+"width": 768,
+"name": "register-upload",
+"path": "/register/upload",
+"overflow": false,
+"unnamed": [],
+"small": [],
+"issues": []
+},
+{
+"width": 768,
+"name": "register-before",
+"path": "/register/pass?before=1",
+"overflow": false,
+"unnamed": [],
+"small": [],
+"issues": []
+},
+{
+"width": 768,
+"name": "loans-new",
+"path": "/loans/new",
+"overflow": false,
+"unnamed": [],
+"small": [],
+"issues": []
+},
+{
+"width": 768,
+"name": "pass",
+"path": "/passes/pass-a",
+"overflow": false,
+"unnamed": [],
+"small": [],
+"issues": []
+},
+{
+"width": 768,
+"name": "pass-edit",
+"path": "/passes/pass-a/edit",
+"overflow": false,
+"unnamed": [],
+"small": [],
+"issues": []
+},
+{
+"width": 768,
+"name": "home-action",
+"path": "/",
+"overflow": false,
+"unnamed": [],
+"small": [],
+"issues": []
+},
+{
+"width": 768,
+"name": "case-action",
+"path": "/cases/case-[id]",
+"overflow": false,
+"unnamed": [],
+"small": [],
+"issues": []
+},
+{
+"width": 768,
+"name": "case-hold",
+"path": "/cases/case-[id]",
+"overflow": false,
+"unnamed": [],
+"small": [],
+"issues": []
+},
+{
+"width": 768,
+"name": "case-silent",
+"path": "/cases/case-[id]",
+"overflow": false,
+"unnamed": [],
+"small": [],
+"issues": []
+},
+{
+"width": 768,
+"name": "case-drafts",
+"path": "/cases/case-[id]?view=drafts",
+"overflow": false,
+"unnamed": [],
+"small": [],
+"issues": []
+},
+{
+"width": 768,
+"name": "approve-sheet",
+"path": "/cases/case-[id]?view=drafts",
+"overflow": false,
+"unnamed": [],
+"small": [],
+"issues": []
+},
+{
+"width": 768,
+"name": "refund-none",
+"path": "/cases/case-[id]/refund",
+"overflow": false,
+"unnamed": [],
+"small": [],
+"issues": []
+},
+{
+"width": 768,
+"name": "goal-approval",
+"path": "/goals/goal-[id]",
+"overflow": false,
+"unnamed": [],
+"small": [],
+"issues": []
+},
+{
+"width": 768,
+"name": "refund-scheduled",
+"path": "/cases/case-[id]/refund",
+"overflow": false,
+"unnamed": [],
+"small": [],
+"issues": []
+},
+{
+"width": 768,
+"name": "home-overdue",
+"path": "/",
+"overflow": false,
+"unnamed": [],
+"small": [],
+"issues": []
+},
+{
+"width": 768,
+"name": "refund-asking",
+"path": "/cases/case-[id]/refund",
+"overflow": false,
+"unnamed": [],
+"small": [],
+"issues": []
+},
+{
+"width": 768,
+"name": "refund-partial",
+"path": "/cases/case-[id]/refund",
+"overflow": false,
+"unnamed": [],
+"small": [],
+"issues": []
+},
+{
+"width": 768,
+"name": "goal-waiting",
+"path": "/goals/goal-[id]",
+"overflow": false,
+"unnamed": [],
+"small": [],
+"issues": []
+},
+{
+"width": 768,
+"name": "refund-sheet",
+"path": "/cases/case-[id]/refund",
+"overflow": false,
+"unnamed": [],
+"small": [],
+"issues": []
+},
+{
+"width": 768,
+"name": "loan-new-active",
+"path": "/loans/loan-[id]",
+"overflow": false,
+"unnamed": [],
+"small": [],
+"issues": []
+},
+{
+"width": 768,
+"name": "loan-partial",
+"path": "/loans/loan-[id]",
+"overflow": false,
+"unnamed": [],
+"small": [],
+"issues": []
+},
+{
+"width": 768,
+"name": "passes",
+"path": "/passes",
+"overflow": false,
+"unnamed": [],
+"small": [],
+"issues": []
+},
+{
+"width": 768,
+"name": "loan-overdue",
+"path": "/loans/loan-[id]",
+"overflow": false,
+"unnamed": [],
+"small": [],
+"issues": []
+},
+{
+"width": 768,
+"name": "loan-wait-confirm",
+"path": "/loans/loan-[id]",
+"overflow": false,
+"unnamed": [],
+"small": [],
+"issues": []
+},
+{
+"width": 768,
+"name": "loan-done",
+"path": "/loans/loan-[id]",
+"overflow": false,
+"unnamed": [],
+"small": [],
+"issues": []
+},
+{
+"width": 768,
+"name": "refunds",
+"path": "/refunds",
+"overflow": false,
+"unnamed": [],
+"small": [],
+"issues": []
+},
+{
+"width": 768,
+"name": "notifications",
+"path": "/notifications",
+"overflow": false,
+"unnamed": [],
+"small": [],
+"issues": []
+},
+{
+"width": 768,
+"name": "notices",
+"path": "/notices",
+"overflow": false,
+"unnamed": [],
+"small": [],
+"issues": []
+},
+{
+"width": 768,
+"name": "notices-new",
+"path": "/notices/new",
+"overflow": false,
+"unnamed": [],
+"small": [],
+"issues": []
+},
+{
+"width": 768,
+"name": "records",
+"path": "/records",
+"overflow": false,
+"unnamed": [],
+"small": [],
+"issues": []
+},
+{
+"width": 768,
+"name": "outbox",
+"path": "/records?f=outbox",
+"overflow": false,
+"unnamed": [],
+"small": [],
+"issues": []
+},
+{
+"width": 768,
+"name": "refund-done",
+"path": "/cases/case-[id]/refund",
+"overflow": false,
+"unnamed": [],
+"small": [],
+"issues": []
+},
+{
+"width": 768,
+"name": "agent",
+"path": "/agent",
+"overflow": false,
+"unnamed": [],
+"small": [],
+"issues": []
+},
+{
+"width": 768,
+"name": "agent-reply",
+"path": "/agent",
+"overflow": false,
+"unnamed": [],
+"small": [],
+"issues": []
+},
+{
+"width": 768,
+"name": "settings",
+"path": "/settings",
+"overflow": false,
+"unnamed": [],
+"small": [],
+"issues": []
+},
+{
+"width": 768,
+"name": "memory",
+"path": "/memory",
+"overflow": false,
+"unnamed": [],
+"small": [],
+"issues": []
+},
+{
+"width": 768,
+"name": "login",
+"path": "/login",
+"overflow": false,
+"unnamed": [],
+"small": [],
+"issues": []
+},
+{
+"width": 768,
+"name": "lab",
+"path": "/lab",
+"overflow": false,
+"unnamed": [],
+"small": [],
+"issues": []
+},
+{
+"width": 768,
+"name": "design",
+"path": "/design",
+"overflow": false,
+"unnamed": [],
+"small": [
+"떼돈 63x28"
+],
+"issues": []
+},
+{
+"width": 1280,
+"name": "mock-home-first",
+"path": "/",
+"overflow": false,
+"unnamed": [],
+"small": [],
+"issues": []
+},
+{
+"width": 1280,
+"name": "mock-passes-empty",
+"path": "/passes",
+"overflow": false,
+"unnamed": [],
+"small": [],
+"issues": []
+},
+{
+"width": 1280,
+"name": "mock-home-error",
+"path": "/",
+"overflow": false,
+"unnamed": [],
+"small": [],
+"issues": []
+},
+{
+"width": 1280,
+"name": "mock-passes-error",
+"path": "/passes",
+"overflow": false,
+"unnamed": [],
+"small": [],
+"issues": []
+},
+{
+"width": 1280,
+"name": "mock-notifications-error",
+"path": "/notifications",
+"overflow": false,
+"unnamed": [],
+"small": [],
+"issues": []
+},
+{
+"width": 1280,
+"name": "home-calm",
+"path": "/",
+"overflow": false,
+"unnamed": [],
+"small": [],
+"issues": []
+},
+{
+"width": 1280,
+"name": "notifications-empty",
+"path": "/notifications",
+"overflow": false,
+"unnamed": [],
+"small": [],
+"issues": []
+},
+{
+"width": 1280,
+"name": "records-empty",
+"path": "/records",
+"overflow": false,
+"unnamed": [],
+"small": [],
+"issues": []
+},
+{
+"width": 1280,
+"name": "refunds-empty",
+"path": "/refunds",
+"overflow": false,
+"unnamed": [],
+"small": [],
+"issues": []
+},
+{
+"width": 1280,
+"name": "register",
+"path": "/register",
+"overflow": false,
+"unnamed": [],
+"small": [],
+"issues": []
+},
+{
+"width": 1280,
+"name": "register-pass",
+"path": "/register/pass",
+"overflow": false,
+"unnamed": [],
+"small": [],
+"issues": []
+},
+{
+"width": 1280,
+"name": "register-upload",
+"path": "/register/upload",
+"overflow": false,
+"unnamed": [],
+"small": [],
+"issues": []
+},
+{
+"width": 1280,
+"name": "register-before",
+"path": "/register/pass?before=1",
+"overflow": false,
+"unnamed": [],
+"small": [],
+"issues": []
+},
+{
+"width": 1280,
+"name": "loans-new",
+"path": "/loans/new",
+"overflow": false,
+"unnamed": [],
+"small": [],
+"issues": []
+},
+{
+"width": 1280,
+"name": "pass",
+"path": "/passes/pass-a",
+"overflow": false,
+"unnamed": [],
+"small": [],
+"issues": []
+},
+{
+"width": 1280,
+"name": "pass-edit",
+"path": "/passes/pass-a/edit",
+"overflow": false,
+"unnamed": [],
+"small": [],
+"issues": []
+},
+{
+"width": 1280,
+"name": "home-action",
+"path": "/",
+"overflow": false,
+"unnamed": [],
+"small": [],
+"issues": []
+},
+{
+"width": 1280,
+"name": "case-action",
+"path": "/cases/case-[id]",
+"overflow": false,
+"unnamed": [],
+"small": [],
+"issues": []
+},
+{
+"width": 1280,
+"name": "case-hold",
+"path": "/cases/case-[id]",
+"overflow": false,
+"unnamed": [],
+"small": [],
+"issues": []
+},
+{
+"width": 1280,
+"name": "case-silent",
+"path": "/cases/case-[id]",
+"overflow": false,
+"unnamed": [],
+"small": [],
+"issues": []
+},
+{
+"width": 1280,
+"name": "case-drafts",
+"path": "/cases/case-[id]?view=drafts",
+"overflow": false,
+"unnamed": [],
+"small": [],
+"issues": []
+},
+{
+"width": 1280,
+"name": "approve-sheet",
+"path": "/cases/case-[id]?view=drafts",
+"overflow": false,
+"unnamed": [],
+"small": [],
+"issues": []
+},
+{
+"width": 1280,
+"name": "refund-none",
+"path": "/cases/case-[id]/refund",
+"overflow": false,
+"unnamed": [],
+"small": [],
+"issues": []
+},
+{
+"width": 1280,
+"name": "goal-approval",
+"path": "/goals/goal-[id]",
+"overflow": false,
+"unnamed": [],
+"small": [],
+"issues": []
+},
+{
+"width": 1280,
+"name": "refund-scheduled",
+"path": "/cases/case-[id]/refund",
+"overflow": false,
+"unnamed": [],
+"small": [],
+"issues": []
+},
+{
+"width": 1280,
+"name": "home-overdue",
+"path": "/",
+"overflow": false,
+"unnamed": [],
+"small": [],
+"issues": []
+},
+{
+"width": 1280,
+"name": "refund-asking",
+"path": "/cases/case-[id]/refund",
+"overflow": false,
+"unnamed": [],
+"small": [],
+"issues": []
+},
+{
+"width": 1280,
+"name": "refund-partial",
+"path": "/cases/case-[id]/refund",
+"overflow": false,
+"unnamed": [],
+"small": [],
+"issues": []
+},
+{
+"width": 1280,
+"name": "goal-waiting",
+"path": "/goals/goal-[id]",
+"overflow": false,
+"unnamed": [],
+"small": [],
+"issues": []
+},
+{
+"width": 1280,
+"name": "refund-sheet",
+"path": "/cases/case-[id]/refund",
+"overflow": false,
+"unnamed": [],
+"small": [],
+"issues": []
+},
+{
+"width": 1280,
+"name": "loan-new-active",
+"path": "/loans/loan-[id]",
+"overflow": false,
+"unnamed": [],
+"small": [],
+"issues": []
+},
+{
+"width": 1280,
+"name": "loan-partial",
+"path": "/loans/loan-[id]",
+"overflow": false,
+"unnamed": [],
+"small": [],
+"issues": []
+},
+{
+"width": 1280,
+"name": "passes",
+"path": "/passes",
+"overflow": false,
+"unnamed": [],
+"small": [],
+"issues": []
+},
+{
+"width": 1280,
+"name": "loan-overdue",
+"path": "/loans/loan-[id]",
+"overflow": false,
+"unnamed": [],
+"small": [],
+"issues": []
+},
+{
+"width": 1280,
+"name": "loan-wait-confirm",
+"path": "/loans/loan-[id]",
+"overflow": false,
+"unnamed": [],
+"small": [],
+"issues": []
+},
+{
+"width": 1280,
+"name": "loan-done",
+"path": "/loans/loan-[id]",
+"overflow": false,
+"unnamed": [],
+"small": [],
+"issues": []
+},
+{
+"width": 1280,
+"name": "refunds",
+"path": "/refunds",
+"overflow": false,
+"unnamed": [],
+"small": [],
+"issues": []
+},
+{
+"width": 1280,
+"name": "notifications",
+"path": "/notifications",
+"overflow": false,
+"unnamed": [],
+"small": [],
+"issues": []
+},
+{
+"width": 1280,
+"name": "notices",
+"path": "/notices",
+"overflow": false,
+"unnamed": [],
+"small": [],
+"issues": []
+},
+{
+"width": 1280,
+"name": "notices-new",
+"path": "/notices/new",
+"overflow": false,
+"unnamed": [],
+"small": [],
+"issues": []
+},
+{
+"width": 1280,
+"name": "records",
+"path": "/records",
+"overflow": false,
+"unnamed": [],
+"small": [],
+"issues": []
+},
+{
+"width": 1280,
+"name": "outbox",
+"path": "/records?f=outbox",
+"overflow": false,
+"unnamed": [],
+"small": [],
+"issues": []
+},
+{
+"width": 1280,
+"name": "refund-done",
+"path": "/cases/case-[id]/refund",
+"overflow": false,
+"unnamed": [],
+"small": [],
+"issues": []
+},
+{
+"width": 1280,
+"name": "agent",
+"path": "/agent",
+"overflow": false,
+"unnamed": [],
+"small": [],
+"issues": []
+},
+{
+"width": 1280,
+"name": "agent-reply",
+"path": "/agent",
+"overflow": false,
+"unnamed": [],
+"small": [],
+"issues": []
+},
+{
+"width": 1280,
+"name": "settings",
+"path": "/settings",
+"overflow": false,
+"unnamed": [],
+"small": [],
+"issues": []
+},
+{
+"width": 1280,
+"name": "memory",
+"path": "/memory",
+"overflow": false,
+"unnamed": [],
+"small": [],
+"issues": []
+},
+{
+"width": 1280,
+"name": "login",
+"path": "/login",
+"overflow": false,
+"unnamed": [],
+"small": [],
+"issues": []
+},
+{
+"width": 1280,
+"name": "lab",
+"path": "/lab",
+"overflow": false,
+"unnamed": [],
+"small": [],
+"issues": []
+},
+{
+"width": 1280,
+"name": "design",
+"path": "/design",
+"overflow": false,
+"unnamed": [],
+"small": [
+"떼돈 63x28",
+"홈 41x52"
+],
+"issues": []
+}
+]

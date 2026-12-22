@@ -1,0 +1,356 @@
+{
+ "scope": "real Chromium (Playwright) against locally running backend + production frontend build, with storage observation (outbox, draft approval state, records, session store fingerprint, model-call counter, PostgreSQL row counts when configured); separate evidence, not merged into the 93-case runner counts",
+ "api": "http://127.0.0.1:18106",
+ "web": "http://127.0.0.1:13106",
+ "manifest": "expected_cases_v1_4.json",
+ "manifest_sha256": "968692cabe8c5bbb81a07e77024773c0c20106d9597c259007ab02ba70e2a9a5",
+ "database_observation": true,
+ "counts": {
+  "pass": 4,
+  "fail": 0,
+  "blocked": 0,
+  "execution_error": 0
+ },
+ "rows": [
+  {
+   "case_id": "UI-02",
+   "status": "pass",
+   "expected_ui": {
+    "http_status": 409,
+    "profile_changed": false
+   },
+   "observed": {
+    "http_status": 409,
+    "profile_changed": false
+   },
+   "mismatches": [],
+   "missing": [],
+   "notes": [
+    "other_tab_change_status=200",
+    "screen_alert=다른 화면에서 설정이 먼저 바뀌었어요. 새로 고친 뒤 다시 골라 주세요.",
+    "page_errors=0"
+   ],
+   "storage": {
+    "preference_before": {
+     "reminder": "d3",
+     "tone": "plain",
+     "goal": "deadline_matters",
+     "version": 2
+    },
+    "preference_after": {
+     "reminder": "d3",
+     "tone": "plain",
+     "goal": "deadline_matters",
+     "version": 2
+    },
+    "store_before": {
+     "found": true,
+     "session_id": "a2RbiaYHNV3xNka4uQj9r1ZLjcZezi55tXoUXh7fv5I",
+     "fingerprint": {
+      "passes": 4,
+      "notices": 0,
+      "cases": 0,
+      "drafts": 0,
+      "records": 1,
+      "outbox": 0,
+      "docs": 4,
+      "closed": false,
+      "backend": "postgres"
+     },
+     "model_calls": 0
+    },
+    "store_after": {
+     "found": true,
+     "session_id": "a2RbiaYHNV3xNka4uQj9r1ZLjcZezi55tXoUXh7fv5I",
+     "fingerprint": {
+      "passes": 4,
+      "notices": 0,
+      "cases": 0,
+      "drafts": 0,
+      "records": 1,
+      "outbox": 0,
+      "docs": 4,
+      "closed": false,
+      "backend": "postgres"
+     },
+     "model_calls": 0
+    },
+    "db_before": {
+     "passes": 4,
+     "notices": 0,
+     "cases": 0,
+     "drafts": 0,
+     "outbox": 0,
+     "records": 1,
+     "docs": 4,
+     "sessions": 1
+    },
+    "db_after": {
+     "passes": 4,
+     "notices": 0,
+     "cases": 0,
+     "drafts": 0,
+     "outbox": 0,
+     "records": 1,
+     "docs": 4,
+     "sessions": 1
+    },
+    "db_unchanged": true
+   }
+  },
+  {
+   "case_id": "UI-08",
+   "status": "pass",
+   "expected_ui": {
+    "approval_allowed": false
+   },
+   "observed": {
+    "approval_allowed": false
+   },
+   "mismatches": [],
+   "missing": [],
+   "notes": [
+    "approve_enabled_before_edit=True",
+    "approve_enabled_after_edit=True",
+    "approve_response=409 body_error=incomplete",
+    "approve_error_banner=확인할 자료가 남아 있어 저장할 수 없어요.\n본문 수정 뒤 확인된 금액 1,600,000원이 본문에 없어요\n확인되지 않은 정보(승인번호)를 본문에 쓸 수 없어요\n다시 불러오기",
+    "page_errors=0"
+   ],
+   "storage": {
+    "outbox_before": 0,
+    "outbox_after": 0,
+    "records_before": 8,
+    "records_after": 9,
+    "new_record_kinds": [
+     "edited"
+    ],
+    "draft_status_after": "pending_approval",
+    "draft_origin": "user_edit",
+    "store_before": {
+     "found": true,
+     "session_id": "kn6D1skpBZ0AMBjVMXvUHEnFKMh8J4TreZ0DqyaH2zc",
+     "fingerprint": {
+      "passes": 4,
+      "notices": 1,
+      "cases": 1,
+      "drafts": 2,
+      "records": 8,
+      "outbox": 0,
+      "docs": 0,
+      "closed": false,
+      "backend": "postgres"
+     },
+     "model_calls": 0
+    },
+    "store_after": {
+     "found": true,
+     "session_id": "kn6D1skpBZ0AMBjVMXvUHEnFKMh8J4TreZ0DqyaH2zc",
+     "fingerprint": {
+      "passes": 4,
+      "notices": 1,
+      "cases": 1,
+      "drafts": 3,
+      "records": 9,
+      "outbox": 0,
+      "docs": 0,
+      "closed": false,
+      "backend": "postgres"
+     },
+     "model_calls": 0
+    },
+    "db_before": {
+     "passes": 4,
+     "notices": 1,
+     "cases": 1,
+     "drafts": 2,
+     "outbox": 0,
+     "records": 8,
+     "docs": 0,
+     "sessions": 1
+    },
+    "db_after": {
+     "passes": 4,
+     "notices": 1,
+     "cases": 1,
+     "drafts": 3,
+     "outbox": 0,
+     "records": 9,
+     "docs": 0,
+     "sessions": 1
+    }
+   }
+  },
+  {
+   "case_id": "UI-03",
+   "status": "pass",
+   "expected_ui": {
+    "outbox_delta": 0,
+    "record_delta": 0,
+    "post_delete_model_calls": 0,
+    "terminal_event_required": true
+   },
+   "observed": {
+    "outbox_delta": 0,
+    "record_delta": 0,
+    "post_delete_model_calls": 0,
+    "terminal_event_required": true
+   },
+   "mismatches": [],
+   "missing": [],
+   "notes": [
+    "delete_status=204, old_cookie_api_after_delete={'/api/passes': 401, '/api/outbox': 401}",
+    "sse_events=['event.received', 'precheck.done', 'case.done'], sse_done={'done': True, 'status': 200, 'err': None}",
+    "page_errors=0"
+   ],
+   "storage": {
+    "store_at_start": {
+     "found": true,
+     "session_id": "EaL5vv0UESGpXSIKgN-lf737HWOYULSAzx6YH3Hd18I",
+     "fingerprint": {
+      "passes": 4,
+      "notices": 1,
+      "cases": 1,
+      "drafts": 0,
+      "records": 2,
+      "outbox": 0,
+      "docs": 0,
+      "closed": false,
+      "backend": "postgres"
+     },
+     "model_calls": 0
+    },
+    "store_at_delete": {
+     "found": true,
+     "session_id": "EaL5vv0UESGpXSIKgN-lf737HWOYULSAzx6YH3Hd18I",
+     "fingerprint": {
+      "passes": 0,
+      "notices": 0,
+      "cases": 0,
+      "drafts": 0,
+      "records": 0,
+      "outbox": 0,
+      "docs": 0,
+      "closed": true,
+      "backend": "postgres"
+     },
+     "model_calls": 0
+    },
+    "store_after_drain": {
+     "found": true,
+     "session_id": "EaL5vv0UESGpXSIKgN-lf737HWOYULSAzx6YH3Hd18I",
+     "fingerprint": {
+      "passes": 0,
+      "notices": 0,
+      "cases": 0,
+      "drafts": 0,
+      "records": 0,
+      "outbox": 0,
+      "docs": 0,
+      "closed": true,
+      "backend": "postgres"
+     },
+     "model_calls": 0
+    },
+    "db_after_delete": {
+     "passes": 0,
+     "notices": 0,
+     "cases": 0,
+     "drafts": 0,
+     "outbox": 0,
+     "records": 0,
+     "docs": 0,
+     "sessions": 0
+    },
+    "old_cookie_api_after_delete": {
+     "/api/passes": 401,
+     "/api/outbox": 401
+    },
+    "sse": {
+     "events": [
+      "event.received",
+      "precheck.done",
+      "case.done"
+     ],
+     "done": true,
+     "status": 200,
+     "err": null
+    }
+   }
+  },
+  {
+   "case_id": "UI-04",
+   "status": "pass",
+   "expected_ui": {
+    "automatic_retry": false
+   },
+   "observed": {
+    "automatic_retry": false
+   },
+   "mismatches": [],
+   "missing": [],
+   "notes": [
+    "session_ttl_s=3.0 (POST /__eval__/session_ttl); 삭제 대체 아님, 실제 시간 경과",
+    "approve_enabled_before_expiry=True",
+    "approve_status=401, approve_posts=1",
+    "session_ended_screen=1",
+    "page_errors=0"
+   ],
+   "storage": {
+    "store_before_click": {
+     "found": true,
+     "session_id": "lZLTLzTa-SNQnEpzxaB5zqQSDUOpfVsYUDYYU3QWEDI",
+     "fingerprint": {
+      "passes": 4,
+      "notices": 1,
+      "cases": 1,
+      "drafts": 2,
+      "records": 8,
+      "outbox": 0,
+      "docs": 0,
+      "closed": false,
+      "backend": "postgres"
+     },
+     "model_calls": 0
+    },
+    "store_after": {
+     "found": true,
+     "session_id": "lZLTLzTa-SNQnEpzxaB5zqQSDUOpfVsYUDYYU3QWEDI",
+     "fingerprint": {
+      "passes": 0,
+      "notices": 0,
+      "cases": 0,
+      "drafts": 0,
+      "records": 0,
+      "outbox": 0,
+      "docs": 0,
+      "closed": true,
+      "backend": "postgres"
+     },
+     "model_calls": 0
+    },
+    "db_before_click": {
+     "passes": 4,
+     "notices": 1,
+     "cases": 1,
+     "drafts": 2,
+     "outbox": 0,
+     "records": 8,
+     "docs": 0,
+     "sessions": 1
+    },
+    "db_after": {
+     "passes": 0,
+     "notices": 0,
+     "cases": 0,
+     "drafts": 0,
+     "outbox": 0,
+     "records": 0,
+     "docs": 0,
+     "sessions": 0
+    },
+    "approve_status": 401,
+    "outbox_added": 0
+   }
+  }
+ ]
+}
