@@ -44,25 +44,31 @@ Google 로그인은 Google Cloud Console의 승인된 리디렉션 URI에 아래
 - `<화면 주소>/api/auth/google/callback`
 - `<화면 주소>/api/connectors/google/callback`
 
-## 떼돈 목소리 켜기 (선택)
+## 새 버전과 떼돈 목소리 올리기
 
-모델 묶음(약 160MB)을 서버 폴더에 두면 다음 시작부터 떼돈 목소리 4종을 써요. 비용은 없고 메모리를 약 300MB 더 써요(개발 PC에서 잰 값).
-**이 서버(t3.small)에서는 아직 재지 않았어요.** 켠 뒤 `free -m`과 `scripts/voice_latency_check.py`로 확인하고, 느리거나 메모리가 모자라면 폴더를 비우고 다시 시작하면 원래대로 돌아가요.
+`update.sh`가 모델 묶음(122MB, 풀면 약 160MB)을 받아 확인하고, 새 이미지를 만든 뒤 바꿔요. 켜지지 않으면 이전 버전으로 저절로 돌아가요. 바꿀 때 짧게 응답이 없어요. DB 데이터는 그대로예요.
 
 ```bash
-sudo mkdir -p /opt/ttedon/voice/character
-# 개발 PC에서 만든 묶음을 이 폴더에 옮긴 뒤 (만드는 법: docs/voice/CHARACTER_VOICES.md)
-cd /opt/ttedon/voice/character && python3 -c "import json,hashlib as h;d=json.load(open('SHA256.json'));print([k for k,v in d.items() if h.sha256(open(k,'rb').read()).hexdigest()!=v] or 'OK')"
-sudo ttedon up -d backend
-curl -s https://<API 주소>/api/voice/capabilities | head -c 200   # provider.name이 pocket이면 켜진 거예요
+sudo bash -c 'cd /opt/ttedon-src && git fetch -q origin && git show <SHA>:deploy/aws/update.sh > /root/update.sh && bash /root/update.sh <SHA>'
 ```
+
+| 하고 싶은 것 | 명령 |
+|---|---|
+| 바로 전 버전으로 되돌리기 | `sudo bash /root/update.sh --back` |
+| 새 버전은 두고 목소리만 끄기 | `sudo bash /root/update.sh --no-voice` |
+
+메모리를 약 300MB 더 써요(개발 PC에서 잰 값). **이 서버(t3.small)에서는 아직 재지 않았어요.** 스크립트가 마지막에 합성 속도와 남은 메모리를 보여 줘요.
+
+2026-12-23에 이 PC의 가상 서버(RC9 → 새 버전, CPU 2코어)에서 연습했어요: 정상 업데이트, 되돌리기, 켜지지 않는 버전의 자동 복구, 파일이 다르거나 디스크가 모자랄 때 멈춤, 목소리만 끄기, DB 데이터 유지. 작업 중 디스크를 최대 2.2GB 썼어요. https와 실제 서버는 포함하지 않았어요.
+
+모델 묶음은 공개 릴리스 `voice-model-v1`에 있어야 해요. 만드는 법과 이용 조건: [CHARACTER_VOICES.md](../../docs/voice/CHARACTER_VOICES.md)
 
 ## 운영
 
 ```bash
 sudo ttedon ps                      # 상태
 sudo ttedon logs --tail 50 backend  # 기록
-cd /opt/ttedon-src && sudo git fetch && sudo git checkout <SHA> && sudo ttedon up -d --build   # 새 버전
+# 새 버전은 위의 update.sh로 올려요
 ```
 
 **서버를 중지하지 마세요.** 중지했다가 켜면 IP가 바뀌어서 주소와 Vercel 설정을 다시 맞춰야 해요. 재부팅은 괜찮아요.

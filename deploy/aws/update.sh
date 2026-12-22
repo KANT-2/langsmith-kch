@@ -11,7 +11,7 @@ MODEL="$HOME_DIR/voice/character"
 BEFORE="$HOME_DIR/before.sha"
 URL="${VOICE_BUNDLE_URL:-https://github.com/KANT-2/langsmith-kch/releases/download/voice-model-v1/ttedon-voice-v1.tar.gz}"
 SHA256=202ba2ba64771aa9fc4f57738c91a0e7c1591309b74f5cbe65f4fa2b0e95d9ad
-NEED_MB="${NEED_MB:-2300}"
+NEED_MB="${NEED_MB:-2600}"
 
 say() { printf '\n== %s\n' "$*"; }
 [ "$(id -u)" = 0 ] || { echo "sudo로 실행하세요."; exit 1; }
