@@ -1,4 +1,5 @@
 "use client";
+import Link from "next/link";
 // M1 기억하는 것 · M2 이용권별 기억 (v1.5). GET·POST·PATCH·DELETE /api/memories.
 // 서버는 확인한 기억(active_for_judgment)만 판단에 넘겨요. 지우면 바로 목록·판단에서 빠져요.
 import { passTag, placeOf } from "@/lib/today";
@@ -92,7 +93,8 @@ export default function MemoryPage() {
         <h2 className="lbl-s">새로 기억할 것</h2>
         <div>
           <div className="sj td-dd"><Dropdown label="어디에 쓸까요?" value={scope} disabled={!!busy} onChange={setScope}
-            options={[{ value: "global", label: "전체 약속" }, ...data.passes.map((p) => ({ value: p.pass_id, label: placeOf(p), description: passTag(p, data.passes) || undefined }))]} /></div>
+            options={[{ value: "global", label: "전체 약속" }, ...data.passes.map((p) => ({ value: p.pass_id, label: placeOf(p), description: passTag(p, data.passes) || undefined }))]} />
+            <p className="help">목록에 없는 이용권은 <Link href="/register">먼저 등록해 주세요</Link>. 내용 칸에 적는 것만으로는 이용권이 생기지 않아요.</p></div>
           <div className="field mt-12"><label>종류</label><div className="seg" role="group" aria-label="기억 종류">
             {MEMORY_KINDS.map((k) => <button key={k.value} type="button" aria-pressed={kind === k.value} disabled={!!busy} onClick={() => setKind(k.value)}>{k.label}</button>)}</div>
             <p className="help">{KIND_HINT[kind]?.help}</p></div>
