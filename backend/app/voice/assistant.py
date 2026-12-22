@@ -53,9 +53,10 @@ CHANGE_WORDS = (
     "넣어",
 )
 _NOTIFY_WORDS = ("알림", "새 소식", "새소식", "안 읽", "읽지 않")
-_CASE_WORDS = ("사건", "요청서", "진행 중", "처리 현황", "어떻게 됐", "결과")
+_CASE_WORDS = ("사건", "요청서", "진행 중", "처리 현황", "어떻게 됐", "결과", "환불", "환급")
 _PASS_WORDS = ("이용권", "수강권", "회원권", "남은 횟수", "몇 회", "만료", "횟수")
 _LOAN_WORDS = ("상환", "갚", "빌려", "차용", "기한")
+_OVERVIEW_WORDS = ("뭐 있", "뭐가 있", "뭐있", "현황", "상황", "전체", "한눈")
 _BRIEF_WORDS = ("브리핑", "요약", "정리")
 _GOAL_WORDS = ("맡긴 일", "맡긴일", "목표", "어디까지 했", "어디까지 진행")
 _GOAL_STATUS_LABEL = {
@@ -241,6 +242,7 @@ def _loan_rows(store) -> list[dict[str, Any]]:
         rows.append(
             {
                 "loan_id": loan.loan_id,
+                "role": loan.role.value,
                 "counterparty_ref": loan.counterparty_ref,
                 "principal": loan.principal,
                 "due_on": loan.due_on.isoformat() if loan.due_on else None,
@@ -295,7 +297,9 @@ def detect_intent(text: str) -> str:
         return "loans"
     if _has_any(text, _BRIEF_WORDS):
         return "briefing"
-    return "overview"
+    if _has_any(text, _OVERVIEW_WORDS):
+        return "overview"
+    return "unknown"
 
 
 # ---------------- 응답 문장 ----------------
@@ -364,15 +368,26 @@ def _goals_reply(rows: list[dict[str, Any]]) -> str:
     return " ".join(parts)
 
 
-def _loans_reply(rows: list[dict[str, Any]]) -> str:
+def _loans_reply(rows: list[dict[str, Any]], message: str = "") -> str:
+    """이름을 말하면 그 사람 것만. 빌려준 돈과 빌린 돈을 구분해 말한다 (수아 점검 B1)."""
     if not rows:
         return "기록된 차용은 없어요."
-    parts = [f"기록된 차용은 {len(rows)}건이에요."]
-    for r in rows[:3]:
-        if r["balance"] is not None and r["due_on"]:
-            parts.append(f"갚을 돈 {r['balance']:,}원, 기한은 {r['due_on']}이에요.")
-        elif r["due_on"]:
-            parts.append(f"상환 기한은 {r['due_on']}이에요.")
+    asked = "".join(message.split())
+    named = [
+        r for r in rows if (n := "".join((r["counterparty_ref"] or "").split())) and n in asked
+    ]
+    shown = named or rows
+    parts = [] if named else [f"기록된 차용은 {len(rows)}건이에요."]
+    for r in shown[:3]:
+        lent = r["role"] == "lender"
+        who = f"{r['counterparty_ref']}에게 " if r["counterparty_ref"] else ""
+        money = "받을 돈" if lent else "갚을 돈"
+        if r["balance"] == 0:
+            parts.append(f"{who}{money}은 다 {'받았어요' if lent else '갚았어요'}.")
+            continue
+        amount = "얼마인지 아직 몰라요" if r["balance"] is None else f"{r['balance']:,}원이에요"
+        due = f"기한은 {r['due_on']}이에요" if r["due_on"] else "기한은 아직 적혀 있지 않아요"
+        parts.append(f"{who}{money}은 {amount}. {due}.")
     return " ".join(parts)
 
 
@@ -522,7 +537,7 @@ def run_chat(
         rows = _loan_rows(store)
         tool_calls.append({"tool": "loans", "arguments": {}, "ok": True, "count": len(rows)})
         data["loans"] = rows
-        reply = _loans_reply(rows)
+        reply = _loans_reply(rows, clean)
     elif intent == "briefing":
         built = briefing.build_briefing(store, "today", "full", now_dt=moment)
         n_rows = _notification_rows(store)
@@ -552,6 +567,11 @@ def run_chat(
         }
         goals_out = goal_rows
         reply = built["script"]
+    elif intent == "unknown":  # 모르는 질문에 이용권 목록으로 답하지 않는다 (수아 점검 B2)
+        reply = (
+            "그건 제가 답할 수 없어요. "
+            "이용권, 사건과 요청서, 알림, 맡긴 일, 빌려주거나 빌린 돈은 물어보셔도 돼요."
+        )
     else:  # overview
         p_rows = _pass_rows(store, pass_id)
         n_rows = _notification_rows(store)

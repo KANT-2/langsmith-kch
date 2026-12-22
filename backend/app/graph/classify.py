@@ -380,6 +380,24 @@ def suspension_impact(body: str) -> SuspensionImpact:
     return SuspensionImpact.UNSTATED
 
 
+# 종료 낱말은 없지만 문을 닫는다는 뜻일 수 있는 말 (수아 점검 A6, 12/22). 종료로 확정하지 않고
+# '기타'로 끝나기 직전에 확인만 묻는다(HOLD). 요청서는 만들지 않는다
+_CLOSURE_HINT = re.compile(
+    r"더 ?이상[^.!?\n]{0,10}(?:운영|영업|수업|레슨)[^.!?\n]{0,12}(?:어렵|어려|힘들)"
+    r"|까지만[^.!?\n]{0,4}문을? ?(?:열|엽|여는|연다)"
+    r"|(?:센터|매장|지점|가게|업체|학원|스튜디오|헬스장|사업|운영|영업)(?:을|를|도)? ?"
+    r"(?:완전히 |모두 |곧 )?정리(?:하|합|할|해|됩|되|될)(?!지 ?않)"
+    r"|(?<!올해 )(?<!이번 주 )(?<!이번 달 )(?<!오늘 )마지막 ?(?:수업|영업|운영)(?:일)?"
+    r"(?:입니다|이에요|예요|이 ?됩|이 ?될|을 끝으로)"
+    r"|(?<!탈의실 )(?<!화장실 )(?<!사물함 )(?<!주차장 )문이 ?(?:계속 )?(?:잠겨|잠긴|닫혀)"
+)
+
+
+def closure_hint(body: str) -> bool:
+    """종료로 확정할 말은 없지만 문을 닫는다는 뜻일 수 있나. 있으면 SILENT로 넘기지 않는다."""
+    return bool(_CLOSURE_HINT.search(body))
+
+
 _EN_MONEY = re.compile(r"\b(?:clos|shut|refund|cancel|terminat|suspend|postpon|bankrupt)", re.I)
 
 
