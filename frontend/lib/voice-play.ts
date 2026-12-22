@@ -4,16 +4,18 @@ import { ApiError, wave } from "./api";
 import { audioSrc } from "./agent";
 import { savedBrowserVoice, speakBrowser, stopBrowserSpeech } from "./browser-voice";
 import { speechOutcome } from "./voice";
+import { playClip, setDeviceTalking, unlockAudio } from "./voice-output";
+import type { PlaybackHandle } from "./voice-stream";
 
 export type PlayResult = { engine: "server" | "browser" | "none"; note?: string };
-let current: HTMLAudioElement | null = null;
+let current: PlaybackHandle | null = null;
 let seq = 0; // 연타·다른 재생이 끼어들 때 이전 요청이 뒤늦게 소리를 내지 않게 하는 세대 번호
-function halt() { if (current) { try { current.pause(); current.src = ""; } catch { /* ignore */ } } current = null; stopBrowserSpeech(); }
+function halt() { current?.stop(); current = null; setDeviceTalking(false); stopBrowserSpeech(); }
 
 export function stopSpeech() { seq += 1; halt(); }
 
 export async function playSpeech(script: string, style?: string, onStart?: (engine: "server" | "browser") => void): Promise<PlayResult> {
-  const my = ++seq; halt();
+  const my = ++seq; halt(); unlockAudio(); // 버튼에서 바로 불렸다면 여기서 iOS 소리가 열린다
   const stale = () => my !== seq;
   const pref = savedBrowserVoice();
   if (pref.pref !== "browser") {
@@ -22,11 +24,9 @@ export async function playSpeech(script: string, style?: string, onStart?: (engi
       if (stale()) return { engine: "none" };
       const src = speechOutcome(b).kind === "real" ? audioSrc(b.audio_content_type, b.audio_base64) : null;
       if (src) {
-        const a = new Audio(src); current = a;
-        await new Promise<void>((resolve, reject) => {
-          a.onended = () => resolve(); a.onerror = () => reject(new Error("play"));
-          a.play().then(() => { if (!stale()) onStart?.("server"); }, reject);
-        });
+        const a = playClip(src); current = a;
+        void a.started.then(() => { if (!stale()) onStart?.("server"); }, () => {});
+        await a.promise;
         if (current === a) current = null;
         if (stale()) return { engine: "none" };
         return { engine: "server" };
@@ -40,8 +40,8 @@ export async function playSpeech(script: string, style?: string, onStart?: (engi
   }
   if (stale()) return { engine: "none" };
   try {
-    onStart?.("browser");
-    await speakBrowser(script, { voiceName: pref.name, style });
+    onStart?.("browser"); setDeviceTalking(true);
+    await speakBrowser(script, { voiceName: pref.name, style }).finally(() => { if (!stale()) setDeviceTalking(false); });
     return stale() ? { engine: "none" } : { engine: "browser" };
   } catch {
     return { engine: "none", note: "이 기기에서 소리를 낼 수 없어요. 글로 읽어 주세요." };
