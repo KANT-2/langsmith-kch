@@ -381,3 +381,24 @@ rules_researcher · request_writer)를 실행한다 (`app/graph/notice_graph.py`
 - `OPENAI_API_KEY`가 있고 `DEEP_AGENT_NOTICE_REVIEW=true`(기본)일 때만 돈다. 키가 없으면 처리 기록에 "실행하지 않았어요"만 남긴다
 - 낮추기만 한다: 실패·예산 초과·빈 응답 → 요청서 없이 HOLD(`execution_failed`). 성공해도 판정·금액·인용은 바꾸지 않는다
 - 결과는 세션 문서 `deep_review`(case_id)에 위임 수·도구 호출·요약으로 남고, LangSmith 추적 메타데이터 `deep_agents`가 붙는다
+
+## G01~G05 외부 연동·운영 API (12/22 최종)
+
+| 요청 | 성공 | 실패 / 규칙 |
+|---|---|---|
+| `GET /api/connectors/audit` | 200 `{items:[{action, provider, ok, at, revoked?, reason?}]}` | 연결·재인증 요구·연결 해제(권한 철회 결과) 기록. 토큰 원문 없음 |
+| `DELETE /api/connectors/{provider}` | 200 `{provider, disconnected:true}` | provider 권한 철회(`revoke`)를 먼저 시도하고 결과와 무관하게 로컬 토큰 삭제. 응답 모양은 기존과 같음 |
+| `PATCH /api/connectors/mcp/servers/{id}` | 200 `MCPServerView` | 보낸 필드만 수정(이름·url·transport·tools·allowlist·auth_token·clear_auth·protocol_version). 없는 서버 404, 주소·허용목록·스키마 오류 422, `updated_at` 갱신 |
+| `GET /api/connectors/mcp/audit?limit=50` | 200 `{items:[{audit_id, server_id, tool, ok, is_error, error_code, provider, elapsed_ms, at, args_bytes, args_sha256}]}` | 성공·차단·인자 오류 모든 tools/call 시도. 인자 원문 없음 |
+| `POST /api/connectors/mcp/{id}/call` | 200 `MCPToolCallResult`(+`audit_id`) | `input_schema` 인자 위반 422 `invalid_arguments`, 없는 프로토콜 422/502 `unsupported_protocol_version`, 일시적 네트워크 실패 1회 재시도 |
+| `GET /api/public-data/status` | 200 `{sources:[{source, source_name, provider, configured, status:"connected"\|"connection_pending", mode, required_env, missing_env, cache_ttl_s, rate_limit_per_min, timeout_s, attribution, license, docs_url, note}], connected[], connection_pending[], external_pending[], cache, checked_at, policy}` | 키가 없으면 연결 대기. 가짜 응답으로 완료하지 않음 |
+| `GET /api/public-data/consumer-disputes?query=&page=&per_page=` | 200 `{source:"consumer_agency", query, items[{receipt_date, region, item, claim_reason, result, sales_type, raw}], returned, total_count, page, per_page, query_filtered_client_side, provenance}` | 키·URL 없음 409 `connection_pending`, 응답 이상 502 `bad_response`, 401/403 502 `upstream_auth_failed`, 429 429 `upstream_rate_limited`, 호출 한도 429 `rate_limited`(+`Retry-After`) |
+| `GET /api/public-data/local/search?query=&size=&page=&x=&y=&radius=&category_group_code=` | 200 `{source:"kakao_local", query, items[{place_id, name, category, category_group_code, phone, address, road_address, place_url, x, y, distance}], total_count, pageable_count, is_end, page, size, provenance}` | 키 없음 409 `connection_pending`, 좌표 짝·반경 오류 422 `invalid_query` |
+| `POST /api/public-data/bizstatus/lookup` `{biz_reg_no}` | 200 `{source:"nts", biz_reg_no, lookup:{...StatusLookup}, provenance}` | 키 없음 409 `connection_pending`, 번호 오류 422 `invalid_biz_reg_no` |
+| `GET /api/public-data/audit?limit=50` | 200 `{items:[{audit_id, source, action, ok, code, cached, query_sha256, elapsed_ms, at}]}` | 세션별 호출 감사 기록 |
+| `GET /api/push/status` | 200 `{configured, public_key, subject, subscription_count, expired_pruned, service_worker}` | 만료 구독을 정리하고 현재 상태를 돌려준다 |
+| `GET /health/ready` | 200 `{status:"ok"\|"degraded", checks:{database, scheduler, connectors, public_data, config}, checked_at}` | 비밀값 없음. DB ping 실패면 degraded |
+
+- `POST /api/bizstatus/scan` 응답에 `provider_source`·`live_lookup` 추가(가짜 명부면 `"fake"`·`false`).
+- `GET /api/connectors/status`의 Google 항목에 `reauth_reason` 추가(`needs_reauth`일 때 이유).
+- MCP 도구 응답에 `input_schema`·`required_fields`, 서버 응답에 `protocol_version`·`updated_at` 추가.
