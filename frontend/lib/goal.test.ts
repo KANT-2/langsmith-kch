@@ -11,6 +11,6 @@ test("every server goal state has a label and face", () => {
 
 test("step summaries use server numbers only", () => {
   assert.equal(stepSummary("track_refund", { expected_refund_on: "2027-01-10", received: 300000, remaining: 1620000 }), "예정일 2027.01.10 · 받은 300,000원 · 남은 1,620,000원");
-  assert.equal(stepSummary("agent_review", { reason: "no_model_key" }), "AI 키가 없어 건너뛰었어요");
+  assert.equal(stepSummary("agent_review", { reason: "no_model_key" }), "이번에는 하지 않았어요");
   assert.equal(stepSummary("search_evidence", { citations: [] }), null);
 });

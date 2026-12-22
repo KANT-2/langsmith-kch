@@ -415,7 +415,7 @@ export function VoiceConversation({ onTurn, onClose }: Props) {
     <div className="row" style={{ gap: 12, alignItems: "center" }}>
       <span style={{ width: 56, height: 56, flex: "none" }} className={state === "speaking" ? "bob" : ""}><Face k={VOICE_FACE[state]} /></span>
       <div style={{ flex: 1 }} aria-live="polite">
-        <b style={{ fontSize: 15 }}>{active ? <><span style={{ color: "var(--red)" }} aria-hidden="true">● </span>대화 중 · 마이크 켜짐</> : "말로 이어서 대화하기"}</b>
+        <b style={{ fontSize: 15 }}>{active ? <><span style={{ color: "var(--red)" }} aria-hidden="true">● </span>대화 중 · 마이크 켜짐</> : "말로 대화하기"}</b>
         <p className="cap" role="status">{active ? VOICE_STATE_LABEL[state] : "시작을 누르면 말이 끝날 때마다 알아서 답해요. 승인·발송은 음성으로 하지 않아요."}</p>
         {active && state === "hearing" && partial && <p className="cap" style={{ marginTop: 2 }} aria-live="polite">듣는 중: {partial}</p>}
         {heard && active && state !== "hearing" && <p className="cap" style={{ marginTop: 2 }}>들은 말: {heard}</p>}

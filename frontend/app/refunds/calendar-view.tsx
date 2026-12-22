@@ -26,7 +26,7 @@ export function RefundCalendar() {
   const [ym, setYm] = useState<{ y: number; m: number } | null>(null);
   const [picked, setPicked] = useState<string | null>(null);
 
-  const shell = (body: React.ReactNode) => <ProductShell current="/passes" back="/passes" title="환불 달력">{body}</ProductShell>;
+  const shell = (body: React.ReactNode) => <ProductShell current="/refunds" title="환불 달력">{body}</ProductShell>;
   if (error) return shell(<Failed message={error} onRetry={reload} />);
   if (!data) return shell(<Loading>환불 달력을 불러오고 있어요.</Loading>);
 

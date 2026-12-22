@@ -67,7 +67,7 @@ export function transcriptOutcome(t: Transcription): TranscriptOutcome {
   return text ? { kind: "real", text: text.slice(0, 2000) } : { kind: "empty" };
 }
 export const TRANSCRIPT_NOTE: { [k in Exclude<TranscriptOutcome["kind"], "real">]: string } = {
-  no_key: "음성 인식 키가 없어 실제로 알아듣지 못했어요(시험 모드). 하고 싶은 말을 글로 입력해 주세요.",
+  no_key: "지금 서버에서는 말을 알아들을 수 없어요. 하고 싶은 말을 글로 적어 주세요.",
   fallback: "음성 인식 서버가 응답하지 않아 알아듣지 못했어요. 다시 말하거나 글로 입력해 주세요.",
   empty: "말소리를 듣지 못했어요. 조금 더 가까이에서 다시 말해 주세요.",
 };
@@ -80,7 +80,7 @@ export function speechOutcome(b: { provider: string; warning?: string | null; au
   return { kind: "real" };
 }
 export const SPEECH_NOTE = {
-  no_key: "음성 키가 없어 소리로 읽지 못해요(시험 모드). 글로 읽어 주세요.",
+  no_key: "지금 서버에서는 소리로 읽을 수 없어요. 글로 읽어 주세요.",
   fallback: "음성을 만들지 못했어요. 글로 읽어 주세요.",
 } as const;
 

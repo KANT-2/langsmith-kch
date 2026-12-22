@@ -38,7 +38,7 @@ export function GoalScreen({ id }: { id: string }) {
     setBusy(action); setFail("");
     try { setData(await wave.goalAction(id, action)); } catch (e) { setFail(errorMessage(e)); } finally { setBusy(null); setAsk(null); }
   }
-  const shell = (body: React.ReactNode, cta?: React.ReactNode) => <ProductShell current="/agent" back="/agent#goals" title="맡긴 일" cta={cta}>{body}</ProductShell>;
+  const shell = (body: React.ReactNode, cta?: React.ReactNode) => <ProductShell current="/goals" back="/goals" title="맡긴 일" cta={cta}>{body}</ProductShell>;
   if (error) return shell(<Failed message={error} onRetry={reload} />);
   if (!data) return shell(<Loading>맡긴 일을 불러오고 있어요.</Loading>);
   const g = data, st = goalStatus(g.status);
