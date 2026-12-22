@@ -7,6 +7,8 @@
 - 프레임 30ms, 문턱 RMS 350(16bit 기준), 발화 최소 120ms, 중간 침묵 300ms까지 한 발화로 묶는다
 - WAV가 아니거나 PCM16이 아니면 판단하지 않는다 (speech=False가 아니라 reason=unsupported)
 - 결과는 결정적이며 테스트용 합성 파형으로 검증한다. 실제 기기·마이크 환경은 실기기 확인 항목이다.
+- Silero VAD(선택 설치, MIT)가 있으면 ``analyze_auto``가 그걸 먼저 쓴다. 없거나 실패하면
+  음량 VAD로 내려가고 ``backend`` 필드에 실제로 쓴 방식을 남긴다 (가짜로 성공 표시하지 않음).
 """
 
 from __future__ import annotations
@@ -14,6 +16,7 @@ from __future__ import annotations
 import array
 import io
 import math
+import os
 import struct
 import wave
 from dataclasses import asdict, dataclass
@@ -40,6 +43,8 @@ class VadResult:
     peak_rms: float = 0.0
     active_ratio: float = 0.0
     speech_ms: int = 0
+    backend: str = "energy_rms"
+    speech_probability: float | None = None
 
     def as_dict(self) -> dict:
         return asdict(self)
@@ -102,8 +107,44 @@ def analyze_wav(data: bytes, config: VadConfig | None = None) -> VadResult:
         peak_rms=round(peak, 2),
         active_ratio=active_ratio,
         speech_ms=speech_ms,
+        backend="energy_rms",
     )
 
 
 def is_speech(data: bytes, config: VadConfig | None = None) -> bool:
     return analyze_wav(data, config).speech
+
+
+def silero_enabled() -> bool:
+    """VOICE_VAD_BACKEND: auto(기본·설치 시 Silero) · energy(항상 음량) · silero(있을 때만)."""
+    return (os.environ.get("VOICE_VAD_BACKEND") or "auto").strip().lower() != "energy"
+
+
+def analyze_auto(
+    data: bytes, config: VadConfig | None = None, *, threshold: float = 0.5
+) -> VadResult:
+    """Silero VAD가 설치되어 있으면 그 판정을, 없거나 실패하면 음량 VAD 결과를 돌려준다."""
+    energy = analyze_wav(data, config)
+    if not silero_enabled():
+        return energy
+    from .adapters import SileroVadAdapter
+
+    if not SileroVadAdapter.is_installed():
+        return energy
+    try:
+        prob = SileroVadAdapter().speech_probability(data)
+    except Exception:  # noqa: BLE001 — 모델 로딩 실패 등은 음량 VAD로 내려간다
+        return energy
+    speech = prob >= threshold
+    return VadResult(
+        speech=speech,
+        supported=True,
+        reason="speech_detected" if speech else "no_speech",
+        frames=energy.frames,
+        speech_frames=energy.speech_frames,
+        peak_rms=energy.peak_rms,
+        active_ratio=energy.active_ratio,
+        speech_ms=energy.speech_ms,
+        backend="silero_vad",
+        speech_probability=round(prob, 4),
+    )

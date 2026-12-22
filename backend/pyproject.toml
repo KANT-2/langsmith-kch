@@ -18,6 +18,7 @@ dependencies = [
     "kiwipiepy>=0.26.0",
     "python-multipart>=0.0.37",
     "pywebpush>=2.5.0",
+    "fpdf2>=2.9.0",
 ]
 
 [dependency-groups]
@@ -26,6 +27,7 @@ dev = [
     "httpx",
     "ruff",
     "jsonschema>=4.26.0",
+    "pypdf>=7.4.2",
 ]
 
 [tool.uv]

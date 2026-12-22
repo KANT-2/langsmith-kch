@@ -25,6 +25,7 @@ from app.voice.metrics import (  # noqa: E402
     evaluate_transcript,
     key_numbers_match,
 )
+from app.voice.quality import summarize_latencies  # noqa: E402
 
 SCRIPTS = {
     "greeting": "안녕하세요 민지님, 떼돈이에요. 미리 낸 돈과 약속한 날짜, 제가 같이 챙길게요.",
@@ -73,12 +74,16 @@ def main() -> int:
         t1 = time.monotonic()
         heard = p.transcribe(speech.audio, "audio/wav", f"{name}.wav").transcript
         metrics = evaluate_transcript(text, heard, names=["민지"])
+        stt_ms = round((time.monotonic() - t1) * 1000)
         rows.append(
             {
                 "script": name,
                 "text": text,
                 "tts_ms": tts_ms,
-                "stt_ms": round((time.monotonic() - t1) * 1000),
+                # 로컬 TTS는 문장 하나를 wav 파일 하나로 만든다 → 첫 소리 준비까지 = tts_ms
+                "first_response_ms": tts_ms,
+                "stt_ms": stt_ms,
+                "round_trip_ms": tts_ms + stt_ms,
                 "round_trip_text": heard,
                 "cer": metrics["cer"],
                 "money": metrics["money"],
@@ -99,6 +104,13 @@ def main() -> int:
         "mean_cer": round(sum(r["cer"] for r in rows) / len(rows), 4),
         "numbers_exact_all": all(r["key_numbers"]["exact"] for r in rows),
         "entity_exact_all": all(r["entity_exact"] for r in rows),
+        "latency_ms": {
+            "first_response": summarize_latencies(r["first_response_ms"] for r in rows),
+            "stt": summarize_latencies(r["stt_ms"] for r in rows),
+            "tts": summarize_latencies(r["tts_ms"] for r in rows),
+            "round_trip": summarize_latencies(r["round_trip_ms"] for r in rows),
+        },
+        "measured_on": {"platform": sys.platform, "device": p.device, "model": args.stt_model},
     }
     (args.out / "voice_local_check.json").write_text(json.dumps(out, ensure_ascii=False, indent=1))
     print(json.dumps(out, ensure_ascii=False, indent=1))

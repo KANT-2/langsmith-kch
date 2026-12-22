@@ -429,6 +429,39 @@ def replan_bundle_dispatch(store: Store):
 
 @router.get("/goals/{goal_id}/export")
 def goal_export(goal_id: str, store: Store, format: str = "json"):
+    if format == "pdf":
+        import re
+
+        from app.reports import pdf as report_pdf
+
+        try:
+            data, _out = report_pdf.build_pdf(store, goal_id)
+        except gt.GoalToolError as e:
+            return _err(e.status, e.code, e.detail)
+        except report_pdf.PdfFontMissing as e:
+            return JSONResponse(
+                {"error": "pdf_font_missing", "detail": str(e)}, status_code=500
+            )
+        except Exception:  # noqa: BLE001 — 생성 실패를 빈 PDF로 대체하지 않는다
+            return JSONResponse(
+                {
+                    "error": "pdf_generation_failed",
+                    "detail": "PDF를 만들지 못했어요. 잠시 뒤 다시 시도해 주세요",
+                },
+                status_code=500,
+            )
+        safe_id = re.sub(r"[^A-Za-z0-9_-]", "", goal_id)[:60] or "goal"
+        from fastapi import Response
+
+        return Response(
+            content=data,
+            media_type="application/pdf",
+            headers={
+                "Content-Disposition": f'attachment; filename="ttedon-record-{safe_id}.pdf"',
+                "Content-Length": str(len(data)),
+                "Cache-Control": "no-store",
+            },
+        )
     try:
         out = gt.build_export(store, goal_id)
     except gt.GoalToolError as e:

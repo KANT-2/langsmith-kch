@@ -381,3 +381,27 @@ rules_researcher · request_writer)를 실행한다 (`app/graph/notice_graph.py`
 - `OPENAI_API_KEY`가 있고 `DEEP_AGENT_NOTICE_REVIEW=true`(기본)일 때만 돈다. 키가 없으면 처리 기록에 "실행하지 않았어요"만 남긴다
 - 낮추기만 한다: 실패·예산 초과·빈 응답 → 요청서 없이 HOLD(`execution_failed`). 성공해도 판정·금액·인용은 바꾸지 않는다
 - 결과는 세션 문서 `deep_review`(case_id)에 위임 수·도구 호출·요약으로 남고, LangSmith 추적 메타데이터 `deep_agents`가 붙는다
+
+## v1.5 잔여 — 음성 스트리밍(F04) · 수행 기록 PDF(E04) (2026-12-22, `feat/v15-voice-and-pdf`)
+
+### 음성 스트리밍 (`backend/app/voice/streaming.py`)
+
+| 엔드포인트 | 요청 | 응답 |
+|---|---|---|
+| `POST /api/agent/chat/stream` | `{message, channel?: "voice"\|"text", pass_id?}` | `text/event-stream` — `start`(stream_id·provider·tts) → 문장별 `text {index,text,final}` → 문장별 `audio {index,content_type,provider,audio_base64,duration_s}` → `done {reply,intent,tool_calls,data,goals,briefing,pending_confirmation,blocked,budget,privacy,privacy_applied,chunks,audio_chunks,tts_failed,tts,truncated,cancelled}`. 예산 초과 등은 `error {code,detail,retryable,retry_after_s,budget}` 이벤트. 헤더 `X-Voice-Stream-Id` |
+| `GET /api/agent/chat/stream/{stream_id}?after=N` | 같은 세션 소유자만 | N번 다음 이벤트부터 SSE로 이어 보냄. 없음/다른 세션 404 `stream_not_found` |
+| `POST /api/agent/chat/stream/{stream_id}/cancel` | 같은 세션 소유자만 | `{ok,stream_id,cancelled,already}` — 남은 문장의 TTS 합성 중단. 없음/다른 세션 404 |
+| `POST /api/voice/transcribe/partial` | multipart wav(≤2MB) | 로컬 provider일 때만 `200 {transcript,provider,final:false,duration_s}`. stub·openai 422 `partial_unsupported`, wav 아님 415, 실패 502 `stt_failed` |
+
+- 한도: 응답 600자, 문장 청크 최대 6개(문장마다 `provider.synthesize` 1회), 대화 예산(`assistant.run_chat`)과 음성 시간당 한도(서버 음성 provider일 때 1회) 그대로. stub provider는 `audio` 이벤트 없이 `text`만 보낸다.
+- 지원 세션(openai·local)이 아닌 stub·오디오 실패 턴은 화면이 브라우저 음성으로 대체한다. `privacy=summary`면 `text`·`reply`에서 금액→"금액", 이름→"고객님", 연락처는 마스킹한다.
+- 능동 음성·스트리밍도 `/api/voice/capabilities`에 `streaming`·`vad.silero`·`limits.stream_*`로 노출된다.
+
+### 수행 기록 PDF
+
+| 엔드포인트 | 요청 | 응답 |
+|---|---|---|
+| `GET /api/goals/{goal_id}/export?format=pdf` | 세션 쿠키 | `200 application/pdf`(`Content-Disposition: attachment; filename="ttedon-record-{goal_id}.pdf"`, `Cache-Control: no-store`) · 404 `goal_not_found` · 500 `pdf_font_missing` / `pdf_generation_failed` |
+
+- 생성: `backend/app/reports/pdf.py` (fpdf2 + 번들 `backend/app/reports/fonts/NanumGothic-Regular.ttf`, OFL). `format=json|markdown|html`는 기존 그대로이며 `document` 구조화 데이터가 추가됐다.
+- 내용: 요약 · 사건 정보 · 금액·날짜 · 진행 단계 · 근거 · 승인 이력 · 처리 기록 · 타임라인 · 포기 기준(있을 때). 페이지 머리글·`n/총쪽` 번호 반복, 빈 기록은 "기록이 없어요", 개인정보는 `ocr_guard.mask_deep`로 마스킹된 값만 그린다.
