@@ -103,7 +103,7 @@ export default function UploadPass() {
         // eslint-disable-next-line @next/next/no-img-element
         ? <img className="ocr-preview" src={preview} alt="고른 사진 미리보기" /> : <span className="fc"><Face k={busy === "upload" ? SCENE.work : SCENE.search} /></span>}
       <b role="status">{busy === "upload" ? "글자를 읽고 있어요" : file ? file.name : "사진이나 PDF를 골라 주세요"}</b>
-      <p>{file ? `${(file.size / 1024).toFixed(0)}KB${preview ? " · 흐리거나 잘린 곳이 없는지 봐 주세요" : ""}` : "JPG · PNG · WEBP · PDF, 10MB까지"}</p>
+      <p>{file ? preview ? "흐리거나 잘린 곳이 없는지 봐 주세요" : "PDF를 골랐어요" : "JPG · PNG · WEBP · PDF, 10MB까지"}</p>
       <div className="btn-row">
         {/* 모바일 카메라 직접 촬영: capture="environment" → 후면 카메라가 바로 열려요 */}
         <label className="btn sec" aria-disabled={!!busy}><input key={`cam-${inputKey}`} id="doc-camera" type="file" accept="image/*" capture="environment" disabled={!!busy}
@@ -114,7 +114,7 @@ export default function UploadPass() {
       </div>
     </div>
     {cap?.external ? <div className="guard amber mt-16"><div>
-      <b>사진이 외부 AI로 전송돼요.</b> 글자를 읽으려고 원본 사진을 {cap.model ?? "OpenAI"}로 보내요. 파일 이름과 내 정보는 함께 보내지 않아요.
+      <b>사진이 외부 AI로 전송돼요.</b> 글자를 읽으려고 원본 사진을 OpenAI로 보내요. 파일 이름과 내 정보는 함께 보내지 않아요.
       <label className="ocr-consent"><input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} disabled={!!busy} />
         <span>원본 사진을 외부 AI로 보내는 데 동의해요</span></label></div></div>
       : <p className="help mt-16">{cap?.parser === "rule" ? "지금 서버는 글자가 들어 있는 PDF만 읽을 수 있어요. 사진을 고르면 읽지 못한 칸을 직접 채우게 도와 드려요. " : cap ? "이 서버 안에서만 읽고 외부로 보내지 않아요. " : ""}주민번호·계좌·전화번호는 가려서 저장하고, 원본 파일은 남기지 않아요.</p>}

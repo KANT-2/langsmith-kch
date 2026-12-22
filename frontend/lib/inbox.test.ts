@@ -35,7 +35,7 @@ test("record labels hide decision codes", () => {
   assert.equal(recordLabel({ kind: "decided", message: "[차용 ACTION] 약속을 저장했어요" } as Log), "약속을 저장했어요");
   assert.equal(recordLabel({ kind: "decided", message: "HOLD: 확인해 주세요" } as Log), "확인해 주세요");
   const tech = { kind: "decided", message: "근거 조항 5건 확인 (card_company: 검색 상위 8에 필수 조항 2/3)" } as Log;
-  assert.equal(recordLabel(tech), "근거 조항 5건을 확인했어요");
+  assert.equal(recordLabel(tech), "법·기준에서 근거를 찾아 원문과 맞춰 봤어요");
   assert.equal(recordDetail(tech), tech.message);
   assert.equal(recordLabel({ kind: "decided", message: "Personal 미실행 (모델 키 없음)" } as Log), "내 기억과 설정을 정해진 규칙으로 확인했어요");
   assert.equal(recordDetail({ kind: "decided", message: "ACTION: 준비" } as Log), null);
@@ -56,4 +56,15 @@ test("parallel reads share one session, expired approval is not replayed, DELETE
   await deleteSession();
   assert.deepEqual(calls,["POST /api/session","GET /api/records","GET /api/passes",
     "POST /api/drafts/d/approve","POST /api/session","GET /api/records","DELETE /api/session"]);
+});
+
+test("카드사·센터 요청서 기록은 보낼 곳을 붙여 두 번처럼 보이지 않고, 같은 기록은 한 줄만 남는다", async () => {
+  const { recordRoutes, uniqueRecords } = await import("./inbox.ts");
+  const at = "2026-12-22T10:00:00Z", rec = (record_id: string, kind: Log["kind"], message: string) => ({ record_id, case_id: "case-1", kind, at, message }) as Log;
+  const logs = [rec("r1", "draft_ready", "draft-aa (card_company) 준비"), rec("r2", "draft_ready", "draft-bb (business) 준비"),
+    rec("r3", "approved", "draft-aa 승인"), rec("r4", "approved", "draft-bb 승인"), rec("r4", "approved", "draft-bb 승인"),
+    rec("r5", "decided", "근거 조항 5건 확인"), rec("r6", "decided", "근거 조항 5건 확인")];
+  const routes = recordRoutes(logs);
+  assert.deepEqual(uniqueRecords(logs, routes).map((r) => recordLabel(r, routes)),
+    ["카드사 요청서를 준비했어요", "센터 요청서를 준비했어요", "카드사 요청서를 승인했어요", "센터 요청서를 승인했어요", "법·기준에서 근거를 찾아 원문과 맞춰 봤어요"]);
 });

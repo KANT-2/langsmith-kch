@@ -41,7 +41,7 @@ await Promise.all([
     const cors = { "access-control-allow-origin": UI, "access-control-allow-credentials": "true" };
     await c.page.route("**/api/drafts/*/approve", (r) => r.request().method() === "OPTIONS" ? r.continue() : r.fulfill({ status: 409, headers: cors, json: { error: "approval_expired", detail: "만료" } }));
     await c.page.route("**/api/drafts/*/reverify", (r) => r.request().method() === "OPTIONS" ? r.continue() : r.fulfill({ status: 201, headers: cors, json: { ...drafts[0], draft_id: "again-1", supersedes_draft_id: drafts[0].draft_id } }));
-    const approve = async (p) => { await p.getByRole("button", { name: "내용 확인했어요" }).first().click(); await p.getByRole("button", { name: "승인하고 모의 저장" }).click(); };
+    const approve = async (p) => { await p.getByRole("button", { name: "승인하기" }).first().click(); await p.getByRole("button", { name: "승인하고 저장하기" }).click(); };
     await c.see("승인기간지남", at, ["24시간이 지났어요", "지금 자료로 다시 확인하기"], async (p) => { await approve(p); await p.getByText("24시간이 지났어요").waitFor(); });
     await c.see("승인기간지남_다시확인", at, ["지금 자료로 다시 확인했어요"], async (p) => { await approve(p); await p.getByRole("button", { name: "지금 자료로 다시 확인하기" }).click(); await p.getByText("지금 자료로 다시 확인했어요").waitFor(); });
     await c.page.unroute("**/api/drafts/*/approve"); await c.page.unroute("**/api/drafts/*/reverify");
@@ -60,7 +60,7 @@ await Promise.all([
     await c.see("이용권_출처별소식", "/passes/pass-a", ["계약서", "남은 32회, 어떻게 할까요?", "만료 전에 다 쓸 수 있을까요?", /공식/, "업체 위치·전화 찾기"]);
     await c.see("홈_주간일정", "/", ["이번 주 일정"], async (p) => { const b = p.getByRole("button", { name: /이번 주|다음 확인/ }).first(); if (await b.count()) await b.click(); });
     await c.ctx.close(); })(),
-  (async () => { const c = await client(), id = (await c.call("POST", "/api/loans", { counterparty_ref: "친구 B", principal: 1000000, due_on: "2027-01-25", interest_kind: "none_explicit", interest_basis: "메신저 무이자 약속", funded: true })).loan.loan_id;
+  (async () => { const c = await client(), id = (await c.call("POST", "/api/loans", { counterparty_ref: "동기", principal: 1000000, due_on: "2027-01-25", interest_kind: "none_explicit", interest_basis: "메신저 무이자 약속", funded: true })).loan.loan_id;
     await c.call("PUT", `/api/loans/${id}/preference`, { reminder: "d3", tone: "warm", goal: "flexible" });
     await c.see("빌려준돈_펼침", `/loans/${id}`, ["어떤 말투로 쓸까요?", "상대가 보낸 말", "떼돈에게 끝까지 맡기기", /관계/]);
     await c.see("기억", "/memory", ["새로 기억할 것"]); await c.see("실험실", "/lab", ["같은 공지, 다른 선택"]); await c.see("기록_성과", "/records", [/떼돈이 한 일|아직 없어요|줄어든|기록/]);

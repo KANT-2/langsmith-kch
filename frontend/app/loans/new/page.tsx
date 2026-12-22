@@ -51,7 +51,7 @@ export default function NewLoan() {
     {heard && <div className="guard mt-8" role="status"><div><b>{heard.length ? `${heard.join(", ")} 칸을 채워 뒀어요.` : "말에서 찾은 값이 없어요."}</b> 맞는지 보고 빈칸을 채워 주세요. 아직 저장하지 않았어요.</div></div>}
     {error && <div className="td-err mt-12" role="alert">{error}</div>}
     <section className="loan-part"><h2 className="lbl-s">상대와 금액</h2>
-    <div className="field mt-16"><label htmlFor="who">누구에게 빌려줬나요?</label><input id="who" className="inp" maxLength={40} placeholder="예: 친구 B" value={who} onChange={(e) => setWho(e.target.value)} />
+    <div className="field mt-16"><label htmlFor="who">누구에게 빌려줬나요?</label><input id="who" className="inp" maxLength={40} placeholder="예: 동기, 회사 선배" value={who} onChange={(e) => setWho(e.target.value)} />
       <p className="help">실명·연락처 대신 알아볼 수 있는 별칭만 적어 주세요.</p></div>
     <AmountField id="amt" className="mt-12" label="빌려준 금액" placeholder="예: 1,000,000" value={amount} onChange={setAmount} />
     </section>

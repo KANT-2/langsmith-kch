@@ -12,7 +12,7 @@ import { Fold, State } from "./flow";
 import { NoticeList } from "./notice-list";
 import { Chip, Dec } from "./ui";
 import { api, errorMessage, v15, type LoanView } from "@/lib/api";
-import { isDecisionLine, isLoanCaseId, recordDetail, recordLabel } from "@/lib/inbox";
+import { isDecisionLine, isLoanCaseId, recordDetail, recordLabel, recordRoutes, uniqueRecords } from "@/lib/inbox";
 import { ROUTE_LABEL } from "@/lib/presentation";
 import { MOCK_SEND_NOTICE } from "@/lib/copy";
 import type { Case, OutboxItem, Record as Log } from "@/lib/types";
@@ -58,7 +58,9 @@ export function RecordsView({ initial }: { initial: F }) {
   if (error) return shell(<div className="td-err" role="alert">{error}</div>);
   if (!data) return shell(<p className="sub" role="status">기록을 불러오고 있어요.</p>);
   const dec = new Map(data.cases.map((c) => [c.case_id, c.decision]));
-  const rows = data.logs.filter((r) => f === "all" || (f !== "outbox" && r.kind === "decided" && r.case_id && dec.get(r.case_id) === f));
+  // 요청서 번호 → 카드사·센터. 준비 기록과 모의 보낸 편지함에서 알아내, 승인·저장 줄이 두 번처럼 보이지 않게 해요.
+  const routes = recordRoutes(data.logs, data.outbox.map((o) => [o.draft_id, o.route] as [string, OutboxItem["route"]]));
+  const rows = uniqueRecords(data.logs, routes).filter((r) => f === "all" || (f !== "outbox" && r.kind === "decided" && r.case_id && dec.get(r.case_id) === f));
   return shell(<>
     <div className="filters" role="tablist" aria-label="기록 종류">
       {([["all", "전체"], ["notices", "받은 소식"], ["ACTION", "확인할 일"], ["HOLD", "아직 확인 중"], ["SILENT", "별일 없음"], ["outbox", `모의 보낸 편지함 ${data.outbox.length}`]] as [F, string][])
@@ -79,7 +81,7 @@ f === "outbox" ? <>
           {head && <span className="cap" style={{ display: "block", fontWeight: 700, padding: "20px 0 8px" }}>{d}</span>}
           <div className="audit-row" style={{ display: "grid", gridTemplateColumns: "44px 1fr", gap: 8, padding: "12px 0", borderTop: "1px solid var(--line-2)" }}>
             <time className="cap num">{time(r.at)}</time>
-            <div><b style={{ fontSize: 15, lineHeight: 1.5 }}>{(() => { const href = recordHref(r.case_id, data.loanOf); return href ? <Link href={href}>{recordLabel(r)}</Link> : recordLabel(r); })()}</b>
+            <div><b style={{ fontSize: 15, lineHeight: 1.5 }}>{(() => { const href = recordHref(r.case_id, data.loanOf); const label = recordLabel(r, routes); return href ? <Link href={href}>{label}</Link> : label; })()}</b>
               {isDecisionLine(r) && k && <div className="srow" style={{ marginTop: 6 }}><Dec d={k} /></div>}
               {recordDetail(r) && <details className="rec-detail"><summary>자세한 기록</summary><p>{recordDetail(r)}</p></details>}</div>
           </div></li>; })}</ul>

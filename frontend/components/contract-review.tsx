@@ -35,7 +35,7 @@ export function ContractReview({ passId }: { passId: string }) {
       {!bad.length && <p className="sub">자주 문제가 되는 표현만 찾아봤어요. 계약서 원문도 꼭 직접 읽어 주세요.</p>}
       <h3 className="lbl-s">계약서에 적혀 있는 것</h3>
       {found.length ? found.map((t) => <div className="ev" key={t.topic}><b>{t.label}</b><p className="sub mt-4">{t.contract_clauses.map((c) => c.title).join(", ")}</p><Basis list={t.basis} /></div>) : <p className="sub">저장한 조항이 없어요.</p>}
-      {none.length > 0 && <><h3 className="lbl-s">계약서에 없는 것</h3><p className="sub">{none.map((t) => t.label).join(", ")}. 가게에 직접 물어봐야 해요.</p></>}
+      {none.length > 0 && <><h3 className="lbl-s">계약서에 없는 것</h3><p className="sub">{none.map((t) => t.label).join(", ")}. 센터에 직접 물어봐야 해요.</p></>}
       <h3 className="lbl-s">카드 할부로 냈다면</h3>
       <Kv k="할부 항변권" v={installmentPrecheckLabel(ins.precheck)} small="서비스를 못 받을 때 남은 할부금을 내지 않겠다고 카드사에 말하는 권리" />
       <Basis list={ins.basis} />

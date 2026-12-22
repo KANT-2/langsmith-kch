@@ -38,8 +38,13 @@ function Passes() {
     : latest.some(c => c.pass_id === p.pass_id && c.decision === "HOLD") ? "hold" as const : undefined;
   const need = [...data.passes.filter(p => alertOf(p)).map(p => ({ k: p.pass_id, el: <PassCard key={p.pass_id} p={p} alert={alertOf(p)} all={data.passes} /> })),
     ...data.loans.filter(l => l.loan.status === "active" || l.loan.status === "pending_review").map(l => ({ k: l.loan.loan_id, el: <LoanCard key={l.loan.loan_id} v={l} /> }))];
-  const use = data.passes.filter(p => !alertOf(p));
-  const done = data.loans.filter(l => l.loan.status === "completed");
+  // 다 쓴 이용권이나 기한이 지난 이용권은 '완료'로 세요. 오늘은 한국 날짜 기준이에요.
+  const today = new Date().toLocaleDateString("sv-SE", { timeZone: "Asia/Seoul" });
+  const finished = (p: Pass) => (p.usage.used_sessions != null && p.contract.total_sessions != null && p.usage.used_sessions >= p.contract.total_sessions) || (!!p.contract.expires_on && p.contract.expires_on < today);
+  const use = data.passes.filter(p => !alertOf(p) && !finished(p));
+  const donePasses = data.passes.filter(p => !alertOf(p) && finished(p));
+  const doneLoans = data.loans.filter(l => l.loan.status === "completed");
+  const done = [...donePasses.map(p => ({ k: p.pass_id, el: <PassCard key={p.pass_id} p={p} all={data.passes} /> })), ...doneLoans.map(l => ({ k: l.loan.loan_id, el: <LoanCard key={l.loan.loan_id} v={l} /> }))];
   const count = need.length + use.length + done.length;
   const none = { all: "", need: "지금 확인할 약속이 없어요.", use: "이용 중인 이용권이 없어요.", done: "아직 끝난 약속이 없어요." }[f];
   if (!count) return <ProductShell current="/passes" title="내 약속" action={plus}>
@@ -51,7 +56,7 @@ function Passes() {
     </div>
     {(f === "all" || f === "need") && need.length > 0 && <div className="stack mt-8">{need.map(x => x.el)}</div>}
     {(f === "all" || f === "use") && use.length > 0 && <>{f === "all" && need.length > 0 && <SecT title="이용 중" />}<div className="stack">{use.map(p => <PassCard key={p.pass_id} p={p} all={data.passes} />)}</div></>}
-    {(f === "all" || f === "done") && done.length > 0 && <>{f === "all" && <SecT title="완료" />}<div className="stack">{done.map(l => <LoanCard key={l.loan.loan_id} v={l} />)}</div></>}
+    {(f === "all" || f === "done") && done.length > 0 && <>{f === "all" && <SecT title="완료" />}<div className="stack">{done.map(d => d.el)}</div></>}
     {f === "all" && <PassPortfolio passes={data.passes} />}
     {f !== "all" && !{ need, use, done }[f].length && <p className="p dim mt-24">{none}</p>}
     <Link className="btn sec mt-24" href="/register"><TdIcon name="plus" />약속 등록하기</Link>

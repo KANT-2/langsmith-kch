@@ -20,20 +20,24 @@ export function shortWon(n: number): string {
 }
 
 export function moneyEvents(refunds: CalEntry[], passes: Pass[], loans: LoanView[], name: (passId: string) => string): MoneyEvent[] {
+  // 받기 전 금액(due)은 안 쓴 수업 가치를 단순 환산한 값이라, 센터가 답하기 전에는 '환불 192만'처럼 정해진 돈으로 보여 주지 않아요.
   const out: MoneyEvent[] = refunds.map((e) => ({
     key: `refund:${e.key}`, date: e.date, kind: "refund", tone: e.tone, done: e.resolved,
-    short: e.kind === "prior" ? "바뀐 날" : e.kind === "received" ? "환불 받음" : e.due ? `환불 ${shortWon(e.due)}` : "환불",
-    title: `${name(e.pass_id)} 환불`, amount: e.kind === "received" ? e.received : e.due,
-    sub: e.kind === "prior" ? "다른 날로 바뀌었어요" : e.kind === "later" ? "이날 다시 여쭤볼게요" : e.received && !e.resolved ? `${shortWon(e.received)}원 받고 남은 돈이에요` : e.label,
+    short: e.kind === "prior" ? "바뀐 날" : e.kind === "received" ? "환불 받음" : "환불 확인일",
+    title: `${name(e.pass_id)} 환불`, amount: e.kind === "received" ? e.received : null,
+    sub: e.kind === "prior" ? "다른 날로 바뀌었어요" : e.kind === "received" ? e.label : e.kind === "later" ? "이날 다시 여쭤볼게요"
+      : e.received ? `${shortWon(e.received)}원 받았어요 · 남은 돈도 센터 답을 받아야 정해져요`
+      : `${e.label} · 돌려받을 돈은 센터 답을 받아야 정해져요`,
     href: `/cases/${encodeURIComponent(e.case_id)}/refund`,
   }));
   for (const p of passes) {
     const i = p.payment.installment, href = `/passes/${encodeURIComponent(p.pass_id)}`;
     const stopped = p.resolutions?.some((r) => r.kind === "installment_stopped");
+    // 칸에는 'n회차'(이번 청구), 설명에는 '남은 할부 n회'(이번 청구 포함)로 써서, 같은 숫자를 두 뜻으로 쓰지 않아요.
     if (i?.next_billing_on && i.paid_count < i.months && !stopped)
-      out.push({ key: `bill:${p.pass_id}`, date: i.next_billing_on, kind: "bill", tone: "coral", done: false, short: `할부 ${i.paid_count + 1}회`, title: `${name(p.pass_id)} 할부`, sub: `${i.months}번 중 ${i.paid_count + 1}번째 청구일이에요`, amount: null, href });
+      out.push({ key: `bill:${p.pass_id}`, date: i.next_billing_on, kind: "bill", tone: "coral", done: false, short: `할부 ${i.paid_count + 1}회차`, title: `${name(p.pass_id)} 할부 ${i.paid_count + 1}회차 청구`, sub: `${i.months}개월 할부 · 남은 할부 ${i.months - i.paid_count}회`, amount: null, href });
     if (p.contract.expires_on)
-      out.push({ key: `expire:${p.pass_id}`, date: p.contract.expires_on, kind: "expire", tone: "ink", done: false, short: `만료 ${p.business.name}`, title: `${name(p.pass_id)} 만료`, sub: "이날까지 쓸 수 있어요", amount: null, href });
+      out.push({ key: `expire:${p.pass_id}`, date: p.contract.expires_on, kind: "expire", tone: "ink", done: false, short: "만료", title: `${name(p.pass_id)} 만료`, sub: "이날까지 쓸 수 있어요", amount: null, href });
   }
   for (const v of loans) {
     const l = v.loan;
@@ -44,7 +48,8 @@ export function moneyEvents(refunds: CalEntry[], passes: Pass[], loans: LoanView
   }
   const rank: Record<MoneyKind, number> = { refund: 0, loan: 1, bill: 2, expire: 3 };
   // 끝난 일은 뒤로 보내, 칸이 좁을 때 할 일이 먼저 보여요.
-  return out.sort((a, b) => a.date.localeCompare(b.date) || Number(a.done) - Number(b.done) || rank[a.kind] - rank[b.kind] || a.key.localeCompare(b.key));
+  // 같은 이용권이 목록에 두 번 와도 달력에는 한 번만 올려요.
+  return out.filter((e, i) => out.findIndex((o) => o.key === e.key) === i).sort((a, b) => a.date.localeCompare(b.date) || Number(a.done) - Number(b.done) || rank[a.kind] - rank[b.kind] || a.key.localeCompare(b.key));
 }
 
 /** 칸에 이름으로 보일 것과 접을 개수. 2개까지는 다 보이고, 3개부터는 2개 + 나머지 개수. */

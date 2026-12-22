@@ -14,7 +14,7 @@ import { Button, Sheet } from "@/components/ui";
 import { AmountField, DateField } from "@/components/ui/fields";
 import { api, ApiError, errorMessage, getCase, v15, wave, type RefundCheck, type RefundReply } from "@/lib/api";
 import { NOT_ADDITIVE_NOTE, REPLY_LABEL, latestSuccessor, newRequestId, partialProblem, refundViewFor } from "@/lib/refund";
-import { formatDate } from "@/lib/copy";
+import { REFUND_UNDECIDED, UNUSED_LABEL, formatDate } from "@/lib/copy";
 import { EVIDENCE_LABEL, refundProgress } from "@/lib/money-progress";
 import { placeOf } from "@/lib/today";
 import type { Case, Pass } from "@/lib/types";
@@ -118,7 +118,7 @@ export function RefundScreen({ id }: { id: string }) {
   return shell(<>
     <div className="who mt-8">{name}</div>
     <Chip tone={chip[1]}>{chip[0]}</Chip>
-    <div className="mt-12"><MoneyProgress p={p} label="남은 환불 예정액" /></div>
+    <div className="mt-12"><MoneyProgress p={p} label={p.confirmed_received ? `${UNUSED_LABEL} 중 아직 받지 못한 돈` : UNUSED_LABEL} /></div>
     {v.stage === "partial" && <div style={{ width: 64, marginTop: 16 }}><Face k="E07" /></div>}
     <h2 className="h-lg mt-20">{v.stage === "asking" ? "환불 받으셨나요?" : v.title}</h2>
     <p className="sub">{v.sub}</p>
@@ -127,7 +127,7 @@ export function RefundScreen({ id }: { id: string }) {
     {plan && <div className="mt-16">
       <Kv k={plan.status === "later" ? "다시 여쭤볼 날" : "다음 확인"} v={formatDate(p.next_check_at ?? plan.expected_refund_on)} small={plan.history.length > 0 && plan.history[0].expected_refund_on && plan.history[0].expected_refund_on !== plan.expected_refund_on ? `처음 약속 ${formatDate(plan.history[0].expected_refund_on)}` : (p.next_check_at ?? plan.expected_refund_on ?? "9999") < new Date().toLocaleDateString("sv-SE", { timeZone: "Asia/Seoul" }) ? "약속한 날이 지났어요" : undefined} />
       {/* 금액은 서버 값 그대로. 화면에서 더하거나 빼지 않아요. */}
-      <Kv k="금액 성격" v="미사용 가치 · 단순 환산" small="실제로 돌려받는 금액은 다를 수 있어요" />
+      <Kv k="금액 성격" v={`${UNUSED_LABEL} · 단순 환산`} small={REFUND_UNDECIDED} />
       <Kv k="증빙" v={EVIDENCE_LABEL[p.evidence_status]} />
     </div>}
     {record}
@@ -141,11 +141,11 @@ export function RefundScreen({ id }: { id: string }) {
           : <button type="button" className="link" disabled={!!busy || !s.available} onClick={reRequest}>{busy === "re" ? "준비하는 중…" : s.action}<TdIcon name="right" /></button>)
           : <button type="button" className="link" aria-expanded={open === s.kind} onClick={() => setOpen(open === s.kind ? null : s.kind)}>{s.action}<TdIcon name="down" /></button>}
         {open === s.kind && s.kind === "card_installment" && <div className="guard"><div>
-          카드 할부로 결제했고 가게가 약속을 지키지 않으면, 카드사에 남은 할부금 청구를 멈춰 달라고 요청할 수 있어요.
+          카드 할부로 결제했고 센터가 약속을 지키지 않으면, 카드사에 남은 할부금 청구를 멈춰 달라고 요청할 수 있어요.
           {plan?.installment_dispute && <> 남은 할부 {plan.installment_dispute.remaining_count}회 · {man(plan.installment_dispute.remaining_amount)}{plan.installment_dispute.next_billing_on ? ` · 다음 청구 ${formatDate(plan.installment_dispute.next_billing_on)}` : ""}.</>}
           {" "}{NOT_ADDITIVE_NOTE} 카드사에는 직접 연락해 주세요. 저는 대신 연락하지 않아요.</div></div>}
         {open === s.kind && s.kind === "consumer_agency" && <div className="guard"><div>
-          1372 소비자상담센터에서 상담을 받을 수 있어요. 계약서·결제 내역·가게와 주고받은 기록을 준비하면 좋아요. 상담 신청은 직접 해 주세요.</div></div>}
+          1372 소비자상담센터에서 상담을 받을 수 있어요. 계약서·결제 내역·센터와 주고받은 기록을 준비하면 좋아요. 상담 신청은 직접 해 주세요.</div></div>}
       </div>)}</Fold></div>}
 
     {plan?.installment_dispute && !steps.length && <div className="folds"><Fold title="카드 할부가 남아 있어요" sub={`${plan.installment_dispute.remaining_count}회 · ${man(plan.installment_dispute.remaining_amount)}`}><p className="sub">{NOT_ADDITIVE_NOTE}</p></Fold></div>}
@@ -157,7 +157,7 @@ export function RefundScreen({ id }: { id: string }) {
     <div className="sj">
       <Sheet open={sheet === "date"} title={plan ? "다음 확인일 바꾸기" : "환불 예정일 적기"} onClose={() => { if (!busy) setSheet(null); }}
         footer={<><Button variant="outline" disabled={!!busy} onClick={() => setSheet(null)}>닫기</Button><Button disabled={!!busy || !date} onClick={replan}>{busy === "plan" ? "저장 중…" : "이 날짜로 저장"}</Button></>}>
-        <div className="td"><DateField id="due" label="가게가 약속한 환불 날짜" value={date} disabled={!!busy} onChange={setDate}
+        <div className="td"><DateField id="due" label="센터가 약속한 환불 날짜" value={date} disabled={!!busy} onChange={setDate}
           help={date && date < today ? "지난 날짜예요. 저장하면 다음 점검 때 바로 여쭤봐요." : "그날이 지나면 받았는지 여쭤볼게요. 이미 받은 금액 기록은 그대로 남아요."} />
           {fail && <div className="td-err mt-12" role="alert">{fail}</div>}</div>
       </Sheet>

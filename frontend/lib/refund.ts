@@ -12,7 +12,7 @@ const won = (n: number | null | undefined) => n == null ? "확인 필요"
 const day = (d: string | null | undefined) => d ? d.replaceAll("-", ".") : "미정";
 
 export function refundView(c: RefundCheck | null): RefundView {
-  if (!c) return { stage: "none", tone: "line", title: "환불 예정일을 아직 몰라요", sub: "가게가 약속한 환불 날짜를 적어 두면, 그날이 지났을 때 받았는지 여쭤볼게요.", resolved: false, canAnswer: false, canReplan: true };
+  if (!c) return { stage: "none", tone: "line", title: "환불 예정일을 아직 몰라요", sub: "센터가 약속한 환불 날짜를 적어 두면, 그날이 지났을 때 받았는지 여쭤볼게요.", resolved: false, canAnswer: false, canReplan: true };
   switch (c.status) {
     case "received":
       return { stage: "received", tone: "forest", title: "환불을 다 받았어요", sub: `받은 금액 ${won(c.received_amount)} · 이 약속은 해결로 기록했고, 이후 같은 소식은 조용히 넘겨요.`, resolved: true, canAnswer: false, canReplan: false };
@@ -59,8 +59,8 @@ export function refundAmounts(c: RefundCheck | null): RefundAmountRow[] {
   return rows;
 }
 
-/** 가게 환불과 카드 할부 항변은 같은 돈을 두 번 받는 길이 아니에요 (단순 합산 금지). */
-export const NOT_ADDITIVE_NOTE = "가게 환불과 카드사 할부 항변은 같은 돈을 두 번 받는 길이 아니에요. 카드사가 남은 할부 청구를 멈추면 그만큼은 가게에 받을 돈에서 빠질 수 있어요. 두 금액을 더하지 말고, 정확한 금액은 가게·카드사와 확인해 주세요.";
+/** 센터 환불과 카드 할부 항변은 같은 돈을 두 번 받는 길이 아니에요 (단순 합산 금지). */
+export const NOT_ADDITIVE_NOTE = "센터 환불과 카드사 할부 항변은 같은 돈을 두 번 받는 길이 아니에요. 카드사가 남은 할부 청구를 멈추면 그만큼은 센터에 받을 돈에서 빠질 수 있어요. 두 금액을 더하지 말고, 정확한 금액은 센터·카드사와 확인해 주세요.";
 
 /** 정정 공지로 새 사건이 생긴 사건이면 서버 상태와 상관없이 '대체됨'으로 보여요 (답·예정일 입력 잠금). */
 export function refundViewFor(c: RefundCheck | null, successorId: string | null): RefundView {

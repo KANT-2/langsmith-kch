@@ -53,7 +53,7 @@ export function loanProgress(v: LoanView): MoneyProgress {
 export const PROGRESS_LABEL: Record<ProgressState, string> = {
   unknown: "확인 필요", waiting: "아직 받은 돈 없음", partial: "일부 받음", checking: "금액은 다 찼어요 · 확인 전", done: "다 받음", error: "금액을 다시 확인해 주세요",
 };
-export const KIND_LABEL: Record<AmountKind, string> = { expected_refund: "못 받은 수업 가치 · 단순 환산", loan_principal: "빌려준 원금" };
+export const KIND_LABEL: Record<AmountKind, string> = { expected_refund: "안 쓴 수업 가치 · 단순 환산", loan_principal: "빌려준 원금" };
 export const EVIDENCE_LABEL = { none: "아직 없음", self_reported: "내가 적은 기록", both_confirmed: "양쪽 모두 확인" } as const;
 
 /** 화면 낭독기와 색을 못 보는 분을 위한 한 줄. */

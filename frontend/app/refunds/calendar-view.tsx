@@ -52,9 +52,10 @@ export function RefundCalendar() {
 
   return shell(<>
     <div className={s.top}><div>{data.refunds ? <>
-      <span className="cap">아직 못 받은 환불</span>
+      <span className="cap">{sum.received ? "안 쓴 수업 가치 중 아직 받지 못한 돈" : "안 쓴 수업 가치"}</span>
       <div className="amt">{sum.due ? <>{sum.due.toLocaleString("ko-KR")}<small>원</small></> : sum.unknownDue ? "확인 필요" : <>0<small>원</small></>}</div>
-      <p className="sub">{sum.open}건 기다리는 중 · 받은 돈 {man(sum.received)}{sum.unknownDue && sum.due ? " · 금액을 모르는 건 뺐어요" : ""}</p></>
+      <p className="sub">{sum.open}건 기다리는 중 · 받은 돈 {man(sum.received)}{sum.unknownDue && sum.due ? " · 금액을 모르는 건 뺐어요" : ""}</p>
+      <p className="cap">돌려받을 돈은 센터 답을 받아야 정해져요.</p></>
       : <><h2 className="h-xl">돈 얽힌 날,<br />여기 다 있어요.</h2></>}</div></div>
 
     <section className={s.cal} aria-label="달력">

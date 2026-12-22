@@ -17,7 +17,7 @@ import type { Draft, Pass } from "@/lib/types";
 type Item = { key: string; kind: "draft" | "talk" | "paper"; href: string; title: string; sub: string; end: string };
 type F = "all" | Item["kind"];
 const LABEL: Record<F, string> = { all: "전체", draft: "요청서", talk: "보낼 말", paper: "계약서" };
-const TALK: Record<string, string> = { pending_approval: "검토 대기", mock_sent: "저장함", declined: "거절함" };
+const TALK: Record<string, string> = { pending_approval: "검토 대기", mock_sent: "저장함", declined: "보내지 않음" };
 
 async function load(signal: AbortSignal): Promise<Item[]> {
   const [cases, passes, loans] = await Promise.all([v15.cases(signal), api.passes(signal), v15.loans(signal)]);

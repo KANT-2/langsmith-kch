@@ -10,7 +10,7 @@ mkdirSync(OUT, { recursive: true });
 const server = (hours) => writeFileSync(CLOCK, String(hours * 3600));
 const rows = [], CLOSURE = "안녕하세요 A필라테스 연남점입니다. 사정으로 12월 15일부로 운영을 종료합니다.";
 const browser = await chromium.launch({ args: ["--lang=ko-KR"], ...(process.env.CHROMIUM ? { executablePath: process.env.CHROMIUM } : {}) });
-const REVERIFY = "지금 자료로 다시 확인하기", REVIEW = "내용 확인했어요", APPROVE = "승인하고 모의 저장";
+const REVERIFY = "지금 자료로 다시 확인하기", REVIEW = "승인하기", APPROVE = "승인하고 저장하기";
 /** 한 장면: 새 사용자로 요청서를 만들고 화면을 연다. uiHours는 브라우저 시계를 앞으로 돌린 시간. */
 async function scene(name, { uiHours = 0, before }, act) {
   server(0);
@@ -76,7 +76,7 @@ await scene("7_다시넣으면_새요청서", { before: (c) => c.goal("want_to_e
   await s.page.goto(`${UI}/cases/${c.case_id}?view=drafts`, { waitUntil: "networkidle" }); s.must(await s.has(REVIEW) === list.length, "새 요청서를 승인할 수 없음");
 });
 await scene("8_만료뒤_글만고침", { uiHours: 25 }, async (s) => {
-  server(25); await s.press("본문 수정"); const box = s.page.getByLabel("요청서 본문 수정"); await box.fill(`${await box.inputValue()}\n빠른 답변 부탁드립니다.`); await s.press("새 버전 저장"); await s.page.getByText("새 버전으로 저장했어요").waitFor();
+  server(25); await s.press("본문 고치기"); const box = s.page.getByLabel("요청서 본문 고치기"); await box.fill(`${await box.inputValue()}\n빠른 답변 부탁드립니다.`); await s.press("고친 요청서 저장하기"); await s.page.getByText("고친 요청서를 저장했어요").waitFor();
   s.must(await s.has(REVIEW) === 0 && await s.has(REVERIFY) === s.drafts.length, "글만 고쳤는데 승인할 수 있음");
 });
 await browser.close();

@@ -60,7 +60,7 @@ export function calendarEntries(checks: RefundCheck[]): CalEntry[] {
       default:
         e = c.checked_event_id
           ? { date: c.expected_refund_on, kind: "asking", tone: "amber", label: "받으셨나요?", due, resolved: false }
-          : { date: c.expected_refund_on, kind: "scheduled", tone: carried ? "amber" : "ink", label: carried ? "남은 돈 예정" : "환불 예정", due, resolved: false };
+          : { date: c.expected_refund_on, kind: "scheduled", tone: carried ? "amber" : "ink", label: carried ? "남은 돈 확인일" : "환불 확인일", due, resolved: false };
     }
     out.push({ ...base, ...e, key: `${c.case_id}:${e.kind}:${e.date}` });
     const seen = new Set([e.date, c.expected_refund_on]);

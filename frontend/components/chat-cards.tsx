@@ -41,9 +41,9 @@ function Amounts({ a }: { a: AmountRow }) {
   }
   if (a.settled) return null;
   return <div className="cc sum"><b className="h">{a.label}</b>
-    {a.unused_value != null && <div><span>아직 못 받은 수업</span><strong className="num">{won(a.unused_value)}</strong></div>}
+    {a.unused_value != null && <div><span>안 쓴 수업 가치</span><strong className="num">{won(a.unused_value)}</strong></div>}
     {!!a.remaining_installment_principal && <div><span>앞으로 낼 할부{a.next_billing_on ? <small>다음 {formatDate(a.next_billing_on)}</small> : null}</span><strong className="num">{won(a.remaining_installment_principal)}</strong></div>}
-    <p>{a.remaining_installment_principal ? "서로 다른 돈이라 더하지 않아요. " : ""}남은 횟수로 나눈 값이라 실제 환불액과 다를 수 있어요.</p>
+    <p>{a.remaining_installment_principal ? "서로 다른 돈이라 더하지 않아요. " : ""}남은 횟수로 나눈 값이에요. 돌려받을 돈은 센터 답을 받아야 정해져요.</p>
     <div className="acts"><button type="button" aria-expanded={open} onClick={toggle}>{open ? "계약서 접기" : "계약서에서 보기"}</button><Link href={`/passes/${encodeURIComponent(a.pass_id)}`}>이용권 보기</Link></div>
     {open && (bad ? <p role="alert">계약서를 불러오지 못했어요. 다시 눌러 주세요.</p> : !clauses ? <p role="status">계약서를 찾고 있어요.</p> : clauses.length ? clauses.map((c) => <blockquote key={c.clause_id}><b>계약서 · {c.title}</b>{c.text}</blockquote>) : <p>환불을 적어 둔 조항을 찾지 못했어요.</p>)}
   </div>;

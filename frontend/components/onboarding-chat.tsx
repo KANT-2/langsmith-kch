@@ -18,7 +18,7 @@ const HELLO: Line[] = [
   { by: "bot", text: "안녕하세요! 미리 낸 돈도, 깜빡한 약속도 대신 챙겨 드리는 떼돈이에요." },
   { by: "bot", text: "앞으로 뭐라고 불러 드릴까요?" },
 ];
-const GOALS: [string, string][] = [["이용권이 있어요", "/register"], ["빌려준 돈이 있어요", "/loans/new"], ["가게에서 소식을 받았어요", "/notices/new"]];
+const GOALS: [string, string][] = [["이용권이 있어요", "/register"], ["빌려준 돈이 있어요", "/loans/new"], ["센터에서 소식을 받았어요", "/notices/new"]];
 
 export function OnboardingChat({ onDone }: { onDone: (name: string | null, ask?: string) => void }) {
   const router = useRouter();

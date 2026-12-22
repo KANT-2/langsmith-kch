@@ -74,3 +74,19 @@ export function findBannedWords(text: string, allow: readonly string[] = []): st
     /^[A-Za-z]+$/.test(w) ? new RegExp(`(^|[^A-Za-z])${w}([^A-Za-z]|$)`).test(rest) : rest.includes(w),
   );
 }
+
+/** 남은 횟수 × 회당 값 (예: 192만 원). 같은 금액을 화면마다 다른 이름으로 부르지 않도록 이름과 안내를 한곳에 둬요. */
+export const UNUSED_LABEL = "안 쓴 수업 가치";
+/** 센터가 답하기 전까지 돌려받을 금액은 정해지지 않았어요. 환불 예정액처럼 말하지 않아요. */
+export const REFUND_UNDECIDED = "돌려받을 돈은 센터 답을 받아야 정해져요";
+/** 1920000 → "192만 원", 35000 → "3만 5,000원" */
+export function manWon(n: number): string {
+  const man = Math.floor(n / 10000), rest = n % 10000;
+  if (!man) return `${n.toLocaleString("ko-KR")}원`;
+  return rest ? `${man.toLocaleString("ko-KR")}만 ${rest.toLocaleString("ko-KR")}원` : `${man.toLocaleString("ko-KR")}만 원`;
+}
+/** "안 쓴 수업 32회 · 192만 원어치". 모르는 값은 지어내지 않아요. */
+export function unusedText(sessions: number | null | undefined, value: number | null | undefined): string {
+  const v = value == null ? "금액 확인 필요" : `${manWon(value)}어치`;
+  return sessions == null ? `안 쓴 수업 · ${v}` : `안 쓴 수업 ${sessions}회 · ${v}`;
+}

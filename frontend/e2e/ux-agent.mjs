@@ -43,7 +43,7 @@ await scene("첫 만남에서 바로 등록", async ({ page, open, press, ok }) 
   await open("/"); ok("다시 묻지 않음", await page.getByLabel("떼돈에게 답하기").count() === 0);
 }, { named: false });
 await scene("대화 속 결과물", async ({ page, call, ok, open, press }) => {
-  await call("POST", "/api/loans", { counterparty_ref: "친구 B", principal: 10000, due_on: "2027-01-25", interest_kind: "unknown", funded: true });
+  await call("POST", "/api/loans", { counterparty_ref: "동기", principal: 10000, due_on: "2027-01-25", interest_kind: "unknown", funded: true });
   await open("/");
   const ask = async (q, i) => { await page.getByLabel("메시지", { exact: true }).fill(q); await press("보내기"); await page.locator(".answer").nth(i).waitFor(); const a = page.locator(".msg.bot").filter({ has: page.locator(".answer") }).nth(i); await page.waitForTimeout(400); return a; };
   const passes = (await call("GET", "/api/passes")).body, n = Array.isArray(passes) ? passes.length : (passes?.passes ?? passes?.items ?? []).length;
@@ -75,7 +75,7 @@ await scene("전체 메뉴", async ({ page, open, press, ok }) => {
 });
 await scene("나가기", async ({ page, ctx, call, open, press, ok }) => {
   await open("/"); await page.getByLabel("메시지", { exact: true }).fill("확인할 알림 있어?"); await press("보내기"); await page.locator(".answer").first().waitFor();
-  await call("POST", "/api/loans", { counterparty_ref: "친구 B", principal: 10000, due_on: "2027-01-25", interest_kind: "unknown", funded: true });
+  await call("POST", "/api/loans", { counterparty_ref: "동기", principal: 10000, due_on: "2027-01-25", interest_kind: "unknown", funded: true });
   const before = (await ctx.cookies(API))[0]?.value;
   await open("/me"); await press(/^나가기/); await page.getByRole("dialog").getByText("다시 볼 수 없어요").waitFor(); await press("지우고 나가기"); await page.waitForURL("**/login");
   ok("로그인 화면으로 감", true);
@@ -92,11 +92,11 @@ await scene("로그인한 사람의 로그아웃", async ({ page, call, open, pr
   ok("서버에 로그아웃 요청 1번", out === 1, out); ok("연결이 끊김", (await call("GET", "/api/loans")).status === 401);
 });
 await scene("말로 등록하기", async ({ page, call, open, press, ok }) => {
-  await open("/register/talk"); await page.getByLabel("들은 말").fill("친구 B한테 100만 원 1월 25일까지 무이자로 빌려줬어"); await press("칸에 옮겨서 확인하기"); await page.waitForURL("**/loans/new"); await page.getByText("칸을 채워 뒀어요").waitFor();
+  await open("/register/talk"); await page.getByLabel("들은 말").fill("동기한테 100만 원 1월 25일까지 무이자로 빌려줬어"); await press("칸에 옮겨서 확인하기"); await page.waitForURL("**/loans/new"); await page.getByText("칸을 채워 뒀어요").waitFor();
   ok("주소에 말한 내용이 없음", !new URL(page.url()).search); ok("금액", await page.locator("#amt").inputValue() === "1,000,000", await page.locator("#amt").inputValue());
   ok("근거를 적기 전에는 저장 못 함", await page.getByRole("button", { name: "약속 저장하기" }).isDisabled()); ok("아직 저장 안 됨", (await call("GET", "/api/loans")).body.length === 0);
   await page.locator("#basis").fill("12월 14일 메시지"); await press("약속 저장하기"); await page.waitForURL(/\/loans\/(?!new)/);
-  const l = (await call("GET", "/api/loans")).body[0]?.loan; ok("실제 약속으로 저장", l?.counterparty_ref === "친구 B" && l?.principal === 1000000 && l?.due_on === "2027-01-25", JSON.stringify(l));
+  const l = (await call("GET", "/api/loans")).body[0]?.loan; ok("실제 약속으로 저장", l?.counterparty_ref === "동기" && l?.principal === 1000000 && l?.due_on === "2027-01-25", JSON.stringify(l));
   await open("/register/talk"); await page.getByLabel("들은 말").fill("오늘 날씨 어때"); await press("칸에 옮겨서 확인하기"); ok("모르는 말은 되물음", await page.getByText("알아듣지 못했어요").count() === 1);
 });
 await scene("마이크 가짜 전사", async ({ page, open, press, ok }) => {
@@ -146,7 +146,7 @@ await scene("문서 읽기 모션 줄이기", async ({ page, open, press, ok }) 
 }, { motion: "reduce" });
 await scene("환불 달력", async ({ page, call, open, press, ok }) => {
   const now = (await page.evaluate(() => new Date().toLocaleDateString("sv-SE", { timeZone: "Asia/Seoul" }))), d = `${now.slice(0, 8)}25`;
-  for (const [who, n] of [["친구 B", 700000], ["동료 C", 200000], ["동생", 50000]]) await call("POST", "/api/loans", { counterparty_ref: who, principal: n, due_on: d, interest_kind: "unknown", funded: true });
+  for (const [who, n] of [["동기", 700000], ["회사 선배", 200000], ["동생", 50000]]) await call("POST", "/api/loans", { counterparty_ref: who, principal: n, due_on: d, interest_kind: "unknown", funded: true });
   await open("/refunds");
   ok("오늘에 크레용 동그라미 하나", await page.locator('[aria-label="달력"] .crayon.circle').count() === 1);
   const cell = page.getByRole("button", { name: new RegExp(`${Number(d.slice(8))}일.*일정 \\d+개`) }).first(), n = Number((await cell.getAttribute("aria-label")).match(/일정 (\d+)개/)[1]);
