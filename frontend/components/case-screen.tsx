@@ -186,7 +186,11 @@ export function CaseScreen({ id }: { id: string }) {
   if (!action) return <ProductShell current="/cases" back="/" title={title} cta={hold && !latestCase ? <Link className="btn pri" href={`/notices/new?pass=${encodeURIComponent(data.pass_id)}`}>자료 추가하기</Link> : undefined}><div className="td-case">
     <Lead face={hold ? "E12" : "E11"} chip={DECISION_LABEL[data.decision]} tone={hold ? "amber" : ""} title={hold ? data.reasons.includes("missing_notice_source") ? "공식 공지가 필요해요." : holdTitle(data.reasons) : "새로 할 일이 없어요."}>{data.summary}</Lead>
     {!dead && feedback}{corrected}
-    {hold && !!data.checklist?.length && <><h2 className="lbl-s">이게 있으면 다시 판단해요</h2><Needs items={data.checklist.map(missingLabel)} /></>}
+    {hold && !!data.checklist?.length && <section className="hold-guide" aria-labelledby="hold-guide-title">
+      <h2 id="hold-guide-title" className="lbl-s">이 내용을 확인해 주세요</h2>
+      <ul>{data.checklist.map((item) => <li key={item}>{missingLabel(item)}</li>)}</ul>
+      {!latestCase && <p className="help mt-8">새로 받은 공지나 자료는 아래 ‘자료 추가하기’에서 알려 주세요.</p>}
+    </section>}
     {hold && <p className="help mt-12">확인이 끝날 때까지 요청서를 만들지 않아요. 확인되지 않은 소식은 사실로 치지 않아요.</p>}
     <div className="folds">
       <Fold title={hold ? "왜 보류했나요?" : "왜 알리지 않았나요?"}>
