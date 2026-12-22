@@ -154,9 +154,24 @@ class Settings(BaseSettings):
     voice_tts_voice: str = "alloy"
     # 국가법령정보 Open API (DRF) OC 값. 비우면 호출하지 않고 검증 코퍼스만 쓴다
     law_api_oc: str = ""
-    # auto(기본): 로컬 오픈소스(faster-whisper+MeloTTS 설치됨) → OpenAI 키 → stub
-    # local: faster-whisper + MeloTTS (선택 설치) / openai: OpenAI 오디오 API / stub: 로컬·테스트용
-    voice_provider: Literal["auto", "openai", "local", "stub"] = "auto"
+    # auto(기본): VOICE_SERVER_URL이 있으면 독립 음성 서버(remote → local → stub, OpenAI 없음)
+    #             없으면 로컬(faster-whisper+MeloTTS 설치됨) → OpenAI 키 → stub
+    # local: 로컬만 / openai: OpenAI 오디오 API / stub: 로컬·테스트용
+    # remote: 독립 음성 서버만(VOICE_SERVER_URL 필요, 실패 시 502 → 화면은 브라우저 음성)
+    voice_provider: Literal["auto", "openai", "local", "remote", "stub"] = "auto"
+    # 독립 음성 서버(voice_server/) 연결. 서버 간 비밀은 백엔드 환경변수에만 둔다(브라우저 모름)
+    voice_server_url: str = ""
+    voice_server_token: str = ""
+    voice_server_timeout_s: float = 60.0
+    # 독립 음성 서버의 API 모양: auto(HF *.hf.space → gradio, 그 외 → fastapi) · fastapi(/v1/*)
+    # · gradio(HF 무료 Gradio Space의 REST /synthesize·/transcribe·/health)
+    # · gradio_call(HF Gradio REST /gradio_api/call/{api_name} → SSE event_id)
+    voice_server_api: Literal["auto", "fastapi", "gradio", "gradio_call"] = "auto"
+    # OpenVoice V2 톤 변환: auto(패키지·체크포인트·동의 기준 음성이 모두 있을 때만) · true · false
+    # 실패·타임아웃 시 자동으로 MeloTTS 원본 → 브라우저 TTS → 글로 복구(유료 OpenAI 자동 전환 없음)
+    openvoice_enabled: Literal["auto", "true", "false"] = "auto"
+    # 감정/속도 프리셋 기본값: calm(neutral) · warm(reassuring) · urgent(alert) · thinking(briefing)
+    voice_profile_default: str = "calm"
     voice_local_stt_model: str = "small"  # tiny·base·small·medium (CPU int8, CUDA float16)
     voice_local_device: str = "cpu"
     voice_timeout_s: float = 60.0
@@ -203,6 +218,9 @@ class Settings(BaseSettings):
 
         if not self.production_mode:
             return
+        # 비어 있으면 메모리 저장소로 켜져 재시작 때 사용자 기록이 사라진다. 운영에서는 켜지 않는다
+        if not self.database_url.strip():
+            raise RuntimeError("DATABASE_URL required in production")
         if not self.session_cookie_secure:
             raise RuntimeError("SESSION_COOKIE_SECURE required")
         if self.auth_provider != "google" or not self.google_oauth_client_id.strip():

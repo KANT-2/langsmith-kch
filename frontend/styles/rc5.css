@@ -125,12 +125,7 @@ html { scroll-padding-block: 80px 160px; }
 .td .composer { max-height: 60dvh; overflow-y: auto; border-top: 1px solid var(--line); }
 .td .demo-tools { width: 100%; text-align: left; }
 .sj .sj-brand, .sj .sj-nav a, .sj .sj-tabbar a { min-width: 44px; min-height: 44px; }
-.td.td-app :focus:not(#main-content) {
-  outline: 3px solid #155a3c !important;
-  outline-offset: -3px;
-  box-shadow: inset 0 0 0 5px #fff !important;
-  transition: none !important;
-}
+/* 초점 테두리는 agent.css의 공통 규칙 하나만 써요. */
 .td .demo-tools summary { cursor: pointer; padding-block: 12px; color: var(--ink-3); font-size: 14px; }
 @media (max-width: 359px) {
   :root, .td .td-col { --g: 16px; }

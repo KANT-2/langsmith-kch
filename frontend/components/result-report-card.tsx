@@ -3,13 +3,15 @@
 // 확인된 환불 수령액 · 남은 미회수액 · 잠재적 예방 안내(금액 아님)를 절대 섞지 않는다.
 import { useEffect, useState } from "react";
 import { Fold } from "@/components/td/flow";
+import { MonthField } from "@/components/ui/time-field";
 import { Kv } from "@/components/td/ui";
 import { award, downloadFromApi, errorMessage, type ResultReport } from "@/lib/api";
 import { monthValue, reportPdfName, wonKrw } from "@/lib/award";
 import { easyDates, formatDate } from "@/lib/copy";
 
 export function ResultReportCard() {
-  const [month, setMonth] = useState(monthValue());
+  const [now] = useState(monthValue());
+  const [month, setMonth] = useState(now);
   const [d, setD] = useState<ResultReport | null>(null);
   const [busy, setBusy] = useState(false);
   const [fail, setFail] = useState("");
@@ -32,8 +34,7 @@ export function ResultReportCard() {
   }
 
   return <Fold title="이번 달 돈 정리" sub="확인된 돈과 아직 못 받은 돈을 나눠 봐요">
-    <div className="field"><label htmlFor="rep-m">어느 달을 볼까요?</label>
-      <input id="rep-m" className="inp" type="month" value={month} onChange={(e) => { if (e.target.value) setMonth(e.target.value); }} /></div>
+    <MonthField label="어느 달을 볼까요?" value={month} thisMonth={now} onChange={setMonth} />
     {d ? <div className="mt-12 report-ledger">
       <Kv k="받은 환불" v={wonKrw(d.confirmed_received.total)} small={`이 달에 받은 돈 ${wonKrw(d.confirmed_received.this_month)}`} />
       <Kv k="아직 못 받은 환불" v={wonKrw(d.remaining_unrecovered.total)} />

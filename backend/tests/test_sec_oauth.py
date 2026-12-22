@@ -249,6 +249,7 @@ def test_production_never_uses_stub_login(monkeypatch):
     cfg = Settings(
         _env_file=None,
         production_mode=True,
+        database_url="postgresql://fake.invalid/db",
         session_cookie_secure=True,
         auth_provider="stub",
         app_base_url="https://api.example.org",

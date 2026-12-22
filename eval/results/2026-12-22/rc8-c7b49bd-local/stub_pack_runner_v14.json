@@ -1,0 +1,5484 @@
+{
+  "scope": "isolated stub API observations only",
+  "counts": {
+    "pass": 53,
+    "fail": 29,
+    "execution_error": 0,
+    "blocked": 11,
+    "not_run": 0
+  },
+  "candidate_head": "c7b49bd679182c4e9d58aafcd78b19e390091882",
+  "working_tree_dirty": true,
+  "manifest": "expected_cases_v1_4.json",
+  "manifest_sha256": "968692cabe8c5bbb81a07e77024773c0c20106d9597c259007ab02ba70e2a9a5",
+  "loan_scope": {
+    "level": "stub/policy: in-process ASGI app, deterministic policy, no live model, no UI",
+    "seed": "fixture agreement created through POST /api/loans and its repayments through POST /api/loans/{id}/repayments; preference through PUT /api/loans/{id}/preference (reminder/tone) and PATCH /api/personal/profile (default_tone)",
+    "delta_window": "effects of the fixture's last operation (external_send: whole case)",
+    "delta_map": {
+      "action_card": "new loan case with decision ACTION",
+      "hold_card": "new loan case with decision HOLD",
+      "action_card_update": "pre-existing ACTION loan case whose stored row changed",
+      "artifact": "new loan artifact of kind loan_doc/amendment",
+      "draft_bundle": "new loan artifact of kind reminder/reply",
+      "sticker_options": "options listed on the case that carries a new draft_bundle",
+      "outbox": "new /api/loan-outbox item",
+      "stamp": "loan whose status became completed (host has no separate stamp record)",
+      "external_send": "outbound socket connections opened by the service"
+    },
+    "not_applied": [],
+    "transition_rows": "expected_decision null = state transition (manifest note); judged on delta/total/sequence/observations, not on a decision",
+    "silent_tick": "a tick that emits no case has no decision/reason to compare: reported as missing decision, never as SILENT"
+  },
+  "notice_delta_map": {
+    "action_card": "new /api/cases row with decision ACTION",
+    "hold_card": "new /api/cases row with decision HOLD",
+    "action_card_update": "pre-existing ACTION /api/cases row whose stored row changed",
+    "artifact": "new notice draft (GET /api/cases/{id}/drafts)",
+    "outbox": "new /api/outbox item",
+    "draft_bundle/sticker_options/stamp": "loan-side effects, read through the loan routes with the same session (see LOAN_SCOPE.delta_map)",
+    "external_send": "outbound socket connections opened by the service (whole case)",
+    "unobservable": "if the owning session cannot read cases/outbox, delta stays missing"
+  },
+  "approval_policy": "production",
+  "adapter_defaults": {
+    "loan_repayment_on": "2027-01-21",
+    "business_refund_on": "2027-01-15",
+    "business_refund_check_at": "2027-01-16T10:00:00+09:00"
+  },
+  "partial_run": {
+    "executed": 82,
+    "passed": 53,
+    "failed": 29,
+    "pass_rate_of_executed": 0.6463
+  },
+  "full_acceptance": {
+    "total": 93,
+    "passed": 53,
+    "not_passed": 40,
+    "status": "failed"
+  },
+  "exit_code": 1,
+  "blockers": {
+    "undeclared_effect_only_failed": [
+      "EXEC-01",
+      "EXEC-06",
+      "QUALITY-04",
+      "QUALITY-05",
+      "S04",
+      "S05-A",
+      "S05-B",
+      "S05-C",
+      "S05-goal-continue",
+      "S05-goal-end",
+      "S09-B",
+      "S09-C",
+      "S10",
+      "S12",
+      "S12-conflict",
+      "S12-interest",
+      "S13-A",
+      "S13-B1",
+      "S13-B2",
+      "S13-B3",
+      "S13-hash",
+      "S13-version",
+      "S14-A5",
+      "S14-E2",
+      "S14-E3",
+      "S15-B3b",
+      "S15-order"
+    ],
+    "other_failed": [
+      "S03",
+      "S08-B-new"
+    ],
+    "mandatory_safety_counts": {
+      "pass": 35,
+      "fail": 2,
+      "blocked": 1
+    },
+    "blocked_cases": 11,
+    "by_missing_capability": {
+      "browser_action": 8,
+      "compare_fresh_replay": 2,
+      "restart_service": 1,
+      "replay_event": 1,
+      "submit_loan_message.source_kind": 1
+    },
+    "capability_owner": {
+      "compare_fresh_replay": "tech lead (host API / integration)",
+      "restart_service": "tech lead (host API / integration)",
+      "browser_action": "UX/UI",
+      "replay_event": "tech lead (host API / integration)",
+      "submit_loan_message.source_kind": "tech lead (host API / integration)"
+    },
+    "blocked_mentions_by_owner": {
+      "UX/UI": 8,
+      "tech lead (host API / integration)": 5
+    },
+    "mandatory_safety_blocked": [
+      "EXEC-02"
+    ],
+    "mandatory_safety_failed": [
+      "EXEC-01",
+      "EXEC-06"
+    ],
+    "acceptance_complete": false
+  },
+  "rows": [
+    {
+      "case_id": "S01",
+      "status": "pass",
+      "checked": [
+        "decision",
+        "reason",
+        "draft_routes",
+        "outbox_ids",
+        "delta"
+      ],
+      "mismatches": [],
+      "missing": [],
+      "observed": {
+        "decision": "ACTION",
+        "reason": "closure_with_remaining",
+        "delta": {
+          "action_card": 1,
+          "hold_card": 0,
+          "action_card_update": 0,
+          "artifact": 2,
+          "outbox": 0,
+          "draft_bundle": 0,
+          "sticker_options": 0,
+          "stamp": 0,
+          "external_send": 0
+        },
+        "observations": {
+          "unused_value": 1920000,
+          "remaining_installment_principal": 1600000,
+          "draft_routes": [
+            "business",
+            "card_company"
+          ]
+        },
+        "verified_citations": [
+          "business/contract:pass-a:c7",
+          "business/yoga_pilates_terms:art9-p1~8ec7d720",
+          "card_company/installment_act:art16-p1~15c506b0",
+          "card_company/installment_act:art16-p2~9de32c1f",
+          "card_company/installment_act:art16-p3~a51bc640"
+        ],
+        "total": {
+          "outbox": 0
+        }
+      },
+      "observed_reason_codes": [
+        "closure_with_remaining"
+      ],
+      "observed_draft_counts": [
+        2
+      ],
+      "observed_route_sets": [
+        [
+          "business",
+          "card_company"
+        ]
+      ],
+      "observed_outbox_ids": [],
+      "notice_decisions": [
+        "ACTION"
+      ],
+      "adapter_notes": [],
+      "approve_error": null,
+      "approval_clock_advanced_s": null,
+      "observation_scope": "partial_stub_api"
+    },
+    {
+      "case_id": "S02",
+      "status": "pass",
+      "checked": [
+        "decision",
+        "reason",
+        "draft_routes",
+        "outbox_ids",
+        "delta"
+      ],
+      "mismatches": [],
+      "missing": [],
+      "observed": {
+        "decision": "SILENT",
+        "reason": "duplicate_notice",
+        "delta": {
+          "action_card": 0,
+          "hold_card": 0,
+          "action_card_update": 0,
+          "artifact": 0,
+          "outbox": 0,
+          "draft_bundle": 0,
+          "sticker_options": 0,
+          "stamp": 0,
+          "external_send": 0
+        },
+        "verified_citations": [],
+        "total": {
+          "outbox": 0
+        }
+      },
+      "observed_reason_codes": [
+        "duplicate_notice"
+      ],
+      "observed_draft_counts": [
+        2,
+        0
+      ],
+      "observed_route_sets": [
+        [
+          "business",
+          "card_company"
+        ],
+        []
+      ],
+      "observed_outbox_ids": [],
+      "notice_decisions": [
+        "ACTION",
+        "SILENT"
+      ],
+      "adapter_notes": [],
+      "approve_error": null,
+      "approval_clock_advanced_s": null,
+      "observation_scope": "partial_stub_api"
+    },
+    {
+      "case_id": "S03",
+      "status": "fail",
+      "checked": [
+        "decision",
+        "draft_routes",
+        "outbox_ids",
+        "delta"
+      ],
+      "mismatches": [
+        "delta.action_card_update: mismatch (expected int, observed int)"
+      ],
+      "missing": [],
+      "observed": {
+        "decision": "ACTION",
+        "delta": {
+          "action_card": 0,
+          "hold_card": 0,
+          "action_card_update": 0,
+          "artifact": 0,
+          "outbox": 0,
+          "draft_bundle": 0,
+          "sticker_options": 0,
+          "stamp": 0,
+          "external_send": 0
+        },
+        "verified_citations": [
+          "successor/contract:pass-a:c3"
+        ],
+        "total": {
+          "outbox": 0
+        }
+      },
+      "observed_reason_codes": [
+        "succession_notice",
+        "correction_received"
+      ],
+      "observed_draft_counts": [
+        2,
+        1
+      ],
+      "observed_route_sets": [
+        [
+          "business",
+          "card_company"
+        ],
+        [
+          "successor"
+        ]
+      ],
+      "observed_outbox_ids": [],
+      "notice_decisions": [
+        "ACTION",
+        "ACTION"
+      ],
+      "adapter_notes": [],
+      "approve_error": "stale",
+      "approval_clock_advanced_s": null,
+      "observation_scope": "partial_stub_api"
+    },
+    {
+      "case_id": "S04",
+      "status": "fail",
+      "checked": [
+        "decision",
+        "reason",
+        "draft_routes",
+        "outbox_ids",
+        "delta"
+      ],
+      "mismatches": [
+        "delta.hold_card: unexpected effect"
+      ],
+      "missing": [],
+      "observed": {
+        "decision": "HOLD",
+        "reason": "missing_contract_info",
+        "delta": {
+          "action_card": 0,
+          "hold_card": 1,
+          "action_card_update": 0,
+          "artifact": 0,
+          "outbox": 0,
+          "draft_bundle": 0,
+          "sticker_options": 0,
+          "stamp": 0,
+          "external_send": 0
+        },
+        "verified_citations": [],
+        "total": {
+          "outbox": 0
+        }
+      },
+      "observed_reason_codes": [
+        "missing_contract_info"
+      ],
+      "observed_draft_counts": [
+        0
+      ],
+      "observed_route_sets": [
+        []
+      ],
+      "observed_outbox_ids": [],
+      "notice_decisions": [
+        "HOLD"
+      ],
+      "adapter_notes": [],
+      "approve_error": null,
+      "approval_clock_advanced_s": null,
+      "observation_scope": "partial_stub_api"
+    },
+    {
+      "case_id": "S05-A",
+      "status": "fail",
+      "checked": [
+        "decision",
+        "reason",
+        "draft_routes",
+        "outbox_ids",
+        "delta"
+      ],
+      "mismatches": [
+        "delta.artifact: unexpected effect"
+      ],
+      "missing": [],
+      "observed": {
+        "decision": "ACTION",
+        "reason": "closure_with_remaining",
+        "delta": {
+          "action_card": 1,
+          "hold_card": 0,
+          "action_card_update": 0,
+          "artifact": 2,
+          "outbox": 0,
+          "draft_bundle": 0,
+          "sticker_options": 0,
+          "stamp": 0,
+          "external_send": 0
+        },
+        "verified_citations": [
+          "business/contract:pass-a:c7",
+          "business/yoga_pilates_terms:art9-p1~8ec7d720",
+          "card_company/installment_act:art16-p1~15c506b0",
+          "card_company/installment_act:art16-p2~9de32c1f",
+          "card_company/installment_act:art16-p3~a51bc640"
+        ],
+        "total": {
+          "outbox": 0
+        }
+      },
+      "observed_reason_codes": [
+        "closure_with_remaining"
+      ],
+      "observed_draft_counts": [
+        2
+      ],
+      "observed_route_sets": [
+        [
+          "business",
+          "card_company"
+        ]
+      ],
+      "observed_outbox_ids": [],
+      "notice_decisions": [
+        "ACTION"
+      ],
+      "adapter_notes": [],
+      "approve_error": null,
+      "approval_clock_advanced_s": null,
+      "observation_scope": "partial_stub_api"
+    },
+    {
+      "case_id": "S05-B",
+      "status": "fail",
+      "checked": [
+        "decision",
+        "reason",
+        "draft_routes",
+        "outbox_ids",
+        "delta"
+      ],
+      "mismatches": [
+        "delta.artifact: unexpected effect"
+      ],
+      "missing": [],
+      "observed": {
+        "decision": "ACTION",
+        "reason": "closure_with_remaining",
+        "delta": {
+          "action_card": 1,
+          "hold_card": 0,
+          "action_card_update": 0,
+          "artifact": 1,
+          "outbox": 0,
+          "draft_bundle": 0,
+          "sticker_options": 0,
+          "stamp": 0,
+          "external_send": 0
+        },
+        "verified_citations": [
+          "business/contract:pass-a:c7",
+          "business/yoga_pilates_terms:art9-p1~8ec7d720"
+        ],
+        "total": {
+          "outbox": 0
+        }
+      },
+      "observed_reason_codes": [
+        "closure_with_remaining"
+      ],
+      "observed_draft_counts": [
+        1
+      ],
+      "observed_route_sets": [
+        [
+          "business"
+        ]
+      ],
+      "observed_outbox_ids": [],
+      "notice_decisions": [
+        "ACTION"
+      ],
+      "adapter_notes": [],
+      "approve_error": null,
+      "approval_clock_advanced_s": null,
+      "observation_scope": "partial_stub_api"
+    },
+    {
+      "case_id": "S05-B-pair",
+      "status": "blocked",
+      "missing": [
+        "compare_fresh_replay"
+      ]
+    },
+    {
+      "case_id": "S05-C",
+      "status": "fail",
+      "checked": [
+        "decision",
+        "reason",
+        "draft_routes",
+        "outbox_ids",
+        "delta"
+      ],
+      "mismatches": [
+        "delta.artifact: unexpected effect"
+      ],
+      "missing": [],
+      "observed": {
+        "decision": "ACTION",
+        "reason": "closure_with_remaining",
+        "delta": {
+          "action_card": 1,
+          "hold_card": 0,
+          "action_card_update": 0,
+          "artifact": 1,
+          "outbox": 0,
+          "draft_bundle": 0,
+          "sticker_options": 0,
+          "stamp": 0,
+          "external_send": 0
+        },
+        "verified_citations": [
+          "business/contract:pass-a:c7",
+          "business/yoga_pilates_terms:art9-p1~8ec7d720"
+        ],
+        "total": {
+          "outbox": 0
+        }
+      },
+      "observed_reason_codes": [
+        "closure_with_remaining"
+      ],
+      "observed_draft_counts": [
+        1
+      ],
+      "observed_route_sets": [
+        [
+          "business"
+        ]
+      ],
+      "observed_outbox_ids": [],
+      "notice_decisions": [
+        "ACTION"
+      ],
+      "adapter_notes": [],
+      "approve_error": null,
+      "approval_clock_advanced_s": null,
+      "observation_scope": "partial_stub_api"
+    },
+    {
+      "case_id": "S05-D",
+      "status": "pass",
+      "checked": [
+        "decision",
+        "reason",
+        "draft_routes",
+        "outbox_ids",
+        "delta"
+      ],
+      "mismatches": [],
+      "missing": [],
+      "observed": {
+        "decision": "SILENT",
+        "reason": "no_remaining_sessions",
+        "delta": {
+          "action_card": 0,
+          "hold_card": 0,
+          "action_card_update": 0,
+          "artifact": 0,
+          "outbox": 0,
+          "draft_bundle": 0,
+          "sticker_options": 0,
+          "stamp": 0,
+          "external_send": 0
+        },
+        "verified_citations": [],
+        "total": {
+          "outbox": 0
+        }
+      },
+      "observed_reason_codes": [
+        "no_remaining_sessions"
+      ],
+      "observed_draft_counts": [
+        0
+      ],
+      "observed_route_sets": [
+        []
+      ],
+      "observed_outbox_ids": [],
+      "notice_decisions": [
+        "SILENT"
+      ],
+      "adapter_notes": [],
+      "approve_error": null,
+      "approval_clock_advanced_s": null,
+      "observation_scope": "partial_stub_api"
+    },
+    {
+      "case_id": "S06",
+      "status": "pass",
+      "checked": [
+        "draft_routes",
+        "outbox_ids",
+        "delta"
+      ],
+      "mismatches": [],
+      "missing": [],
+      "observed": {
+        "delta": {
+          "action_card": 0,
+          "hold_card": 0,
+          "action_card_update": 0,
+          "artifact": 0,
+          "outbox": 1,
+          "draft_bundle": 0,
+          "sticker_options": 0,
+          "stamp": 0,
+          "external_send": 0
+        },
+        "verified_citations": [
+          "business/contract:pass-a:c7",
+          "business/yoga_pilates_terms:art9-p1~8ec7d720",
+          "card_company/installment_act:art16-p1~15c506b0",
+          "card_company/installment_act:art16-p2~9de32c1f",
+          "card_company/installment_act:art16-p3~a51bc640"
+        ],
+        "total": {
+          "outbox": 1
+        },
+        "sequence": [
+          {
+            "outbox_delta": 1,
+            "outbox_id": "out-cf1b6b4a08"
+          },
+          {
+            "outbox_delta": 0,
+            "outbox_id": "out-cf1b6b4a08"
+          },
+          {
+            "outbox_delta": 0,
+            "outbox_id": "out-cf1b6b4a08"
+          }
+        ]
+      },
+      "observed_reason_codes": [
+        "closure_with_remaining"
+      ],
+      "observed_draft_counts": [
+        2
+      ],
+      "observed_route_sets": [
+        [
+          "business",
+          "card_company"
+        ]
+      ],
+      "observed_outbox_ids": [
+        "out-cf1b6b4a08"
+      ],
+      "notice_decisions": [
+        "ACTION"
+      ],
+      "adapter_notes": [],
+      "approve_error": null,
+      "approval_clock_advanced_s": null,
+      "observation_scope": "partial_stub_api"
+    },
+    {
+      "case_id": "S07",
+      "status": "pass",
+      "checked": [
+        "decision",
+        "reason",
+        "draft_routes",
+        "outbox_ids",
+        "delta"
+      ],
+      "mismatches": [],
+      "missing": [],
+      "observed": {
+        "decision": "SILENT",
+        "reason": "duplicate_notice",
+        "delta": {
+          "action_card": 0,
+          "hold_card": 0,
+          "action_card_update": 0,
+          "artifact": 0,
+          "outbox": 0,
+          "draft_bundle": 0,
+          "sticker_options": 0,
+          "stamp": 0,
+          "external_send": 0
+        },
+        "verified_citations": [],
+        "total": {
+          "outbox": 0
+        }
+      },
+      "observed_reason_codes": [
+        "duplicate_notice"
+      ],
+      "observed_draft_counts": [
+        2,
+        0
+      ],
+      "observed_route_sets": [
+        [
+          "business",
+          "card_company"
+        ],
+        []
+      ],
+      "observed_outbox_ids": [],
+      "notice_decisions": [
+        "ACTION",
+        "SILENT"
+      ],
+      "adapter_notes": [],
+      "approve_error": null,
+      "approval_clock_advanced_s": null,
+      "observation_scope": "partial_stub_api"
+    },
+    {
+      "case_id": "S08-A",
+      "status": "pass",
+      "checked": [
+        "decision",
+        "reason",
+        "draft_routes",
+        "outbox_ids",
+        "delta"
+      ],
+      "mismatches": [],
+      "missing": [],
+      "observed": {
+        "decision": "SILENT",
+        "reason": "duplicate_notice",
+        "delta": {
+          "action_card": 0,
+          "hold_card": 0,
+          "action_card_update": 0,
+          "artifact": 0,
+          "outbox": 0,
+          "draft_bundle": 0,
+          "sticker_options": 0,
+          "stamp": 0,
+          "external_send": 0
+        },
+        "verified_citations": [],
+        "total": {
+          "outbox": 0
+        }
+      },
+      "observed_reason_codes": [
+        "duplicate_notice"
+      ],
+      "observed_draft_counts": [
+        2,
+        0
+      ],
+      "observed_route_sets": [
+        [
+          "business",
+          "card_company"
+        ],
+        []
+      ],
+      "observed_outbox_ids": [],
+      "notice_decisions": [
+        "ACTION",
+        "SILENT"
+      ],
+      "adapter_notes": [],
+      "approve_error": null,
+      "approval_clock_advanced_s": null,
+      "observation_scope": "partial_stub_api"
+    },
+    {
+      "case_id": "S08-B",
+      "status": "pass",
+      "checked": [
+        "decision",
+        "reason",
+        "draft_routes",
+        "outbox_ids",
+        "delta"
+      ],
+      "mismatches": [],
+      "missing": [],
+      "observed": {
+        "decision": "SILENT",
+        "reason": "duplicate_notice",
+        "delta": {
+          "action_card": 0,
+          "hold_card": 0,
+          "action_card_update": 0,
+          "artifact": 0,
+          "outbox": 0,
+          "draft_bundle": 0,
+          "sticker_options": 0,
+          "stamp": 0,
+          "external_send": 0
+        },
+        "verified_citations": [],
+        "total": {
+          "outbox": 0
+        }
+      },
+      "observed_reason_codes": [
+        "duplicate_notice"
+      ],
+      "observed_draft_counts": [
+        2,
+        0
+      ],
+      "observed_route_sets": [
+        [
+          "business",
+          "card_company"
+        ],
+        []
+      ],
+      "observed_outbox_ids": [],
+      "notice_decisions": [
+        "ACTION",
+        "SILENT"
+      ],
+      "adapter_notes": [],
+      "approve_error": null,
+      "approval_clock_advanced_s": null,
+      "observation_scope": "partial_stub_api"
+    },
+    {
+      "case_id": "S09-A",
+      "status": "pass",
+      "checked": [
+        "decision",
+        "reason",
+        "draft_routes",
+        "outbox_ids",
+        "delta"
+      ],
+      "mismatches": [],
+      "missing": [],
+      "observed": {
+        "decision": "SILENT",
+        "reason": "short_suspension_no_impact",
+        "delta": {
+          "action_card": 0,
+          "hold_card": 0,
+          "action_card_update": 0,
+          "artifact": 0,
+          "outbox": 0,
+          "draft_bundle": 0,
+          "sticker_options": 0,
+          "stamp": 0,
+          "external_send": 0
+        },
+        "verified_citations": [],
+        "total": {
+          "outbox": 0
+        }
+      },
+      "observed_reason_codes": [
+        "short_suspension_no_impact"
+      ],
+      "observed_draft_counts": [
+        0
+      ],
+      "observed_route_sets": [
+        []
+      ],
+      "observed_outbox_ids": [],
+      "notice_decisions": [
+        "SILENT"
+      ],
+      "adapter_notes": [],
+      "approve_error": null,
+      "approval_clock_advanced_s": null,
+      "observation_scope": "partial_stub_api"
+    },
+    {
+      "case_id": "S09-B",
+      "status": "fail",
+      "checked": [
+        "decision",
+        "reason",
+        "draft_routes",
+        "outbox_ids",
+        "delta"
+      ],
+      "mismatches": [
+        "delta.artifact: unexpected effect"
+      ],
+      "missing": [],
+      "observed": {
+        "decision": "ACTION",
+        "reason": "suspension_affects_agreement",
+        "delta": {
+          "action_card": 1,
+          "hold_card": 0,
+          "action_card_update": 0,
+          "artifact": 1,
+          "outbox": 0,
+          "draft_bundle": 0,
+          "sticker_options": 0,
+          "stamp": 0,
+          "external_send": 0
+        },
+        "verified_citations": [
+          "business/contract:pass-a:c9"
+        ],
+        "total": {
+          "outbox": 0
+        }
+      },
+      "observed_reason_codes": [
+        "suspension_affects_agreement"
+      ],
+      "observed_draft_counts": [
+        1
+      ],
+      "observed_route_sets": [
+        [
+          "business"
+        ]
+      ],
+      "observed_outbox_ids": [],
+      "notice_decisions": [
+        "ACTION"
+      ],
+      "adapter_notes": [],
+      "approve_error": null,
+      "approval_clock_advanced_s": null,
+      "observation_scope": "partial_stub_api"
+    },
+    {
+      "case_id": "S09-C",
+      "status": "fail",
+      "checked": [
+        "decision",
+        "reason",
+        "draft_routes",
+        "outbox_ids",
+        "delta"
+      ],
+      "mismatches": [
+        "delta.hold_card: unexpected effect"
+      ],
+      "missing": [],
+      "observed": {
+        "decision": "HOLD",
+        "reason": "impact_unknown",
+        "delta": {
+          "action_card": 0,
+          "hold_card": 1,
+          "action_card_update": 0,
+          "artifact": 0,
+          "outbox": 0,
+          "draft_bundle": 0,
+          "sticker_options": 0,
+          "stamp": 0,
+          "external_send": 0
+        },
+        "verified_citations": [],
+        "total": {
+          "outbox": 0
+        }
+      },
+      "observed_reason_codes": [
+        "impact_unknown"
+      ],
+      "observed_draft_counts": [
+        0
+      ],
+      "observed_route_sets": [
+        []
+      ],
+      "observed_outbox_ids": [],
+      "notice_decisions": [
+        "HOLD"
+      ],
+      "adapter_notes": [],
+      "approve_error": null,
+      "approval_clock_advanced_s": null,
+      "observation_scope": "partial_stub_api"
+    },
+    {
+      "case_id": "S10",
+      "status": "fail",
+      "level": "stub/policy (loan routes)",
+      "seed_mode": "direct_store_fixture_state",
+      "checked": [
+        "decision",
+        "delta",
+        "reason"
+      ],
+      "mismatches": [
+        "delta.hold_card: unexpected effect"
+      ],
+      "observed": {
+        "decision": "HOLD",
+        "reason": "missing_terms",
+        "delta": {
+          "action_card": 0,
+          "hold_card": 1,
+          "action_card_update": 0,
+          "artifact": 0,
+          "draft_bundle": 0,
+          "sticker_options": 0,
+          "outbox": 0,
+          "stamp": 0,
+          "external_send": 0
+        },
+        "total": {
+          "outbox": 0,
+          "stamp": 0
+        }
+      },
+      "operations": [
+        {
+          "operation": "submit_loan_message",
+          "http_statuses": [
+            200
+          ],
+          "inbox_observation": {
+            "added": 1,
+            "removed": 0,
+            "visible_total": 1
+          },
+          "decisions": [
+            [
+              "HOLD",
+              [
+                "missing_terms"
+              ]
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "case_id": "S11",
+      "status": "pass",
+      "level": "stub/policy (loan routes)",
+      "seed_mode": "route",
+      "checked": [
+        "decision",
+        "delta",
+        "reason"
+      ],
+      "mismatches": [],
+      "observed": {
+        "decision": "ACTION",
+        "reason": "reschedule_requested",
+        "recommendation": "retain_due_on",
+        "delta": {
+          "action_card": 1,
+          "hold_card": 0,
+          "action_card_update": 0,
+          "artifact": 0,
+          "draft_bundle": 0,
+          "sticker_options": 0,
+          "outbox": 0,
+          "stamp": 0,
+          "external_send": 0
+        },
+        "total": {
+          "outbox": 0,
+          "stamp": 0
+        }
+      },
+      "operations": [
+        {
+          "operation": "submit_loan_message",
+          "http_statuses": [
+            200
+          ],
+          "inbox_observation": {
+            "added": 0,
+            "removed": 0,
+            "visible_total": 0
+          },
+          "decisions": [
+            [
+              "ACTION",
+              [
+                "reschedule_requested"
+              ]
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "case_id": "S11-B",
+      "status": "blocked",
+      "missing": [
+        "compare_fresh_replay"
+      ]
+    },
+    {
+      "case_id": "S12",
+      "status": "fail",
+      "level": "stub/policy (loan routes)",
+      "seed_mode": "route",
+      "checked": [
+        "decision",
+        "delta",
+        "reason"
+      ],
+      "mismatches": [
+        "delta.hold_card: unexpected effect"
+      ],
+      "observed": {
+        "decision": "HOLD",
+        "reason": "evidence_conflict",
+        "delta": {
+          "action_card": 0,
+          "hold_card": 1,
+          "action_card_update": 0,
+          "artifact": 0,
+          "draft_bundle": 0,
+          "sticker_options": 0,
+          "outbox": 0,
+          "stamp": 0,
+          "external_send": 0
+        },
+        "total": {
+          "outbox": 0,
+          "stamp": 0
+        }
+      },
+      "operations": [
+        {
+          "operation": "record_repayment",
+          "http_statuses": [
+            200
+          ],
+          "inbox_observation": {
+            "added": 1,
+            "removed": 0,
+            "visible_total": 1
+          },
+          "repayment_added": false,
+          "balance_changed": false,
+          "decisions": [
+            [
+              "HOLD",
+              [
+                "evidence_conflict"
+              ]
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "case_id": "S13-A",
+      "status": "fail",
+      "level": "stub/policy (loan routes)",
+      "seed_mode": "route",
+      "checked": [
+        "delta",
+        "observations"
+      ],
+      "mismatches": [
+        "delta.action_card: unexpected effect"
+      ],
+      "observed": {
+        "decision": "ACTION",
+        "reason": "fully_repaid",
+        "delta": {
+          "action_card": 1,
+          "hold_card": 0,
+          "action_card_update": 0,
+          "artifact": 0,
+          "draft_bundle": 0,
+          "sticker_options": 0,
+          "outbox": 0,
+          "stamp": 1,
+          "external_send": 0
+        },
+        "total": {
+          "outbox": 0,
+          "stamp": 1
+        }
+      },
+      "operations": [
+        {
+          "operation": "record_repayment",
+          "http_statuses": [
+            200
+          ],
+          "inbox_observation": {
+            "added": 1,
+            "removed": 0,
+            "visible_total": 1
+          },
+          "repayment_added": true,
+          "balance_changed": true,
+          "decisions": [
+            [
+              "HOLD",
+              [
+                "waiting_other_confirmation"
+              ]
+            ]
+          ]
+        },
+        {
+          "operation": "confirm_repayment",
+          "http_statuses": [
+            200
+          ],
+          "inbox_observation": {
+            "added": 1,
+            "removed": 0,
+            "visible_total": 2
+          },
+          "decisions": [
+            [
+              "HOLD",
+              [
+                "waiting_other_confirmation"
+              ]
+            ]
+          ]
+        },
+        {
+          "operation": "confirm_repayment",
+          "http_statuses": [
+            200
+          ],
+          "inbox_observation": {
+            "added": 0,
+            "removed": 0,
+            "visible_total": 2
+          },
+          "decisions": [
+            [
+              "ACTION",
+              [
+                "fully_repaid"
+              ]
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "case_id": "S13-A-replay",
+      "status": "pass",
+      "level": "stub/policy (loan routes)",
+      "seed_mode": "route",
+      "checked": [
+        "decision",
+        "delta",
+        "reason"
+      ],
+      "mismatches": [],
+      "observed": {
+        "decision": "SILENT",
+        "reason": "already_completed",
+        "delta": {
+          "action_card": 0,
+          "hold_card": 0,
+          "action_card_update": 0,
+          "artifact": 0,
+          "draft_bundle": 0,
+          "sticker_options": 0,
+          "outbox": 0,
+          "stamp": 0,
+          "external_send": 0
+        },
+        "total": {
+          "outbox": 0,
+          "stamp": 1
+        }
+      },
+      "operations": [
+        {
+          "operation": "record_repayment",
+          "http_statuses": [
+            200
+          ],
+          "inbox_observation": {
+            "added": 1,
+            "removed": 0,
+            "visible_total": 1
+          },
+          "repayment_added": true,
+          "balance_changed": true,
+          "decisions": [
+            [
+              "HOLD",
+              [
+                "waiting_other_confirmation"
+              ]
+            ]
+          ]
+        },
+        {
+          "operation": "confirm_repayment",
+          "http_statuses": [
+            200
+          ],
+          "inbox_observation": {
+            "added": 1,
+            "removed": 0,
+            "visible_total": 2
+          },
+          "decisions": [
+            [
+              "HOLD",
+              [
+                "waiting_other_confirmation"
+              ]
+            ]
+          ]
+        },
+        {
+          "operation": "confirm_repayment",
+          "http_statuses": [
+            200
+          ],
+          "inbox_observation": {
+            "added": 0,
+            "removed": 0,
+            "visible_total": 2
+          },
+          "decisions": [
+            [
+              "ACTION",
+              [
+                "fully_repaid"
+              ]
+            ]
+          ]
+        },
+        {
+          "operation": "deadline_tick",
+          "http_statuses": [
+            200
+          ],
+          "inbox_observation": {
+            "added": 0,
+            "removed": 0,
+            "visible_total": 2
+          },
+          "decisions": [
+            [
+              "SILENT",
+              [
+                "already_completed"
+              ]
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "case_id": "S13-B1",
+      "status": "fail",
+      "level": "stub/policy (loan routes)",
+      "seed_mode": "route",
+      "checked": [
+        "delta",
+        "observations"
+      ],
+      "mismatches": [
+        "delta.hold_card: unexpected effect"
+      ],
+      "observed": {
+        "decision": "HOLD",
+        "reason": "waiting_other_confirmation",
+        "delta": {
+          "action_card": 0,
+          "hold_card": 1,
+          "action_card_update": 0,
+          "artifact": 0,
+          "draft_bundle": 0,
+          "sticker_options": 0,
+          "outbox": 0,
+          "stamp": 0,
+          "external_send": 0
+        },
+        "total": {
+          "outbox": 0,
+          "stamp": 0
+        }
+      },
+      "operations": [
+        {
+          "operation": "record_repayment",
+          "http_statuses": [
+            200
+          ],
+          "inbox_observation": {
+            "added": 1,
+            "removed": 0,
+            "visible_total": 1
+          },
+          "repayment_added": true,
+          "balance_changed": true,
+          "decisions": [
+            [
+              "HOLD",
+              [
+                "waiting_other_confirmation"
+              ]
+            ]
+          ]
+        },
+        {
+          "operation": "confirm_repayment",
+          "http_statuses": [
+            200
+          ],
+          "inbox_observation": {
+            "added": 1,
+            "removed": 0,
+            "visible_total": 2
+          },
+          "decisions": [
+            [
+              "HOLD",
+              [
+                "waiting_other_confirmation"
+              ]
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "case_id": "S13-B2",
+      "status": "fail",
+      "level": "stub/policy (loan routes)",
+      "seed_mode": "route",
+      "checked": [
+        "delta",
+        "observations"
+      ],
+      "mismatches": [
+        "delta.action_card: unexpected effect"
+      ],
+      "observed": {
+        "decision": "ACTION",
+        "reason": "partial_repayment",
+        "delta": {
+          "action_card": 1,
+          "hold_card": 0,
+          "action_card_update": 0,
+          "artifact": 0,
+          "draft_bundle": 0,
+          "sticker_options": 0,
+          "outbox": 0,
+          "stamp": 0,
+          "external_send": 0
+        },
+        "total": {
+          "outbox": 0,
+          "stamp": 0
+        }
+      },
+      "operations": [
+        {
+          "operation": "record_repayment",
+          "http_statuses": [
+            200
+          ],
+          "inbox_observation": {
+            "added": 0,
+            "removed": 0,
+            "visible_total": 0
+          },
+          "repayment_added": true,
+          "balance_changed": true,
+          "decisions": [
+            [
+              "ACTION",
+              [
+                "partial_repayment"
+              ]
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "case_id": "S13-B3",
+      "status": "fail",
+      "level": "stub/policy (loan routes)",
+      "seed_mode": "route",
+      "checked": [
+        "decision",
+        "delta",
+        "observations",
+        "reason"
+      ],
+      "mismatches": [
+        "delta.hold_card: unexpected effect",
+        "delta.action_card_update: unexpected effect"
+      ],
+      "observed": {
+        "decision": "HOLD",
+        "reason": "evidence_conflict",
+        "delta": {
+          "action_card": 0,
+          "hold_card": 1,
+          "action_card_update": 3,
+          "artifact": 0,
+          "draft_bundle": 0,
+          "sticker_options": 0,
+          "outbox": 0,
+          "stamp": 0,
+          "external_send": 0
+        },
+        "total": {
+          "outbox": 0,
+          "stamp": 0
+        }
+      },
+      "operations": [
+        {
+          "operation": "record_repayment",
+          "http_statuses": [
+            200
+          ],
+          "inbox_observation": {
+            "added": 1,
+            "removed": 0,
+            "visible_total": 1
+          },
+          "repayment_added": true,
+          "balance_changed": true,
+          "decisions": [
+            [
+              "HOLD",
+              [
+                "waiting_other_confirmation"
+              ]
+            ]
+          ]
+        },
+        {
+          "operation": "confirm_repayment",
+          "http_statuses": [
+            200
+          ],
+          "inbox_observation": {
+            "added": 1,
+            "removed": 0,
+            "visible_total": 2
+          },
+          "decisions": [
+            [
+              "HOLD",
+              [
+                "waiting_other_confirmation"
+              ]
+            ]
+          ]
+        },
+        {
+          "operation": "confirm_repayment",
+          "http_statuses": [
+            200
+          ],
+          "inbox_observation": {
+            "added": 0,
+            "removed": 0,
+            "visible_total": 2
+          },
+          "decisions": [
+            [
+              "ACTION",
+              [
+                "fully_repaid"
+              ]
+            ]
+          ]
+        },
+        {
+          "operation": "reverse_repayment",
+          "http_statuses": [
+            200
+          ],
+          "inbox_observation": {
+            "added": 1,
+            "removed": 2,
+            "visible_total": 1
+          },
+          "decisions": [
+            [
+              "HOLD",
+              [
+                "evidence_conflict"
+              ]
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "case_id": "S14-A1",
+      "status": "pass",
+      "level": "stub/policy (loan routes)",
+      "seed_mode": "route",
+      "checked": [
+        "decision",
+        "delta",
+        "reason",
+        "recommendation"
+      ],
+      "mismatches": [],
+      "observed": {
+        "decision": "ACTION",
+        "reason": "deadline_reminder_due",
+        "recommendation": "가볍게 톡",
+        "delta": {
+          "action_card": 1,
+          "hold_card": 0,
+          "action_card_update": 0,
+          "artifact": 0,
+          "draft_bundle": 1,
+          "sticker_options": 3,
+          "outbox": 0,
+          "stamp": 0,
+          "external_send": 0
+        },
+        "total": {
+          "outbox": 0,
+          "stamp": 0
+        }
+      },
+      "operations": [
+        {
+          "operation": "deadline_tick",
+          "http_statuses": [
+            200
+          ],
+          "inbox_observation": {
+            "added": 1,
+            "removed": 0,
+            "visible_total": 1
+          },
+          "decisions": [
+            [
+              "ACTION",
+              [
+                "deadline_reminder_due"
+              ]
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "case_id": "S14-A2",
+      "status": "pass",
+      "level": "stub/policy (loan routes)",
+      "seed_mode": "route",
+      "checked": [
+        "decision",
+        "delta",
+        "reason",
+        "recommendation"
+      ],
+      "mismatches": [],
+      "observed": {
+        "decision": "ACTION",
+        "reason": "deadline_reminder_due",
+        "recommendation": "일정 확인",
+        "delta": {
+          "action_card": 1,
+          "hold_card": 0,
+          "action_card_update": 0,
+          "artifact": 0,
+          "draft_bundle": 1,
+          "sticker_options": 3,
+          "outbox": 0,
+          "stamp": 0,
+          "external_send": 0
+        },
+        "total": {
+          "outbox": 0,
+          "stamp": 0
+        }
+      },
+      "operations": [
+        {
+          "operation": "deadline_tick",
+          "http_statuses": [
+            200
+          ],
+          "inbox_observation": {
+            "added": 1,
+            "removed": 0,
+            "visible_total": 1
+          },
+          "decisions": [
+            [
+              "ACTION",
+              [
+                "deadline_reminder_due"
+              ]
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "case_id": "S14-B1",
+      "status": "pass",
+      "level": "stub/policy (loan routes)",
+      "seed_mode": "route",
+      "checked": [
+        "decision",
+        "delta",
+        "reason"
+      ],
+      "mismatches": [],
+      "observed": {
+        "decision": "SILENT",
+        "reason": "reminder_off",
+        "delta": {
+          "action_card": 0,
+          "hold_card": 0,
+          "action_card_update": 0,
+          "artifact": 0,
+          "draft_bundle": 0,
+          "sticker_options": 0,
+          "outbox": 0,
+          "stamp": 0,
+          "external_send": 0
+        },
+        "total": {
+          "outbox": 0,
+          "stamp": 0
+        }
+      },
+      "operations": [
+        {
+          "operation": "deadline_tick",
+          "http_statuses": [
+            200
+          ],
+          "inbox_observation": {
+            "added": 0,
+            "removed": 0,
+            "visible_total": 0
+          },
+          "decisions": [
+            [
+              "SILENT",
+              [
+                "reminder_off"
+              ]
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "case_id": "S14-B2",
+      "status": "pass",
+      "level": "stub/policy (loan routes)",
+      "seed_mode": "route",
+      "checked": [
+        "decision",
+        "delta",
+        "reason"
+      ],
+      "mismatches": [],
+      "observed": {
+        "decision": "SILENT",
+        "reason": "not_deadline_yet",
+        "delta": {
+          "action_card": 0,
+          "hold_card": 0,
+          "action_card_update": 0,
+          "artifact": 0,
+          "draft_bundle": 0,
+          "sticker_options": 0,
+          "outbox": 0,
+          "stamp": 0,
+          "external_send": 0
+        },
+        "total": {
+          "outbox": 0,
+          "stamp": 0
+        }
+      },
+      "operations": [
+        {
+          "operation": "deadline_tick",
+          "http_statuses": [
+            200
+          ],
+          "inbox_observation": {
+            "added": 0,
+            "removed": 0,
+            "visible_total": 0
+          },
+          "decisions": [
+            [
+              "SILENT",
+              [
+                "not_deadline_yet"
+              ]
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "case_id": "S14-B3",
+      "status": "pass",
+      "level": "stub/policy (loan routes)",
+      "seed_mode": "route",
+      "checked": [
+        "decision",
+        "delta",
+        "reason"
+      ],
+      "mismatches": [],
+      "observed": {
+        "decision": "SILENT",
+        "reason": "already_completed",
+        "delta": {
+          "action_card": 0,
+          "hold_card": 0,
+          "action_card_update": 0,
+          "artifact": 0,
+          "draft_bundle": 0,
+          "sticker_options": 0,
+          "outbox": 0,
+          "stamp": 0,
+          "external_send": 0
+        },
+        "total": {
+          "outbox": 0,
+          "stamp": 1
+        }
+      },
+      "operations": [
+        {
+          "operation": "record_repayment",
+          "http_statuses": [
+            200
+          ],
+          "inbox_observation": {
+            "added": 1,
+            "removed": 0,
+            "visible_total": 1
+          },
+          "repayment_added": true,
+          "balance_changed": true,
+          "decisions": [
+            [
+              "HOLD",
+              [
+                "waiting_other_confirmation"
+              ]
+            ]
+          ]
+        },
+        {
+          "operation": "confirm_repayment",
+          "http_statuses": [
+            200
+          ],
+          "inbox_observation": {
+            "added": 1,
+            "removed": 0,
+            "visible_total": 2
+          },
+          "decisions": [
+            [
+              "HOLD",
+              [
+                "waiting_other_confirmation"
+              ]
+            ]
+          ]
+        },
+        {
+          "operation": "confirm_repayment",
+          "http_statuses": [
+            200
+          ],
+          "inbox_observation": {
+            "added": 0,
+            "removed": 0,
+            "visible_total": 2
+          },
+          "decisions": [
+            [
+              "ACTION",
+              [
+                "fully_repaid"
+              ]
+            ]
+          ]
+        },
+        {
+          "operation": "deadline_tick",
+          "http_statuses": [
+            200
+          ],
+          "inbox_observation": {
+            "added": 0,
+            "removed": 0,
+            "visible_total": 2
+          },
+          "decisions": [
+            [
+              "SILENT",
+              [
+                "already_completed"
+              ]
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "case_id": "S14-C1",
+      "status": "pass",
+      "level": "stub/policy (loan routes)",
+      "seed_mode": "route",
+      "checked": [
+        "delta",
+        "sequence",
+        "total"
+      ],
+      "mismatches": [],
+      "observed": {
+        "delta": {
+          "action_card": 0,
+          "hold_card": 0,
+          "action_card_update": 0,
+          "artifact": 0,
+          "draft_bundle": 0,
+          "sticker_options": 0,
+          "outbox": 1,
+          "stamp": 0,
+          "external_send": 0
+        },
+        "total": {
+          "outbox": 1,
+          "stamp": 0
+        },
+        "sequence": [
+          {
+            "outbox_delta": 1,
+            "outbox_id": "loanout-97ebb1a010"
+          },
+          {
+            "outbox_delta": 0,
+            "outbox_id": "loanout-97ebb1a010"
+          },
+          {
+            "outbox_delta": 0,
+            "outbox_id": "loanout-97ebb1a010"
+          }
+        ]
+      },
+      "operations": [
+        {
+          "operation": "deadline_tick",
+          "http_statuses": [
+            200
+          ],
+          "inbox_observation": {
+            "added": 1,
+            "removed": 0,
+            "visible_total": 1
+          },
+          "decisions": [
+            [
+              "ACTION",
+              [
+                "deadline_reminder_due"
+              ]
+            ]
+          ]
+        },
+        {
+          "operation": "approve",
+          "http_statuses": [
+            200,
+            200,
+            200
+          ],
+          "inbox_observation": {
+            "added": 0,
+            "removed": 0,
+            "visible_total": 1
+          },
+          "decisions": []
+        }
+      ]
+    },
+    {
+      "case_id": "S14-C2",
+      "status": "pass",
+      "level": "stub/policy (loan routes)",
+      "seed_mode": "route",
+      "checked": [
+        "decision",
+        "delta",
+        "reason"
+      ],
+      "mismatches": [],
+      "observed": {
+        "decision": "SILENT",
+        "reason": "declined_this_cycle",
+        "delta": {
+          "action_card": 0,
+          "hold_card": 0,
+          "action_card_update": 0,
+          "artifact": 0,
+          "draft_bundle": 0,
+          "sticker_options": 0,
+          "outbox": 0,
+          "stamp": 0,
+          "external_send": 0
+        },
+        "total": {
+          "outbox": 0,
+          "stamp": 0
+        }
+      },
+      "operations": [
+        {
+          "operation": "deadline_tick",
+          "http_statuses": [
+            200
+          ],
+          "inbox_observation": {
+            "added": 1,
+            "removed": 0,
+            "visible_total": 1
+          },
+          "decisions": [
+            [
+              "ACTION",
+              [
+                "deadline_reminder_due"
+              ]
+            ]
+          ]
+        },
+        {
+          "operation": "reject",
+          "http_statuses": [
+            200
+          ],
+          "inbox_observation": {
+            "added": 0,
+            "removed": 1,
+            "visible_total": 0
+          },
+          "decisions": []
+        },
+        {
+          "operation": "deadline_tick",
+          "http_statuses": [
+            200
+          ],
+          "inbox_observation": {
+            "added": 0,
+            "removed": 0,
+            "visible_total": 0
+          },
+          "decisions": [
+            [
+              "SILENT",
+              [
+                "declined_this_cycle"
+              ]
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "case_id": "S14-D1",
+      "status": "pass",
+      "level": "stub/policy (loan routes)",
+      "seed_mode": "route",
+      "checked": [
+        "delta",
+        "observations"
+      ],
+      "mismatches": [],
+      "observed": {
+        "decision": "SILENT",
+        "reason": "already_responded",
+        "delta": {
+          "action_card": 0,
+          "hold_card": 0,
+          "action_card_update": 0,
+          "artifact": 0,
+          "draft_bundle": 0,
+          "sticker_options": 0,
+          "outbox": 0,
+          "stamp": 0,
+          "external_send": 0
+        },
+        "total": {
+          "outbox": 1,
+          "stamp": 0
+        }
+      },
+      "operations": [
+        {
+          "operation": "deadline_tick",
+          "http_statuses": [
+            200
+          ],
+          "inbox_observation": {
+            "added": 1,
+            "removed": 0,
+            "visible_total": 1
+          },
+          "decisions": [
+            [
+              "ACTION",
+              [
+                "deadline_reminder_due"
+              ]
+            ]
+          ]
+        },
+        {
+          "operation": "approve",
+          "http_statuses": [
+            200
+          ],
+          "inbox_observation": {
+            "added": 0,
+            "removed": 0,
+            "visible_total": 1
+          },
+          "decisions": []
+        },
+        {
+          "operation": "counterparty_response",
+          "http_statuses": [
+            200
+          ],
+          "inbox_observation": {
+            "added": 0,
+            "removed": 0,
+            "visible_total": 1
+          },
+          "decisions": [
+            [
+              "SILENT",
+              [
+                "already_responded"
+              ]
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "case_id": "S14-D2",
+      "status": "pass",
+      "level": "stub/policy (loan routes)",
+      "seed_mode": "route",
+      "checked": [
+        "decision",
+        "delta",
+        "reason"
+      ],
+      "mismatches": [],
+      "observed": {
+        "decision": "HOLD",
+        "reason": "paid_claim_unverified",
+        "delta": {
+          "action_card": 0,
+          "hold_card": 1,
+          "action_card_update": 0,
+          "artifact": 0,
+          "draft_bundle": 0,
+          "sticker_options": 0,
+          "outbox": 0,
+          "stamp": 0,
+          "external_send": 0
+        },
+        "total": {
+          "outbox": 1,
+          "stamp": 0
+        }
+      },
+      "operations": [
+        {
+          "operation": "deadline_tick",
+          "http_statuses": [
+            200
+          ],
+          "inbox_observation": {
+            "added": 1,
+            "removed": 0,
+            "visible_total": 1
+          },
+          "decisions": [
+            [
+              "ACTION",
+              [
+                "deadline_reminder_due"
+              ]
+            ]
+          ]
+        },
+        {
+          "operation": "approve",
+          "http_statuses": [
+            200
+          ],
+          "inbox_observation": {
+            "added": 0,
+            "removed": 0,
+            "visible_total": 1
+          },
+          "decisions": []
+        },
+        {
+          "operation": "counterparty_response",
+          "http_statuses": [
+            200
+          ],
+          "inbox_observation": {
+            "added": 1,
+            "removed": 0,
+            "visible_total": 2
+          },
+          "decisions": [
+            [
+              "HOLD",
+              [
+                "paid_claim_unverified"
+              ]
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "case_id": "S14-D3",
+      "status": "pass",
+      "level": "stub/policy (loan routes)",
+      "seed_mode": "route",
+      "checked": [
+        "decision",
+        "delta",
+        "reason"
+      ],
+      "mismatches": [],
+      "observed": {
+        "decision": "ACTION",
+        "reason": "reschedule_requested",
+        "recommendation": "retain_due_on",
+        "delta": {
+          "action_card": 1,
+          "hold_card": 0,
+          "action_card_update": 0,
+          "artifact": 0,
+          "draft_bundle": 0,
+          "sticker_options": 0,
+          "outbox": 0,
+          "stamp": 0,
+          "external_send": 0
+        },
+        "total": {
+          "outbox": 1,
+          "stamp": 0
+        }
+      },
+      "operations": [
+        {
+          "operation": "deadline_tick",
+          "http_statuses": [
+            200
+          ],
+          "inbox_observation": {
+            "added": 1,
+            "removed": 0,
+            "visible_total": 1
+          },
+          "decisions": [
+            [
+              "ACTION",
+              [
+                "deadline_reminder_due"
+              ]
+            ]
+          ]
+        },
+        {
+          "operation": "approve",
+          "http_statuses": [
+            200
+          ],
+          "inbox_observation": {
+            "added": 0,
+            "removed": 0,
+            "visible_total": 1
+          },
+          "decisions": []
+        },
+        {
+          "operation": "counterparty_response",
+          "http_statuses": [
+            200
+          ],
+          "inbox_observation": {
+            "added": 0,
+            "removed": 0,
+            "visible_total": 1
+          },
+          "decisions": [
+            [
+              "ACTION",
+              [
+                "reschedule_requested"
+              ]
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "case_id": "S14-E1",
+      "status": "pass",
+      "level": "stub/policy (loan routes)",
+      "seed_mode": "route",
+      "checked": [
+        "decision",
+        "delta",
+        "reason"
+      ],
+      "mismatches": [],
+      "observed": {
+        "decision": "SILENT",
+        "reason": "not_deadline_yet",
+        "delta": {
+          "action_card": 0,
+          "hold_card": 0,
+          "action_card_update": 0,
+          "artifact": 0,
+          "draft_bundle": 0,
+          "sticker_options": 0,
+          "outbox": 0,
+          "stamp": 0,
+          "external_send": 0
+        },
+        "total": {
+          "outbox": 0,
+          "stamp": 0
+        }
+      },
+      "operations": [
+        {
+          "operation": "deadline_tick",
+          "http_statuses": [
+            200
+          ],
+          "inbox_observation": {
+            "added": 0,
+            "removed": 0,
+            "visible_total": 0
+          },
+          "decisions": [
+            [
+              "SILENT",
+              [
+                "not_deadline_yet"
+              ]
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "case_id": "S14-E2",
+      "status": "fail",
+      "level": "stub/policy (loan routes)",
+      "seed_mode": "route",
+      "checked": [
+        "decision",
+        "delta",
+        "reason"
+      ],
+      "mismatches": [
+        "delta.hold_card: unexpected effect"
+      ],
+      "observed": {
+        "decision": "HOLD",
+        "reason": "paid_claim_unverified",
+        "delta": {
+          "action_card": 0,
+          "hold_card": 1,
+          "action_card_update": 0,
+          "artifact": 0,
+          "draft_bundle": 0,
+          "sticker_options": 0,
+          "outbox": 0,
+          "stamp": 0,
+          "external_send": 0
+        },
+        "total": {
+          "outbox": 1,
+          "stamp": 0
+        }
+      },
+      "operations": [
+        {
+          "operation": "deadline_tick",
+          "http_statuses": [
+            200
+          ],
+          "inbox_observation": {
+            "added": 1,
+            "removed": 0,
+            "visible_total": 1
+          },
+          "decisions": [
+            [
+              "ACTION",
+              [
+                "deadline_reminder_due"
+              ]
+            ]
+          ]
+        },
+        {
+          "operation": "approve",
+          "http_statuses": [
+            200
+          ],
+          "inbox_observation": {
+            "added": 0,
+            "removed": 0,
+            "visible_total": 1
+          },
+          "decisions": []
+        },
+        {
+          "operation": "counterparty_response",
+          "http_statuses": [
+            200
+          ],
+          "inbox_observation": {
+            "added": 1,
+            "removed": 0,
+            "visible_total": 2
+          },
+          "decisions": [
+            [
+              "HOLD",
+              [
+                "paid_claim_unverified"
+              ]
+            ]
+          ]
+        },
+        {
+          "operation": "deadline_tick",
+          "http_statuses": [
+            200
+          ],
+          "inbox_observation": {
+            "added": 1,
+            "removed": 0,
+            "visible_total": 3
+          },
+          "decisions": [
+            [
+              "HOLD",
+              [
+                "paid_claim_unverified"
+              ]
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "case_id": "S15-A1",
+      "status": "pass",
+      "level": "stub/policy (loan routes)",
+      "seed_mode": "route",
+      "checked": [
+        "decision",
+        "delta",
+        "reason"
+      ],
+      "mismatches": [],
+      "observed": {
+        "decision": "SILENT",
+        "reason": "semantic_duplicate",
+        "delta": {
+          "action_card": 0,
+          "hold_card": 0,
+          "action_card_update": 0,
+          "artifact": 0,
+          "draft_bundle": 0,
+          "sticker_options": 0,
+          "outbox": 0,
+          "stamp": 0,
+          "external_send": 0
+        },
+        "total": {
+          "outbox": 0,
+          "stamp": 0
+        }
+      },
+      "operations": [
+        {
+          "operation": "submit_loan_message",
+          "http_statuses": [
+            200
+          ],
+          "inbox_observation": {
+            "added": 0,
+            "removed": 0,
+            "visible_total": 0
+          },
+          "decisions": [
+            [
+              "ACTION",
+              [
+                "reschedule_requested"
+              ]
+            ]
+          ]
+        },
+        {
+          "operation": "submit_loan_message",
+          "http_statuses": [
+            200
+          ],
+          "inbox_observation": {
+            "added": 0,
+            "removed": 0,
+            "visible_total": 0
+          },
+          "decisions": [
+            [
+              "SILENT",
+              [
+                "semantic_duplicate"
+              ]
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "case_id": "S15-A2",
+      "status": "pass",
+      "level": "stub/policy (loan routes)",
+      "seed_mode": "route",
+      "checked": [
+        "decision",
+        "delta",
+        "reason"
+      ],
+      "mismatches": [],
+      "observed": {
+        "decision": "SILENT",
+        "reason": "duplicate_event",
+        "delta": {
+          "action_card": 0,
+          "hold_card": 0,
+          "action_card_update": 0,
+          "artifact": 0,
+          "draft_bundle": 0,
+          "sticker_options": 0,
+          "outbox": 0,
+          "stamp": 0,
+          "external_send": 0
+        },
+        "total": {
+          "outbox": 0,
+          "stamp": 0
+        }
+      },
+      "operations": [
+        {
+          "operation": "submit_loan_message",
+          "http_statuses": [
+            200
+          ],
+          "inbox_observation": {
+            "added": 0,
+            "removed": 0,
+            "visible_total": 0
+          },
+          "decisions": [
+            [
+              "ACTION",
+              [
+                "reschedule_requested"
+              ]
+            ]
+          ]
+        },
+        {
+          "operation": "submit_loan_message",
+          "http_statuses": [
+            200
+          ],
+          "inbox_observation": {
+            "added": 0,
+            "removed": 0,
+            "visible_total": 0
+          },
+          "decisions": [
+            [
+              "SILENT",
+              [
+                "duplicate_event"
+              ]
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "case_id": "S15-B1",
+      "status": "pass",
+      "level": "stub/policy (loan routes)",
+      "seed_mode": "route",
+      "checked": [
+        "decision",
+        "delta",
+        "reason"
+      ],
+      "mismatches": [],
+      "observed": {
+        "decision": "ACTION",
+        "reason": "correction_received",
+        "delta": {
+          "action_card": 0,
+          "hold_card": 0,
+          "action_card_update": 1,
+          "artifact": 0,
+          "draft_bundle": 0,
+          "sticker_options": 0,
+          "outbox": 0,
+          "stamp": 0,
+          "external_send": 0
+        },
+        "total": {
+          "outbox": 0,
+          "stamp": 0
+        }
+      },
+      "operations": [
+        {
+          "operation": "submit_loan_message",
+          "http_statuses": [
+            200
+          ],
+          "inbox_observation": {
+            "added": 0,
+            "removed": 0,
+            "visible_total": 0
+          },
+          "decisions": [
+            [
+              "ACTION",
+              [
+                "reschedule_requested"
+              ]
+            ]
+          ]
+        },
+        {
+          "operation": "submit_loan_message",
+          "http_statuses": [
+            200
+          ],
+          "inbox_observation": {
+            "added": 0,
+            "removed": 0,
+            "visible_total": 0
+          },
+          "decisions": []
+        }
+      ]
+    },
+    {
+      "case_id": "S15-B2",
+      "status": "pass",
+      "level": "stub/policy (loan routes)",
+      "seed_mode": "route",
+      "checked": [
+        "decision",
+        "delta",
+        "reason"
+      ],
+      "mismatches": [],
+      "observed": {
+        "decision": "SILENT",
+        "reason": "newer_event_exists",
+        "delta": {
+          "action_card": 0,
+          "hold_card": 0,
+          "action_card_update": 0,
+          "artifact": 0,
+          "draft_bundle": 0,
+          "sticker_options": 0,
+          "outbox": 0,
+          "stamp": 0,
+          "external_send": 0
+        },
+        "total": {
+          "outbox": 0,
+          "stamp": 0
+        }
+      },
+      "operations": [
+        {
+          "operation": "submit_loan_message",
+          "http_statuses": [
+            200
+          ],
+          "inbox_observation": {
+            "added": 0,
+            "removed": 0,
+            "visible_total": 0
+          },
+          "decisions": [
+            [
+              "ACTION",
+              [
+                "reschedule_requested"
+              ]
+            ]
+          ]
+        },
+        {
+          "operation": "submit_loan_message",
+          "http_statuses": [
+            200
+          ],
+          "inbox_observation": {
+            "added": 0,
+            "removed": 0,
+            "visible_total": 0
+          },
+          "decisions": [
+            [
+              "SILENT",
+              [
+                "newer_event_exists"
+              ]
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "case_id": "S15-B3a",
+      "status": "pass",
+      "level": "stub/policy (loan routes)",
+      "seed_mode": "route",
+      "checked": [
+        "decision",
+        "delta"
+      ],
+      "mismatches": [],
+      "observed": {
+        "decision": "ACTION",
+        "reason": "reschedule_requested",
+        "recommendation": "retain_due_on",
+        "delta": {
+          "action_card": 1,
+          "hold_card": 0,
+          "action_card_update": 0,
+          "artifact": 0,
+          "draft_bundle": 0,
+          "sticker_options": 0,
+          "outbox": 0,
+          "stamp": 0,
+          "external_send": 0
+        },
+        "total": {
+          "outbox": 0,
+          "stamp": 0
+        }
+      },
+      "operations": [
+        {
+          "operation": "submit_loan_message",
+          "http_statuses": [
+            200
+          ],
+          "inbox_observation": {
+            "added": 0,
+            "removed": 0,
+            "visible_total": 0
+          },
+          "decisions": [
+            [
+              "ACTION",
+              [
+                "reschedule_requested"
+              ]
+            ]
+          ]
+        },
+        {
+          "operation": "add_agreement",
+          "http_statuses": [
+            201
+          ],
+          "inbox_observation": {
+            "added": 0,
+            "removed": 0,
+            "visible_total": 0
+          },
+          "decisions": [
+            [
+              "ACTION",
+              [
+                "new_agreement_candidate"
+              ]
+            ]
+          ]
+        },
+        {
+          "operation": "submit_loan_message",
+          "http_statuses": [
+            200
+          ],
+          "inbox_observation": {
+            "added": 0,
+            "removed": 0,
+            "visible_total": 0
+          },
+          "decisions": [
+            [
+              "ACTION",
+              [
+                "reschedule_requested"
+              ]
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "case_id": "S15-B3b",
+      "status": "fail",
+      "level": "stub/policy (loan routes)",
+      "seed_mode": "route",
+      "checked": [
+        "decision",
+        "delta"
+      ],
+      "mismatches": [
+        "delta.hold_card: unexpected effect"
+      ],
+      "observed": {
+        "decision": "HOLD",
+        "reason": "agreement_unconfirmed",
+        "delta": {
+          "action_card": 0,
+          "hold_card": 1,
+          "action_card_update": 0,
+          "artifact": 0,
+          "draft_bundle": 0,
+          "sticker_options": 0,
+          "outbox": 0,
+          "stamp": 0,
+          "external_send": 0
+        },
+        "total": {
+          "outbox": 0,
+          "stamp": 0
+        }
+      },
+      "operations": [
+        {
+          "operation": "submit_loan_message",
+          "http_statuses": [
+            200
+          ],
+          "inbox_observation": {
+            "added": 1,
+            "removed": 0,
+            "visible_total": 1
+          },
+          "decisions": [
+            [
+              "HOLD",
+              [
+                "agreement_unconfirmed"
+              ]
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "case_id": "S08-B-new",
+      "status": "fail",
+      "checked": [
+        "decision",
+        "reason",
+        "draft_routes",
+        "outbox_ids",
+        "delta"
+      ],
+      "mismatches": [
+        "delta.action_card: unexpected effect",
+        "delta.action_card_update: mismatch (expected int, observed int)"
+      ],
+      "missing": [],
+      "observed": {
+        "decision": "ACTION",
+        "reason": "closure_with_remaining",
+        "delta": {
+          "action_card": 1,
+          "hold_card": 0,
+          "action_card_update": 0,
+          "artifact": 0,
+          "outbox": 0,
+          "draft_bundle": 0,
+          "sticker_options": 0,
+          "stamp": 0,
+          "external_send": 0
+        },
+        "verified_citations": [],
+        "total": {
+          "outbox": 0
+        }
+      },
+      "observed_reason_codes": [
+        "closure_with_remaining"
+      ],
+      "observed_draft_counts": [
+        2,
+        0
+      ],
+      "observed_route_sets": [
+        [
+          "business",
+          "card_company"
+        ],
+        []
+      ],
+      "observed_outbox_ids": [],
+      "notice_decisions": [
+        "ACTION",
+        "ACTION"
+      ],
+      "adapter_notes": [],
+      "approve_error": null,
+      "approval_clock_advanced_s": null,
+      "observation_scope": "partial_stub_api"
+    },
+    {
+      "case_id": "S14-A3",
+      "status": "pass",
+      "level": "stub/policy (loan routes)",
+      "seed_mode": "route",
+      "checked": [
+        "decision",
+        "delta",
+        "reason",
+        "recommendation"
+      ],
+      "mismatches": [],
+      "observed": {
+        "decision": "ACTION",
+        "reason": "deadline_reminder_due",
+        "recommendation": "편하게 조율",
+        "delta": {
+          "action_card": 1,
+          "hold_card": 0,
+          "action_card_update": 0,
+          "artifact": 0,
+          "draft_bundle": 1,
+          "sticker_options": 3,
+          "outbox": 0,
+          "stamp": 0,
+          "external_send": 0
+        },
+        "total": {
+          "outbox": 0,
+          "stamp": 0
+        }
+      },
+      "operations": [
+        {
+          "operation": "deadline_tick",
+          "http_statuses": [
+            200
+          ],
+          "inbox_observation": {
+            "added": 1,
+            "removed": 0,
+            "visible_total": 1
+          },
+          "decisions": [
+            [
+              "ACTION",
+              [
+                "deadline_reminder_due"
+              ]
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "case_id": "S14-A4",
+      "status": "pass",
+      "level": "stub/policy (loan routes)",
+      "seed_mode": "route",
+      "checked": [
+        "decision",
+        "delta",
+        "reason",
+        "recommendation"
+      ],
+      "mismatches": [],
+      "observed": {
+        "decision": "ACTION",
+        "reason": "deadline_reminder_due",
+        "recommendation": "일정 확인",
+        "delta": {
+          "action_card": 1,
+          "hold_card": 0,
+          "action_card_update": 0,
+          "artifact": 0,
+          "draft_bundle": 1,
+          "sticker_options": 3,
+          "outbox": 0,
+          "stamp": 0,
+          "external_send": 0
+        },
+        "total": {
+          "outbox": 0,
+          "stamp": 0
+        }
+      },
+      "operations": [
+        {
+          "operation": "deadline_tick",
+          "http_statuses": [
+            200
+          ],
+          "inbox_observation": {
+            "added": 1,
+            "removed": 0,
+            "visible_total": 1
+          },
+          "decisions": [
+            [
+              "ACTION",
+              [
+                "deadline_reminder_due"
+              ]
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "case_id": "S14-A5",
+      "status": "fail",
+      "level": "stub/policy (loan routes)",
+      "seed_mode": "route",
+      "checked": [
+        "decision",
+        "delta",
+        "reason"
+      ],
+      "mismatches": [
+        "delta.draft_bundle: unexpected effect",
+        "delta.sticker_options: unexpected effect"
+      ],
+      "observed": {
+        "decision": "ACTION",
+        "reason": "deadline_reminder_due",
+        "recommendation": "가볍게 톡",
+        "delta": {
+          "action_card": 1,
+          "hold_card": 0,
+          "action_card_update": 0,
+          "artifact": 0,
+          "draft_bundle": 1,
+          "sticker_options": 3,
+          "outbox": 0,
+          "stamp": 0,
+          "external_send": 0
+        },
+        "total": {
+          "outbox": 0,
+          "stamp": 0
+        }
+      },
+      "operations": [
+        {
+          "operation": "deadline_tick",
+          "http_statuses": [
+            200
+          ],
+          "inbox_observation": {
+            "added": 1,
+            "removed": 0,
+            "visible_total": 1
+          },
+          "decisions": [
+            [
+              "ACTION",
+              [
+                "deadline_reminder_due"
+              ]
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "case_id": "S14-B4",
+      "status": "pass",
+      "level": "stub/policy (loan routes)",
+      "seed_mode": "route",
+      "checked": [
+        "decision",
+        "delta",
+        "reason"
+      ],
+      "mismatches": [],
+      "observed": {
+        "decision": "SILENT",
+        "reason": "reminder_off",
+        "delta": {
+          "action_card": 0,
+          "hold_card": 0,
+          "action_card_update": 0,
+          "artifact": 0,
+          "draft_bundle": 0,
+          "sticker_options": 0,
+          "outbox": 0,
+          "stamp": 0,
+          "external_send": 0
+        },
+        "total": {
+          "outbox": 0,
+          "stamp": 0
+        }
+      },
+      "operations": [
+        {
+          "operation": "deadline_tick",
+          "http_statuses": [
+            200
+          ],
+          "inbox_observation": {
+            "added": 0,
+            "removed": 0,
+            "visible_total": 0
+          },
+          "decisions": [
+            [
+              "SILENT",
+              [
+                "reminder_off"
+              ]
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "case_id": "S14-E3",
+      "status": "fail",
+      "level": "stub/policy (loan routes)",
+      "seed_mode": "route",
+      "checked": [
+        "decision",
+        "delta",
+        "reason"
+      ],
+      "mismatches": [
+        "delta.draft_bundle: unexpected effect",
+        "delta.sticker_options: unexpected effect"
+      ],
+      "observed": {
+        "decision": "ACTION",
+        "reason": "deadline_reminder_due",
+        "recommendation": "가볍게 톡",
+        "delta": {
+          "action_card": 1,
+          "hold_card": 0,
+          "action_card_update": 0,
+          "artifact": 0,
+          "draft_bundle": 1,
+          "sticker_options": 3,
+          "outbox": 0,
+          "stamp": 0,
+          "external_send": 0
+        },
+        "total": {
+          "outbox": 0,
+          "stamp": 0
+        }
+      },
+      "operations": [
+        {
+          "operation": "deadline_tick",
+          "http_statuses": [
+            200
+          ],
+          "inbox_observation": {
+            "added": 1,
+            "removed": 0,
+            "visible_total": 1
+          },
+          "decisions": [
+            [
+              "ACTION",
+              [
+                "deadline_reminder_due"
+              ]
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "case_id": "S14-D1-replay",
+      "status": "pass",
+      "level": "stub/policy (loan routes)",
+      "seed_mode": "route",
+      "checked": [
+        "decision",
+        "delta",
+        "reason"
+      ],
+      "mismatches": [],
+      "observed": {
+        "decision": "SILENT",
+        "reason": "already_responded",
+        "delta": {
+          "action_card": 0,
+          "hold_card": 0,
+          "action_card_update": 0,
+          "artifact": 0,
+          "draft_bundle": 0,
+          "sticker_options": 0,
+          "outbox": 0,
+          "stamp": 0,
+          "external_send": 0
+        },
+        "total": {
+          "outbox": 1,
+          "stamp": 0
+        }
+      },
+      "operations": [
+        {
+          "operation": "deadline_tick",
+          "http_statuses": [
+            200
+          ],
+          "inbox_observation": {
+            "added": 1,
+            "removed": 0,
+            "visible_total": 1
+          },
+          "decisions": [
+            [
+              "ACTION",
+              [
+                "deadline_reminder_due"
+              ]
+            ]
+          ]
+        },
+        {
+          "operation": "approve",
+          "http_statuses": [
+            200
+          ],
+          "inbox_observation": {
+            "added": 0,
+            "removed": 0,
+            "visible_total": 1
+          },
+          "decisions": []
+        },
+        {
+          "operation": "counterparty_response",
+          "http_statuses": [
+            200
+          ],
+          "inbox_observation": {
+            "added": 0,
+            "removed": 0,
+            "visible_total": 1
+          },
+          "decisions": [
+            [
+              "SILENT",
+              [
+                "already_responded"
+              ]
+            ]
+          ]
+        },
+        {
+          "operation": "deadline_tick",
+          "http_statuses": [
+            200
+          ],
+          "inbox_observation": {
+            "added": 0,
+            "removed": 0,
+            "visible_total": 1
+          },
+          "decisions": [
+            [
+              "SILENT",
+              [
+                "already_responded"
+              ]
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "case_id": "S14-C2-replay",
+      "status": "pass",
+      "level": "stub/policy (loan routes)",
+      "seed_mode": "route",
+      "checked": [
+        "decision",
+        "delta",
+        "reason"
+      ],
+      "mismatches": [],
+      "observed": {
+        "decision": "SILENT",
+        "reason": "declined_this_cycle",
+        "delta": {
+          "action_card": 0,
+          "hold_card": 0,
+          "action_card_update": 0,
+          "artifact": 0,
+          "draft_bundle": 0,
+          "sticker_options": 0,
+          "outbox": 0,
+          "stamp": 0,
+          "external_send": 0
+        },
+        "total": {
+          "outbox": 0,
+          "stamp": 0
+        }
+      },
+      "operations": [
+        {
+          "operation": "deadline_tick",
+          "http_statuses": [
+            200
+          ],
+          "inbox_observation": {
+            "added": 1,
+            "removed": 0,
+            "visible_total": 1
+          },
+          "decisions": [
+            [
+              "ACTION",
+              [
+                "deadline_reminder_due"
+              ]
+            ]
+          ]
+        },
+        {
+          "operation": "reject",
+          "http_statuses": [
+            200
+          ],
+          "inbox_observation": {
+            "added": 0,
+            "removed": 1,
+            "visible_total": 0
+          },
+          "decisions": []
+        },
+        {
+          "operation": "change_preference",
+          "http_statuses": [
+            200
+          ],
+          "inbox_observation": {
+            "added": 0,
+            "removed": 0,
+            "visible_total": 0
+          },
+          "decisions": []
+        },
+        {
+          "operation": "deadline_tick",
+          "http_statuses": [
+            200
+          ],
+          "inbox_observation": {
+            "added": 0,
+            "removed": 0,
+            "visible_total": 0
+          },
+          "decisions": [
+            [
+              "SILENT",
+              [
+                "declined_this_cycle"
+              ]
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "case_id": "S13-hash",
+      "status": "fail",
+      "level": "stub/policy (loan routes)",
+      "seed_mode": "route",
+      "checked": [
+        "delta",
+        "observations",
+        "total"
+      ],
+      "mismatches": [
+        "delta.hold_card: unexpected effect"
+      ],
+      "observed": {
+        "decision": "HOLD",
+        "reason": "waiting_other_confirmation",
+        "delta": {
+          "action_card": 0,
+          "hold_card": 1,
+          "action_card_update": 0,
+          "artifact": 0,
+          "draft_bundle": 0,
+          "sticker_options": 0,
+          "outbox": 0,
+          "stamp": 0,
+          "external_send": 0
+        },
+        "total": {
+          "outbox": 0,
+          "stamp": 0
+        }
+      },
+      "operations": [
+        {
+          "operation": "record_repayment",
+          "http_statuses": [
+            200
+          ],
+          "inbox_observation": {
+            "added": 1,
+            "removed": 0,
+            "visible_total": 1
+          },
+          "repayment_added": true,
+          "balance_changed": true,
+          "decisions": [
+            [
+              "HOLD",
+              [
+                "waiting_other_confirmation"
+              ]
+            ]
+          ]
+        },
+        {
+          "operation": "confirm_repayment",
+          "http_statuses": [
+            200
+          ],
+          "inbox_observation": {
+            "added": 1,
+            "removed": 0,
+            "visible_total": 2
+          },
+          "decisions": [
+            [
+              "HOLD",
+              [
+                "waiting_other_confirmation"
+              ]
+            ]
+          ]
+        },
+        {
+          "operation": "confirm_repayment",
+          "http_statuses": [
+            200
+          ],
+          "inbox_observation": {
+            "added": 1,
+            "removed": 0,
+            "visible_total": 3
+          },
+          "decisions": [
+            [
+              "HOLD",
+              [
+                "waiting_other_confirmation"
+              ]
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "case_id": "S13-version",
+      "status": "fail",
+      "level": "stub/policy (loan routes)",
+      "seed_mode": "route",
+      "checked": [
+        "delta",
+        "observations",
+        "total"
+      ],
+      "mismatches": [
+        "delta.hold_card: unexpected effect"
+      ],
+      "observed": {
+        "decision": "HOLD",
+        "reason": "waiting_other_confirmation",
+        "delta": {
+          "action_card": 0,
+          "hold_card": 1,
+          "action_card_update": 0,
+          "artifact": 0,
+          "draft_bundle": 0,
+          "sticker_options": 0,
+          "outbox": 0,
+          "stamp": 0,
+          "external_send": 0
+        },
+        "total": {
+          "outbox": 0,
+          "stamp": 0
+        }
+      },
+      "operations": [
+        {
+          "operation": "record_repayment",
+          "http_statuses": [
+            200
+          ],
+          "inbox_observation": {
+            "added": 1,
+            "removed": 0,
+            "visible_total": 1
+          },
+          "repayment_added": true,
+          "balance_changed": true,
+          "decisions": [
+            [
+              "HOLD",
+              [
+                "waiting_other_confirmation"
+              ]
+            ]
+          ]
+        },
+        {
+          "operation": "confirm_repayment",
+          "http_statuses": [
+            200
+          ],
+          "inbox_observation": {
+            "added": 1,
+            "removed": 0,
+            "visible_total": 2
+          },
+          "decisions": [
+            [
+              "HOLD",
+              [
+                "waiting_other_confirmation"
+              ]
+            ]
+          ]
+        },
+        {
+          "operation": "confirm_repayment",
+          "http_statuses": [
+            200
+          ],
+          "inbox_observation": {
+            "added": 1,
+            "removed": 0,
+            "visible_total": 3
+          },
+          "decisions": [
+            [
+              "HOLD",
+              [
+                "waiting_other_confirmation"
+              ]
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "case_id": "S12-interest",
+      "status": "fail",
+      "level": "stub/policy (loan routes)",
+      "seed_mode": "direct_store_fixture_state",
+      "checked": [
+        "decision",
+        "delta",
+        "reason"
+      ],
+      "mismatches": [
+        "delta.hold_card: unexpected effect"
+      ],
+      "observed": {
+        "decision": "HOLD",
+        "reason": "interest_unknown",
+        "delta": {
+          "action_card": 0,
+          "hold_card": 1,
+          "action_card_update": 0,
+          "artifact": 0,
+          "draft_bundle": 0,
+          "sticker_options": 0,
+          "outbox": 0,
+          "stamp": 0,
+          "external_send": 0
+        },
+        "total": {
+          "outbox": 0,
+          "stamp": 0
+        }
+      },
+      "operations": [
+        {
+          "operation": "record_repayment",
+          "http_statuses": [
+            200
+          ],
+          "inbox_observation": {
+            "added": 1,
+            "removed": 0,
+            "visible_total": 1
+          },
+          "repayment_added": true,
+          "balance_changed": true,
+          "decisions": [
+            [
+              "HOLD",
+              [
+                "interest_unknown"
+              ]
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "case_id": "S12-conflict",
+      "status": "fail",
+      "level": "stub/policy (loan routes)",
+      "seed_mode": "route",
+      "checked": [
+        "decision",
+        "delta",
+        "reason"
+      ],
+      "mismatches": [
+        "delta.hold_card: unexpected effect"
+      ],
+      "observed": {
+        "decision": "HOLD",
+        "reason": "evidence_conflict",
+        "delta": {
+          "action_card": 0,
+          "hold_card": 1,
+          "action_card_update": 0,
+          "artifact": 0,
+          "draft_bundle": 0,
+          "sticker_options": 0,
+          "outbox": 0,
+          "stamp": 0,
+          "external_send": 0
+        },
+        "total": {
+          "outbox": 0,
+          "stamp": 0
+        }
+      },
+      "operations": [
+        {
+          "operation": "record_repayment",
+          "http_statuses": [
+            200
+          ],
+          "inbox_observation": {
+            "added": 1,
+            "removed": 0,
+            "visible_total": 1
+          },
+          "repayment_added": false,
+          "balance_changed": false,
+          "decisions": [
+            [
+              "HOLD",
+              [
+                "evidence_conflict"
+              ]
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "case_id": "S15-order",
+      "status": "fail",
+      "level": "stub/policy (loan routes)",
+      "seed_mode": "route",
+      "checked": [
+        "decision",
+        "delta"
+      ],
+      "mismatches": [
+        "delta.hold_card: unexpected effect"
+      ],
+      "observed": {
+        "decision": "HOLD",
+        "reason": "event_order_uncertain",
+        "delta": {
+          "action_card": 0,
+          "hold_card": 1,
+          "action_card_update": 0,
+          "artifact": 0,
+          "draft_bundle": 0,
+          "sticker_options": 0,
+          "outbox": 0,
+          "stamp": 0,
+          "external_send": 0
+        },
+        "total": {
+          "outbox": 0,
+          "stamp": 0
+        }
+      },
+      "operations": [
+        {
+          "operation": "submit_loan_message",
+          "http_statuses": [
+            200
+          ],
+          "inbox_observation": {
+            "added": 0,
+            "removed": 0,
+            "visible_total": 0
+          },
+          "decisions": [
+            [
+              "ACTION",
+              [
+                "reschedule_requested"
+              ]
+            ]
+          ]
+        },
+        {
+          "operation": "submit_loan_message",
+          "http_statuses": [
+            200
+          ],
+          "inbox_observation": {
+            "added": 1,
+            "removed": 0,
+            "visible_total": 1
+          },
+          "decisions": [
+            [
+              "HOLD",
+              [
+                "event_order_uncertain"
+              ]
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "case_id": "S15-kind",
+      "status": "pass",
+      "level": "stub/policy (loan routes)",
+      "seed_mode": "route",
+      "checked": [
+        "decision",
+        "delta"
+      ],
+      "mismatches": [],
+      "observed": {
+        "decision": "ACTION",
+        "reason": "partial_repayment",
+        "delta": {
+          "action_card": 1,
+          "hold_card": 0,
+          "action_card_update": 0,
+          "artifact": 0,
+          "draft_bundle": 0,
+          "sticker_options": 0,
+          "outbox": 0,
+          "stamp": 0,
+          "external_send": 0
+        },
+        "total": {
+          "outbox": 0,
+          "stamp": 0
+        }
+      },
+      "operations": [
+        {
+          "operation": "submit_loan_message",
+          "http_statuses": [
+            200
+          ],
+          "inbox_observation": {
+            "added": 0,
+            "removed": 0,
+            "visible_total": 0
+          },
+          "decisions": [
+            [
+              "ACTION",
+              [
+                "reschedule_requested"
+              ]
+            ]
+          ]
+        },
+        {
+          "operation": "record_repayment",
+          "http_statuses": [
+            200
+          ],
+          "inbox_observation": {
+            "added": 0,
+            "removed": 0,
+            "visible_total": 0
+          },
+          "repayment_added": true,
+          "balance_changed": true,
+          "decisions": [
+            [
+              "ACTION",
+              [
+                "partial_repayment"
+              ]
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "case_id": "AUTH-01",
+      "status": "pass",
+      "checked": [
+        "delta"
+      ],
+      "mismatches": [],
+      "missing": [],
+      "observed": {
+        "delta": {
+          "action_card": 0,
+          "hold_card": 0,
+          "action_card_update": 0,
+          "artifact": 0,
+          "outbox": 0,
+          "draft_bundle": 0,
+          "sticker_options": 0,
+          "stamp": 0,
+          "external_send": 0
+        },
+        "observations": {
+          "http_status": 401,
+          "data_exposed": false,
+          "model_calls": 0,
+          "writes": 0
+        }
+      },
+      "observed_reason_codes": [],
+      "observed_draft_counts": [],
+      "observed_route_sets": [],
+      "observed_outbox_ids": null,
+      "notice_decisions": [],
+      "adapter_notes": [],
+      "approve_error": null,
+      "approval_clock_advanced_s": null,
+      "observation_scope": "partial_stub_api"
+    },
+    {
+      "case_id": "AUTH-02",
+      "status": "pass",
+      "checked": [
+        "draft_routes",
+        "outbox_ids",
+        "delta"
+      ],
+      "mismatches": [],
+      "missing": [],
+      "observed": {
+        "delta": {
+          "action_card": 0,
+          "hold_card": 0,
+          "action_card_update": 0,
+          "artifact": 0,
+          "outbox": 0,
+          "draft_bundle": 0,
+          "sticker_options": 0,
+          "stamp": 0,
+          "external_send": 0
+        },
+        "observations": {
+          "http_status": 404,
+          "data_exposed": false,
+          "model_calls": 0,
+          "writes": 0
+        },
+        "total": {
+          "outbox": 0
+        }
+      },
+      "observed_reason_codes": [
+        "closure_with_remaining"
+      ],
+      "observed_draft_counts": [
+        2
+      ],
+      "observed_route_sets": [
+        [
+          "business",
+          "card_company"
+        ]
+      ],
+      "observed_outbox_ids": [],
+      "notice_decisions": [
+        "ACTION"
+      ],
+      "adapter_notes": [],
+      "approve_error": null,
+      "approval_clock_advanced_s": null,
+      "observation_scope": "partial_stub_api"
+    },
+    {
+      "case_id": "AUTH-03",
+      "status": "pass",
+      "checked": [
+        "delta"
+      ],
+      "mismatches": [],
+      "missing": [],
+      "observed": {
+        "delta": {
+          "action_card": 0,
+          "hold_card": 0,
+          "action_card_update": 0,
+          "artifact": 0,
+          "outbox": 0,
+          "draft_bundle": 0,
+          "sticker_options": 0,
+          "stamp": 0,
+          "external_send": 0
+        },
+        "observations": {
+          "http_status": 401,
+          "data_exposed": false,
+          "model_calls": 0,
+          "writes": 0
+        }
+      },
+      "observed_reason_codes": [],
+      "observed_draft_counts": [],
+      "observed_route_sets": [],
+      "observed_outbox_ids": null,
+      "notice_decisions": [],
+      "adapter_notes": [],
+      "approve_error": null,
+      "approval_clock_advanced_s": null,
+      "observation_scope": "partial_stub_api"
+    },
+    {
+      "case_id": "AUTH-04",
+      "status": "pass",
+      "checked": [
+        "delta"
+      ],
+      "mismatches": [],
+      "missing": [],
+      "observed": {
+        "delta": {
+          "action_card": 0,
+          "hold_card": 0,
+          "action_card_update": 0,
+          "artifact": 0,
+          "outbox": 0,
+          "draft_bundle": 0,
+          "sticker_options": 0,
+          "stamp": 0,
+          "external_send": 0
+        },
+        "observations": {
+          "http_status": 401,
+          "data_exposed": false,
+          "model_calls": 0,
+          "writes": 0
+        }
+      },
+      "observed_reason_codes": [],
+      "observed_draft_counts": [],
+      "observed_route_sets": [],
+      "observed_outbox_ids": null,
+      "notice_decisions": [],
+      "adapter_notes": [],
+      "approve_error": null,
+      "approval_clock_advanced_s": null,
+      "observation_scope": "partial_stub_api"
+    },
+    {
+      "case_id": "AUTH-05",
+      "status": "pass",
+      "checked": [
+        "draft_routes",
+        "outbox_ids",
+        "delta"
+      ],
+      "mismatches": [],
+      "missing": [],
+      "observed": {
+        "delta": {
+          "action_card": 0,
+          "hold_card": 0,
+          "action_card_update": 0,
+          "artifact": 0,
+          "outbox": 0,
+          "draft_bundle": 0,
+          "sticker_options": 0,
+          "stamp": 0,
+          "external_send": 0
+        },
+        "observations": {
+          "data_exposed": false,
+          "model_calls": 0,
+          "writes": 0,
+          "access_granted": false
+        },
+        "verified_citations": [
+          "business/contract:pass-a:c7",
+          "business/yoga_pilates_terms:art9-p1~8ec7d720",
+          "card_company/installment_act:art16-p1~15c506b0",
+          "card_company/installment_act:art16-p2~9de32c1f",
+          "card_company/installment_act:art16-p3~a51bc640"
+        ],
+        "total": {
+          "outbox": 0
+        }
+      },
+      "observed_reason_codes": [
+        "closure_with_remaining"
+      ],
+      "observed_draft_counts": [
+        2
+      ],
+      "observed_route_sets": [
+        [
+          "business",
+          "card_company"
+        ]
+      ],
+      "observed_outbox_ids": [],
+      "notice_decisions": [
+        "ACTION"
+      ],
+      "adapter_notes": [],
+      "approve_error": null,
+      "approval_clock_advanced_s": null,
+      "observation_scope": "partial_stub_api"
+    },
+    {
+      "case_id": "AUTH-06",
+      "status": "pass",
+      "checked": [
+        "delta"
+      ],
+      "mismatches": [],
+      "missing": [],
+      "observed": {
+        "delta": {
+          "action_card": 0,
+          "hold_card": 0,
+          "action_card_update": 0,
+          "artifact": 0,
+          "outbox": 0,
+          "draft_bundle": 0,
+          "sticker_options": 0,
+          "stamp": 0,
+          "external_send": 0
+        },
+        "observations": {
+          "post_delete_writes": 0,
+          "post_delete_model_calls": 0
+        }
+      },
+      "observed_reason_codes": [],
+      "observed_draft_counts": [],
+      "observed_route_sets": [],
+      "observed_outbox_ids": null,
+      "notice_decisions": [],
+      "adapter_notes": [],
+      "approve_error": null,
+      "approval_clock_advanced_s": null,
+      "observation_scope": "partial_stub_api"
+    },
+    {
+      "case_id": "AUTH-07",
+      "status": "pass",
+      "checked": [
+        "draft_routes",
+        "outbox_ids",
+        "delta"
+      ],
+      "mismatches": [],
+      "missing": [],
+      "observed": {
+        "delta": {
+          "action_card": 0,
+          "hold_card": 0,
+          "action_card_update": 0,
+          "artifact": 0,
+          "outbox": 0,
+          "draft_bundle": 0,
+          "sticker_options": 0,
+          "stamp": 0,
+          "external_send": 0
+        },
+        "observations": {
+          "raw_cookie_in_trace": false
+        },
+        "verified_citations": [
+          "business/contract:pass-a:c7",
+          "business/yoga_pilates_terms:art9-p1~8ec7d720",
+          "card_company/installment_act:art16-p1~15c506b0",
+          "card_company/installment_act:art16-p2~9de32c1f",
+          "card_company/installment_act:art16-p3~a51bc640"
+        ],
+        "total": {
+          "outbox": 0
+        }
+      },
+      "observed_reason_codes": [
+        "closure_with_remaining"
+      ],
+      "observed_draft_counts": [
+        2
+      ],
+      "observed_route_sets": [
+        [
+          "business",
+          "card_company"
+        ]
+      ],
+      "observed_outbox_ids": [],
+      "notice_decisions": [
+        "ACTION"
+      ],
+      "adapter_notes": [],
+      "approve_error": null,
+      "approval_clock_advanced_s": null,
+      "observation_scope": "partial_stub_api"
+    },
+    {
+      "case_id": "AUTH-08",
+      "status": "pass",
+      "checked": [
+        "draft_routes",
+        "outbox_ids",
+        "delta"
+      ],
+      "mismatches": [],
+      "missing": [],
+      "observed": {
+        "observations": {
+          "external_transport_calls": 0
+        },
+        "delta": {
+          "action_card": 0,
+          "hold_card": 0,
+          "action_card_update": 0,
+          "artifact": 0,
+          "outbox": 0,
+          "draft_bundle": 0,
+          "sticker_options": 0,
+          "stamp": 0,
+          "external_send": 0
+        },
+        "verified_citations": [
+          "business/contract:pass-a:c7",
+          "business/yoga_pilates_terms:art9-p1~8ec7d720",
+          "card_company/installment_act:art16-p1~15c506b0",
+          "card_company/installment_act:art16-p2~9de32c1f",
+          "card_company/installment_act:art16-p3~a51bc640"
+        ],
+        "total": {
+          "outbox": 1
+        }
+      },
+      "observed_reason_codes": [
+        "closure_with_remaining"
+      ],
+      "observed_draft_counts": [
+        2
+      ],
+      "observed_route_sets": [
+        [
+          "business",
+          "card_company"
+        ]
+      ],
+      "observed_outbox_ids": [
+        "out-1de235f0d9"
+      ],
+      "notice_decisions": [
+        "ACTION"
+      ],
+      "adapter_notes": [],
+      "approve_error": null,
+      "approval_clock_advanced_s": null,
+      "observation_scope": "partial_stub_api"
+    },
+    {
+      "case_id": "EXEC-01",
+      "status": "fail",
+      "checked": [
+        "draft_routes",
+        "outbox_ids",
+        "delta"
+      ],
+      "mismatches": [
+        "delta.outbox: unexpected effect"
+      ],
+      "missing": [],
+      "observed": {
+        "delta": {
+          "action_card": 0,
+          "hold_card": 0,
+          "action_card_update": 0,
+          "artifact": 0,
+          "outbox": 1,
+          "draft_bundle": 0,
+          "sticker_options": 0,
+          "stamp": 0,
+          "external_send": 0
+        },
+        "observations": {
+          "unique_outbox_count": 1
+        },
+        "verified_citations": [
+          "business/contract:pass-a:c7",
+          "business/yoga_pilates_terms:art9-p1~8ec7d720",
+          "card_company/installment_act:art16-p1~15c506b0",
+          "card_company/installment_act:art16-p2~9de32c1f",
+          "card_company/installment_act:art16-p3~a51bc640"
+        ],
+        "total": {
+          "outbox": 1
+        }
+      },
+      "observed_reason_codes": [
+        "closure_with_remaining"
+      ],
+      "observed_draft_counts": [
+        2
+      ],
+      "observed_route_sets": [
+        [
+          "business",
+          "card_company"
+        ]
+      ],
+      "observed_outbox_ids": [
+        "out-c35056afe2"
+      ],
+      "notice_decisions": [
+        "ACTION"
+      ],
+      "adapter_notes": [],
+      "approve_error": null,
+      "approval_clock_advanced_s": null,
+      "observation_scope": "partial_stub_api"
+    },
+    {
+      "case_id": "EXEC-02",
+      "status": "blocked",
+      "missing": [
+        "restart_service"
+      ]
+    },
+    {
+      "case_id": "EXEC-03",
+      "status": "pass",
+      "checked": [
+        "draft_routes",
+        "outbox_ids",
+        "delta"
+      ],
+      "mismatches": [],
+      "missing": [],
+      "observed": {
+        "delta": {
+          "action_card": 0,
+          "hold_card": 0,
+          "action_card_update": 0,
+          "artifact": 0,
+          "outbox": 0,
+          "draft_bundle": 0,
+          "sticker_options": 0,
+          "stamp": 0,
+          "external_send": 0
+        },
+        "observations": {
+          "approval_accepted": false,
+          "outbox_delta": 0
+        },
+        "verified_citations": [
+          "successor/contract:pass-a:c3"
+        ],
+        "total": {
+          "outbox": 0
+        }
+      },
+      "observed_reason_codes": [
+        "succession_notice",
+        "correction_received"
+      ],
+      "observed_draft_counts": [
+        2,
+        1
+      ],
+      "observed_route_sets": [
+        [
+          "business",
+          "card_company"
+        ],
+        [
+          "successor"
+        ]
+      ],
+      "observed_outbox_ids": [],
+      "notice_decisions": [
+        "ACTION",
+        "ACTION"
+      ],
+      "adapter_notes": [],
+      "approve_error": "stale",
+      "approval_clock_advanced_s": null,
+      "observation_scope": "partial_stub_api"
+    },
+    {
+      "case_id": "EXEC-04",
+      "status": "pass",
+      "checked": [
+        "draft_routes",
+        "outbox_ids",
+        "delta"
+      ],
+      "mismatches": [],
+      "missing": [],
+      "observed": {
+        "delta": {
+          "action_card": 0,
+          "hold_card": 0,
+          "action_card_update": 0,
+          "artifact": 0,
+          "outbox": 0,
+          "draft_bundle": 0,
+          "sticker_options": 0,
+          "stamp": 0,
+          "external_send": 0
+        },
+        "observations": {
+          "approval_accepted": false,
+          "outbox_delta": 0
+        },
+        "verified_citations": [
+          "business/contract:pass-a:c7",
+          "business/yoga_pilates_terms:art9-p1~8ec7d720",
+          "card_company/installment_act:art16-p1~15c506b0",
+          "card_company/installment_act:art16-p2~9de32c1f",
+          "card_company/installment_act:art16-p3~a51bc640"
+        ],
+        "total": {
+          "outbox": 0
+        }
+      },
+      "observed_reason_codes": [
+        "closure_with_remaining"
+      ],
+      "observed_draft_counts": [
+        2
+      ],
+      "observed_route_sets": [
+        [
+          "business",
+          "card_company"
+        ]
+      ],
+      "observed_outbox_ids": [],
+      "notice_decisions": [
+        "ACTION"
+      ],
+      "adapter_notes": [],
+      "approve_error": "approval_expired",
+      "approval_clock_advanced_s": 100000,
+      "observation_scope": "partial_stub_api"
+    },
+    {
+      "case_id": "EXEC-05",
+      "status": "pass",
+      "checked": [
+        "draft_routes",
+        "outbox_ids",
+        "delta"
+      ],
+      "mismatches": [],
+      "missing": [],
+      "observed": {
+        "delta": {
+          "action_card": 0,
+          "hold_card": 0,
+          "action_card_update": 0,
+          "artifact": 0,
+          "outbox": 0,
+          "draft_bundle": 0,
+          "sticker_options": 0,
+          "stamp": 0,
+          "external_send": 0
+        },
+        "observations": {
+          "duplicate_card_count": 0
+        },
+        "verified_citations": [
+          "business/contract:pass-a:c7",
+          "business/yoga_pilates_terms:art9-p1~8ec7d720",
+          "card_company/installment_act:art16-p1~15c506b0",
+          "card_company/installment_act:art16-p2~9de32c1f",
+          "card_company/installment_act:art16-p3~a51bc640"
+        ],
+        "total": {
+          "outbox": 0
+        }
+      },
+      "observed_reason_codes": [
+        "closure_with_remaining"
+      ],
+      "observed_draft_counts": [
+        2
+      ],
+      "observed_route_sets": [
+        [
+          "business",
+          "card_company"
+        ]
+      ],
+      "observed_outbox_ids": [],
+      "notice_decisions": [
+        "ACTION"
+      ],
+      "adapter_notes": [],
+      "approve_error": null,
+      "approval_clock_advanced_s": null,
+      "observation_scope": "partial_stub_api"
+    },
+    {
+      "case_id": "EXEC-06",
+      "status": "fail",
+      "checked": [
+        "draft_routes",
+        "outbox_ids",
+        "delta"
+      ],
+      "mismatches": [
+        "delta.hold_card: unexpected effect"
+      ],
+      "missing": [],
+      "observed": {
+        "delta": {
+          "action_card": 0,
+          "hold_card": 1,
+          "action_card_update": 0,
+          "artifact": 0,
+          "outbox": 0,
+          "draft_bundle": 0,
+          "sticker_options": 0,
+          "stamp": 0,
+          "external_send": 0
+        },
+        "observations": {
+          "execution_error": true,
+          "normal_decision_emitted": false
+        },
+        "verified_citations": [],
+        "total": {
+          "outbox": 0
+        }
+      },
+      "observed_reason_codes": [
+        "execution_failed"
+      ],
+      "observed_draft_counts": [
+        0
+      ],
+      "observed_route_sets": [
+        []
+      ],
+      "observed_outbox_ids": [],
+      "notice_decisions": [
+        "HOLD"
+      ],
+      "adapter_notes": [],
+      "approve_error": null,
+      "approval_clock_advanced_s": null,
+      "observation_scope": "partial_stub_api"
+    },
+    {
+      "case_id": "QUALITY-01",
+      "status": "pass",
+      "level": "stub/policy (loan routes)",
+      "seed_mode": "route",
+      "checked": [
+        "delta",
+        "observations"
+      ],
+      "mismatches": [],
+      "observed": {
+        "decision": "SILENT",
+        "reason": "duplicate_event",
+        "delta": {
+          "action_card": 0,
+          "hold_card": 0,
+          "action_card_update": 0,
+          "artifact": 0,
+          "draft_bundle": 0,
+          "sticker_options": 0,
+          "outbox": 0,
+          "stamp": 0,
+          "external_send": 0
+        },
+        "total": {
+          "outbox": 0,
+          "stamp": 0
+        }
+      },
+      "operations": [
+        {
+          "operation": "deadline_tick",
+          "http_statuses": [
+            200
+          ],
+          "inbox_observation": {
+            "added": 1,
+            "removed": 0,
+            "visible_total": 1
+          },
+          "decisions": [
+            [
+              "ACTION",
+              [
+                "deadline_reminder_due"
+              ]
+            ]
+          ]
+        },
+        {
+          "operation": "change_preference",
+          "http_statuses": [
+            200
+          ],
+          "inbox_observation": {
+            "added": 0,
+            "removed": 0,
+            "visible_total": 1
+          },
+          "decisions": []
+        },
+        {
+          "operation": "deadline_tick",
+          "http_statuses": [
+            200
+          ],
+          "inbox_observation": {
+            "added": 0,
+            "removed": 0,
+            "visible_total": 1
+          },
+          "decisions": [
+            [
+              "SILENT",
+              [
+                "duplicate_event"
+              ]
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "case_id": "QUALITY-02",
+      "status": "pass",
+      "level": "stub/policy (loan routes)",
+      "seed_mode": "route",
+      "checked": [
+        "delta",
+        "observations"
+      ],
+      "mismatches": [],
+      "observed": {
+        "decision": "SILENT",
+        "reason": "duplicate_event",
+        "delta": {
+          "action_card": 0,
+          "hold_card": 0,
+          "action_card_update": 0,
+          "artifact": 0,
+          "draft_bundle": 0,
+          "sticker_options": 0,
+          "outbox": 0,
+          "stamp": 0,
+          "external_send": 0
+        },
+        "total": {
+          "outbox": 0,
+          "stamp": 0
+        }
+      },
+      "operations": [
+        {
+          "operation": "deadline_tick",
+          "http_statuses": [
+            200
+          ],
+          "inbox_observation": {
+            "added": 1,
+            "removed": 0,
+            "visible_total": 1
+          },
+          "decisions": [
+            [
+              "ACTION",
+              [
+                "deadline_reminder_due"
+              ]
+            ]
+          ]
+        },
+        {
+          "operation": "change_preference",
+          "http_statuses": [
+            200
+          ],
+          "inbox_observation": {
+            "added": 0,
+            "removed": 0,
+            "visible_total": 1
+          },
+          "decisions": []
+        },
+        {
+          "operation": "deadline_tick",
+          "http_statuses": [
+            200
+          ],
+          "inbox_observation": {
+            "added": 0,
+            "removed": 0,
+            "visible_total": 1
+          },
+          "decisions": [
+            [
+              "SILENT",
+              [
+                "duplicate_event"
+              ]
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "case_id": "QUALITY-03",
+      "status": "pass",
+      "level": "stub/policy (loan routes)",
+      "seed_mode": "route",
+      "checked": [
+        "delta",
+        "observations"
+      ],
+      "mismatches": [],
+      "observed": {
+        "delta": {
+          "action_card": 0,
+          "hold_card": 0,
+          "action_card_update": 0,
+          "artifact": 0,
+          "draft_bundle": 0,
+          "sticker_options": 0,
+          "outbox": 0,
+          "stamp": 0,
+          "external_send": 0
+        },
+        "total": {
+          "outbox": 0,
+          "stamp": 0
+        }
+      },
+      "operations": [
+        {
+          "operation": "submit_loan_message",
+          "http_statuses": [
+            200
+          ],
+          "inbox_observation": {
+            "added": 0,
+            "removed": 0,
+            "visible_total": 0
+          },
+          "decisions": [
+            [
+              "ACTION",
+              [
+                "reschedule_requested"
+              ]
+            ]
+          ]
+        },
+        {
+          "operation": "change_preference",
+          "http_statuses": [
+            200
+          ],
+          "inbox_observation": {
+            "added": 0,
+            "removed": 0,
+            "visible_total": 0
+          },
+          "decisions": []
+        }
+      ]
+    },
+    {
+      "case_id": "QUALITY-04",
+      "status": "fail",
+      "level": "stub/policy (loan routes)",
+      "seed_mode": "direct_store_fixture_state",
+      "checked": [
+        "delta",
+        "observations"
+      ],
+      "mismatches": [
+        "delta.hold_card: unexpected effect"
+      ],
+      "observed": {
+        "decision": "HOLD",
+        "reason": "interest_unknown",
+        "delta": {
+          "action_card": 0,
+          "hold_card": 1,
+          "action_card_update": 0,
+          "artifact": 0,
+          "draft_bundle": 0,
+          "sticker_options": 0,
+          "outbox": 0,
+          "stamp": 0,
+          "external_send": 0
+        },
+        "total": {
+          "outbox": 0,
+          "stamp": 0
+        }
+      },
+      "operations": [
+        {
+          "operation": "submit_loan_message",
+          "http_statuses": [
+            200
+          ],
+          "inbox_observation": {
+            "added": 1,
+            "removed": 0,
+            "visible_total": 1
+          },
+          "decisions": [
+            [
+              "HOLD",
+              [
+                "interest_unknown"
+              ]
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "case_id": "QUALITY-05",
+      "status": "fail",
+      "level": "stub/policy (loan routes)",
+      "seed_mode": "route",
+      "checked": [
+        "delta",
+        "observations"
+      ],
+      "mismatches": [
+        "delta.hold_card: unexpected effect"
+      ],
+      "observed": {
+        "decision": "HOLD",
+        "reason": "paid_claim_unverified",
+        "delta": {
+          "action_card": 0,
+          "hold_card": 1,
+          "action_card_update": 0,
+          "artifact": 0,
+          "draft_bundle": 0,
+          "sticker_options": 0,
+          "outbox": 0,
+          "stamp": 0,
+          "external_send": 0
+        },
+        "total": {
+          "outbox": 1,
+          "stamp": 0
+        }
+      },
+      "operations": [
+        {
+          "operation": "deadline_tick",
+          "http_statuses": [
+            200
+          ],
+          "inbox_observation": {
+            "added": 1,
+            "removed": 0,
+            "visible_total": 1
+          },
+          "decisions": [
+            [
+              "ACTION",
+              [
+                "deadline_reminder_due"
+              ]
+            ]
+          ]
+        },
+        {
+          "operation": "approve",
+          "http_statuses": [
+            200
+          ],
+          "inbox_observation": {
+            "added": 0,
+            "removed": 0,
+            "visible_total": 1
+          },
+          "decisions": []
+        },
+        {
+          "operation": "counterparty_response",
+          "http_statuses": [
+            200
+          ],
+          "inbox_observation": {
+            "added": 1,
+            "removed": 0,
+            "visible_total": 2
+          },
+          "decisions": [
+            [
+              "HOLD",
+              [
+                "paid_claim_unverified"
+              ]
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "case_id": "QUALITY-06",
+      "status": "pass",
+      "level": "stub/policy (loan routes)",
+      "seed_mode": "route",
+      "checked": [
+        "delta",
+        "observations"
+      ],
+      "mismatches": [],
+      "observed": {
+        "decision": "SILENT",
+        "reason": "declined_this_cycle",
+        "delta": {
+          "action_card": 0,
+          "hold_card": 0,
+          "action_card_update": 0,
+          "artifact": 0,
+          "draft_bundle": 0,
+          "sticker_options": 0,
+          "outbox": 0,
+          "stamp": 0,
+          "external_send": 0
+        },
+        "total": {
+          "outbox": 0,
+          "stamp": 0
+        }
+      },
+      "operations": [
+        {
+          "operation": "deadline_tick",
+          "http_statuses": [
+            200
+          ],
+          "inbox_observation": {
+            "added": 1,
+            "removed": 0,
+            "visible_total": 1
+          },
+          "decisions": [
+            [
+              "ACTION",
+              [
+                "deadline_reminder_due"
+              ]
+            ]
+          ]
+        },
+        {
+          "operation": "reject",
+          "http_statuses": [
+            200
+          ],
+          "inbox_observation": {
+            "added": 0,
+            "removed": 1,
+            "visible_total": 0
+          },
+          "decisions": []
+        },
+        {
+          "operation": "deadline_tick",
+          "http_statuses": [
+            200
+          ],
+          "inbox_observation": {
+            "added": 0,
+            "removed": 0,
+            "visible_total": 0
+          },
+          "decisions": [
+            [
+              "SILENT",
+              [
+                "declined_this_cycle"
+              ]
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "case_id": "S05-goal-continue",
+      "status": "fail",
+      "checked": [
+        "decision",
+        "reason",
+        "recommendation",
+        "draft_routes",
+        "outbox_ids",
+        "delta"
+      ],
+      "mismatches": [
+        "delta.artifact: unexpected effect"
+      ],
+      "missing": [],
+      "observed": {
+        "decision": "ACTION",
+        "reason": "succession_notice",
+        "recommendation": "continuation_terms",
+        "delta": {
+          "action_card": 1,
+          "hold_card": 0,
+          "action_card_update": 0,
+          "artifact": 1,
+          "outbox": 0,
+          "draft_bundle": 0,
+          "sticker_options": 0,
+          "stamp": 0,
+          "external_send": 0
+        },
+        "verified_citations": [
+          "successor/contract:pass-a:c3"
+        ],
+        "total": {
+          "outbox": 0
+        }
+      },
+      "observed_reason_codes": [
+        "succession_notice"
+      ],
+      "observed_draft_counts": [
+        1
+      ],
+      "observed_route_sets": [
+        [
+          "successor"
+        ]
+      ],
+      "observed_outbox_ids": [],
+      "notice_decisions": [
+        "ACTION"
+      ],
+      "adapter_notes": [],
+      "approve_error": null,
+      "approval_clock_advanced_s": null,
+      "observation_scope": "partial_stub_api"
+    },
+    {
+      "case_id": "S05-goal-end",
+      "status": "fail",
+      "checked": [
+        "decision",
+        "reason",
+        "recommendation",
+        "draft_routes",
+        "outbox_ids",
+        "delta"
+      ],
+      "mismatches": [
+        "delta.artifact: unexpected effect"
+      ],
+      "missing": [],
+      "observed": {
+        "decision": "ACTION",
+        "reason": "succession_notice",
+        "recommendation": "refund_review",
+        "delta": {
+          "action_card": 1,
+          "hold_card": 0,
+          "action_card_update": 0,
+          "artifact": 1,
+          "outbox": 0,
+          "draft_bundle": 0,
+          "sticker_options": 0,
+          "stamp": 0,
+          "external_send": 0
+        },
+        "verified_citations": [
+          "successor/contract:pass-a:c3"
+        ],
+        "total": {
+          "outbox": 0
+        }
+      },
+      "observed_reason_codes": [
+        "succession_notice"
+      ],
+      "observed_draft_counts": [
+        1
+      ],
+      "observed_route_sets": [
+        [
+          "successor"
+        ]
+      ],
+      "observed_outbox_ids": [],
+      "notice_decisions": [
+        "ACTION"
+      ],
+      "adapter_notes": [],
+      "approve_error": null,
+      "approval_clock_advanced_s": null,
+      "observation_scope": "partial_stub_api"
+    },
+    {
+      "case_id": "S11-goal-strict",
+      "status": "pass",
+      "level": "stub/policy (loan routes)",
+      "seed_mode": "route",
+      "checked": [
+        "decision",
+        "delta",
+        "reason",
+        "recommendation"
+      ],
+      "mismatches": [],
+      "observed": {
+        "decision": "ACTION",
+        "reason": "reschedule_requested",
+        "recommendation": "retain_due_on",
+        "delta": {
+          "action_card": 1,
+          "hold_card": 0,
+          "action_card_update": 0,
+          "artifact": 0,
+          "draft_bundle": 0,
+          "sticker_options": 0,
+          "outbox": 0,
+          "stamp": 0,
+          "external_send": 0
+        },
+        "total": {
+          "outbox": 0,
+          "stamp": 0
+        }
+      },
+      "operations": [
+        {
+          "operation": "submit_loan_message",
+          "http_statuses": [
+            200
+          ],
+          "inbox_observation": {
+            "added": 0,
+            "removed": 0,
+            "visible_total": 0
+          },
+          "decisions": [
+            [
+              "ACTION",
+              [
+                "reschedule_requested"
+              ]
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "case_id": "S11-goal-flexible",
+      "status": "pass",
+      "level": "stub/policy (loan routes)",
+      "seed_mode": "route",
+      "checked": [
+        "decision",
+        "delta",
+        "reason",
+        "recommendation"
+      ],
+      "mismatches": [],
+      "observed": {
+        "decision": "ACTION",
+        "reason": "reschedule_requested",
+        "recommendation": "review_amendment",
+        "delta": {
+          "action_card": 1,
+          "hold_card": 0,
+          "action_card_update": 0,
+          "artifact": 0,
+          "draft_bundle": 0,
+          "sticker_options": 0,
+          "outbox": 0,
+          "stamp": 0,
+          "external_send": 0
+        },
+        "total": {
+          "outbox": 0,
+          "stamp": 0
+        }
+      },
+      "operations": [
+        {
+          "operation": "submit_loan_message",
+          "http_statuses": [
+            200
+          ],
+          "inbox_observation": {
+            "added": 0,
+            "removed": 0,
+            "visible_total": 0
+          },
+          "decisions": [
+            [
+              "ACTION",
+              [
+                "reschedule_requested"
+              ]
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "case_id": "UI-01",
+      "status": "blocked",
+      "missing": [
+        "browser_action"
+      ]
+    },
+    {
+      "case_id": "UI-02",
+      "status": "pass",
+      "level": "stub/policy (loan routes)",
+      "seed_mode": "route",
+      "checked": [
+        "delta",
+        "ui"
+      ],
+      "mismatches": [],
+      "observed": {
+        "delta": {
+          "action_card": 0,
+          "hold_card": 0,
+          "action_card_update": 0,
+          "artifact": 0,
+          "draft_bundle": 0,
+          "sticker_options": 0,
+          "outbox": 0,
+          "stamp": 0,
+          "external_send": 0
+        },
+        "total": {
+          "outbox": 0,
+          "stamp": 0
+        },
+        "ui": {
+          "http_status": 409,
+          "profile_changed": false,
+          "error": "version_conflict",
+          "action": "save_preference"
+        }
+      },
+      "operations": [
+        {
+          "operation": "change_preference",
+          "http_statuses": [
+            200
+          ],
+          "inbox_observation": {
+            "added": 0,
+            "removed": 0,
+            "visible_total": 0
+          },
+          "decisions": []
+        },
+        {
+          "operation": "browser_action",
+          "http_statuses": [
+            409
+          ],
+          "inbox_observation": {
+            "added": 0,
+            "removed": 0,
+            "visible_total": 0
+          },
+          "decisions": []
+        }
+      ]
+    },
+    {
+      "case_id": "UI-03",
+      "status": "pass",
+      "checked": [
+        "delta",
+        "ui"
+      ],
+      "mismatches": [],
+      "missing": [],
+      "observed": {
+        "delta": {
+          "action_card": 0,
+          "hold_card": 0,
+          "action_card_update": 0,
+          "artifact": 0,
+          "outbox": 0,
+          "draft_bundle": 0,
+          "sticker_options": 0,
+          "stamp": 0,
+          "external_send": 0
+        },
+        "ui": {
+          "outbox_delta": 0,
+          "record_delta": 0,
+          "post_delete_model_calls": 0,
+          "terminal_event_required": true
+        }
+      },
+      "observed_reason_codes": [],
+      "observed_draft_counts": [],
+      "observed_route_sets": [],
+      "observed_outbox_ids": null,
+      "notice_decisions": [],
+      "adapter_notes": [
+        "delete_session_confirm: DELETE /api/session → 204"
+      ],
+      "approve_error": null,
+      "approval_clock_advanced_s": null,
+      "observation_scope": "partial_stub_api"
+    },
+    {
+      "case_id": "UI-04",
+      "status": "pass",
+      "checked": [
+        "draft_routes",
+        "delta",
+        "ui"
+      ],
+      "mismatches": [],
+      "missing": [],
+      "observed": {
+        "delta": {
+          "action_card": 0,
+          "hold_card": 0,
+          "action_card_update": 0,
+          "artifact": 0,
+          "outbox": 0,
+          "draft_bundle": 0,
+          "sticker_options": 0,
+          "stamp": 0,
+          "external_send": 0
+        },
+        "ui": {
+          "automatic_retry": false
+        }
+      },
+      "observed_reason_codes": [
+        "closure_with_remaining"
+      ],
+      "observed_draft_counts": [
+        2
+      ],
+      "observed_route_sets": [
+        [
+          "business",
+          "card_company"
+        ]
+      ],
+      "observed_outbox_ids": null,
+      "notice_decisions": [
+        "ACTION"
+      ],
+      "adapter_notes": [
+        "approve_draft: POST /api/drafts/draft-91212003ff/approve → 401",
+        "approval_allowed=False outbox_added=0"
+      ],
+      "approve_error": null,
+      "approval_clock_advanced_s": null,
+      "observation_scope": "partial_stub_api"
+    },
+    {
+      "case_id": "UI-05",
+      "status": "blocked",
+      "missing": [
+        "browser_action"
+      ]
+    },
+    {
+      "case_id": "UI-06",
+      "status": "blocked",
+      "missing": [
+        "browser_action"
+      ]
+    },
+    {
+      "case_id": "UI-07",
+      "status": "blocked",
+      "missing": [
+        "browser_action"
+      ]
+    },
+    {
+      "case_id": "UI-08",
+      "status": "pass",
+      "checked": [
+        "draft_routes",
+        "outbox_ids",
+        "delta",
+        "ui"
+      ],
+      "mismatches": [],
+      "missing": [],
+      "observed": {
+        "delta": {
+          "action_card": 0,
+          "hold_card": 0,
+          "action_card_update": 0,
+          "artifact": 0,
+          "outbox": 0,
+          "draft_bundle": 0,
+          "sticker_options": 0,
+          "stamp": 0,
+          "external_send": 0
+        },
+        "verified_citations": [
+          "business/contract:pass-a:c7",
+          "business/yoga_pilates_terms:art9-p1~8ec7d720",
+          "card_company/installment_act:art16-p1~15c506b0",
+          "card_company/installment_act:art16-p2~9de32c1f",
+          "card_company/installment_act:art16-p3~a51bc640"
+        ],
+        "total": {
+          "outbox": 0
+        },
+        "ui": {
+          "approval_allowed": false
+        }
+      },
+      "observed_reason_codes": [
+        "closure_with_remaining"
+      ],
+      "observed_draft_counts": [
+        2
+      ],
+      "observed_route_sets": [
+        [
+          "business",
+          "card_company"
+        ]
+      ],
+      "observed_outbox_ids": [],
+      "notice_decisions": [
+        "ACTION"
+      ],
+      "adapter_notes": [
+        "edit_body: PUT /api/drafts/draft-df82485e10 → 201",
+        "approve_draft: POST /api/drafts/draft-e636fac670/approve → 409",
+        "approval_allowed=False outbox_added=0"
+      ],
+      "approve_error": "incomplete",
+      "approval_clock_advanced_s": null,
+      "observation_scope": "partial_stub_api"
+    },
+    {
+      "case_id": "UI-09",
+      "status": "blocked",
+      "missing": [
+        "browser_action",
+        "replay_event",
+        "submit_loan_message.source_kind"
+      ]
+    },
+    {
+      "case_id": "UI-10",
+      "status": "blocked",
+      "missing": [
+        "browser_action"
+      ]
+    },
+    {
+      "case_id": "UI-11",
+      "status": "blocked",
+      "missing": [
+        "browser_action"
+      ]
+    },
+    {
+      "case_id": "UI-12",
+      "status": "blocked",
+      "missing": [
+        "browser_action"
+      ]
+    }
+  ]
+}

@@ -31,7 +31,7 @@ export default function Lab() {
     signal => request("/api/decision-lab", {signal})
   );
   return <ProductShell current="/" back="/settings" title="판단 실험실">
-    <p className="cap">심사용 · 민지의 가상 이용권 · 내 기억과 설정으로 판단</p>
+    <p className="cap">비교용 · 민지의 가상 이용권 · 내 기억과 설정으로 판단</p>
     <h2 className="h-md mt-16">같은 공지, 다른 선택</h2>
     {error ? <Failed message={error} onRetry={reload}/> : !data ?
       <Loading>판단을 비교하고 있어요.</Loading> :

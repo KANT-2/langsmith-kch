@@ -218,6 +218,7 @@ export type OcrStatusSource = { parser?: string; ocr_status?: string | null; ocr
 /** OCR 상태·불확실 필드 도우미는 lib/ocr-compare.ts 에서 내보낸다. */
 export type PendingConfirmation = { confirmation_id: string; action: string; summary: string; requires_confirmation: boolean; status: string; expires_at: string };
 export type AgentReply = { reply: string; intent: string; pending_confirmation: PendingConfirmation | null; blocked: { reason: string; detail: string } | null;
+  data?: Record<string, unknown>; tool_calls?: { tool: string; ok: boolean; count?: number | null }[];
   budget: { requests_used: number; requests_limit: number } };
 export type VoiceTranscription = { transcript: string; duration_s: number; provider: string; format: string; warning: string | null };
 export type VoiceBriefing = { script: string; provider: string; audio_content_type: string | null; audio_base64: string | null; item_count: number; warning: string | null };
@@ -270,7 +271,7 @@ export const wave = {
     if (opts.consentExternal) form.append("consent_external", "true");
     return request<Intake>("/api/passes/intake/uploads", { method: "POST", body: form }); },
   confirmIntake: (id: string, body: PassDraft) => request<Pass>(`/api/passes/intake/${enc(id)}/confirm`, send("POST", body)),
-  chat: (message: string, channel: "text" | "voice" = "text") => request<AgentReply>("/api/agent/chat", send("POST", { message, channel })),
+  chat: (message: string, channel: "text" | "voice" = "text", passId?: string) => request<AgentReply>("/api/agent/chat", send("POST", { message, channel, ...(passId ? { pass_id: passId } : {}) })),
   voiceBriefing: () => request<VoiceBriefing>("/api/voice/briefing", send("POST", { scope: "today", focus: "full", include_audio: true, response_format: "json" })),
   // 답변 읽어 주기: 같은 TTS 경로에 대본(script)만 넘겨요.
   speak: (script: string) => request<VoiceBriefing>("/api/voice/briefing", send("POST", { script: script.slice(0, 4000), include_audio: true, response_format: "json" })),

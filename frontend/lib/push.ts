@@ -65,7 +65,7 @@ export function pushUiMessage(state: PushUiState): string {
     case "unsupported":
       return "이 브라우저에서는 웹 푸시를 쓸 수 없어요. 알림은 앱 안 알림함에 그대로 남아요.";
     case "server_unconfigured":
-      return "기기 알림은 준비 중이에요. 지금은 앱 안 알림함으로만 알려 드려요.";
+      return "지금 서버에서는 기기 알림을 보낼 수 없어요. 앱 안 알림함으로 알려 드려요.";
     case "permission_denied":
       return "브라우저 설정에서 이 사이트의 알림을 허용으로 바꾸면 다시 켤 수 있어요.";
     case "subscribed":

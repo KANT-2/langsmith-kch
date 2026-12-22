@@ -31,6 +31,7 @@ SECRETS = (
 )
 # 대시보드에 넣는다고 가정한 가짜 값 (실제 키 아님)
 FAKE_DASHBOARD = {
+    "DATABASE_URL": "postgresql://fake.invalid/db",
     "GOOGLE_OAUTH_CLIENT_ID": "fake-client.apps.googleusercontent.com",
     "GOOGLE_OAUTH_CLIENT_SECRET": "fake-oauth-secret-" + "s" * 20,
     "APP_BASE_URL": "https://yaksokssi-api.example.org",
@@ -87,6 +88,8 @@ def test_render_env_with_dashboard_secrets_passes_validation(monkeypatch):
 @pytest.mark.parametrize(
     "override",
     [
+        {"DATABASE_URL": None},  # 메모리로 조용히 켜지지 않는다
+        {"DATABASE_URL": "  "},
         {"GOOGLE_OAUTH_CLIENT_ID": None},
         {"GOOGLE_OAUTH_CLIENT_SECRET": None},
         {"CONNECTOR_TOKEN_KEY": None},

@@ -10,7 +10,7 @@ const browser = await chromium.launch({ args: ["--lang=ko-KR"], ...(process.env.
 const open = async (width) => {
   const ctx = await browser.newContext({ viewport: { width, height: width < 700 ? 844 : 900 }, reducedMotion: "reduce" });
   ctx.setDefaultTimeout(8000);
-  await ctx.request.post(`${API}/api/session`);
+  await ctx.request.post(`${API}/api/session`); await ctx.request.patch(`${API}/api/profile`, { data: { display_name: "민지", expected_version: 0 } });
   const call = async (method, path, data) => (await ctx.request.fetch(API + path, { method, data })).json().catch(() => null);
   const n = await call("POST", "/api/notices", { pass_id: "pass-a", body: "안녕하세요 A필라테스 연남점입니다. 사정으로 12월 15일부로 운영을 종료합니다.", source_trust: "official", channel: "manual" });
   for (let i = 0; i < 80; i++) { if ((await call("GET", `/api/cases/${n.case_id}`))?.decision) break; await new Promise((r) => setTimeout(r, 100)); }
@@ -69,7 +69,7 @@ try {
     await step(`${w} 없는 주소`, async () => { await go("/no-such-page"); check(`${w} 없는 주소`, await page.getByText("화면을 찾을 수 없어요.").isVisible() && await page.getByRole("link", { name: "홈으로 가기" }).isVisible()); });
     await step(`${w} 인터넷 끊김 안내`, async () => { await go("/passes"); await s.ctx.setOffline(true); await page.getByText("인터넷 연결이 끊겼어요").waitFor(); await s.ctx.setOffline(false); await page.getByText("인터넷 연결이 끊겼어요").waitFor({ state: "hidden" }); check(`${w} 인터넷 끊김 안내`, true); });
     // 23개 경로를 주소로 바로 열기 + axe(WCAG 2 A·AA)
-    const routes = ["/", "/passes", "/passes/pass-a", "/passes/pass-a/edit", "/loans/new", `/loans/${s.loan}`, "/register", "/register/pass", "/register/upload", "/refunds", "/agent", `/goals/${s.goal}`, "/records", "/notices", "/notices/new", `/cases/${s.caseId}`, `/cases/${s.caseId}/refund`, "/notifications", "/settings", "/memory", "/login", "/lab", "/design", `/cases/${s.caseId}?view=drafts`];
+    const routes = ["/", "/passes", "/passes/pass-a", "/passes/pass-a/edit", "/loans/new", `/loans/${s.loan}`, "/register", "/register/pass", "/register/upload", "/refunds", "/agent", `/goals/${s.goal}`, "/records", "/notices", "/notices/new", `/cases/${s.caseId}`, `/cases/${s.caseId}/refund`, "/notifications", "/settings", "/goals", "/me", "/results", "/guide", "/register/talk", "/memory", "/login", "/lab", "/design", `/cases/${s.caseId}?view=drafts`];
     for (const path of routes) await step(`${w} 바로 열기 ${path.replace(/(case|loan|goal)[-\w]{6,}/, "[id]")}`, async () => {
       const name = `${w} 바로 열기 ${path.replace(/(case|loan|goal)[-\w]{6,}/, "[id]")}`; await go(path); await page.waitForTimeout(150);
       const st = await page.evaluate(() => ({ h: document.querySelectorAll("h1").length, bad: /찾지 못했|404|문제가 생겼/.test(document.body.innerText) }));

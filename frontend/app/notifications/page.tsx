@@ -8,7 +8,7 @@ import { ProductShell } from "@/components/product-shell";
 import { TdIcon } from "@/components/td/icon";
 import { Failed, Loading, useAction, useServer } from "@/components/td/state";
 import { Band, RowLink, State } from "@/components/td/flow";
-import { Guard } from "@/components/td/ui";
+import { Face, Guard, SCENE } from "@/components/td/ui";
 import { errorMessage, v15, wave, type Notification } from "@/lib/api";
 import { targetHref, untilLabel } from "@/lib/notify";
 
@@ -50,12 +50,13 @@ export default function Notifications() {
       <div className="filters" role="group" aria-label="알림 거르기">
         {([["all", "전체"], ["action", "소식"], ["confirm", "확인할 것"]] as const).map(([v, l]) => <button key={v} type="button" aria-pressed={f === v} onClick={() => setF(v)}>{l}</button>)}
       </div>
-      {visible.length ? <div className="mt-8">{visible.map((n) => <article key={n.notification_id} className="ev nt">
-        <button type="button" className="open" onClick={() => open(n)}>
+      {visible.length ? <div className="mt-8">{visible.map((n) => <article key={n.notification_id} className={`note ${n.read ? "" : "new"}`}>
+        <span className="who" aria-hidden="true"><Face k={n.classification === "risk" ? SCENE.error : n.kind === "confirm" ? SCENE.check : SCENE.news} /></span>
+        <div className="tx"><button type="button" className="open" onClick={() => open(n)}>
           <span className="cap">{n.classification === "risk" ? "꼭 필요한 알림" : KIND[n.kind] ?? "안내"} · {ago(n.created_at)}{!n.read && <i className="un" aria-label="안 읽음" />}</span>
-          <b>{n.title}</b><span className="sub">{n.body}</span>{n.action_label && <span className="go">{n.action_label}</span>}
-        </button>
-        <button type="button" className="btn text later" disabled={!!busy} aria-label={`${n.title} 7일 미루기`} onClick={() => snooze(n)}>{busy === `s-${n.notification_id}` ? "미루는 중…" : "7일 미루기"}</button>
+          <b>{n.title}</b><span className="sub">{n.body}</span></button>
+          <div className="do">{n.action_label && <button type="button" className="go" onClick={() => open(n)}>{n.action_label}</button>}
+            <button type="button" className="later" disabled={!!busy} aria-label={`${n.title} 7일 미루기`} onClick={() => snooze(n)}>{busy === `s-${n.notification_id}` ? "미루는 중…" : "7일 뒤에"}</button></div></div>
       </article>)}</div> : data.items.length ? <div className="filtered-empty"><p role="status">{f === "confirm" ? "지금 확인할 알림이 없어요." : "이 분류에 새 소식이 없어요."}</p><button type="button" className="btn sec sm" onClick={() => setF("all")}>전체 알림 보기</button></div> : <State face="E11" title="알림이 없어요">꼭 필요한 일이 생기면 여기에 모아 둘게요.</State>}
       {data.snoozed.length > 0 && <>
         <h2 className="lbl-s">미뤄 둔 알림 {data.snoozed.length}개</h2>

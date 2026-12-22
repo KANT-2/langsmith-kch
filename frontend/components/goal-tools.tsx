@@ -38,7 +38,7 @@ export function GoalTools({ goalId, version, status, onChanged }: { goalId: stri
       <button type="button" className="btn sec sm mt-8" disabled={!!busy} onClick={() => job("md", async () => {
         await downloadFromApi(`/api/goals/${encodeURIComponent(goalId)}/export?format=markdown`, `${goalId}-report.md`);
         return "기록을 글 파일로 내려받았어요 (개인정보 가림).";
-      })}>{busy === "md" ? "준비 중…" : "글 파일(마크다운)로 받기"}</button>
+      })}>{busy === "md" ? "만드는 중…" : "글 파일(마크다운)로 받기"}</button>
       <button type="button" className="btn sec sm mt-8" disabled={!!busy} onClick={() => job("ics", async () => {
         try {
           const d = await p0b.calendarDraft(goalId);
@@ -48,7 +48,7 @@ export function GoalTools({ goalId, version, status, onChanged }: { goalId: stri
           if (e instanceof ApiError && e.data.error === "no_next_check_date") return "다음 확인일이 정해지면 캘린더 파일을 만들 수 있어요.";
           throw e;
         }
-      })}>{busy === "ics" ? "준비 중…" : "다음 확인일을 캘린더 파일로 받기"}</button>
+      })}>{busy === "ics" ? "만드는 중…" : "다음 확인일을 캘린더 파일로 받기"}</button>
     <button type="button" className="btn text" onClick={() => window.print()}>이 화면 인쇄하기</button></Fold>
 
     {!final && criteria && <>

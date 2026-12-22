@@ -1,5 +1,11 @@
 # 음성 3·4·5단계 — 구현 상태와 기술 비교 (2026-12-22 갱신, 브랜치 `feat/v15-voice-and-pdf`, #93 `c0101c6` 위)
 
+> **0원 무료 배포 경로(2026-12-22 추가)**: HF 무료 계정은 CPU Basic Gradio Space를 만들 수 없고(PRO 유료)
+> **ZeroGPU Gradio Space(무료, 최대 2개)** 만 가능하다 — 0원 Gradio 앱(`voice_server/gradio_app.py` + `hf_space/`),
+> 무료 대체 TTS 6종 비교, `edge-tts` 실제 한국어 샘플 실측, 무료 배포 체크리스트는
+> [FREE_0KRW_VOICE_ARCHITECTURE.md](FREE_0KRW_VOICE_ARCHITECTURE.md)에 정리했다.
+
+
 > RC5 최종(2026-12-22, main `e4c99a3`): 음성 6종 연결 상태·모델 경로·무료 기본/폴백 정책·설치 명령은
 > [VOICE_6_SETUP.md](VOICE_6_SETUP.md)에 정리했다. 기본 `VOICE_PROVIDER=auto`는 로컬 STT·TTS(faster-whisper+MeloTTS)가
 > 설치돼 있으면 OpenAI 키 유무와 무관하게 로컬을 먼저 고르고, 없을 때만 OpenAI → stub로 내려간다.
