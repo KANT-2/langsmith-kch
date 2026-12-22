@@ -1,0 +1,19 @@
+/*
+ * v1.5 UX 후속 다듬기 (#107 위) — 마지막에 읽혀서 앞의 값을 덮습니다.
+ * 원칙: 읽어야 하는 보조 글자는 13px 이상, 이름표(칩·배지)만 12px. 줄 간격 1.5. 숫자는 고정폭.
+ */
+.td .kv .v small, .td .li .tx span.srow, .td .quote cite, .td .opt small, .td .paper .src,
+.td .brief .cnt span, .td .pair > div .l, .td .pair > div .s, .td .cmp .h, .td .letter .to,
+.td .rcard .rh, .td .chat .day, .td .mem .tx b, .td .pcard .fig .l, .td .brief .bh, .td .brief .why,
+.td .nosum, .td .set .sr2 .tx span, .td .splash .legal { font-size: 13px; line-height: 1.5; }
+.td .rowlink .t span, .td .tl li div span { font-size: 13px; line-height: 1.5; }
+.td .chip.sm, .td .dec, .td .stamp { font-size: 12px; }
+.td .num, .td .kv .v, .td .money, .td .big { font-variant-numeric: tabular-nums; }
+/* 큰 금액·긴 이름이 좁은 화면에서 넘치지 않게 */
+.td .kv .v, .td .kv .k { min-width: 0; overflow-wrap: anywhere; }
+.td h1, .td h2, .td .ttl { overflow-wrap: anywhere; word-break: keep-all; }
+/* 가로로 미는 칩 줄: 오른쪽 끝을 흐리게 해서 더 있다는 걸 보여 줌 */
+.td .filters, .td .composer .sugg { -webkit-mask-image: linear-gradient(90deg, #000 88%, transparent); mask-image: linear-gradient(90deg, #000 88%, transparent); }
+/* 눌림 상태(모든 버튼) */
+.td button:not(:disabled):active, .td a.btn:active { transform: translateY(1px); }
+.td .inp:focus-visible, .td button:focus-visible, .td a:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }

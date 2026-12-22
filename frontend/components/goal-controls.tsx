@@ -4,6 +4,7 @@ import { useState } from "react";
 import { Fold } from "@/components/td/flow";
 import { Button, Sheet } from "@/components/ui";
 import { request, type Goal } from "@/lib/api";
+import { DateFieldUncontrolled, todayKst } from "@/components/ui/fields";
 
 const labels = { read: "계약서와 기억 읽기", search: "근거 찾기", prepare: "요청서 초안 준비", track: "날짜와 입금 챙기기", notify: "알려 주기", retry: "실패하면 한 번 더 해 보기" };
 type Scope = Record<keyof typeof labels, boolean> & {until:string|null};
@@ -33,7 +34,7 @@ export function GoalControls({g, update}: {g:Extended; update:(next:Goal)=>void}
     }}>
       <p className="sub">끈 일이 필요해지면 거기서 멈추고, 나머지는 계속해요. 다시 켜면 이어서 해요.</p>
       {(Object.keys(labels) as (keyof typeof labels)[]).map((k) => <label key={k} className="ck"><input type="checkbox" name={k} defaultChecked={g.limits?.[k] ?? true} /><span><b>{labels[k]}</b></span></label>)}
-      <div className="field mt-12"><label htmlFor="gl-until">언제까지 맡길까요? (선택)</label><input id="gl-until" className="inp" type="date" name="until" defaultValue={until ?? ""} /><p className="help">이날이 지나면 모두 멈춰요. 이미 승인한 요청서는 그대로예요.</p></div>
+      <DateFieldUncontrolled id="gl-until" className="mt-12" label="언제까지 맡길까요? (선택)" name="until" optional defaultValue={until} min={todayKst()} help="이날이 지나면 모두 멈춰요. 이미 승인한 요청서는 그대로예요." />
       <button className="btn sec sm mt-12" disabled={busy}>맡긴 범위 저장하기</button>
       <p className="cap mt-8" role="status">{message}</p>
     </form>

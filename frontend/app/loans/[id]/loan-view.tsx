@@ -2,6 +2,7 @@
 // A3l 빌려준 돈 상세 + A5 받은 돈 기록 + S13 양측 확인. /api/loans/{id} 조회, 상환 기록은 POST /repayments(취소는 /revoke),
 // 양측 확인은 POST /confirmations, 알림·말투는 PUT /preference. 잔액과 약속일을 먼저, 세부 설정은 접어 둬요 (UX 지시서 7쪽).
 // 상대가 보낸 말·목표·말 꺼낼 문구 승인은 components/loan-talk.tsx.
+import { AmountField, DateField } from "@/components/ui/fields";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { LoanGoal } from "@/components/loan-goal";
@@ -22,7 +23,6 @@ import { josa } from "@/lib/today";
 const REMIND = { d3: "3일 전", d0: "당일", off: "끔" } as const;
 const INTEREST: Record<string, string> = { none_explicit: "무이자로 약속", agreed: "이자 약속 있음", unknown: "확인 필요" };
 const kst = () => new Date().toLocaleDateString("sv-SE", { timeZone: "Asia/Seoul" });
-const commas = (raw: string) => { const n = raw.replace(/\D/g, "").slice(0, 12); return n ? Number(n).toLocaleString("ko-KR") : ""; };
 
 export function LoanDetail({ id }: { id: string }) {
   const [v, setV] = useState<LoanView | null>(null);
@@ -95,10 +95,9 @@ export function LoanDetail({ id }: { id: string }) {
       <div className="td">{sheet === "review" ? <>
         <Kv k={lent ? "받은 금액" : "갚은 금액"} v={won(amount)} /><Kv k={lent ? "받은 날" : "갚은 날"} v={form.on && formatDate(form.on)} /><Kv k="증빙 위치" v={form.evidence} />
         <Kv k="저장하면 남는 돈" v={v.balance != null ? won(v.balance - amount) : "확인 필요"} /></> : <>
-        <div className="field"><label htmlFor="rcv">{lent ? "받은 금액" : "갚은 금액"}</label><input id="rcv" className={`inp num ${problem ? "err" : ""}`} inputMode="numeric" value={form.amount} placeholder="예: 300,000" aria-describedby="rcv-h" onChange={(e) => setForm({ ...form, amount: commas(e.target.value) })} />
-          <p id="rcv-h" className={`help ${problem ? "err" : ""}`} role={problem ? "alert" : undefined}>{problem || `남은 금액 ${won(v.balance)}`} {!!v.balance && !problem && <button type="button" className="link" onClick={() => setForm({ ...form, amount: v.balance!.toLocaleString("ko-KR") })}>전부 넣기</button>}</p></div>
-        <div className="field mt-8"><label htmlFor="rcvon">{lent ? "받은 날" : "갚은 날"}</label><input id="rcvon" type="date" className="inp" value={form.on} max={today} onChange={(e) => setForm({ ...form, on: e.target.value })} />
-          {form.on > today && <p className="help err" role="alert">아직 오지 않은 날은 적을 수 없어요.</p>}</div>
+        <AmountField id="rcv" label={lent ? "받은 금액" : "갚은 금액"} value={form.amount} onChange={(a) => setForm({ ...form, amount: a })} error={problem || undefined}
+          help={<>남은 금액 {won(v.balance)} {!!v.balance && <button type="button" className="link" onClick={() => setForm({ ...form, amount: v.balance!.toLocaleString("ko-KR") })}>전부 넣기</button>}</>} />
+        <DateField id="rcvon" className="mt-8" label={lent ? "받은 날" : "갚은 날"} value={form.on} max={today} onChange={(d) => setForm({ ...form, on: d })} />
         <div className="field mt-16"><label htmlFor="ev">증빙 위치</label><input id="ev" className="inp" value={form.evidence} placeholder="예: 은행 앱 이체 내역 1/10" maxLength={200} onChange={(e) => setForm({ ...form, evidence: e.target.value })} />
           <p className="help">어디서 확인할 수 있는지만 적어 주세요. 계좌번호는 적지 않아도 돼요.</p></div></>}
         {err}</div>

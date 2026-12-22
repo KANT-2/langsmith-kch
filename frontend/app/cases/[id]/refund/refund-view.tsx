@@ -11,6 +11,7 @@ import { TdIcon } from "@/components/td/icon";
 import { MoneyProgress } from "@/components/td/progress";
 import { Chip, Face, Kv, man } from "@/components/td/ui";
 import { Button, Sheet } from "@/components/ui";
+import { AmountField, DateField } from "@/components/ui/fields";
 import { api, ApiError, errorMessage, getCase, v15, wave, type RefundCheck, type RefundReply } from "@/lib/api";
 import { NOT_ADDITIVE_NOTE, REPLY_LABEL, latestSuccessor, newRequestId, partialProblem, refundViewFor } from "@/lib/refund";
 import { formatDate } from "@/lib/copy";
@@ -155,9 +156,8 @@ export function RefundScreen({ id }: { id: string }) {
     <div className="sj">
       <Sheet open={sheet === "date"} title={plan ? "다음 확인일 바꾸기" : "환불 예정일 적기"} onClose={() => { if (!busy) setSheet(null); }}
         footer={<><Button variant="outline" disabled={!!busy} onClick={() => setSheet(null)}>닫기</Button><Button disabled={!!busy || !date} onClick={replan}>{busy === "plan" ? "저장 중…" : "이 날짜로 저장"}</Button></>}>
-        <div className="td"><div className="field"><label htmlFor="due">가게가 약속한 환불 날짜</label>
-          <input id="due" type="date" className="inp" value={date} disabled={!!busy} onChange={(e) => setDate(e.target.value)} />
-          <p className="help">{date && date < today ? "지난 날짜예요. 저장하면 다음 점검 때 바로 여쭤봐요." : "그날이 지나면 받았는지 여쭤볼게요. 이미 받은 금액 기록은 그대로 남아요."}</p></div>
+        <div className="td"><DateField id="due" label="가게가 약속한 환불 날짜" value={date} disabled={!!busy} onChange={setDate}
+          help={date && date < today ? "지난 날짜예요. 저장하면 다음 점검 때 바로 여쭤봐요." : "그날이 지나면 받았는지 여쭤볼게요. 이미 받은 금액 기록은 그대로 남아요."} />
           {fail && <div className="td-err mt-12" role="alert">{fail}</div>}</div>
       </Sheet>
       <Sheet open={sheet === "answer"} title="받은 돈이 있나요?" onClose={() => { if (!busy) setSheet(null); }}
@@ -165,9 +165,8 @@ export function RefundScreen({ id }: { id: string }) {
           : picked === "received" ? <><Button variant="outline" disabled={!!busy} onClick={() => setPicked(null)}>이전</Button><Button disabled={!!busy} onClick={() => answer("received")}>{busy === "received" ? "저장 중…" : "네, 다 받았다고 기록"}</Button></> : undefined}>
         <div className="td">
           {picked === "partial" ? <>
-            <div className="field"><label htmlFor="amt">이번에 받은 금액</label>
-              <input id="amt" className={`inp num ${amount && problem ? "err" : ""}`} inputMode="numeric" placeholder="예: 300,000" value={amount} disabled={!!busy} aria-describedby="amt-h" onChange={(e) => setAmount(commas(e.target.value))} />
-              <p id="amt-h" className={`help ${amount && problem ? "err" : ""}`} role={amount && problem ? "alert" : undefined}>{amount && problem ? problem : `남은 금액 ${partialLimit != null ? `${partialLimit.toLocaleString("ko-KR")}원` : "확인 필요"}${paid.length ? " · 지난번에 받은 돈은 빼고 적어 주세요" : ""}`}</p></div></>
+            <AmountField id="amt" label="이번에 받은 금액" value={amount} disabled={!!busy} onChange={setAmount} error={amount && problem ? problem : undefined}
+              help={`남은 금액 ${partialLimit != null ? `${partialLimit.toLocaleString("ko-KR")}원` : "확인 필요"}${paid.length ? " · 지난번에 받은 돈은 빼고 적어 주세요" : ""}`} /></>
             : picked === "received" ? <p className="p">{name} 환불을 끝난 일로 기록하고, 같은 소식은 더 알리지 않아요. 이 기록은 되돌릴 수 없어요.</p>
             : (["received", "partial", "not_received", "later"] as const).filter((r) => r === "partial" || r !== plan?.status).map((r) =>
               <button key={r} type="button" className="rowlink" disabled={!!busy} onClick={() => r === "received" || r === "partial" ? setPicked(r) : answer(r)}>
@@ -180,4 +179,3 @@ export function RefundScreen({ id }: { id: string }) {
   </>, cta);
 }
 
-const commas = (raw: string) => { const n = raw.replace(/\D/g, "").slice(0, 12); return n ? Number(n).toLocaleString("ko-KR") : ""; };

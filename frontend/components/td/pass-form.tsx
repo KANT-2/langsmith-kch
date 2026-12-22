@@ -5,6 +5,7 @@ import type { ReactNode } from "react";
 import { METHODS, type PassForm } from "@/lib/pass-form";
 import { Lead, RowLink } from "./flow";
 import { Face } from "./ui";
+import { AmountInput, DateInput } from "@/components/ui/fields";
 
 const comma = (s: string) => { const d = s.replace(/\D/g, ""); return d ? Number(d).toLocaleString("ko-KR") : ""; };
 type Errors = { [key in keyof PassForm]?: string };
@@ -25,6 +26,12 @@ export function PassFields({ f, set, errors, show, missing = [], disabled, uncer
   const text = (key: keyof PassForm, ph: string, { money, ...extra }: { inputMode?: "numeric"; type?: string; maxLength?: number; money?: boolean } = {}) =>
     <input id={`pf-${key}`} className={`${cls(key)} ${extra.inputMode ? "num" : ""}`} placeholder={ph} value={money ? comma(f[key]) : f[key]} disabled={disabled} {...extra}
       onFocus={() => onFocusField?.(key)} onChange={(e) => { onFocusField?.(key); set({ ...f, [key]: e.target.value }); }} />;
+  const money = (key: keyof PassForm, ph: string) => <AmountInput id={`pf-${key}`} value={f[key]} disabled={disabled} placeholder={ph} onFocus={() => onFocusField?.(key)}
+    invalid={!!((show && errors[key]) || (missing.includes(key) && !f[key]))} extraClass={uncertain.includes(key) && !(show && errors[key]) ? "uncertain" : ""}
+    onChange={(v) => { onFocusField?.(key); set({ ...f, [key]: v }); }} />;
+  const date = (key: keyof PassForm, opt = false) => <DateInput id={`pf-${key}`} value={f[key]} disabled={disabled} optional={opt}
+    invalid={!!((show && errors[key]) || (missing.includes(key) && !f[key]))} extraClass={uncertain.includes(key) && !(show && errors[key]) ? "uncertain" : ""}
+    onChange={(v) => { onFocusField?.(key); set({ ...f, [key]: v }); }} />;
   return <>
     <h2 className="lbl-s">업체와 상품</h2>
     {field("name", "업체 이름", text("name", "예: B필라테스", { maxLength: 120 }))}
@@ -34,24 +41,24 @@ export function PassFields({ f, set, errors, show, missing = [], disabled, uncer
       {field("sessions", "총 횟수 (선택)", text("sessions", "예: 30", { inputMode: "numeric" }))}
       {field("used", "지금까지 쓴 횟수", text("used", "예: 0", { inputMode: "numeric" }))}
     </div>
-    {field("price", "계약 금액 (선택)", text("price", "예: 1,500,000", { inputMode: "numeric", money: true }), "모르면 비워 두세요. 추측해서 채우지 않아요.")}
+    {field("price", "계약 금액 (선택)", money("price", "예: 1,500,000"), "모르면 비워 두세요. 추측해서 채우지 않아요.")}
     <div className="btn-row">
-      {field("signedOn", "계약일", text("signedOn", "", { type: "date" }))}
-      {field("expiresOn", "만료일 (선택)", text("expiresOn", "", { type: "date" }))}
+      {field("signedOn", "계약일", date("signedOn"))}
+      {field("expiresOn", "만료일 (선택)", date("expiresOn", true))}
     </div>
     <h2 className="lbl-s">결제</h2>
     {field("method", "결제 방식", <div className="seg" role="group" aria-label="결제 방식" id="pf-method">
       {METHODS.map((m) => <button key={m.value} type="button" aria-pressed={f.method === m.value} disabled={disabled} onClick={() => { onFocusField?.("method"); set({ ...f, method: m.value }); }}>{m.label}</button>)}</div>)}
     <div className="btn-row">
-      {field("amount", "결제 금액", text("amount", "예: 1,500,000", { inputMode: "numeric", money: true }))}
-      {field("paidOn", "결제일", text("paidOn", "", { type: "date" }))}
+      {field("amount", "결제 금액", money("amount", "예: 1,500,000"))}
+      {field("paidOn", "결제일", date("paidOn"))}
     </div>
     {f.method === "card_installment" && <>
       <div className="btn-row">
         {field("months", "할부 개월 수", text("months", "예: 6", { inputMode: "numeric" }))}
         {field("paidCount", "지금까지 낸 회차", text("paidCount", "예: 2", { inputMode: "numeric" }))}
       </div>
-      {field("nextBilling", "다음 청구일 (선택)", text("nextBilling", "", { type: "date" }), "카드 할부 항변 안내에 써요.")}
+      {field("nextBilling", "다음 청구일 (선택)", date("nextBilling", true), "카드 할부 항변 안내에 써요.")}
     </>}
   </>;
 }

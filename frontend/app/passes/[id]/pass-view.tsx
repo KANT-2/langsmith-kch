@@ -23,6 +23,7 @@ import { api, errorMessage, v15, wave } from "@/lib/api";
 import { DECISION_LABEL, formatDate } from "@/lib/copy";
 import { placeOf } from "@/lib/today";
 import type { Case, Pass } from "@/lib/types";
+import { DateField } from "@/components/ui/fields";
 
 const kst = () => new Date().toLocaleDateString("sv-SE", { timeZone: "Asia/Seoul" });
 
@@ -114,8 +115,7 @@ function UsageSheet({ p, today, onClose, onSaved }: { p: Pass; today: string; on
       <div className="field"><label htmlFor="u-n">이용한 횟수</label>
         <div className="stepper"><button type="button" aria-label="한 번 줄이기" disabled={busy || n <= 1} onClick={() => setN(n - 1)}>−</button>
           <output id="u-n" className="num" aria-live="polite">{n}회</output><button type="button" aria-label="한 번 늘리기" disabled={busy || n >= max} onClick={() => setN(n + 1)}>+</button></div></div>
-      <div className="field mt-16"><label htmlFor="u-on">이용한 날</label><input id="u-on" type="date" className="inp" value={on} max={today} disabled={busy} onChange={(e) => setOn(e.target.value)} />
-        {on > today && <p className="help err" role="alert">아직 오지 않은 날은 이용 기록으로 적을 수 없어요.</p>}</div>
+      <DateField id="u-on" className="mt-16" label="이용한 날" value={on} max={today} disabled={busy} onChange={setOn} />
       <p className="sub mt-12">저장하면 {used}회 사용에서 {used + n}회 사용으로 바뀌어요.</p>
       {error && <div className="td-err mt-12" role="alert">{error}</div>}
     </div>

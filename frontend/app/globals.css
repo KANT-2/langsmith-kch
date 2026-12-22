@@ -5,6 +5,8 @@
 @import "../styles/v15-app.css";
 @import "../styles/ocr.css";
 @import "../styles/ux.css";
+@import "../styles/fields.css";
+@import "../styles/polish.css";
 
 /*
  * 떼돈 디자인 시스템 v1.5 · 소프트 포레스트 — Tailwind 연결

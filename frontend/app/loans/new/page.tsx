@@ -5,6 +5,7 @@ import { useRef, useState } from "react";
 import { ProductShell } from "@/components/product-shell";
 import { Lead } from "@/components/td/flow";
 import { errorMessage, v15 } from "@/lib/api";
+import { AmountField, DateField } from "@/components/ui/fields";
 
 export default function NewLoan() {
   const router = useRouter();
@@ -32,8 +33,8 @@ export default function NewLoan() {
     {error && <div className="td-err mt-12" role="alert">{error}</div>}
     <div className="field mt-16"><label htmlFor="who">누구에게 빌려줬나요?</label><input id="who" className="inp" maxLength={40} placeholder="예: 친구 B" value={who} onChange={(e) => setWho(e.target.value)} />
       <p className="help">실명·연락처 대신 알아볼 수 있는 별칭만 적어 주세요.</p></div>
-    <div className="field mt-12"><label htmlFor="amt">빌려준 금액</label><input id="amt" className="inp num" inputMode="numeric" placeholder="예: 1,000,000" value={amount} onChange={(e) => { const n = Number(e.target.value.replace(/\D/g, "")); setAmount(n ? n.toLocaleString("ko-KR") : ""); }} /></div>
-    <div className="field mt-12"><label htmlFor="due">갚기로 한 날</label><input id="due" type="date" className="inp" value={due} onChange={(e) => setDue(e.target.value)} /></div>
+    <AmountField id="amt" className="mt-12" label="빌려준 금액" placeholder="예: 1,000,000" value={amount} onChange={setAmount} />
+    <DateField id="due" className="mt-12" label="갚기로 한 날" value={due} onChange={setDue} min="2000-01-01" help="이미 지난 날도 적을 수 있어요." />
     <div className="field mt-12"><label>이자</label><div className="seg" role="group" aria-label="이자">
       <button type="button" aria-pressed={interest === "none_explicit"} onClick={() => setInterest("none_explicit")}>무이자로 정함</button>
       <button type="button" aria-pressed={interest === "unknown"} onClick={() => setInterest("unknown")}>정하지 않음</button></div></div>

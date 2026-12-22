@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Fold } from "@/components/td/flow";
 import { Button, Sheet } from "@/components/ui";
 import { ApiError, downloadFromApi, errorMessage, p0b, type GiveUpCriteria } from "@/lib/api";
+import { AmountFieldUncontrolled, DateFieldUncontrolled } from "@/components/ui/fields";
 
 export function GoalTools({ goalId, version, status, onChanged }: { goalId: string; version?: number; status: string; onChanged: () => void }) {
   const [criteria, setCriteria] = useState<GiveUpCriteria | null>(null);
@@ -73,10 +74,10 @@ export function GoalTools({ goalId, version, status, onChanged }: { goalId: stri
           });
         }}>
           <p className="cap">기준을 넘으면 멈추고 그만둘지 여쭤봐요. 답하기 전에는 끝내지 않아요.</p>
-          <div className="field mt-8"><label htmlFor="gu-deadline">마감일 (선택)</label><input id="gu-deadline" className="inp" type="date" name="deadline" defaultValue={c?.deadline ?? ""}/></div>
-          <div className="field mt-8"><label htmlFor="gu-follow">다시 요청하는 횟수 (선택)</label><input id="gu-follow" className="inp num" type="number" min={0} max={10} name="max_follow_ups" defaultValue={c?.max_follow_ups ?? ""}/></div>
-          <div className="field mt-8"><label htmlFor="gu-amount">남은 금액이 이보다 적으면 (원, 선택)</label><input id="gu-amount" className="inp num" type="number" min={0} name="stop_below_amount" defaultValue={c?.stop_below_amount ?? ""}/></div>
-          <div className="field mt-8"><label htmlFor="gu-days">답이 없는 날 수 (선택)</label><input id="gu-days" className="inp num" type="number" min={1} max={120} name="no_response_days" defaultValue={c?.no_response_days ?? ""}/></div>
+          <DateFieldUncontrolled id="gu-deadline" className="mt-8" label="마감일 (선택)" name="deadline" optional defaultValue={c?.deadline} />
+          <div className="field mt-8"><label htmlFor="gu-follow">다시 요청하는 횟수 (선택)</label><input id="gu-follow" className="inp num" type="text" inputMode="numeric" pattern="[0-9]*" maxLength={2} name="max_follow_ups" defaultValue={c?.max_follow_ups ?? ""}/><p className="help">0~10회</p></div>
+          <AmountFieldUncontrolled id="gu-amount" className="mt-8" label="남은 금액이 이보다 적으면 (선택)" name="stop_below_amount" defaultValue={c?.stop_below_amount} placeholder="예: 10,000" />
+          <div className="field mt-8"><label htmlFor="gu-days">답이 없는 날 수 (선택)</label><input id="gu-days" className="inp num" type="text" inputMode="numeric" pattern="[0-9]*" maxLength={3} name="no_response_days" defaultValue={c?.no_response_days ?? ""}/><p className="help">1~120일</p></div>
           <label className="ck mt-12">
             <input type="checkbox" name="confirmed"/><span><b>이 기준이 맞아요</b></span>
           </label>
