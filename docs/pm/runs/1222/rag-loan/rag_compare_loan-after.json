@@ -1,0 +1,119 @@
+{
+  "tag": "loan-after",
+  "git_sha": "4e40d0fac6050afe2aefa9356d4cbc9e7fc1fae8",
+  "run_at": "2026-12-22T07:29:23+00:00",
+  "split": "all",
+  "n_questions": 40,
+  "configs": {
+    "bm25": {
+      "status": "measured",
+      "index": "bm25 index",
+      "hit@1": 0.5667,
+      "hit@3": 0.8,
+      "hit@5": 0.8333,
+      "mrr@5": 0.6861,
+      "citation_match@3": 1.0,
+      "no_evidence_wrong_return_rate": 0.8333,
+      "latency_ms_p50": 0.45,
+      "latency_ms_p95": 0.71,
+      "n_scored": 30,
+      "embedding_tokens_index": 0,
+      "embedding_tokens_total": 0,
+      "estimated_cost_usd": 0.0,
+      "misses": [
+        "RQ-P08",
+        "RQ-P16",
+        "RQ-L07",
+        "RQ-L10",
+        "RQ-L13"
+      ]
+    },
+    "dense_small": {
+      "status": "measured",
+      "index": "text-embedding-3-small index",
+      "hit@1": 0.4333,
+      "hit@3": 0.7,
+      "hit@5": 0.8333,
+      "mrr@5": 0.5633,
+      "citation_match@3": 0.9333,
+      "no_evidence_wrong_return_rate": 1.0,
+      "latency_ms_p50": 374.32,
+      "latency_ms_p95": 593.01,
+      "n_scored": 30,
+      "embedding_tokens_index": 19545,
+      "embedding_tokens_total": 20922,
+      "estimated_cost_usd": 0.000418,
+      "misses": [
+        "RQ-P08",
+        "RQ-P11",
+        "RQ-L01",
+        "RQ-L02",
+        "RQ-L09"
+      ]
+    },
+    "dense_large": {
+      "status": "measured",
+      "index": "text-embedding-3-large index",
+      "hit@1": 0.4667,
+      "hit@3": 0.6333,
+      "hit@5": 0.8333,
+      "mrr@5": 0.5822,
+      "citation_match@3": 0.8667,
+      "no_evidence_wrong_return_rate": 1.0,
+      "latency_ms_p50": 264.1,
+      "latency_ms_p95": 547.45,
+      "n_scored": 30,
+      "embedding_tokens_index": 19545,
+      "embedding_tokens_total": 20922,
+      "estimated_cost_usd": 0.00272,
+      "misses": [
+        "RQ-P16",
+        "RQ-L02",
+        "RQ-L03",
+        "RQ-L09",
+        "RQ-L16"
+      ]
+    },
+    "hybrid_small": {
+      "status": "measured",
+      "index": "text-embedding-3-small index",
+      "hit@1": 0.4333,
+      "hit@3": 0.7333,
+      "hit@5": 0.9,
+      "mrr@5": 0.6033,
+      "citation_match@3": 0.9,
+      "no_evidence_wrong_return_rate": 1.0,
+      "latency_ms_p50": 342.19,
+      "latency_ms_p95": 451.39,
+      "n_scored": 30,
+      "embedding_tokens_index": 19545,
+      "embedding_tokens_total": 20922,
+      "estimated_cost_usd": 0.000418,
+      "misses": [
+        "RQ-P08",
+        "RQ-P16",
+        "RQ-L02"
+      ]
+    },
+    "hybrid_large": {
+      "status": "measured",
+      "index": "text-embedding-3-large index",
+      "hit@1": 0.5333,
+      "hit@3": 0.7667,
+      "hit@5": 0.9333,
+      "mrr@5": 0.6717,
+      "citation_match@3": 0.9333,
+      "no_evidence_wrong_return_rate": 1.0,
+      "latency_ms_p50": 213.64,
+      "latency_ms_p95": 305.95,
+      "n_scored": 30,
+      "embedding_tokens_index": 19545,
+      "embedding_tokens_total": 20922,
+      "estimated_cost_usd": 0.00272,
+      "misses": [
+        "RQ-P16",
+        "RQ-L10"
+      ]
+    }
+  }
+}

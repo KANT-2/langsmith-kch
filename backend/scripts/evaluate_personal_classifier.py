@@ -49,6 +49,8 @@ def run(model, *, trace=False, split="all", ids=None):
             )
         except Exception as exc:
             row.update(status="execution_error", error_type=type(exc).__name__, actual=None)
+            if getattr(exc, "langsmith_run_id", None):
+                row["langsmith_run_id"] = exc.langsmith_run_id
         row.update(meter.snapshot(), elapsed_ms=round((monotonic() - start) * 1000, 3))
         rows.append(row)
     return rows

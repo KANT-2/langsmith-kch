@@ -385,7 +385,7 @@ if (-not (Test-Path -LiteralPath $Example)) {
 - [ ] `DATABASE_URL` = Render Postgres 연결 문자열 · `OPENAI_API_KEY` · `LANGSMITH_API_KEY`(추적 켤 때 `LANGSMITH_TRACING=true`, 프로젝트 `langsmith-kch`)
 - [ ] 배포 전 `main`의 이전 성공 SHA 기록 → Render Deploy History로 롤백 가능 상태
 - [ ] 배포 후: `GET /health` 200 · `GET /health/ready` `status:"ok"`(DB durable) · `POST /api/internal/tick` 두 번 호출 시 두 번째 `events_new:0, notifications_new:0` · `GET /api/voice/capabilities`에서 provider·adapters 확인
-- [ ] Vercel: `NEXT_PUBLIC_API_URL` = 배포된 백엔드 주소(https). (코드에 rewrites 없음 — 브라우저가 그 주소로 직접 호출)
+- [ ] Vercel: `BACKEND_ORIGIN` = 배포된 백엔드 주소(https) · `NEXT_PUBLIC_API_URL` = `/`. Render `APP_BASE_URL`·`CORS_ORIGINS`는 화면 주소 (`docs/submission/DEPLOY_CHECKLIST.md` 2절)
 - [ ] Render에서는 로컬 음성 패키지가 없으므로 `VOICE_PROVIDER=auto`는 OpenAI 키가 있으면 OpenAI → 404면 화면이 브라우저 Web Speech로 내려간다. 운영에서 오디오 모델을 쓰려면 정상 키 확보 후 `VOICE_STT_MODEL`·`VOICE_TTS_MODEL` 실측 필요
 
 ### C. 미연결 · 실측대기 · 미신청 항목 (정직하게 남긴 것)

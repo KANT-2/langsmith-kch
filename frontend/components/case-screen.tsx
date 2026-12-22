@@ -17,7 +17,7 @@ import { SubmitGuide } from "@/components/submit-guide";
 import { GoalEntry } from "./goal-entry";
 import { api, API_BASE, ApiError, errorMessage, getCase, v15 } from "@/lib/api";
 import { compareDrafts, deadlineText, looksExpired, nowMs, type DraftCheck } from "@/lib/approval";
-import { monitorCase, STEPS } from "@/lib/case-monitor";
+import { caseStartedAt, clearCaseStart, monitorCase, STEPS } from "@/lib/case-monitor";
 import { canApprove, invalidatePending, DRAFT_LABEL, holdTitle, isPending, missingLabel, ROUTE_LABEL } from "@/lib/presentation";
 import { DECISION_LABEL, MOCK_SEND_NOTICE, formatDate, sourceName } from "@/lib/copy";
 import { josa, placeOf } from "@/lib/today";
@@ -55,12 +55,13 @@ export function CaseScreen({ id }: { id: string }) {
       read: (signal) => getCase(id, signal), createStream: (url) => new EventSource(url, { withCredentials: true }),
       onStep: (event) => setEvents((old) => [...old.filter((e) => e.step !== event.step), event]),
       onReady: (value) => {
+        clearCaseStart(id);
         setData(value);
         api.drafts(id, abort.signal).then(setDrafts).catch((e) => { if (!abort.signal.aborted) setError(errorMessage(e)); });
         // 정정 공지로 새 사건이 생겼다면 옛 사건에서 먼저 알려요 (승인은 서버가 409 stale로도 막아요).
         v15.cases(abort.signal).then((all) => { const next = all.find((c) => c.supersedes_case_id === id); if (next) setLatestCase(next.case_id); }).catch(() => {});
       },
-      onError: setError, onFallback: () => setFallback(true), onSlow: () => setSlow(true),
+      onError: setError, onFallback: () => setFallback(true), onSlow: () => setSlow(true), startedAt: caseStartedAt(id),
     });
     return () => { abort.abort(); stop(); };
   }, [id, reload]);
@@ -185,7 +186,11 @@ export function CaseScreen({ id }: { id: string }) {
   if (!action) return <ProductShell current="/cases" back="/" title={title} cta={hold && !latestCase ? <Link className="btn pri" href={`/notices/new?pass=${encodeURIComponent(data.pass_id)}`}>자료 추가하기</Link> : undefined}><div className="td-case">
     <Lead face={hold ? "E12" : "E11"} chip={DECISION_LABEL[data.decision]} tone={hold ? "amber" : ""} title={hold ? data.reasons.includes("missing_notice_source") ? "공식 공지가 필요해요." : holdTitle(data.reasons) : "새로 할 일이 없어요."}>{data.summary}</Lead>
     {!dead && feedback}{corrected}
-    {hold && !!data.checklist?.length && <><h2 className="lbl-s">이게 있으면 다시 판단해요</h2><Needs items={data.checklist.map(missingLabel)} /></>}
+    {hold && !!data.checklist?.length && <section className="hold-guide" aria-labelledby="hold-guide-title">
+      <h2 id="hold-guide-title" className="lbl-s">이 내용을 확인해 주세요</h2>
+      <ul>{data.checklist.map((item) => <li key={item}>{missingLabel(item)}</li>)}</ul>
+      {!latestCase && <p className="help mt-8">새로 받은 공지나 자료는 아래 ‘자료 추가하기’에서 알려 주세요.</p>}
+    </section>}
     {hold && <p className="help mt-12">확인이 끝날 때까지 요청서를 만들지 않아요. 확인되지 않은 소식은 사실로 치지 않아요.</p>}
     <div className="folds">
       <Fold title={hold ? "왜 보류했나요?" : "왜 알리지 않았나요?"}>
