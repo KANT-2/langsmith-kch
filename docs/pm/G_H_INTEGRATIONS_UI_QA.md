@@ -21,7 +21,7 @@
 - **한국소비자원 소비자 피해구제 정보**: `GET /api/public-data/consumer-disputes` — `CONSUMER_AGENCY_API_URL`(활용신청 후 받은 odcloud URL) + 포털 키로 `page·perPage·returnType=JSON` 호출, 응답 행 검증·정규화(`receipt_date·region·item·claim_reason·result·sales_type`+`raw`), 검색어는 클라이언트 필터(명시).
 - **카카오 로컬**: `GET /api/public-data/local/search` — `GET https://dapi.kakao.com/v2/local/search/keyword.json` + `Authorization: KakaoAK <REST_API_KEY>`, `query·size·page·x·y·radius·category_group_code` 검증, `documents` 정규화.
 - **공통**: TTL 캐시(실패 미캐시, cached provenance) · 소스별 분당 호출 제한(429 `rate_limited` + Retry-After, 업스트림 429는 `upstream_rate_limited`) · 오류 매핑(401/403→502 `upstream_auth_failed`, 400→422, 5xx→502, 형식→502 `bad_response`, 연결→502 `upstream_unreachable`) · 출처 `provenance`(source_name·provider·endpoint(키 제외)·retrieved_at·cached·attribution·license·docs_url) · 세션별 감사(`public_data_audit`, 검색어는 해시만) · **키 없으면 409 `connection_pending` + 상태 `connection_pending`/`missing_env`** · `external_pending`(바디코디·스튜디오메이트·네이버 예약·오픈뱅킹·마이데이터는 권한 확보 전 외부 대기).
-- 테스트: `tests/test_g02_publicdata.py` (25건) · 픽스처: 가짜 opener만 사용(네트워크 없음).
+- 테스트: `tests/test_g02_publicdata.py` (14건) · 픽스처: 가짜 opener만 사용(네트워크 없음).
 
 ## G03 MCP — 보완 완료 (`connectors/mcp.py`, `api/connectors.py`, `schemas/connectors.py`)
 - **서버 수정**: `PATCH /api/connectors/mcp/servers/{id}`(이름·url·transport·tools·allowlist·auth_token·clear_auth·protocol_version, `updated_at`), 도구가 빠지면 허용목록 재검증.
@@ -30,13 +30,13 @@
 - **SSRF/DNS rebinding**: 기존 사설 IP·축약 IPv4·매핑 IPv6·DNS 재확인·리디렉트 차단에 **연결 소켓 상대 IP 재확인(`_verify_peer`)** 추가.
 - **실패 복구**: 일시적 네트워크 오류 1회 재시도 후 502, 토큰 복호화 실패 409 `reauth_required`.
 - **감사 기록**: 모든 `tools/call` 시도(성공·차단·인자 오류) `mcp_audit` + `GET /api/connectors/mcp/audit`(인자 원문 대신 크기·SHA-256, 최근 200건).
-- 테스트: `tests/test_g03_mcp_hardening.py` (10건), 기존 `test_connectors_api.py`·`test_sec_tokens.py` 그대로 통과.
+- 테스트: `tests/test_g03_mcp_hardening.py` (7건), 기존 `test_connectors_api.py`·`test_sec_tokens.py` 그대로 통과.
 
 ## G04 웹 푸시·스케줄러 — 보완 완료
 - **프런트(신규)**: `frontend/public/sw.js`(push·notificationclick·pushsubscriptionchange), `public/manifest.webmanifest`, `lib/push.ts`(+`lib/push.test.ts` 6건), `components/push-settings.tsx` — 설정 화면 "기기 알림 (웹 푸시)" 카드(권한 상태·연결된 기기 수·켜기/끄기·미지원/서버 미설정/차단/오류 안내·다시 불러오기).
 - **백엔드**: `GET /api/push/status`(configured·subscription_count·expired_pruned·service_worker), `GET /api/push/subscriptions`에 `count`·`expiration_time`, **만료 구독 정리**(status·목록·발송·tick), 발송 5xx/네트워크 **1회 재시도** + `attempts`를 `push_log`에 기록, 404/410 구독 삭제.
 - **스케줄러**: tick이 만료 구독 정리·`scheduler_state/last_tick` 기록. tick 멱등성으로 재시작·장애 뒤 빠진 알림 복구(테스트 고정). `SCHEDULER_ENABLED=true` 운영에서 `INTERNAL_TICK_TOKEN` 없으면 시작 실패.
-- 테스트: `tests/test_g04_push_ops.py` (10건) + 기존 `test_push_wave3.py`·`test_push_endpoint_policy.py`·`test_scheduler_tick.py` 통과.
+- 테스트: `tests/test_g04_push_ops.py` (6건) + 기존 `test_push_wave3.py`·`test_push_endpoint_policy.py`·`test_scheduler_tick.py` 통과.
 
 ## G05 운영 보안·복구 — 보완 완료
 - **헬스체크**: `/health` 기존 4필드 유지 + **`GET /health/ready`**(database kind/ping·durable, scheduler, connectors, public_data, config, checked_at — 비밀값 없음, DB ping 실패 시 degraded).
