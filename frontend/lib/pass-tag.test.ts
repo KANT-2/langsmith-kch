@@ -25,3 +25,14 @@ test("내 이용권끼리는 이름 대신 결제 방법, 그것도 같으면 �
   const z = mk("z", "나", "card_installment", 6);
   assert.equal(passTag(x, [x, z]), "9월 20일 계약");
 });
+
+test("다음 확인: 같은 날 할 일이 여럿이면 '외 N건', 같은 가게면 누구 것인지 붙인다", async () => {
+  const { nextCheck } = await import("./today.ts");
+  const a = mk("a", "사용자 A", "card_installment", 6), d = mk("d", "사용자 D", "card_installment", 6);
+  const week = [
+    { title: "A필라테스 연남점 할부 3회차 청구", date: "2026-12-25", pass_id: "a" },
+    { title: "A필라테스 연남점 할부 3회차 청구", date: "2026-12-25", pass_id: "d" },
+  ];
+  const got = nextCheck({ loans: [], refunds: [], week, today: "2026-12-22", passes: [a, d] });
+  assert.deepEqual(got, { date: "2026-12-25", what: "A필라테스 연남점 할부 3회차 청구 (사용자 A) 외 1건" });
+});

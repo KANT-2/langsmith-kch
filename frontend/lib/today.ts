@@ -78,11 +78,16 @@ export function todayItems(x: { active: Case[]; passes: Pass[]; loans: LoanView[
 }
 
 /** 다음 확인: 오늘 이후 가장 가까운 날짜 하나. */
-export function nextCheck(x: { loans: LoanView[]; refunds: RefundCheck[]; week: { title: string; date: string }[]; today: string }): { date: string; what: string } | null {
+export function nextCheck(x: { loans: LoanView[]; refunds: RefundCheck[]; week: { title: string; date: string; pass_id?: string | null }[]; today: string; passes?: Pass[] }): { date: string; what: string } | null {
+  const passes = x.passes ?? [];
+  const tagged = (d: { title: string; pass_id?: string | null }) => { const p = passes.find((q) => q.pass_id === d.pass_id), t = p ? passTag(p, passes) : ""; return t ? `${d.title} (${t})` : d.title; };
   const all = [
     ...x.loans.filter((v) => v.loan.due_on && !["completed", "cancelled"].includes(v.loan.status)).map((v) => ({ date: v.loan.due_on!, what: `${v.loan.counterparty_ref} 상환일` })),
     ...x.refunds.filter((r) => ["waiting", "partial"].includes(r.status)).map((r) => ({ date: r.expected_refund_on, what: "환불 예정일" })),
-    ...x.week.map((d) => ({ date: d.date.slice(0, 10), what: d.title })),
+    ...x.week.map((d) => ({ date: d.date.slice(0, 10), what: tagged(d) })),
   ].filter((d) => d.date >= x.today).sort((a, b) => a.date.localeCompare(b.date));
-  return all[0] ?? null;
+  if (!all[0]) return null;
+  // 같은 날 할 일이 여러 개면 하나만 보여 주고 나머지는 '외 N건'으로 알려요.
+  const more = all.filter((d) => d.date === all[0].date).length - 1;
+  return more > 0 ? { date: all[0].date, what: `${all[0].what} 외 ${more}건` } : all[0];
 }

@@ -74,7 +74,7 @@ export default function Home() {
   const loans = data.loans.filter(l => l.loan.status !== "completed" && l.loan.status !== "cancelled");
   const items = todayItems(data), [first, ...rest] = items;
   const goals = data.goals.filter(g => g.status !== "completed" && g.status !== "cancelled");
-  const next = nextCheck({ loans, refunds: data.refunds, week: data.week?.deadlines ?? [], today: data.today });
+  const next = nextCheck({ loans, refunds: data.refunds, week: data.week?.deadlines ?? [], today: data.today, passes: data.passes });
   const promises = data.passes.length + loans.length;
   const days = data.week?.deadlines ?? [];
 
