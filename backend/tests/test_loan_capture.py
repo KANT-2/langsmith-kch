@@ -18,9 +18,9 @@ def client(_client):  # noqa: F811
 
 
 def _post(client, monkeypatch, opener, *, consent=True, mime="image/png", name="chat.png"):
-    monkeypatch.setattr(
-        app.state, "pass_parser", OpenAIVisionParser("sk-test", opener=opener), raising=False
-    )
+    # app.state에 setattr을 쓰면 되돌릴 때 값이 지워져 뒤 테스트가 깨진다 → 안쪽 dict를 바꾼다
+    parser = OpenAIVisionParser("sk-test", opener=opener)
+    monkeypatch.setitem(app.state._state, "pass_parser", parser)
     data = {"consent_external": "true"} if consent else {}
     return client.post(URL, files={"file": (name, _png(), mime)}, data=data)
 
@@ -52,6 +52,6 @@ def test_unreadable_capture_and_wrong_type(client, monkeypatch):
 
 def test_daily_limit(client, monkeypatch):
     limits = {"daily": 0, "monthly": 0}
-    monkeypatch.setattr(app.state, "ocr_limits", limits, raising=False)
+    monkeypatch.setitem(app.state._state, "ocr_limits", limits)
     r = _post(client, monkeypatch, _FakeOpener([_vision_response(CHAT, {})]))
     assert r.status_code == 429
