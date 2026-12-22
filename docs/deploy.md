@@ -36,7 +36,7 @@ cd backend && uv run python scripts/smoke.py https://<배포 주소>
 - 플랜 변경은 Render 대시보드에 결제 수단이 있어야 적용된다. Blueprint 동기화(머지 후) 때 `plan` 값이 반영된다
 - 예제 이용권은 `data/fixtures`(#35 가상 사용자 A·B·C·D). 이미지의 `/app/data/fixtures`에 들어가고 `FIXTURES_DIR`이 그 경로를 가리킨다
 - **IP 제한 임시값**: Render 앞단 프록시 IP를 모두 공유해 보이므로 `SESSION_CREATE_LIMIT=60`. 로그에서 프록시 주소 대역을 확인하면 `TRUSTED_PROXY_HOPS`·`TRUSTED_PROXY_CIDRS`를 넣고 10으로 되돌린다
-- 프론트(Vercel)는 `/api`를 Render로 **rewrites**해서 같은 사이트로 부르는 쪽이 쿠키에 안전 (`SESSION_COOKIE_SAMESITE=lax` 유지). 이때 Vercel이 프록시 한 칸 더 → IP 설정 다시 확인
+- 프론트(Vercel)는 `BACKEND_ORIGIN`을 넣으면 `/api`를 Render로 **rewrites**해서 같은 사이트로 부른다. 쿠키에 안전 (`SESSION_COOKIE_SAMESITE=lax` 유지). 이때 Vercel이 프록시 한 칸 더 → IP 설정 다시 확인
 - 키는 Render 대시보드에만. 레포·PR·Slack에 쓰지 않는다
 
 ## 운영 모드 시작 조건 (12/22 확인)
@@ -68,7 +68,7 @@ cd backend && uv run python scripts/smoke.py https://<배포 주소>
 |---|---|---|
 | `DATABASE_URL` | 운영 필수 | Postgres 연결 문자열. `PRODUCTION_MODE=true`에서 비우면 서버가 켜지지 않는다(메모리로 조용히 넘어가지 않음). 개발에서만 비우면 메모리 세션(재시작 시 사라짐). `users`·`oauth_accounts`·`sessions.user_id`까지 시작 시 자동 생성된다 |
 | `GOOGLE_OAUTH_CLIENT_ID` / `GOOGLE_OAUTH_CLIENT_SECRET` | 운영 필수 (없으면 운영 모드 시작 실패) | Google Cloud Console의 OAuth 2.0 웹 클라이언트. 승인된 redirect URI: `${APP_BASE_URL}/api/auth/google/callback` |
-| `APP_BASE_URL` | 운영 필수 (https origin이 아니면 운영 모드 시작 실패) | 공개 API 주소(끝 `/` 없이). OAuth callback·로그인 뒤 이동 주소를 만든다. 로컬에서 비우면 요청의 base URL을 쓴다 |
+| `APP_BASE_URL` | 운영 필수 (https origin이 아니면 운영 모드 시작 실패) | 공개 API 주소(끝 `/` 없이). Vercel에서 `/api`를 넘기면 화면 주소. OAuth callback·로그인 뒤 이동 주소를 만든다. 로컬에서 비우면 요청의 base URL을 쓴다 |
 | `AUTH_SUCCESS_REDIRECT` | 선택 | 로그인 뒤 보낼 화면 주소. 비우면 `/api/me`(JSON)로 보낸다. 프론트가 있으면 `https://<front>/`로 설정 |
 | `AUTH_PROVIDER` | 운영 필수(`google`) | `auto`(기본: Google 키가 모두 있으면 Google, 없으면 stub) · `google` · `stub`. 운영 모드는 `google`이어야 시작한다(render.yaml 값) |
 | `MAX_UPLOAD_BYTES` | 선택 | 이용권 문서 업로드 최대 크기(기본 10MB). 확장자는 JPG/PNG/WEBP/PDF만 받는다 |
@@ -225,9 +225,9 @@ curl -sS -b jar.txt -X POST "https://<배포 주소>/api/connectors/gmail/sync" 
   `VOICE_LOCAL_STT_MODEL`·`VOICE_LOCAL_DEVICE`, `SERVICE_DAILY_LLM_*`·`SERVICE_DAILY_VOICE_CALLS`, `DEEP_AGENT_NOTICE_REVIEW`,
   `APPROVAL_TTL_S`, `SESSION_TTL_S`·`SESSION_FRESH_TTL_S`·`SESSION_CREATE_WINDOW_S`·`MAX_SESSIONS`, `TRUSTED_PROXY_HOPS`·
   `TRUSTED_PROXY_CIDRS`, `OPENAI_MODEL`·`OPENAI_VISION_MODEL`·`OPENAI_EMBEDDING_MODEL`. 값은 코드 기본값 또는 위 운영 모드 시작 조건 표를 따른다.
-- **`frontend/.env.example`**: `NEXT_PUBLIC_API_URL=http://localhost:8000` — 프런트 코드가 읽는 `process.env`는 이 하나뿐이다
-  (`frontend/lib/api.ts`; 비우면 `http://localhost:8000`). Vercel에는 배포된 백엔드 주소(https)를 넣고, Render `CORS_ORIGINS`에는
-  그 프런트 origin을 정확히 넣는다(코드에 rewrites 설정은 없다).
+- **`frontend/.env.example`**: `NEXT_PUBLIC_API_URL=http://localhost:8000` — 브라우저 코드가 읽는 `process.env`는 이 하나뿐이다
+  (`frontend/lib/api.ts`; 비우면 `http://localhost:8000`). Vercel에는 `/`를 넣고 `BACKEND_ORIGIN`에 백엔드 주소(https)를
+  넣는다(`frontend/next.config.ts`). Render `CORS_ORIGINS`·`APP_BASE_URL`은 화면 주소로 맞춘다. 순서와 주의점: `docs/submission/DEPLOY_CHECKLIST.md` 2절.
 - 실제 API 키·기존 `.env`는 커밋하지 않는다. `.env.example`은 빈 값/예시만 둔다(정적 검사: `tests/test_env_example_contract.py`).
 - 전체 분류표·음성 6종 상태표·기존 `.env`에 빠진 키만 추가하는 Windows PowerShell 스크립트·체크리스트:
   [docs/ENV_AND_VOICE_SETUP.md](ENV_AND_VOICE_SETUP.md) · [docs/voice/VOICE_6_SETUP.md](voice/VOICE_6_SETUP.md)
