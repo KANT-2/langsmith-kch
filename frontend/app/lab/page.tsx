@@ -5,6 +5,7 @@ import { Failed, Loading, useServer } from "@/components/td/state";
 import { LabPairs } from "@/components/lab-pairs";
 import { ImpactSummary } from "@/components/impact-summary";
 import { EvidenceStatusCard } from "@/components/evidence-status";
+import { ConditionalScopeCard } from "@/components/conditional-scope-card";
 import { request } from "@/lib/api";
 
 type Row = {
@@ -39,6 +40,7 @@ export default function Lab() {
         <LabPairs />
         <ImpactSummary />
         <EvidenceStatusCard />
+        <ConditionalScopeCard />
       </div>}
   </ProductShell>;
 }

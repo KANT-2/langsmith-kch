@@ -33,6 +33,7 @@ from app.api import (
     voice,
 )
 from app.auth import make_provider
+from app.award import api as award_api
 from app.bizstatus import get_provider as make_status_provider
 from app.config import get_settings
 from app.connectors.google import make_workspace_provider
@@ -155,6 +156,7 @@ for r in (
     law.router,
     connectors.router,
     p0b.router,
+    award_api.router,
 ):
     app.include_router(r)
 

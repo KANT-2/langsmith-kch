@@ -621,14 +621,333 @@ def _masked_goal(kind: str, version: int, g: dict[str, Any]) -> tuple[dict[str, 
     return masked, len(masks)
 
 
-def build_export(store, goal_id: str, *, now_dt: datetime | None = None) -> dict[str, Any]:
+def _won(value: Any) -> str | None:
+    try:
+        return f"{int(value):,}원"
+    except (TypeError, ValueError):
+        return None
 
+
+def _iso(value: Any) -> str | None:
+    if value is None:
+        return None
+    return value.isoformat() if hasattr(value, "isoformat") else str(value)
+
+
+_RECORD_LABEL = {
+    "notice_received": "공지 접수",
+    "decided": "판단",
+    "draft_ready": "요청서 준비",
+    "approved": "승인",
+    "rejected": "거절",
+    "invalidated": "무효",
+    "edited": "본문 수정",
+    "mock_sent": "모의 발송함 저장",
+}
+
+
+def _case_documents(store, masked: dict[str, Any]) -> list[dict[str, Any]]:
+    """목표에 연결된 사건·이용권·환불 확인 문서를 읽기 전용으로 모은다 (값을 지어내지 않음)."""
+    from app.passes import refund_check as rc
+
+    docs: list[dict[str, Any]] = []
+    for cid in masked.get("case_ids") or []:
+        c = store.get_case(cid)
+        if c is None:
+            continue
+        p = store.get_pass(c.pass_id)
+        check = rc.get_check(store, c.case_id)
+        docs.append(
+            {
+                "case_id": c.case_id,
+                "pass_id": c.pass_id,
+                "decision": str(c.decision.value),
+                "summary": c.summary,
+                "notice_type": (
+                    str(c.classification.notice_type.value) if c.classification else None
+                ),
+                "created_at": _iso(c.created_at),
+                "money": c.money.model_dump(mode="json") if c.money else None,
+                "routes": [str(r.value) for r in c.routes],
+                "draft_ids": list(c.draft_ids),
+                "checklist": list(c.checklist),
+                "pass": (
+                    {
+                        "business_name": p.business.name,
+                        "branch": p.business.branch,
+                        "product_name": p.contract.product_name,
+                        "price": p.contract.price,
+                        "total_sessions": p.contract.total_sessions,
+                        "used_sessions": p.usage.used_sessions,
+                        "expires_on": _iso(p.contract.expires_on),
+                    }
+                    if p is not None
+                    else None
+                ),
+                "refund": (
+                    {
+                        "expected_refund_on": _iso(check.expected_refund_on),
+                        "status": str(check.status.value),
+                        "expected_refund_amount": check.expected_refund_amount,
+                        "received_amount": check.received_amount,
+                        "remaining_amount": check.remaining_amount,
+                        "history": [h.model_dump(mode="json") for h in check.history][-20:],
+                    }
+                    if check is not None
+                    else None
+                ),
+            }
+        )
+    return docs
+
+
+def _approval_history(store, masked: dict[str, Any], case_docs: list[dict[str, Any]]):
+    ids: list[str] = []
+    for did in (masked.get("approval") or {}).get("draft_ids") or []:
+        if did not in ids:
+            ids.append(did)
+    for cd in case_docs:
+        for did in cd.get("draft_ids") or []:
+            if did not in ids:
+                ids.append(did)
+    rows: list[dict[str, Any]] = []
+    outbox_by_draft = {item.draft_id: item for item in store.list_outbox()}
+    for did in ids:
+        d = store.get_draft(did)
+        if d is None:
+            continue
+        outbox = outbox_by_draft.get(did)
+        rows.append(
+            {
+                "draft_id": did,
+                "case_id": d.case_id,
+                "route": str(d.route.value),
+                "title": d.title,
+                "status": str(d.status.value),
+                "origin": str(d.origin.value),
+                "created_at": _iso(d.created_at),
+                "outbox_saved_at": _iso(getattr(outbox, "saved_at", None)),
+                "citations": [c.model_dump(mode="json") for c in d.citations],
+            }
+        )
+    return rows
+
+
+def _case_records(store, case_docs: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    rows: list[dict[str, Any]] = []
+    for cd in case_docs:
+        for rec in store.list_records(cd["case_id"]):
+            rows.append(
+                {
+                    "case_id": rec.case_id,
+                    "kind": str(rec.kind.value),
+                    "kind_label": _RECORD_LABEL.get(str(rec.kind.value), str(rec.kind.value)),
+                    "at": _iso(rec.at),
+                    "message": rec.message,
+                }
+            )
+    rows.sort(key=lambda r: str(r.get("at") or ""))
+    return rows[-60:]
+
+
+def _evidence_rows(steps: list[dict[str, Any]], approvals: list[dict[str, Any]]):
+    """단계별 도구 실행과 인용을 근거 목록으로. 실행하지 않은 도구·인용은 넣지 않는다."""
+    rows: list[dict[str, Any]] = []
+    for st in steps:
+        for ev in st.get("evidence") or []:
+            rows.append(
+                {
+                    "step": st.get("title") or st.get("kind"),
+                    "tool": ev.get("tool"),
+                    "ok": bool(ev.get("ok", True)),
+                    "detail": "",
+                }
+            )
+        result = st.get("result") or {}
+        for cit in result.get("citations") or []:
+            text = str(cit)
+            source, _, article = text.partition(":")
+            rows.append(
+                {
+                    "step": st.get("title") or st.get("kind"),
+                    "tool": "citation",
+                    "ok": bool(result.get("read_ok", True)),
+                    "detail": f"{source} {article}".strip(),
+                }
+            )
+    seen_cit = set()
+    for ap in approvals:
+        for c in ap.get("citations") or []:
+            key = (c.get("source_id"), c.get("article"), c.get("quote"))
+            if key in seen_cit:
+                continue
+            seen_cit.add(key)
+            rows.append(
+                {
+                    "step": "요청서 근거",
+                    "tool": "citation",
+                    "ok": True,
+                    "detail": (
+                        f"{c.get('source_id', '')} {c.get('article', '')} — "
+                        f"{str(c.get('quote') or '')[:160]}"
+                    ).strip(),
+                    "source_id": c.get("source_id"),
+                    "article": c.get("article"),
+                    "quote": c.get("quote"),
+                    "source_version": c.get("source_version"),
+                }
+            )
+    return rows
+
+
+def _amounts_and_dates(case_docs: list[dict[str, Any]], masked: dict[str, Any]):
+    amounts: list[dict[str, Any]] = []
+    dates: list[dict[str, Any]] = []
+    for cd in case_docs:
+        money = cd.get("money") or {}
+        if money.get("unused_value") is not None:
+            amounts.append(
+                {
+                    "label": "남은 이용권 환산액",
+                    "value": int(money["unused_value"]),
+                    "source": f"사건 판단 금액 ({cd['case_id']})",
+                }
+            )
+        if money.get("remaining_installment_principal") is not None:
+            amounts.append(
+                {
+                    "label": "남은 할부 원금",
+                    "value": int(money["remaining_installment_principal"]),
+                    "source": f"사건 판단 금액 ({cd['case_id']})",
+                }
+            )
+        p = cd.get("pass") or {}
+        if p.get("price") is not None:
+            amounts.append(
+                {
+                    "label": "계약 금액",
+                    "value": int(p["price"]),
+                    "source": f"이용권 계약 ({cd['pass_id']})",
+                }
+            )
+        ref = cd.get("refund") or {}
+        if ref.get("expected_refund_amount") is not None:
+            amounts.append(
+                {
+                    "label": "예상 환불액",
+                    "value": int(ref["expected_refund_amount"]),
+                    "source": f"환불 확인 기록 ({cd['case_id']})",
+                }
+            )
+        if ref.get("received_amount") is not None:
+            amounts.append(
+                {
+                    "label": "받은 금액",
+                    "value": int(ref["received_amount"]),
+                    "source": f"환불 확인 기록 ({cd['case_id']})",
+                }
+            )
+        if ref.get("remaining_amount") is not None:
+            amounts.append(
+                {
+                    "label": "남은 환불액",
+                    "value": int(ref["remaining_amount"]),
+                    "source": f"환불 확인 기록 ({cd['case_id']})",
+                }
+            )
+        if ref.get("expected_refund_on"):
+            dates.append(
+                {
+                    "label": "환불 예정일",
+                    "date": ref["expected_refund_on"],
+                    "source": f"환불 확인 기록 ({cd['case_id']})",
+                }
+            )
+        if money.get("next_billing_on"):
+            dates.append(
+                {
+                    "label": "다음 결제일",
+                    "date": str(money["next_billing_on"]),
+                    "source": f"사건 판단 금액 ({cd['case_id']})",
+                }
+            )
+        if p.get("expires_on"):
+            dates.append(
+                {
+                    "label": "이용권 만료일",
+                    "date": p["expires_on"],
+                    "source": f"이용권 계약 ({cd['pass_id']})",
+                }
+            )
+        if cd.get("created_at"):
+            dates.append(
+                {
+                    "label": "사건 생성일",
+                    "date": str(cd["created_at"])[:10],
+                    "source": f"사건 ({cd['case_id']})",
+                }
+            )
+    if masked.get("next_check_on"):
+        dates.append(
+            {
+                "label": "다음 확인일",
+                "date": str(masked["next_check_on"]),
+                "source": "목표 기록",
+            }
+        )
+    if masked.get("created_at"):
+        dates.append(
+            {"label": "맡긴 날", "date": str(masked["created_at"])[:10], "source": "목표 기록"}
+        )
+    if masked.get("completed_at"):
+        dates.append(
+            {"label": "마친 날", "date": str(masked["completed_at"])[:10], "source": "목표 기록"}
+        )
+    return amounts, dates
+
+
+_STATUS_LABEL = {
+    "waiting_approval": "승인 대기",
+    "waiting_external": "상대 답변 대기",
+    "running": "진행 중",
+    "partial": "일부 받음",
+    "replan_needed": "재계획 필요",
+    "retrying": "다시 확인 중",
+    "on_hold": "확인 필요",
+    "paused": "멈춤",
+    "completed": "완료",
+    "cancelled": "취소",
+    "done": "완료",
+    "skipped": "건너뜀",
+    "blocked": "막힘",
+    "failed": "실패",
+    "pending": "예정",
+}
+
+
+def build_export(store, goal_id: str, *, now_dt: datetime | None = None) -> dict[str, Any]:
+    """목표 수행 기록 내보내기 (JSON·마크다운·HTML·PDF가 같은 구조를 쓴다).
+
+    모든 값은 저장된 목표·사건·이용권·환불 확인·요청서·처리 기록에서 읽고, 개인정보는
+    ocr_guard.mask_deep로 가린 뒤에 돌려준다. 확인되지 않은 사실·수행하지 않은 일은 넣지 않는다.
+    """
     kind, version, g = _find_goal(store, goal_id)
     at = now_dt or _now()
     masked, mask_count = _masked_goal(kind, version, g)
     title = str(masked.get("title") or "맡긴 일")
     sections: list[dict[str, Any]] = []
 
+    overview_labels = {
+        "goal_id": "목표 ID",
+        "kind": "종류",
+        "title": "제목",
+        "status": "상태",
+        "plan_version": "계획 버전",
+        "next_check_on": "다음 확인일",
+        "created_at": "맡긴 시각",
+        "updated_at": "마지막 갱신",
+        "completed_at": "마친 시각",
+    }
     overview = {
         "goal_id": goal_id,
         "kind": kind,
@@ -640,10 +959,30 @@ def build_export(store, goal_id: str, *, now_dt: datetime | None = None) -> dict
         "updated_at": masked.get("updated_at"),
         "completed_at": masked.get("completed_at"),
     }
-    sections.append({"heading": "요약", "lines": [f"{k}: {v}" for k, v in overview.items()]})
+
+    def _overview_value(key: str, value: Any) -> str:
+        if value is None:
+            return "—"
+        if key == "status":
+            return f"{_STATUS_LABEL.get(str(value), str(value))} ({value})"
+        if key.endswith("_at"):
+            return str(value)[:19].replace("T", " ")
+        return str(value)
+
+    overview_rows = [
+        [overview_labels.get(k, k), _overview_value(k, v)] for k, v in overview.items()
+    ]
+    sections.append(
+        {
+            "heading": "요약",
+            "lines": [f"{k}: {v}" for k, v in overview.items()],
+            "table": {"columns": ["항목", "값"], "rows": overview_rows},
+        }
+    )
 
     steps = masked.get("steps") or []
-    step_lines = []
+    step_lines: list[str] = []
+    step_rows: list[list[str]] = []
     for s in steps:
         line = f"[{s.get('status')}] {s.get('title') or s.get('kind')}"
         if s.get("attempts"):
@@ -651,14 +990,113 @@ def build_export(store, goal_id: str, *, now_dt: datetime | None = None) -> dict
         if s.get("error"):
             line += f" — {s.get('error')}"
         step_lines.append(line)
-    sections.append({"heading": "진행 단계", "lines": step_lines or ["진행 단계 기록이 없어요"]})
+        tools = ", ".join(str(t) for t in (s.get("tools") or [])) or "—"
+        ev_tools = (
+            ", ".join(
+                f"{e.get('tool')}({'ok' if e.get('ok', True) else '실패'})"
+                for e in (s.get("evidence") or [])
+            )
+            or "—"
+        )
+        step_rows.append(
+            [
+                _STATUS_LABEL.get(str(s.get("status")), str(s.get("status") or "")),
+                str(s.get("title") or s.get("kind") or ""),
+                str(s.get("attempts") or 0),
+                ev_tools if ev_tools != "—" else tools,
+                str(s.get("error") or "—"),
+            ]
+        )
+    sections.append(
+        {
+            "heading": "진행 단계",
+            "lines": step_lines or ["진행 단계 기록이 없어요"],
+            "table": {
+                "columns": ["상태", "단계", "시도", "도구·실행", "오류"],
+                "rows": step_rows,
+            },
+        }
+    )
 
-    history = masked.get("history") or []
-    hist_lines = []
-    for h in history[-40:]:
-        when = str(h.get("at") or "")[:19].replace("T", " ")
-        hist_lines.append(f"{when} · {h.get('message')}")
-    sections.append({"heading": "타임라인", "lines": hist_lines or ["기록이 없어요"]})
+    case_docs = _case_documents(store, masked)
+    approvals = _approval_history(store, masked, case_docs)
+    records = _case_records(store, case_docs)
+    evidence_rows = _evidence_rows(steps, approvals)
+    amounts, dates = _amounts_and_dates(case_docs, masked)
+
+    case_lines: list[str] = []
+    for cd in case_docs:
+        p = cd.get("pass") or {}
+        loc = " ".join(x for x in (p.get("business_name"), p.get("branch")) if x)
+        case_lines.append(
+            f"{cd['case_id']} · {cd.get('decision')} · {cd.get('summary')}"
+            + (f" · {loc} {p.get('product_name') or ''}".rstrip() if loc else "")
+        )
+    sections.append(
+        {
+            "heading": "사건 정보",
+            "lines": case_lines or ["연결된 사건 기록이 없어요"],
+            "table": {
+                "columns": ["사건 ID", "판단", "요약", "가게·상품"],
+                "rows": [
+                    [
+                        cd["case_id"],
+                        str(cd.get("decision") or ""),
+                        str(cd.get("summary") or ""),
+                        " ".join(
+                            x
+                            for x in (
+                                (cd.get("pass") or {}).get("business_name"),
+                                (cd.get("pass") or {}).get("branch"),
+                                (cd.get("pass") or {}).get("product_name"),
+                            )
+                            if x
+                        )
+                        or "—",
+                    ]
+                    for cd in case_docs
+                ],
+            },
+        }
+    )
+
+    amount_lines = [f"{a['label']}: {_won(a['value'])} ({a['source']})" for a in amounts]
+    date_lines = [f"{d['label']}: {d['date']} ({d['source']})" for d in dates]
+    sections.append(
+        {
+            "heading": "금액·날짜",
+            "lines": amount_lines + date_lines or ["금액·날짜 기록이 없어요"],
+            "table": {
+                "columns": ["구분", "항목", "값", "출처"],
+                "rows": [["금액", a["label"], _won(a["value"]) or "", a["source"]] for a in amounts]
+                + [["날짜", d["label"], d["date"], d["source"]] for d in dates],
+            },
+        }
+    )
+
+    ev_lines = [
+        f"[{e['step']}] {e['tool']}{'' if e['ok'] else ' 실패'}"
+        + (f" — {e['detail']}" if e.get("detail") else "")
+        for e in evidence_rows
+    ]
+    sections.append(
+        {
+            "heading": "근거",
+            "lines": ev_lines or ["기록된 근거 실행이 없어요"],
+            "table": {
+                "columns": ["단계", "도구·근거", "결과", "내용"],
+                "rows": [
+                    [
+                        str(e["step"]),
+                        str(e["tool"]),
+                        "성공" if e["ok"] else "실패",
+                        str(e.get("detail") or "—"),
+                    ]
+                    for e in evidence_rows
+                ],
+            },
+        }
+    )
 
     approval = masked.get("approval") or {}
     approval_lines = [
@@ -667,7 +1105,72 @@ def build_export(store, goal_id: str, *, now_dt: datetime | None = None) -> dict
     ]
     if masked.get("policy"):
         approval_lines.append(f"정책: {masked.get('policy')}")
-    sections.append({"heading": "승인·정책", "lines": approval_lines})
+    for ap in approvals:
+        approval_lines.append(
+            f"{ap['draft_id']} · {ap['route']} · {_STATUS_LABEL.get(ap['status'], ap['status'])}"
+            + (f" · 모의 발송함 {ap['outbox_saved_at'][:19]}" if ap.get("outbox_saved_at") else "")
+        )
+    sections.append(
+        {
+            "heading": "승인·정책",
+            "lines": approval_lines,
+            "table": {
+                "columns": ["요청서", "경로", "상태", "만들어짐", "모의 발송함"],
+                "rows": [
+                    [
+                        ap["draft_id"],
+                        ap["route"],
+                        _STATUS_LABEL.get(ap["status"], ap["status"]),
+                        str(ap.get("created_at") or "—")[:19].replace("T", " "),
+                        str(ap.get("outbox_saved_at") or "—")[:19].replace("T", " "),
+                    ]
+                    for ap in approvals
+                ],
+            },
+        }
+    )
+
+    rec_lines = [
+        f"{str(r.get('at') or '')[:19].replace('T', ' ')} · "
+        f"{r.get('kind_label')} · {r.get('message')}"
+        for r in records
+    ]
+    sections.append(
+        {
+            "heading": "처리 기록",
+            "lines": rec_lines or ["처리 기록이 없어요"],
+            "table": {
+                "columns": ["시각", "종류", "내용"],
+                "rows": [
+                    [
+                        str(r.get("at") or "")[:19].replace("T", " "),
+                        str(r.get("kind_label") or r.get("kind") or ""),
+                        str(r.get("message") or ""),
+                    ]
+                    for r in records
+                ],
+            },
+        }
+    )
+
+    history = masked.get("history") or []
+    hist_lines = []
+    for h in history[-40:]:
+        when = str(h.get("at") or "")[:19].replace("T", " ")
+        hist_lines.append(f"{when} · {h.get('message')}")
+    sections.append(
+        {
+            "heading": "타임라인",
+            "lines": hist_lines or ["기록이 없어요"],
+            "table": {
+                "columns": ["시각", "내용"],
+                "rows": [
+                    [str(h.get("at") or "")[:19].replace("T", " "), str(h.get("message") or "")]
+                    for h in history[-40:]
+                ],
+            },
+        }
+    )
 
     if masked.get("give_up_criteria") or masked.get("give_up"):
         sections.append(
@@ -680,8 +1183,66 @@ def build_export(store, goal_id: str, *, now_dt: datetime | None = None) -> dict
             }
         )
 
+    document: dict[str, Any] = {
+        "title": title,
+        "goal_id": goal_id,
+        "kind": kind,
+        "status": str(masked.get("status") or ""),
+        "status_label": _STATUS_LABEL.get(str(masked.get("status") or ""), ""),
+        "generated_at": at.astimezone(KST).isoformat(),
+        "overview": overview_rows,
+        "cases": case_docs,
+        "steps": [
+            {
+                "status": s.get("status"),
+                "status_label": _STATUS_LABEL.get(str(s.get("status")), str(s.get("status") or "")),
+                "title": s.get("title") or s.get("kind"),
+                "attempts": s.get("attempts") or 0,
+                "error": s.get("error"),
+                "tools": list(s.get("tools") or []),
+                "evidence": list(s.get("evidence") or []),
+            }
+            for s in steps
+        ],
+        "evidence": evidence_rows,
+        "approvals": approvals,
+        "records": records,
+        "timeline": [
+            {
+                "at": str(h.get("at") or "")[:19].replace("T", " "),
+                "message": str(h.get("message") or ""),
+            }
+            for h in history[-40:]
+        ],
+        "amounts": amounts,
+        "dates": dates,
+        "give_up": {
+            "criteria": masked.get("give_up_criteria"),
+            "status": masked.get("give_up"),
+        },
+        "privacy": {"masked": False, "mask_count": 0},
+        "disclaimer": (
+            "이 문서는 기록 내보내기용이며 법적 효력 문서가 아니에요. "
+            "화면·저장소에 기록된 사실만 담았어요."
+        ),
+    }
+    document_masked, doc_masks = ocr_guard.mask_deep(document)
+    total_masks = mask_count + len(doc_masks)
+    document_masked["privacy"] = {"masked": total_masks > 0, "mask_count": total_masks}
+    masked = {**masked, "privacy": {"masked": total_masks > 0, "mask_count": total_masks}}
+
+    # 마크다운·HTML용 sections 안의 표도 마스킹된 문서 값으로 다시 만든다
+    for sec in sections:
+        if "table" not in sec:
+            continue
+        sec["rows"] = sec["table"].get("rows")
+    sections_masked, sec_masks = ocr_guard.mask_deep(sections)
+    total_masks += len(sec_masks)
+    document_masked["privacy"] = {"masked": total_masks > 0, "mask_count": total_masks}
+    sections = sections_masked
+
     lines_md = [
-        f"# {title} — 목표 기록",
+        f"# {document_masked['title']} — 목표 기록",
         "",
         f"- 내보낸 시각: {at.astimezone(KST).isoformat()}",
         f"- 목표 ID: {goal_id} ({kind})",
@@ -692,12 +1253,12 @@ def build_export(store, goal_id: str, *, now_dt: datetime | None = None) -> dict
         lines_md.append(f"## {sec['heading']}")
         lines_md.append("")
         for line in sec["lines"]:
-            lines_md.append(f"- {line}" if not line.startswith("[") else f"- {line}")
+            lines_md.append(f"- {line}")
         lines_md.append("")
     markdown = "\n".join(lines_md).strip() + "\n"
     html_doc = (
         "<!doctype html><html lang='ko'><head><meta charset='utf-8'>"
-        f"<title>{html_mod.escape(title)} — 목표 기록</title>"
+        f"<title>{html_mod.escape(document_masked['title'])} — 목표 기록</title>"
         "<style>body{font-family:sans-serif;line-height:1.6;"
         "max-width:780px;margin:32px auto;padding:0 16px}"
         "h1{font-size:22px}h2{font-size:17px;margin-top:24px}li{margin:2px 0}</style></head><body>"
@@ -715,8 +1276,9 @@ def build_export(store, goal_id: str, *, now_dt: datetime | None = None) -> dict
         "kind": kind,
         "generated_at": at.astimezone(KST).isoformat(),
         "sections": sections,
+        "document": document_masked,
         "markdown": markdown,
         "html": html_doc,
-        "privacy": {"masked": mask_count > 0, "mask_count": mask_count},
-        "note": "개인정보는 마스킹했어요. 화면에서 인쇄·PDF 저장으로 출력할 수 있어요",
+        "privacy": document_masked["privacy"],
+        "note": "개인정보는 마스킹했어요. PDF·마크다운·HTML로 내려받을 수 있어요",
     }

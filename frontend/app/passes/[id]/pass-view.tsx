@@ -7,6 +7,9 @@ import { SourceClaims } from "@/components/source-claims";
 import { PassClauses } from "@/components/pass-clauses";
 import { UsagePace } from "@/components/usage-pace";
 import { ContractVersions } from "@/components/contract-versions";
+import { ActionDeadlines } from "@/components/action-deadlines";
+import { ContractReview } from "@/components/contract-review";
+import { RecommendationFeedback } from "@/components/recommendation-feedback";
 import { Chip, Dec, Kv, Peek, SecT, man } from "@/components/td/ui";
 import { api, errorMessage, v15 } from "@/lib/api";
 import type { Case, Pass } from "@/lib/types";
@@ -54,6 +57,9 @@ export function PassDetail({ id }: { id: string }) {
     </div>
     <Link className="btn ghost sm mt-12" href={`/passes/${encodeURIComponent(p.pass_id)}/edit`}>이용권 정보 고치기</Link>
     <SourceClaims passId={p.pass_id} />
+    <ActionDeadlines passId={p.pass_id} expiresOn={p.contract.expires_on ?? null} />
+    <ContractReview passId={p.pass_id} />
+    <RecommendationFeedback passId={p.pass_id} />
     <UsagePace passId={p.pass_id} />
     <PassClauses passId={p.pass_id} />
     <ContractVersions passId={p.pass_id} />
