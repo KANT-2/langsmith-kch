@@ -6,7 +6,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { TdIcon } from "@/components/td/icon";
 import type { Intake } from "@/lib/api";
-import { FIELD_TITLE, FIELD_TO_FORM, cameraFor, evidenceSteps, percentBox, splitHighlight } from "@/lib/ocr-compare";
+import { FIELD_TITLE, FIELD_TO_FORM, cameraFor, evidenceSteps, percentBox, uprightBox, splitHighlight } from "@/lib/ocr-compare";
 import type { PassForm } from "@/lib/pass-form";
 
 const WHY: Record<string, string> = {
@@ -23,7 +23,9 @@ const calm = () => typeof window !== "undefined" && window.matchMedia("(prefers-
 export function DocReader({ file, preview, intake, f, onEdit, jump }: {
   file: File | null; preview: string; intake: Intake; f: PassForm; onEdit: (key: keyof PassForm) => void; jump?: { path: string; n: number } | null }) {
   const pages = useMemo(() => intake.pages ?? [], [intake.pages]);
-  const steps = useMemo(() => evidenceSteps(intake.field_evidence, pages.map((p) => p.page)), [intake.field_evidence, pages]);
+  const [turns, setTurns] = useState<Record<number, number>>({}); // 돌아간 쪽을 바로 세운 각도
+  const steps = useMemo(() => evidenceSteps(intake.field_evidence, pages.map((p) => p.page)).map((s) => {
+    const u = uprightBox(s.bbox, s.page_width, s.page_height, turns[s.page] ?? 0); return { ...s, bbox: u.bbox, page_width: u.w, page_height: u.h }; }), [intake.field_evidence, pages, turns]);
   const [at, setAt] = useState<number | null>(null); // null = 전체 보기
   const [page, setPage] = useState(pages[0]?.page ?? 1);
   const [seen, setSeen] = useState<Set<string>>(new Set());
@@ -46,7 +48,12 @@ export function DocReader({ file, preview, intake, f, onEdit, jump }: {
       const job = pdfjs.getDocument({ data: new Uint8Array(await file.arrayBuffer()) });
       const doc = await job.promise;
       for (let n = 1; n <= doc.numPages && !off; n++) {
-        const p = await doc.getPage(n), base = p.getViewport({ scale: 1 }), vp = p.getViewport({ scale: Math.min(1400 / base.width, 3) });
+        const p = await doc.getPage(n);
+        // 글자가 원래 바로 서 있는데 쪽만 돌려 저장했으면 세워서 그려요. 글자 방향을 모르면 저장된 그대로 둬요.
+        const lines = (await p.getTextContent()).items.flatMap((i) => "transform" in i && i.str.trim() ? [i.transform as number[]] : []);
+        const turn = p.rotate && lines.length && lines.filter((t) => t[0] > 0 && Math.abs(t[1]) < .01).length > lines.length / 2 ? p.rotate : 0;
+        const rotation = turn ? 0 : p.rotate, base = p.getViewport({ scale: 1, rotation }), vp = p.getViewport({ scale: Math.min(1400 / base.width, 3), rotation });
+        if (turn && !off) setTurns((t) => ({ ...t, [n]: turn }));
         const canvas = document.createElement("canvas"); canvas.width = Math.round(vp.width); canvas.height = Math.round(vp.height);
         await p.render({ canvas, viewport: vp }).promise;
         const blob = await new Promise<Blob | null>((r) => canvas.toBlob(r, "image/png"));
@@ -98,6 +105,7 @@ export function DocReader({ file, preview, intake, f, onEdit, jump }: {
         <button type="button" className="ib" aria-label="앞 쪽" disabled={page <= 1} onClick={() => { move(null); setPage(page - 1); }}><TdIcon name="back" /></button><span className="num">{page} / {pages.length}</span>
         <button type="button" className="ib" aria-label="다음 쪽" disabled={page >= pages.length} onClick={() => { move(null); setPage(page + 1); }}><TdIcon name="right" /></button></div>}
     </div>
+    {!!turns[page] && mode === "paper" && <p className="cap" role="status">돌아가 있던 문서를 바로 세웠어요.</p>}
     {bad && <p className="cap" role="status">이 파일은 원본 모양으로 그리지 못해 읽은 글자로 보여 드려요.</p>}
     <div className={`dr-stage ${cam ? "zoom" : ""}`} ref={stage} tabIndex={0} aria-label={`${page}쪽 원문${step ? `, ${FIELD_TITLE[step.field] ?? "읽은 문장"} 위치를 확대했어요` : ", 전체 보기"}`} onPointerDown={() => { touched.current = true; }} data-zoom={cam ? "on" : "off"}>
       {mode === "paper" ? src ? <div className="dr-paper" style={cam ? { transform: `translate(${cam.x}px, ${cam.y}px) scale(${cam.scale})` } : undefined}>

@@ -104,7 +104,7 @@ await scene("돌아간 문서", async ({ page, open, press, ok }) => {
   // 형광펜 칸 안의 그림에 실제 글자(어두운 점)가 있고, 칸 바로 바깥 위아래보다 진한지 봐요.
   const r = await page.evaluate(async () => { const img = document.querySelector(".dr-paper img"), m = document.querySelector(".dr-mark.on"); await img.decode(); const c = document.createElement("canvas"); c.width = img.naturalWidth; c.height = img.naturalHeight; const x = c.getContext("2d"); x.drawImage(img, 0, 0);
     const f = (k) => parseFloat(m.style[k]) / 100, d = x.getImageData(f("left") * c.width, f("top") * c.height, Math.max(1, f("width") * c.width), Math.max(1, f("height") * c.height)).data; let n = 0; for (let i = 0; i < d.length; i += 4) if (d[i] + d[i + 1] + d[i + 2] < 300) n++; return { ink: n / (d.length / 4), tall: f("height") * c.height > f("width") * c.width }; });
-  ok("형광펜이 돌아간 글자 위에 놓임", r.ink > .03 && r.tall, JSON.stringify(r)); await page.screenshot({ path: `${OUT}/rotated.png` });
+  ok("글자를 바로 세우고 형광펜도 따라감", r.ink > .03 && !r.tall && await page.getByText("바로 세웠어요").count() === 1, JSON.stringify(r)); await page.screenshot({ path: `${OUT}/rotated.png` });
 });
 await scene("읽지 못하는 문서", async ({ page, open, press, ok }) => {
   await open("/register/upload"); await page.locator('input[type="file"]').last().setInputFiles({ name: "contract.pdf", mimeType: "application/pdf", buffer: Buffer.from("not a pdf") }); await press("이 파일 읽기"); await page.waitForTimeout(1500);

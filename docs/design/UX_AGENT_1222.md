@@ -91,7 +91,7 @@
 
 | 상태(`AgentMood`) | 언제 | 지금 그림 |
 |---|---|---|
-| wait | 입력을 기다릴 때 | E05 자리(`SCENE.wait`) |
+| wait | 입력을 기다릴 때 | `SCENE.wait` |
 | listen | 글을 쓰거나 녹음 중 | `SCENE.listen` |
 | think | 요청을 보내고 답을 기다릴 때 | `SCENE.think` |
 | speak | 답했을 때, 읽어 줄 때 | `SCENE.speak` |
@@ -105,5 +105,5 @@
 - 핵심 숫자는 28px 이상(사건의 두 금액 30px, 내 약속 28px, 환불·차용 34px), 본문 15~16px, 보조 13~14px. 13px보다 작은 글자는 하단 탭, 달력 요일·일정 이름표, 접어 둔 화면의 작은 칩뿐이에요.
 - 오늘 날짜는 빨간 크레용 동그라미와 별. 흰 바탕을 깔지 않아요.
 - 판단 실험실과 디자인 시스템은 사용자 설정에서 뺐어요. 주소(`/lab`, `/design`)는 그대로예요.
-- 돌아간 PDF: 서버가 회전 전 좌표를 주던 것을 고쳤어요 (`pdf_ocr.py`, `test_pdf_rotation_boxes.py`).
+- 돌아간 PDF: 서버가 회전 전 좌표를 주던 것을 고쳤어요 (`pdf_ocr.py`, `test_pdf_rotation_boxes.py`). 글자가 있는 PDF는 화면에서도 바로 세워 보여 주고 형광펜을 같이 돌려요.
 - 양도·양수: 서버에는 `/api/transfer-reviews`가 있지만 화면은 아직 없어요.

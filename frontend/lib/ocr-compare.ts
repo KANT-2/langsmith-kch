@@ -143,6 +143,15 @@ export function qualitySummary(q?: OcrQuality | null): string[] {
   return out;
 }
 
+/** 돌려 저장한 쪽을 바로 세울 때, 서버가 준 칸(돌아간 방향)을 세운 방향으로 옮겨요. turn은 PDF 쪽의 회전 각도(시계 방향). */
+export function uprightBox(b: number[] | null, w: number | null, h: number | null, turn: number): { bbox: number[] | null; w: number | null; h: number | null } {
+  if (!turn || !w || !h) return { bbox: b, w, h };
+  const size = turn === 180 ? { w, h } : { w: h, h: w };
+  if (!b || b.length !== 4) return { bbox: b, ...size };
+  const [x0, y0, x1, y1] = b;
+  return { ...size, bbox: turn === 90 ? [y0, w - x1, y1, w - x0] : turn === 270 ? [h - y1, x0, h - y0, x1] : [w - x1, h - y1, w - x0, h - y0] };
+}
+
 export function percentBox(bbox: number[] | null | undefined, width?: number | null, height?: number | null) {
   if (!bbox || bbox.length !== 4 || !width || !height) return null;
   return { left: `${(bbox[0] / width) * 100}%`, top: `${(bbox[1] / height) * 100}%`,

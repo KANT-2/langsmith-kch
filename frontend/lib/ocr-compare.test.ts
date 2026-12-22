@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { cameraFor, evidenceSteps, fieldNote, ocrStatusInfo, percentBox, splitHighlight, uncertainFormKeys, uncertainSummary } from "./ocr-compare.ts";
+import { cameraFor, evidenceSteps, fieldNote, ocrStatusInfo, percentBox, uprightBox, splitHighlight, uncertainFormKeys, uncertainSummary } from "./ocr-compare.ts";
 
 test("stub/rule results are never shown as real OCR success", () => {
   assert.equal(ocrStatusInfo({ parser: "rule", ocr_status: "ocr_pending", ocr_measured: false }).isRealOcr, false);
@@ -58,4 +58,9 @@ test("근거 순서: 쪽과 글자 위치 순, 중복과 없는 쪽은 뺀다", 
   const e = (field: string, page: number, char_start: number) => ({ field, value: 1, page, char_start, char_end: char_start + 1, matched_text: "1", bbox: null, page_width: null, page_height: null, confidence: null });
   assert.deepEqual(evidenceSteps([e("contract.price", 2, 1), e("business.name", 1, 9), e("contract.signed_on", 1, 3), e("contract.price", 1, 20), e("payment.method", 7, 0)], [1, 2]).map((x) => x.field),
     ["contract.signed_on", "business.name", "contract.price"]);
+});
+test("돌아간 쪽의 칸을 바로 세운 방향으로 옮긴다", () => {
+  assert.deepEqual(uprightBox([525, 40, 548, 196], 594, 420, 90), { w: 420, h: 594, bbox: [40, 46, 196, 69] });
+  assert.deepEqual(uprightBox([46, 224, 69, 380], 594, 420, 270), { w: 420, h: 594, bbox: [40, 46, 196, 69] });
+  assert.deepEqual(uprightBox([1, 2, 3, 4], 10, 10, 0).bbox, [1, 2, 3, 4]); assert.equal(uprightBox(null, 594, 420, 90).bbox, null);
 });
