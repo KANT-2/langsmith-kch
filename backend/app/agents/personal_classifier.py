@@ -114,7 +114,14 @@ def classify_message(
         if usage is not None or budget is not None
         else model.with_structured_output(Candidate)
     )
-    result = structured.invoke(messages)
+    try:
+        result = structured.invoke(messages)
+    except Exception as exc:
+        # 출력 한도에서 잘린 구조화 답(openai LengthFinishReasonError)도 형식이 깨진 답이다.
+        # 한 번 다시 묻고, 또 잘리면 uncertain (12/22 공식 LIVE H07).
+        if type(exc).__name__ == "LengthFinishReasonError":
+            raise InvalidModelOutput("structured output cut at the output ceiling") from exc
+        raise
     if usage is not None or budget is not None:
         raw = result.get("raw") if isinstance(result, dict) else None
         metrics = getattr(raw, "usage_metadata", None) or {}
