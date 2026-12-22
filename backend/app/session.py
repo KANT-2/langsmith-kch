@@ -35,6 +35,7 @@ from typing import TYPE_CHECKING
 
 from psycopg.types.json import Jsonb
 
+from app import demo_story
 from app.approval.pg_store import (
     Heartbeat,
     PgStore,
@@ -131,7 +132,7 @@ class SessionRegistry:
             session_id = secrets.token_urlsafe(32)
             store = InMemoryStore()
             self._sessions[session_id] = _Entry(store, self.clock())
-        store.load_passes(self.fixtures_dir)
+        demo_story.fill(store, self.fixtures_dir)
         return session_id, store
 
     def get(self, session_id: str | None) -> InMemoryStore | None:
@@ -359,7 +360,7 @@ class PgSessionRegistry:
                     (session_id, t, t),
                 )
             store = self._stores[session_id] = PgStore(self.pool, session_id)
-        store.load_passes(self.fixtures_dir)
+        demo_story.fill(store, self.fixtures_dir)
         return session_id, store
 
     def get(self, session_id: str | None) -> "PgStore | None":

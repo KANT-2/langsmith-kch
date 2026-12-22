@@ -1,20 +1,19 @@
 {
-  "pass_id": "demo-barre",
+  "pass_id": "minji-yoga",
   "member": {
-    "member_id": "user-a",
-    "display_name": "사용자 A"
+    "member_id": "user-minji",
+    "display_name": "민지"
   },
   "business": {
-    "business_id": "biz-demo-barre",
-    "name": "H바레",
-    "branch": "연희점"
+    "business_id": "biz-minji-yoga",
+    "name": "숨고르기 요가"
   },
   "contract": {
-    "product_name": "10회권",
-    "total_sessions": 10,
-    "price": 350000,
-    "signed_on": "2026-07-01",
-    "expires_on": "2026-11-30",
+    "product_name": "요가 48회 이용권",
+    "total_sessions": 48,
+    "price": 720000,
+    "signed_on": "2026-01-12",
+    "expires_on": "2027-01-11",
     "prepayment_guarantee": "not_stated",
     "clauses": [
       {
@@ -37,13 +36,13 @@
   },
   "payment": {
     "method": "card_lump_sum",
-    "amount": 350000,
-    "paid_on": "2026-07-01",
+    "amount": 720000,
+    "paid_on": "2026-01-12",
     "card_label": "가상카드"
   },
   "usage": {
-    "used_sessions": 10,
-    "last_used_on": "2026-11-27"
+    "used_sessions": 45,
+    "last_used_on": "2026-12-21"
   },
   "resolutions": []
 }

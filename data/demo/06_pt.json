@@ -1,20 +1,19 @@
 {
-  "pass_id": "demo-yoga",
+  "pass_id": "minji-pt",
   "member": {
-    "member_id": "user-a",
-    "display_name": "사용자 A"
+    "member_id": "user-minji",
+    "display_name": "민지"
   },
   "business": {
-    "business_id": "biz-demo-yoga",
-    "name": "B요가",
-    "branch": "합정점"
+    "business_id": "biz-minji-pt",
+    "name": "모아짐"
   },
   "contract": {
-    "product_name": "30회 이용권",
+    "product_name": "PT 30회",
     "total_sessions": 30,
-    "price": 900000,
-    "signed_on": "2026-10-05",
-    "expires_on": "2027-04-04",
+    "price": 1800000,
+    "signed_on": "2026-04-06",
+    "expires_on": "2027-01-31",
     "prepayment_guarantee": "not_stated",
     "clauses": [
       {
@@ -37,17 +36,16 @@
   },
   "payment": {
     "method": "card_installment",
-    "amount": 900000,
-    "paid_on": "2026-10-05",
+    "amount": 1800000,
+    "paid_on": "2026-04-06",
     "card_label": "가상카드",
     "installment": {
       "months": 3,
-      "paid_count": 2,
-      "next_billing_on": "2027-01-05"
+      "paid_count": 3
     }
   },
   "usage": {
-    "used_sessions": 12,
+    "used_sessions": 24,
     "last_used_on": "2026-12-19"
   },
   "resolutions": []

@@ -1,0 +1,47 @@
+{
+  "pass_id": "minji-nail",
+  "member": {
+    "member_id": "user-minji",
+    "display_name": "민지"
+  },
+  "business": {
+    "business_id": "biz-minji-nail",
+    "name": "반달 네일"
+  },
+  "contract": {
+    "product_name": "네일 케어 10회",
+    "total_sessions": 10,
+    "price": 350000,
+    "signed_on": "2026-09-02",
+    "expires_on": "2027-03-01",
+    "prepayment_guarantee": "not_stated",
+    "clauses": [
+      {
+        "clause_id": "c2",
+        "title": "유효기간",
+        "text": "(가상 계약서) 시술은 계약서에 적힌 만료일까지 이용할 수 있다. 만료일 전에 요청하면 1회에 한해 30일 연장할 수 있다."
+      },
+      {
+        "clause_id": "c5",
+        "title": "예약 변경",
+        "text": "(가상 계약서) 예약 변경과 취소는 예약일 하루 전까지 매장에 알린다."
+      },
+      {
+        "clause_id": "c7",
+        "title": "환불",
+        "text": "(가상 계약서) 매장 사정으로 시술을 제공할 수 없게 된 경우 (총 결제금액 ÷ 총 횟수) × 남은 횟수를 환급한다."
+      }
+    ],
+    "version": 1
+  },
+  "payment": {
+    "method": "cash",
+    "amount": 350000,
+    "paid_on": "2026-09-02"
+  },
+  "usage": {
+    "used_sessions": 5,
+    "last_used_on": "2026-12-11"
+  },
+  "resolutions": []
+}

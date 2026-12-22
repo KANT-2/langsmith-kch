@@ -13,7 +13,7 @@ COPY backend/ .
 # 근거 검색·인용 검증이 읽는 법·규정 원문 (app/graph/evidence.py)
 COPY data/sources /app/data/sources
 ENV RAG_SOURCES_DIR=/app/data/sources
-# 가상 사용자 A·B·C·D 데모 이용권 (#35). 실제 개인정보 없음
+# 평가용 사용자 A·B·C·D(fixtures)와 새 세션 기본 예제(demo). 실제 개인정보 없음
 COPY data/fixtures /app/data/fixtures
 COPY data/demo /app/data/demo
 EXPOSE 8000

@@ -1,20 +1,19 @@
 {
-  "pass_id": "demo-swim",
+  "pass_id": "minji-pilates",
   "member": {
-    "member_id": "user-a",
-    "display_name": "사용자 A"
+    "member_id": "user-minji",
+    "display_name": "민지"
   },
   "business": {
-    "business_id": "biz-demo-swim",
-    "name": "D수영",
-    "branch": "성수점"
+    "business_id": "biz-minji-pilates",
+    "name": "온유 필라테스"
   },
   "contract": {
-    "product_name": "자유수영 36회",
-    "total_sessions": 36,
-    "price": 270000,
-    "signed_on": "2026-10-10",
-    "expires_on": "2027-01-10",
+    "product_name": "필라테스 40회 이용권",
+    "total_sessions": 40,
+    "price": 2400000,
+    "signed_on": "2026-10-05",
+    "expires_on": "2027-10-04",
     "prepayment_guarantee": "not_stated",
     "clauses": [
       {
@@ -36,13 +35,19 @@
     "version": 1
   },
   "payment": {
-    "method": "bank_transfer",
-    "amount": 270000,
-    "paid_on": "2026-10-10"
+    "method": "card_installment",
+    "amount": 2400000,
+    "paid_on": "2026-10-05",
+    "card_label": "가상카드",
+    "installment": {
+      "months": 6,
+      "paid_count": 2,
+      "next_billing_on": "2026-12-25"
+    }
   },
   "usage": {
-    "used_sessions": 20,
-    "last_used_on": "2026-12-18"
+    "used_sessions": 8,
+    "last_used_on": "2026-12-17"
   },
   "resolutions": []
 }

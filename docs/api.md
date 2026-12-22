@@ -10,7 +10,7 @@ cd backend
 FIXTURES_DIR=$PWD/tests/fixtures ALLOW_INCOMPLETE_APPROVAL=true uv run uvicorn app.main:app --reload
 ```
 
-- `FIXTURES_DIR`: 이용권 JSON 폴더 (안 주면 `data/fixtures/`). 위 예는 사용자 A 예제
+- `FIXTURES_DIR`: 이용권 JSON 폴더 (안 주면 `data/demo/` — 민지의 1년치 이야기). 위 예는 사용자 A 예제
 - `ALLOW_INCOMPLETE_APPROVAL=true`: 근거 인용이 없는 요청서도 승인 허용. **가짜 파이프라인으로 화면 만들 때만** 켭니다 (기본 false → 409 `incomplete`)
 - API 문서: http://localhost:8000/docs
 

@@ -1,20 +1,19 @@
 {
-  "pass_id": "demo-climb",
+  "pass_id": "minji-swim",
   "member": {
-    "member_id": "user-a",
-    "display_name": "사용자 A"
+    "member_id": "user-minji",
+    "display_name": "민지"
   },
   "business": {
-    "business_id": "biz-demo-climb",
-    "name": "F클라이밍",
-    "branch": "홍대점"
+    "business_id": "biz-minji-swim",
+    "name": "퐁당 스윔센터"
   },
   "contract": {
-    "product_name": "10회권",
-    "total_sessions": 10,
-    "price": 200000,
-    "signed_on": "2026-10-01",
-    "expires_on": "2026-12-31",
+    "product_name": "수영 강습 40회",
+    "total_sessions": 40,
+    "price": 1200000,
+    "signed_on": "2026-05-11",
+    "expires_on": "2027-05-10",
     "prepayment_guarantee": "not_stated",
     "clauses": [
       {
@@ -36,13 +35,14 @@
     "version": 1
   },
   "payment": {
-    "method": "cash",
-    "amount": 200000,
-    "paid_on": "2026-10-01"
+    "method": "card_lump_sum",
+    "amount": 1200000,
+    "paid_on": "2026-05-11",
+    "card_label": "가상카드"
   },
   "usage": {
-    "used_sessions": 7,
-    "last_used_on": "2026-12-13"
+    "used_sessions": 16,
+    "last_used_on": "2026-09-17"
   },
   "resolutions": []
 }

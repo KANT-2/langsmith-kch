@@ -15,7 +15,7 @@ services:
     autoDeploy: false
     healthCheckPath: /health
     envVars:
-      # 데모 이용권: 가게가 서로 다른 8장 (data/demo). 테스트·평가용 A·B·C·D는 data/fixtures에 그대로 둔다
+      # 예제 데이터: 민지의 1년치 이야기, 이용권 14장 (data/demo). 테스트·평가용 A·B·C·D는 data/fixtures에 그대로 둔다
       - key: FIXTURES_DIR
         value: /app/data/demo
       # https 배포. 프론트가 Vercel rewrites로 같은 사이트에서 /api를 부르면 lax 유지
