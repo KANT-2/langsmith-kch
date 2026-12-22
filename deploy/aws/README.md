@@ -18,6 +18,7 @@ EC2를 만들 때 사용자 데이터에 넣어요. `<SHA>`는 배포할 커밋�
 ```bash
 #!/bin/bash
 export HOME=/root
+export WEB_ORIGIN=https://<화면 주소>
 git clone https://github.com/KANT-2/langsmith-kch /opt/ttedon-src
 cd /opt/ttedon-src && git checkout <SHA>
 bash deploy/aws/setup.sh > /var/log/ttedon-setup.log 2>&1
@@ -53,3 +54,5 @@ cd /opt/ttedon-src && sudo git fetch && sudo git checkout <SHA> && sudo ttedon u
 
 **서버를 중지하지 마세요.** 중지했다가 켜면 IP가 바뀌어서 주소와 Vercel 설정을 다시 맞춰야 해요. 재부팅은 괜찮아요.
 DB 백업은 없어요. 서버를 지우면 데이터도 사라져요.
+
+첫 배포와 측정 기록: [DEPLOY_LOG_1222.md](DEPLOY_LOG_1222.md)

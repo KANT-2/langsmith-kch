@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # 새 Ubuntu 서버에서 한 번 실행한다 (EC2 user data). 키는 넣지 않는다: 끝나면 ttedon-keys로 직접 입력.
 set -euo pipefail
-WEB_ORIGIN="${WEB_ORIGIN:-https://ttedon.vercel.app}"
+WEB_ORIGIN="${WEB_ORIGIN:?화면 주소를 WEB_ORIGIN=https://... 로 넣어 주세요}"
 REPO_DIR="$(cd "$(dirname "$0")/../.." && pwd)"
 HOME_DIR=/opt/ttedon
 export DEBIAN_FRONTEND=noninteractive
