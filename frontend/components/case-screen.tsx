@@ -17,7 +17,7 @@ import { SubmitGuide } from "@/components/submit-guide";
 import { GoalEntry } from "./goal-entry";
 import { api, API_BASE, ApiError, errorMessage, getCase, v15 } from "@/lib/api";
 import { compareDrafts, deadlineText, looksExpired, nowMs, type DraftCheck } from "@/lib/approval";
-import { monitorCase, STEPS } from "@/lib/case-monitor";
+import { caseStartedAt, clearCaseStart, monitorCase, STEPS } from "@/lib/case-monitor";
 import { canApprove, invalidatePending, DRAFT_LABEL, holdTitle, isPending, missingLabel, ROUTE_LABEL } from "@/lib/presentation";
 import { DECISION_LABEL, MOCK_SEND_NOTICE, formatDate, sourceName } from "@/lib/copy";
 import { josa, placeOf } from "@/lib/today";
@@ -55,12 +55,13 @@ export function CaseScreen({ id }: { id: string }) {
       read: (signal) => getCase(id, signal), createStream: (url) => new EventSource(url, { withCredentials: true }),
       onStep: (event) => setEvents((old) => [...old.filter((e) => e.step !== event.step), event]),
       onReady: (value) => {
+        clearCaseStart(id);
         setData(value);
         api.drafts(id, abort.signal).then(setDrafts).catch((e) => { if (!abort.signal.aborted) setError(errorMessage(e)); });
         // 정정 공지로 새 사건이 생겼다면 옛 사건에서 먼저 알려요 (승인은 서버가 409 stale로도 막아요).
         v15.cases(abort.signal).then((all) => { const next = all.find((c) => c.supersedes_case_id === id); if (next) setLatestCase(next.case_id); }).catch(() => {});
       },
-      onError: setError, onFallback: () => setFallback(true), onSlow: () => setSlow(true),
+      onError: setError, onFallback: () => setFallback(true), onSlow: () => setSlow(true), startedAt: caseStartedAt(id),
     });
     return () => { abort.abort(); stop(); };
   }, [id, reload]);
