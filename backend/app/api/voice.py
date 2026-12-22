@@ -580,7 +580,7 @@ def agent_chat_stream(body: ChatStreamIn, request: Request, store: Store):
     """
     settings = get_settings()
     provider = _provider(request)
-    if getattr(provider, "name", "") in ("openai", "local"):
+    if getattr(provider, "name", "") in ("openai", "local", "remote"):
         blocked = _not_configured(provider, settings) or _take_voice_budget(store, settings, now())
         if blocked is not None:
             return blocked
