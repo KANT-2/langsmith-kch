@@ -1,0 +1,17 @@
+{
+ "counts": {
+  "pass": 53,
+  "fail": 25,
+  "execution_error": 0,
+  "blocked": 15,
+  "not_run": 0
+ },
+ "regressions": [],
+ "new_passes": [
+  "EXEC-04",
+  "UI-02",
+  "UI-03",
+  "UI-04",
+  "UI-08"
+ ]
+}
