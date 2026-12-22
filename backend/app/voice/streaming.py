@@ -279,7 +279,7 @@ def _run_inner(
     pass_id: str | None,
 ) -> None:
     provider_name = getattr(provider, "name", "stub")
-    server_audio = provider_name in ("openai", "local")
+    server_audio = provider_name in ("openai", "local", "remote")
     hub.publish(
         job,
         {

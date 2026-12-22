@@ -27,7 +27,7 @@ export const stepTitle = (s: { kind: string; title: string }) => STEP_TITLE[s.ki
 
 export const TOOL_LABEL: Record<string, string> = {
   get_contract: "계약서", get_payments: "결제", get_usage: "이용 기록", get_preference: "선호", get_memories: "기억",
-  search_rules: "근거 검색", read_source: "원문 읽기", task: "하위 에이전트",
+  search_rules: "근거 검색", read_source: "원문 읽기", task: "나눠 맡긴 확인",
 };
 
 /** 단계 결과에서 사람이 읽을 한 줄 (금액은 서버 값 그대로, 없으면 말하지 않음). */
@@ -35,7 +35,7 @@ export function stepSummary(kind: string, r: Record<string, unknown>): string | 
   const won = (v: unknown) => (typeof v === "number" ? `${v.toLocaleString("ko-KR")}원` : null);
   if (kind === "confirm_contract") return [r.total_sessions ? `${r.total_sessions}회 중 ${r.remaining_sessions ?? "?"}회 남음` : null, won(r.unused_value) && `미사용 ${won(r.unused_value)}`].filter(Boolean).join(" · ") || null;
   if (kind === "search_evidence") return Array.isArray(r.citations) && r.citations.length ? `근거 ${r.citations.length}건 찾음` : null;
-  if (kind === "agent_review") return r.reason === "no_model_key" ? "AI 키가 없어 건너뛰었어요" : typeof r.delegations === "number" ? `확인 담당 ${r.delegations}곳이 다시 봤어요` : null;
+  if (kind === "agent_review") return r.reason === "no_model_key" ? "이번에는 하지 않았어요" : typeof r.delegations === "number" ? `확인 담당 ${r.delegations}곳이 다시 봤어요` : null;
   if (kind === "await_approval") return Array.isArray(r.mock_sent) && r.mock_sent.length ? `${r.mock_sent.length}건 모의 보낸 편지함에 저장` : null;
   if (kind === "track_refund") {
     if (r.need === "check_reply") return "업체 답변을 확인해 주세요. 답이 없다면 요청 기록을 보관하고 상담을 검토하세요.";

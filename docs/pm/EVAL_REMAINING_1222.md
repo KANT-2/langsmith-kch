@@ -1,6 +1,6 @@
 # 남은 실패와 차단 (2026-12-22, 최종 후보 기준)
 
-- **코드:** #124 `4e40d0f`(RC7) + 팀원 PR #125~#132 8건을 합친 RC8 통합본(Draft #135)
+- **코드:** RC8(PR #135 `6c31c83`) 위에 #133·#134를 합친 RC9 최종 통합본(PR #138, 코드 `5787e9e`)
 - **실행:** `docs/pm/stub_pack_runner.py --production-approval`, Postgres 16, 키 없음, 외부 발송 0
 - **기대값과 비교 함수는 바꾸지 않았습니다.** 실패와 차단은 통과로 세지 않습니다
 - 앞선 분류([EVAL_FAILURE_CLASSIFICATION_1222.md](EVAL_FAILURE_CLASSIFICATION_1222.md)) 뒤로 바뀐 숫자를 다시 정리한 문서입니다

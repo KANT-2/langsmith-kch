@@ -37,13 +37,15 @@ export const FIELD_TITLE: { [path: string]: string } = {
 };
 
 export const REASON_LABEL: { [reason: string]: string } = {
-  missing: "문서에서 못 읽었어요 — 직접 채워 주세요",
-  low_confidence: "인식 신뢰도가 낮아요 — 원문과 꼭 대조해 주세요",
-  unverified_not_ocr: "규칙 추출이라 실제 OCR이 아니에요 — 원문과 대조해 주세요",
-  unverified_not_located: "원문에서 이 값을 찾지 못했어요 — 확인해 주세요",
-  not_located_in_source: "원문에서 이 값을 찾지 못했어요 — 확인해 주세요",
-  unverified_no_source: "원문이 저장되지 않았어요 — 직접 확인해 주세요",
+  missing: "문서에서 읽지 못했어요. 직접 채워 주세요.",
+  low_confidence: "글자가 흐려요. 원문과 꼭 맞춰 봐 주세요.",
+  unverified_not_ocr: "원문과 같은지 봐 주세요.",
+  unverified_not_located: "원문에서 이 값을 찾지 못했어요.",
+  not_located_in_source: "원문에서 이 값을 찾지 못했어요.",
+  unverified_no_source: "원문이 남아 있지 않아요. 직접 확인해 주세요.",
 };
+/** 자동으로 읽은 모든 칸에 똑같이 붙는 이유. 화면 위에서 한 번만 말하고 칸마다 되풀이하지 않아요. */
+export const COMMON_REASON = "unverified_not_ocr";
 
 export function fieldNote(path: string | undefined, meta?: { [path: string]: FieldMeta } | null): string {
   if (!path || !meta?.[path]) return "";
@@ -80,43 +82,74 @@ export function uncertainSummary(meta?: { [path: string]: FieldMeta } | null): {
 
 export type StatusChip = { label: string; tone: "forest" | "amber" | "coral" | "line"; honest: string; isRealOcr: boolean };
 
-/** OCR 상태를 화면 칩/설명으로. 실제 OCR이 아니면 절대 "인식 성공"으로 표시하지 않는다. */
+/** 어떻게 읽었는지를 사람 말로. 사진 글자를 실제로 읽은 경우가 아니면 읽었다고 말하지 않는다. */
 export function ocrStatusInfo(intake: { parser?: string; ocr_status?: string | null; ocr_engine?: string | null;
   ocr_measured?: boolean; ocr?: OcrInfo | null }): StatusChip {
   const status = intake.ocr_status ?? intake.ocr?.status ?? null;
   const measured = Boolean(intake.ocr_measured ?? intake.ocr?.measured);
-  const engine = intake.ocr_engine ?? intake.ocr?.engine ?? intake.parser ?? "";
-  const external = Boolean(intake.ocr?.external);
   if (status === "recognized" || (measured && status == null)) {
-    return { label: `실제 OCR로 읽음 (${engine || "OCR"}${external ? " · 외부 전송 동의됨" : " · 로컬"})`, tone: "forest",
-      honest: "실제 OCR 엔진이 사진·스캔 글자를 읽었어요. 값은 그래도 원문과 대조해 주세요.", isRealOcr: true };
+    return { label: "사진 글자를 읽었어요", tone: "forest", isRealOcr: true,
+      honest: `사진이나 스캔한 문서의 글자를 읽었어요. ${intake.ocr?.external ? "동의하신 대로 외부 AI를 썼어요." : "서버 안에서만 읽었어요."} 잘못 읽을 수 있으니 원문과 맞춰 봐 주세요.` };
   }
   if (status === "text_layer") {
-    return { label: "PDF 글자층 추출 (실제 OCR 아님)", tone: "amber",
-      honest: "디지털 PDF에 들어 있던 글자를 규칙으로 뽑았어요. 사진/스캔 OCR은 실행되지 않았어요.", isRealOcr: false };
+    return { label: "PDF에 들어 있던 글자를 옮겼어요", tone: "amber", isRealOcr: false,
+      honest: "PDF 안에 저장된 글자를 옮긴 거예요. 사진이나 스캔한 글자는 읽지 않았어요." };
   }
   if (status === "stub_text" || status == null) {
-    return { label: "규칙으로 읽음 (실제 OCR 아님)", tone: "amber",
-      honest: "규칙 기반으로 글자를 뽑았어요. 실제 OCR/Vision은 실행되지 않았어요.", isRealOcr: false };
+    return { label: "일부 글자만 자동으로 옮겼어요", tone: "amber", isRealOcr: false,
+      honest: "정해진 규칙으로 찾은 글자만 옮겼어요. 사진 속 글자를 읽은 건 아니에요." };
   }
   if (status === "ocr_pending") {
-    return { label: "실제 OCR 미실행 — 사진 글자를 읽지 못했어요", tone: "coral",
-      honest: "OCR 엔진이 실행되지 않아 이 사진은 읽지 않았어요. 직접 입력하거나 OCR 엔진을 설정해 주세요.", isRealOcr: false };
+    return { label: "사진 글자를 읽지 못했어요", tone: "coral", isRealOcr: false,
+      honest: "지금 서버는 사진 속 글자를 읽을 수 없어요. 읽은 척 채우지 않았으니 직접 입력해 주세요." };
   }
   if (status === "unavailable") {
-    return { label: "OCR 엔진 미설치 — 직접 입력해 주세요", tone: "coral",
-      honest: "선택한 OCR 엔진이 설치/설정되어 있지 않아요. 읽은 척하지 않았어요.", isRealOcr: false };
+    return { label: "사진 글자를 읽지 못했어요", tone: "coral", isRealOcr: false,
+      honest: "글자를 읽는 기능이 이 서버에 연결되어 있지 않아요. 직접 입력해 주세요." };
   }
-  return { label: "OCR 실패 — 직접 입력해 주세요", tone: "coral",
-    honest: "OCR 호출이 실패해 글자를 읽지 못했어요. 규칙 결과로 대신 채우지 않았어요.", isRealOcr: false };
+  return { label: "글자를 읽다가 멈췄어요", tone: "coral", isRealOcr: false,
+    honest: "글자를 읽지 못했어요. 다른 값으로 대신 채우지 않았어요. 다시 찍거나 직접 입력해 주세요." };
+}
+
+/** 서버가 붙이는 안내 가운데 읽는 방식을 설명하는 말. 화면 위가 아니라 '어떻게 읽었나요?'에만 보여요. */
+export const isMethodNote = (w: string) => /OCR|Vision|규칙|텍스트층|엔진/i.test(w);
+
+export type EvidenceStep = FieldEvidence;
+/** 문서를 읽는 순서(쪽 → 글자 위치)로 근거를 세워요. 화면에 없는 쪽과 같은 칸의 중복은 빼요. */
+export function evidenceSteps(evidence: FieldEvidence[] | null | undefined, pages: number[]): EvidenceStep[] {
+  const seen = new Set<string>();
+  return [...(evidence ?? [])].filter((e) => pages.includes(e.page) && FIELD_TO_FORM[e.field])
+    .sort((a, b) => a.page - b.page || a.char_start - b.char_start)
+    .filter((e) => !seen.has(e.field) && !!seen.add(e.field));
+}
+
+export const READ_ZOOM = 1.25;
+/** 읽을 문장이 화면 가운데 조금 위에 오게 옮길 거리. 종이 밖이 보이지 않게 끝에서 멈춰요. 좌표가 없으면 null. */
+export function cameraFor(bbox: number[] | null | undefined, width: number | null | undefined, height: number | null | undefined,
+  v: { w: number; h: number; ph: number; scroll: number }, scale = READ_ZOOM): { x: number; y: number; scale: number } | null {
+  if (!bbox || bbox.length !== 4 || !width || !height || !v.w || !v.h || !v.ph) return null;
+  const cx = ((bbox[0] + bbox[2]) / 2 / width) * v.w * scale, cy = ((bbox[1] + bbox[3]) / 2 / height) * v.ph * scale;
+  const clamp = (n: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, n));
+  const x = clamp(v.w / 2 - cx, v.w - v.w * scale, 0), tall = v.ph * scale;
+  const y = tall <= v.h ? v.scroll : clamp(v.h * 0.42 + v.scroll - cy, v.scroll + v.h - tall, v.scroll);
+  return { x: Math.round(x), y: Math.round(y), scale };
 }
 
 export function qualitySummary(q?: OcrQuality | null): string[] {
   if (!q) return [];
   const out = [...(q.warnings ?? [])];
-  if (q.exif_rotated) out.unshift("사진 방향(EXIF)을 바로잡았어요");
+  if (q.exif_rotated) out.unshift("사진 방향을 바로잡았어요");
   if (q.resized && q.processed_size?.length) out.push(`사진을 ${q.processed_size[0]}×${q.processed_size[1]}로 줄였어요`);
   return out;
+}
+
+/** 돌려 저장한 쪽을 바로 세울 때, 서버가 준 칸(돌아간 방향)을 세운 방향으로 옮겨요. turn은 PDF 쪽의 회전 각도(시계 방향). */
+export function uprightBox(b: number[] | null, w: number | null, h: number | null, turn: number): { bbox: number[] | null; w: number | null; h: number | null } {
+  if (!turn || !w || !h) return { bbox: b, w, h };
+  const size = turn === 180 ? { w, h } : { w: h, h: w };
+  if (!b || b.length !== 4) return { bbox: b, ...size };
+  const [x0, y0, x1, y1] = b;
+  return { ...size, bbox: turn === 90 ? [y0, w - x1, y1, w - x0] : turn === 270 ? [h - y1, x0, h - y0, x1] : [w - x1, h - y1, w - x0, h - y0] };
 }
 
 export function percentBox(bbox: number[] | null | undefined, width?: number | null, height?: number | null) {

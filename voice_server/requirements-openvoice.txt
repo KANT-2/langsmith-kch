@@ -1,0 +1,20 @@
+# OpenVoice V2 톤 색 변환(선택). `--build-arg INSTALL_OPENVOICE=1`로 Dockerfile이 설치한다.
+# 공식 배포는 PyPI가 아니라 GitHub 저장소뿐이다(2026-12-22 HEAD 74a1d147b17a8c3092dd5430504bd83ef6c7eb23).
+# 공식 requirements.txt는 librosa==0.9.1·numpy==1.22.0·faster-whisper==0.9.0·Python 3.9 기준이라
+# 지금 스택과 충돌한다 → `--no-deps`로 설치하고 아래 실제 import에 쓰는 의존성만 고정한다.
+#
+# OpenVoice V2 체크포인트(가중치)는 따로 받는다(약 340MB: converter 131MB + KR 기준 화자 208MB):
+#   huggingface-cli download myshell-ai/OpenVoiceV2 --local-dir $OPENVOICE_CACHE_DIR/checkpoints_v2
+#   (또는 checkpoints_v2_0417.zip 압축 해제 → $OPENVOICE_CACHE_DIR/checkpoints_v2/)
+#   배치는  $OPENVOICE_CACHE_DIR/checkpoints_v2/converter/{config.json,checkpoint.pth} 와
+#          $OPENVOICE_CACHE_DIR/checkpoints_v2/base_speakers/ses/kr.pth  (VoiceServerConfig 기본 경로)
+#
+# 설치 예(Dockerfile이 하는 일):
+#   pip install --no-deps git+https://github.com/myshell-ai/OpenVoice.git@74a1d147b17a8c3092dd5430504bd83ef6c7eb23
+#   pip install -r requirements-openvoice.txt
+wavmark==0.0.3
+whisper-timestamped==1.14.2
+openai-whisper==20240930
+# openvoice.text/eng_to_ipa·inflect·unidecode·pypinyin·cn2an·jieba·pydub·librosa·soundfile·faster-whisper는
+# requirements.txt에서 이미 고정한다. 위 세 패키지는 PyTorch 2.9/Python 3.12에서 빌드·동작 검증이 필요하다
+# — 이 저장소의 2GB 샌드박스에서는 설치·실변환이 BLOCKED(보고서 §남은 항목).

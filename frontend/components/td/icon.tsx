@@ -10,6 +10,8 @@ const IC: Record<string, string> = {
   "down": "<path d=\"m6 9 6 6 6-6\"/>",
   "up": "<path d=\"m6 15 6-6 6 6\"/>",
   "plus": "<path d=\"M12 5v14M5 12h14\"/>",
+  "menu": "<path d=\"M4 7h16M4 12h16M4 17h16\"/>",
+  "logout": "<path d=\"M10 4H5a1 1 0 0 0-1 1v14a1 1 0 0 0 1 1h5\"/><path d=\"M15 8l4 4-4 4M19 12H9\"/>",
   "more": "<circle cx=\"5\" cy=\"12\" r=\"1.3\"/><circle cx=\"12\" cy=\"12\" r=\"1.3\"/><circle cx=\"19\" cy=\"12\" r=\"1.3\"/>",
   "x": "<path d=\"M6 6l12 12M18 6 6 18\"/>",
   "check": "<path d=\"m5 12 5 5 9-10\"/>",

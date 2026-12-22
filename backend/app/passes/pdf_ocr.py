@@ -99,6 +99,9 @@ class PdfDocument:
                     if not text:
                         continue
                     bbox = line.get("bbox")
+                    if bbox and len(bbox) == 4 and page.rotation:
+                        # get_text는 회전 전 좌표를 준다. 쪽 크기(rect)와 같은 방향으로 맞춘다
+                        bbox = tuple(self._pymupdf.Rect(bbox) * page.rotation_matrix)
                     box = [round(float(v), 2) for v in bbox] if bbox and len(bbox) == 4 else None
                     lines.append({"text": text, "bbox": box, "confidence": None})
                     texts.append(text)

@@ -205,7 +205,7 @@ export function CaseScreen({ id }: { id: string }) {
   if (view === "drafts") return <ProductShell current="/cases" back={`/cases/${encodeURIComponent(id)}`} title="요청서 검토"><div className="td-case">
     <Lead title={waiting ? `요청서 ${waiting}건을 봐 주세요.` : dead ? "이 요청서는 이제 쓸 수 없어요." : sent && !latestCase ? "이제 복사해서 직접 내면 돼요." : "검토할 요청서가 없어요."}>{MOCK_SEND_NOTICE}</Lead>
     {!dead && feedback}{corrected}
-    {drafts.map((draft) => { const open = isPending(draft); return <article className="ev" style={{ paddingBottom: 24 }} key={draft.draft_id} aria-label={draft.title}>
+    {drafts.map((draft) => { const open = isPending(draft); return <article className="letter-card" key={draft.draft_id} aria-label={draft.title}>
       <div className="row between"><span className="who">{ROUTE_LABEL[draft.route]}에 보낼 요청서</span><Chip tone={draft.status === "mock_sent" ? "forest" : open ? "amber" : ""}>{DRAFT_LABEL[draft.status ?? "pending_approval"]}</Chip></div>
       <h2 className="h-lg mt-8">{draft.title}</h2>
       {editing === draft.draft_id ? <div className="sj">
@@ -240,7 +240,7 @@ export function CaseScreen({ id }: { id: string }) {
     : drafts.length ? <><Link className="btn pri" href={`/cases/${encodeURIComponent(id)}/refund`}>환불 받았는지 기록하기</Link><button type="button" className="btn text" onClick={review}>요청서 다시 보기</button></> : undefined}><div className="td-case">
     <Lead chip={DECISION_LABEL.ACTION} tone="coral" title={closure ? <>{josa(place, "이", "가")} 문을 닫아요.<br />내 이용권에 영향이 있어요.</> : data.summary} />
     {!dead && feedback}{corrected}
-    <div>
+    <div className="keys">
       <div className="kv"><span className="k">못 받은 수업 가치</span><span className="v num">{won(m?.unused_value)}<small>남은 {m?.remaining_sessions ?? "?"}회 · 단순 환산</small></span></div>
       <div className="kv"><span className="k">앞으로 낼 할부</span><span className="v num">{m?.remaining_installment_principal == null ? "해당 없음" : won(m.remaining_installment_principal)}{m?.next_billing_on && <small>다음 청구 {formatDate(m.next_billing_on)}</small>}</span></div>
     </div>
