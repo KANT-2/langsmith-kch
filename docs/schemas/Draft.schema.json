@@ -65,7 +65,7 @@
     },
     "DraftVerification": {
       "additionalProperties": false,
-      "description": "요청서를 마지막으로 검증할 때 본 맥락 (승인 만료 뒤 복구 재검증, EXEC-04).\n\n계약·금액·사건 버전은 snapshot이, 확인된 목표와 사건 내용은 이 값이 맡는다.\n24시간이 지나 복구할 때 지금 값과 다르면 새 승인 버전을 만들지 않는다.\n- goal / goal_confirmed_at / preference_version: 이용권의 확인된 목표와 그 선호 버전\n- case_hash: 사건 판단 내용(판정·이유·금액·경로·추천 등)의 해시",
+      "description": "요청서를 마지막으로 검증할 때 본 맥락 (승인 만료 뒤 복구 재검증, EXEC-04).\n\n계약·금액·사건 버전은 snapshot이, 확인된 목표와 사건 내용은 이 값이 맡는다.\n승인·수정·복구할 때 지금 값과 다르면 요청서를 무효로 한다.\n- goal: 이용권의 확인된 목표 (확인하지 않은 목표는 None). 바뀌면 무효\n- goal_confirmed_at / preference_version: 기록용. 알림 날짜·말투만 바꿔도 달라지므로\n  비교하지 않는다\n- case_hash: 사건 판단 내용(판정·이유·금액·경로·추천 등)의 해시",
       "properties": {
         "goal": {
           "anyOf": [
@@ -290,6 +290,19 @@
         }
       ],
       "default": null
+    },
+    "verified_at": {
+      "anyOf": [
+        {
+          "format": "date-time",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Verified At"
     },
     "created_at": {
       "format": "date-time",

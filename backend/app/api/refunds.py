@@ -672,6 +672,8 @@ def prepare_re_request(case_id: str, store: Store):
                 "origin": DraftOrigin.USER_EDIT,
                 "supersedes_draft_id": old.draft_id,
                 "snapshot": snapshot_mod.take(store, case.pass_id, case.notice_id),
+                "verified_context": snapshot_mod.verification_context(store, case),
+                "verified_at": at,
                 "created_at": at,
             },
             deep=True,
