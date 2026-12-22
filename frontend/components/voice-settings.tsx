@@ -7,6 +7,10 @@ import { Chip } from "@/components/td/ui";
 import { ApiError, errorMessage, wave, type VoicePrefs, type VoicePrefsPatch } from "@/lib/api";
 import { audioSrc } from "@/lib/agent";
 import { SPEECH_NOTE, speechOutcome } from "@/lib/voice";
+import { savedBrowserVoice, speakBrowser, stopBrowserSpeech } from "@/lib/browser-voice";
+
+// 떼돈 목소리를 만들지 못하면 이 기기의 한국어 목소리로 같은 인사를 읽어요. 아무 소리 없이 끝나지 않게.
+const PREVIEW_FALLBACK = "안녕하세요, 떼돈이에요. 남은 금액도 끝까지 챙길게요.";
 
 export function VoiceSettings({ compact = false, onSaved }: { compact?: boolean; onSaved?: (p: VoicePrefs) => void }) {
   const [prefs, setPrefs] = useState<VoicePrefs | null>(null);
@@ -23,7 +27,14 @@ export function VoiceSettings({ compact = false, onSaved }: { compact?: boolean;
     return () => { abort.abort(); previewSeq.current += 1; audio.current?.pause(); audio.current = null; };
   }, []);
 
-  function stopPreview() { previewSeq.current += 1; audio.current?.pause(); audio.current = null; setPlaying(null); }
+  function stopPreview() { previewSeq.current += 1; audio.current?.pause(); audio.current = null; stopBrowserSpeech(); setPlaying(null); }
+  async function deviceFallback(voice: string, my: number, why: string) {
+    if (typeof window === "undefined" || !("speechSynthesis" in window)) { setNote(why); return; }
+    setNote("떼돈 목소리를 지금 못 불러와서, 이 기기 목소리로 대신 들려 드려요."); setPlaying(voice);
+    try { await speakBrowser(PREVIEW_FALLBACK, { voiceName: savedBrowserVoice().name, style: "bright" }); }
+    catch { if (my === previewSeq.current) setNote(why); }
+    finally { if (my === previewSeq.current) setPlaying(null); }
+  }
 
   async function preview(voice: string) {
     if (playing === voice) return stopPreview();
@@ -33,7 +44,7 @@ export function VoiceSettings({ compact = false, onSaved }: { compact?: boolean;
       if (my !== previewSeq.current) return; // 다른 미리 듣기가 먼저 시작됨 → 이 응답은 버린다
       const out = speechOutcome(b);
       const src = out.kind === "real" ? audioSrc(b.audio_content_type, b.audio_base64) : null;
-      if (!src) { setNote(out.kind === "no_key" ? SPEECH_NOTE.no_key + " 아래 '이 기기 목소리'로 들어 볼 수 있어요." : SPEECH_NOTE.fallback); return; }
+      if (!src) { setBusy(null); await deviceFallback(voice, my, out.kind === "no_key" ? SPEECH_NOTE.no_key : SPEECH_NOTE.fallback); return; }
       const a = new Audio(src);
       audio.current = a;
       a.onended = () => { if (audio.current === a) { audio.current = null; setPlaying(null); } };
@@ -43,7 +54,8 @@ export function VoiceSettings({ compact = false, onSaved }: { compact?: boolean;
     } catch (e) {
       if (my !== previewSeq.current) return;
       audio.current = null;
-      setNote(e instanceof DOMException ? "브라우저가 재생을 막았어요. 다시 눌러 주세요." : errorMessage(e));
+      if (e instanceof DOMException) setNote("브라우저가 재생을 막았어요. 다시 눌러 주세요.");
+      else { setBusy(null); await deviceFallback(voice, my, errorMessage(e)); }
     } finally { if (my === previewSeq.current) setBusy(null); }
   }
 

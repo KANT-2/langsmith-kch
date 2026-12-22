@@ -106,7 +106,7 @@ export const v15 = {
   read: (id: string) => request<{ read: boolean }>(`/api/notifications/${encodeURIComponent(id)}/read`, { method: "POST" }),
   loans: (signal?: AbortSignal) => request<LoanView[]>("/api/loans", { signal }),
   loan: (id: string, signal?: AbortSignal) => request<LoanView>(`/api/loans/${encodeURIComponent(id)}`, { signal }),
-  createLoan: (body: { counterparty_ref: string; principal?: number; due_on?: string; interest_kind?: "none_explicit" | "agreed" | "unknown"; interest_basis?: string; funded?: boolean }) =>
+  createLoan: (body: { counterparty_ref: string; principal?: number; due_on?: string; interest_kind?: "none_explicit" | "agreed" | "unknown"; interest_basis?: string; annual_rate_pct?: number; funded?: boolean }) =>
     request<LoanView>("/api/loans", { method: "POST", body: JSON.stringify(body) }),
   repay: (id: string, body: { amount: number; on: string; evidence_ref: string }) =>
     request<LoanView>(`/api/loans/${encodeURIComponent(id)}/repayments`, { method: "POST", body: JSON.stringify(body) }),
