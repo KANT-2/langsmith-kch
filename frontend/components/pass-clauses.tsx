@@ -4,7 +4,7 @@
 import { useEffect, useState } from "react";
 import { p0b } from "@/lib/api";
 
-type Row = { clause_id: string; title: string; text: string; page: number | null; page_known: boolean; quote_verified?: boolean | null };
+type Row = { clause_id: string; title: string; text: string; page: number | null; page_known: boolean; quote_verified?: boolean | null; bbox?: number[] | null };
 
 export function PassClauses({ passId }: { passId: string }) {
   const [rows, setRows] = useState<Row[]>([]);
@@ -21,7 +21,7 @@ export function PassClauses({ passId }: { passId: string }) {
     <h3 style={{ fontSize: 15 }}>계약서 조항 원문</h3>
     <p className="cap mt-8">{pageCount ? `${pageCount}쪽 문서 · ` : ""}{source === "none" ? "쪽 정보 없음(원문만 보존)" : `쪽 구분 ${source}`} · 저장한 원문과 맞는지 확인한 결과를 같이 보여요</p>
     <ul className="cap mt-8" style={{ paddingLeft: 18 }}>{rows.map((c) => <li key={c.clause_id} style={{ marginTop: 6 }}>
-      <b>{c.title}</b> · {c.page_known && c.page != null ? `${c.page}쪽` : "쪽 미상"} · {c.quote_verified === true ? "원문 일치" : c.quote_verified === false ? "원문과 다름" : "대조할 원문 없음"}
+      <b>{c.title}</b> · {c.page_known && c.page != null ? `${c.page}쪽` : "쪽 미상"} · {c.quote_verified === true ? "원문 일치" : c.quote_verified === false ? "원문과 다름" : "대조할 원문 없음"}{c.bbox ? ` · 영역 (${c.bbox.map((v) => Math.round(v)).join(", ")})` : ""}
       <p className="cap" style={{ marginTop: 2 }}>{c.text}</p>
     </li>)}</ul>
   </section>;

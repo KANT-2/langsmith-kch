@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { ProductShell } from "@/components/product-shell";
 import { SourceClaims } from "@/components/source-claims";
 import { PassClauses } from "@/components/pass-clauses";
+import { OcrRecordPanel } from "@/components/ocr-record";
 import { UsagePace } from "@/components/usage-pace";
 import { ContractVersions } from "@/components/contract-versions";
 import { Chip, Dec, Kv, Peek, SecT, man } from "@/components/td/ui";
@@ -56,6 +57,7 @@ export function PassDetail({ id }: { id: string }) {
     <SourceClaims passId={p.pass_id} />
     <UsagePace passId={p.pass_id} />
     <PassClauses passId={p.pass_id} />
+    <OcrRecordPanel passId={p.pass_id} />
     <ContractVersions passId={p.pass_id} />
     <SecT title="이 약속의 기록" more="전체" href="/records" />
     {data.cases.length ? <ul className="tl">{data.cases.map(c => <li key={c.case_id}><span className={`dot ${c.decision === "HOLD" ? "hold" : "done"}`} /><div>

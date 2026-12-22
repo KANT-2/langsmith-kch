@@ -157,6 +157,25 @@ def ocr_usage(request: Request, store: Store):
     return ocr_guard.ocr_usage(store, as_of=now(), limits=limits)
 
 
+@router.get("/ocr/capability")
+def ocr_capability(request: Request):
+    """OCR 엔진 능력 보고서. 실제 호출 없이는 '검증됨'을 참으로 두지 않는다."""
+    from app.passes import ocr as ocr_engine
+
+    settings = get_settings()
+    override = getattr(request.app.state, "pass_parser", None)
+    return ocr_engine.capability_report(settings, override_parser=override)
+
+
+@router.get("/passes/{pass_id}/ocr-record")
+def pass_ocr_record(pass_id: str, store: Store):
+    """저장된 OCR 원문·쪽·줄 bbox·조항·필드 좌표·품질·수정이력 전체 (원문은 마스킹만)."""
+    p = store.get_pass(pass_id)
+    if p is None:
+        return _err(404, "not_found", f"이용권 없음: {pass_id}")
+    return ocr_guard.get_pass_ocr_record(store, p)
+
+
 @router.get("/passes/{pass_id}/clauses")
 def pass_clauses(pass_id: str, store: Store):
     p = store.get_pass(pass_id)
