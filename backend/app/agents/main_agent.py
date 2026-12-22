@@ -23,10 +23,11 @@ from .tools import READ_ONLY_TOOL_NAMES, build_tools, is_forbidden_tool
 from .tracing import trace_config
 
 # 교차 검토 전용 한도. 세 역할을 다 돌면 모델 13번 + 도구 23번(36번)이고, 원문을 읽은
-# 뒤에는 토큰 예약(실사용이 아닌 UTF-8 바이트 상한)이 3.7만까지 올랐다 (가짜 모델 측정).
+# 뒤에는 토큰 예약이 6.7만까지 올랐다. 예약은 실사용(2.4만~3.5만)이 아니라 암호화된 생각 블록까지
+# UTF-8 바이트로 세는 상한이다 (12/22 실제 실행 재생).
 # Personal 기본값(12번·20,000)은 그대로다. 넘으면 지금처럼 HOLD(execution_failed).
 REVIEW_MAX_CALLS = 48
-REVIEW_MAX_TOKENS = 60_000
+REVIEW_MAX_TOKENS = 100_000
 # 512(기본값)는 생각 토큰까지 포함한 길이라 약관 보고가 중간에 끊겼고, 메인이 같은 역할을 다시
 # 불러 위임 3번을 다 썼다 (12/22 실제 실행). 위임은 역할마다 1번 + 되묻기 2번까지 준다.
 REVIEW_MAX_OUTPUT_TOKENS = 2048
@@ -105,6 +106,10 @@ def _tool_name(tool: Any) -> str | None:
     return getattr(tool, "name", None)
 
 
+# 0건([])은 모델에게 빈 답으로 보여, 실패로 여기고 같은 도구를 되풀이해 불렀다 (12/22 실제 실행).
+EMPTY_RESULT = "[] (조회 성공, 기록 0건. 다시 조회해도 같습니다)"
+
+
 def tool_gate_middleware(allowed: set[str] | frozenset[str], audit: list | None = None):
     """허용목록 밖 도구와 외부 발송·결제 도구를 모델에게 주지 않고 호출도 거부한다."""
     from langchain.agents.middleware import AgentMiddleware
@@ -140,6 +145,8 @@ def tool_gate_middleware(allowed: set[str] | frozenset[str], audit: list | None 
             outcome = handler(request)
             if audit is not None and isinstance(outcome, ToolMessage):
                 audit.append({"name": name, "status": outcome.status})
+            if isinstance(outcome, ToolMessage) and not outcome.content:
+                return outcome.model_copy(update={"content": EMPTY_RESULT})
             return outcome
 
     return ToolGate()
@@ -308,7 +315,8 @@ def run_main_agent(
     final = next(
         (m for m in reversed(messages) if isinstance(m, AIMessage) and not m.tool_calls), None
     )
-    text = final.content if final is not None and isinstance(final.content, str) else ""
+    # Responses API 답은 글자가 아니라 블록 목록이다. text는 두 모양 모두에서 글자만 꺼낸다
+    text = str(final.text) if final is not None else ""
     tools: list[dict[str, str]] = []
     delegations = 0
     task_roles: dict[str, str] = {}

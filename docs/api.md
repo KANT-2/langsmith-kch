@@ -395,7 +395,7 @@ rules_researcher · request_writer)를 실행한다 (`app/graph/notice_graph.py`
 
 - `OPENAI_API_KEY`가 있고 `DEEP_AGENT_NOTICE_REVIEW=true`(기본)일 때만 돈다. 키가 없으면 처리 기록에 "실행하지 않았어요"만 남긴다
 - 낮추기만 한다: 실패·예산 초과·빈 응답 → 요청서 없이 HOLD(`execution_failed`). 성공해도 판정·금액·인용은 바꾸지 않는다
-- 검토 1회 한도: 모델+도구 호출 48번 · 토큰 60,000 · 답변 1번 2,048토큰 · 위임 5번 · 90초 (`main_agent.review_budget`). Personal 판단의 기본 한도(12번 · 20,000 · 답변 512 · 90초)는 그대로다
+- 검토 1회 한도: 모델+도구 호출 48번 · 토큰 100,000 · 답변 1번 2,048토큰 · 위임 5번 · 90초 (`main_agent.review_budget`). Personal 판단의 기본 한도(12번 · 20,000 · 답변 512 · 90초)는 그대로다
 - 결과는 세션 문서 `deep_review`(case_id)에 위임 수·도구 호출·요약으로 남고, LangSmith 추적 메타데이터 `deep_agents`가 붙는다
 
 ## v1.5 잔여 — 음성 스트리밍(F04) · 수행 기록 PDF(E04) (2026-12-22, `feat/v15-voice-and-pdf`)

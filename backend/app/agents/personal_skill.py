@@ -393,7 +393,8 @@ def run_skill_agent(agent, authorized_facts: dict, question: str, *, retries: in
     final = next(
         (m for m in reversed(messages) if isinstance(m, AIMessage) and not m.tool_calls), None
     )
-    text = final.content if final is not None and isinstance(final.content, str) else ""
+    # Responses API 답은 글자가 아니라 블록 목록이다. text는 두 모양 모두에서 글자만 꺼낸다
+    text = str(final.text) if final is not None else ""
     if not text.strip():
         return _failed(Plan, "invalid_agent_response", attempts)
     others = [d for d in DECISIONS if d != plan["decision"] and d in text]
