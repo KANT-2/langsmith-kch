@@ -22,6 +22,18 @@ from .personal_budget import ExecutionBudget
 from .tools import READ_ONLY_TOOL_NAMES, build_tools, is_forbidden_tool
 from .tracing import trace_config
 
+# 교차 검토 전용 한도. 세 역할을 다 돌면 모델 13번 + 도구 23번(36번)이고, 원문을 읽은
+# 뒤에는 토큰 예약(실사용이 아닌 UTF-8 바이트 상한)이 3.7만까지 올랐다 (가짜 모델 측정).
+# Personal 기본값(12번·20,000)은 그대로다. 넘으면 지금처럼 HOLD(execution_failed).
+REVIEW_MAX_CALLS = 48
+REVIEW_MAX_TOKENS = 60_000
+
+
+def review_budget() -> ExecutionBudget:
+    """메인 + 하위 3역할 교차 검토 1회의 예산. 시간 상한(90초)은 기본값을 쓴다."""
+    return ExecutionBudget(max_calls=REVIEW_MAX_CALLS, max_tokens=REVIEW_MAX_TOKENS)
+
+
 MAIN_PROMPT = (
     "You are the main agent for a Korean prepaid-pass assistant. Read only verified server "
     "facts through your tools, delegate to the three subagents (contract_checker, "
@@ -54,11 +66,13 @@ ROLE_PROMPTS: dict[str, str] = {
     "contract_checker": (
         "You only read the verified contract, payment, usage, preference, profile and "
         "confirmed-memory facts with your tools. Report exact values you read; if a value "
-        "is missing, say it is unknown. Never decide, write or send anything."
+        "is missing, say it is unknown. Call each tool at most once, all in one turn. "
+        "Never decide, write or send anything."
     ),
     "rules_researcher": (
         "You only search and read legal/standard-term sources with search_rules and "
-        "read_source. Quote source text verbatim with its article id. Never invent a "
+        "read_source. Search at most twice, then read the few most relevant articles in "
+        "one turn. Quote source text verbatim with its article id. Never invent a "
         "citation and never send or write anything."
     ),
     "request_writer": (
@@ -142,10 +156,7 @@ def build_main_agent(
 
     if type(max_delegations) is not int or max_delegations < 0:
         raise ValueError("invalid delegation limit")
-    # Separate bounded review cap: 3 delegated roles and verified reads need more
-    # reservations than the generic 12-call personal check. Token/time ceilings
-    # remain unchanged; no model call is made when credentials are absent.
-    budget = budget if budget is not None else ExecutionBudget(max_calls=18)
+    budget = budget if budget is not None else review_budget()
     all_tools = (
         list(tools)
         if tools is not None
@@ -216,7 +227,6 @@ def make_main_model(api_key: str, model: str) -> Any:
     return ChatOpenAI(
         model=model,
         api_key=api_key,
-        temperature=0,
         timeout=20,
         max_retries=1,
         callbacks=service_callbacks(),
