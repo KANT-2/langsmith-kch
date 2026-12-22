@@ -16,6 +16,7 @@ from typing import Any
 
 from langchain_core.tools import BaseTool, tool
 
+from app.rag.evidence_gate import DEFAULT_POLICY
 from app.rag.query_expand import guess_applies_to
 from app.schemas import Pass, Route
 from app.verify.money import summarize
@@ -208,7 +209,11 @@ def build_tools(
         else:
             s = searcher
         scope = applies_to or guess_applies_to(query)
-        res = s.search(query, k, applies_to=scope) if scope else s.search(query, k)
+        # 근거 게이트(동결 정책)를 켠다: 근거가 없으면 엉뚱한 조항 대신 빈 결과와 이유를 돌려준다.
+        kw: dict[str, Any] = {"evidence_policy": DEFAULT_POLICY}
+        if scope:
+            kw["applies_to"] = scope
+        res = s.search(query, k, **kw)
         if hasattr(res, "as_dict"):
             res = res.as_dict()
         return _json(res if isinstance(res, dict) else {"results": res})
