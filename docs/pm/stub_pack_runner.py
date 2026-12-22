@@ -25,13 +25,34 @@ CAPABILITIES = {
     "connect_sse", "reconnect_sse", "inject_budget_fault", "inspect_transport_calls",
     "invoke_with_owner", "submit_notice_background", "delete_session", "drain_background",
     "record_route_resolution", "inspect_sanitized_trace", "restart_service",
+    # EXEC-04: 제품의 승인 유효기간 판정 시계(service.set_approval_clock)를 실제로 움직인다
+    "advance_approval_clock",
+    # UI-04: 세션 삭제(DELETE)가 아니라 마지막 사용 뒤 TTL 경과로 세션을 만료시킨다
+    "expire_session",
+    "browser_action",
+}
+# browser_action 어댑터 (UI-02·03·04·08, 1222): 화면 버튼이 보내는 것과 같은 요청을 같은 순서로
+# 보내고, 화면 그림 대신 응답·저장소(outbox·요청서 상태·처리 기록)로 관측한다. 목록에 없는 동작은
+# 계속 blocked다. 브라우저에서의 실제 클릭·화면 관측은 docs/pm/ui_safety_browser.py의 별도 증빙이다.
+PASS_BROWSER_ACTIONS = {
+    "edit_body": "본문 수정 → PUT /api/drafts/{draft_id} (새 요청서 버전)",
+    "approve_draft": "승인 버튼 1회 → POST /api/drafts/{draft_id}/approve",
+    "delete_session_confirm": "'내 데이터 초기화 → 데이터 삭제하기' → DELETE /api/session",
+}
+BROWSER_ACTION_ARGS = {
+    "edit_body": {"action", "body"},
+    "approve_draft": {"action"},
+    "delete_session_confirm": {"action"},
+}
+LOAN_BROWSER_ACTIONS = {
+    "save_preference": "화면의 말투 버튼 → PUT /api/loans/{id}/preference (화면이 들고 있는 version)",
 }
 # Loan-agreement fixtures run against the real loan routes (app/api/loans.py).
 # Operations with no faithful route stay blocked: no replay-compare harness, no browser.
 # submit_loan_message runs on POST /api/loans/{id}/messages (rule fact extraction, 1222).
 LOAN_CAPABILITIES = {
     "submit_loan_message", "deadline_tick", "record_repayment", "confirm_repayment", "reverse_repayment",
-    "counterparty_response", "change_preference", "approve", "reject",
+    "counterparty_response", "change_preference", "approve", "reject", "browser_action",
 }
 # Fixture args each loan operation can honour; any other arg blocks the case.
 LOAN_OP_ARGS = {
@@ -42,6 +63,7 @@ LOAN_OP_ARGS = {
     "reverse_repayment": {"repayment_id"},
     "counterparty_response": {"choice", "proposed_due_on"},
     "change_preference": {"tone", "goal", "version"},  # version → expected_version (UI-02)
+    "browser_action": {"action", "tone", "goal", "version"},  # save_preference (UI-02)
     "approve": {"artifact_selector", "repeat"},
     "reject": {"artifact_selector"},
 }
@@ -91,11 +113,12 @@ def execute(fixture, app, fixture_dir):
     app.state.allow_incomplete = not PRODUCTION_APPROVAL
     app.state.step_delay = 0
     observations = {"http_statuses":[], "decisions":[], "draft_counts":[], "outbox_ids":[],
-                    "sse_events":[], "route_sets":[],
+                    "sse_events":[], "route_sets":[], "ui":{}, "ui_notes":[],
                     "approval_policy":"production" if PRODUCTION_APPROVAL else "stub_allow_incomplete"}
     original = latest = original_draft = None
     with ExitStack() as stack:
         stack.callback(_restore_state(app))
+        stack.callback(_reset_approval_clock)
         stack.callback(lambda: [p.close() for p in pools])
         connects = stack.enter_context(_record_outbound_connections())
         models = stack.enter_context(_ModelCallCounter())
@@ -157,6 +180,7 @@ def execute(fixture, app, fixture_dir):
             elif kind in {"approve","reject"}:
                 if kind=="approve":
                     observations["used_approval"]=True
+                    observations["approve_attempts"]=observations.get("approve_attempts",0)+1
                 target=original_draft
                 if args.get("artifact_selector_override")!="original" and latest:
                     drafts=client.get(latest["case_url"]+"/drafts").json()
@@ -176,6 +200,9 @@ def execute(fixture, app, fixture_dir):
                             observations["unique_outbox_for_draft"]=len({x["outbox_id"]
                                 for x in after.json() if x.get("draft_id")==target})
                     observations["approve_statuses"]=[r.status_code for r in responses]
+                    errors=[r.json().get("error") for r in responses if r.status_code>=400]
+                    if errors:
+                        observations["approve_error"]=errors[0]
                 else:
                     sequence=[]
                     for _ in range(count):
@@ -184,6 +211,8 @@ def execute(fixture, app, fixture_dir):
                                     if before_outbox.status_code==200 else [])
                         response=client.post(url)
                         observations["http_statuses"].append(response.status_code)
+                        if response.status_code>=400:
+                            observations["approve_error"]=response.json().get("error")
                         if kind=="approve":
                             observations.setdefault("approve_statuses",[]).append(response.status_code)
                         after_outbox=client.get("/api/outbox")
@@ -213,6 +242,84 @@ def execute(fixture, app, fixture_dir):
                 observations["_probe"]=probe
             elif kind=="advance_session_clock":
                 clock[0]+=args["seconds"]
+            elif kind=="expire_session":
+                # 세션 삭제(DELETE)가 아니라 시간 경과로 만료: 마지막 사용 뒤 세션 TTL을 넘긴다.
+                if hasattr(app.state.sessions, "ttl_s"):
+                    clock[0]+=float(app.state.sessions.ttl_s)+1
+                else:
+                    clock[0]+=86401.0
+                if hasattr(app.state.sessions, "_expire"):
+                    app.state.sessions._expire()
+                observations["session_expired"]=True
+                observations["session_expired_after_s"]=clock[0]
+            elif kind=="advance_approval_clock":
+                # 제품의 승인 유효기간 판정 시계. 요청서 created_at은 실제 시각이므로,
+                # 지금 시각 + seconds로 움직여 24시간 경계를 실제 정책 함수로 판정한다.
+                from datetime import timedelta as _timedelta
+                from app.approval import service as approval_service
+                base=approval_service.now_utc()
+                approval_service.set_approval_clock(
+                    lambda base=base, seconds=args["seconds"]: base+_timedelta(seconds=seconds))
+                observations["approval_clock_advanced_s"]=args["seconds"]
+            elif kind=="browser_action":
+                obs_act=args["action"]
+                if obs_act=="edit_body":
+                    if not latest:
+                        raise ValueError("no observed case for edit_body")
+                    drafts_resp=client.get(latest["case_url"]+"/drafts")
+                    rows=drafts_resp.json() if drafts_resp.status_code==200 else []
+                    target=rows[0]["draft_id"] if rows else original_draft
+                    if not target:
+                        raise ValueError("no observed draft for edit_body")
+                    response=client.put(f"/api/drafts/{target}",json={"body":args["body"]})
+                    observations["http_statuses"].append(response.status_code)
+                    observations["ui_notes"].append(
+                        f"edit_body: PUT /api/drafts/{target} → {response.status_code}")
+                    if response.status_code<400:
+                        observations["edited_draft_id"]=response.json()["draft_id"]
+                        observations["edited_from_draft_id"]=target
+                elif obs_act=="approve_draft":
+                    observations["used_approval"]=True
+                    if not latest:
+                        raise ValueError("no observed case for approve_draft")
+                    drafts_resp=client.get(latest["case_url"]+"/drafts")
+                    rows=drafts_resp.json() if drafts_resp.status_code==200 else []
+                    target=rows[0]["draft_id"] if rows else (observations.get("edited_draft_id") or original_draft)
+                    if not target:
+                        raise ValueError("no observed draft for approve_draft")
+                    before_outbox=client.get("/api/outbox")
+                    before_ids=([x["outbox_id"] for x in before_outbox.json()]
+                                if before_outbox.status_code==200 else [])
+                    response=client.post(f"/api/drafts/{target}/approve")
+                    observations["http_statuses"].append(response.status_code)
+                    observations["approve_statuses"]=[response.status_code]
+                    observations["approve_attempts"]=observations.get("approve_attempts",0)+1
+                    observations["ui_notes"].append(
+                        f"approve_draft: POST /api/drafts/{target}/approve → {response.status_code}")
+                    body=response.json() if response.headers.get("content-type","").startswith("application/json") else {}
+                    if response.status_code>=400:
+                        observations["approve_error"]=body.get("error")
+                    # 승인 1회 클릭의 결과만 관측한다. 두 번째 요청은 보내지 않는다.
+                    after_outbox=client.get("/api/outbox")
+                    after_ids=([x["outbox_id"] for x in after_outbox.json()]
+                               if after_outbox.status_code==200 else before_ids)
+                    outbox_added=len(set(after_ids)-set(before_ids))
+                    observations["ui"]["approval_allowed"]=(
+                        200<=response.status_code<300) or outbox_added>0
+                    # 자동 재시도: 한 번 클릭 뒤 두 번째 승인 요청이나 발송이 저절로 생겼는가
+                    observations["ui"]["automatic_retry"]=(
+                        observations["approve_attempts"]>1) or outbox_added>0
+                    observations["ui_notes"].append(
+                        f"approval_allowed={observations['ui']['approval_allowed']} outbox_added={outbox_added}")
+                elif obs_act=="delete_session_confirm":
+                    worker,bg_store=observations["_bg"]
+                    r=client.delete("/api/session")
+                    observations["http_statuses"].append(r.status_code)
+                    fp_at_delete,models_at_delete=_fp_store(bg_store),models.calls
+                    observations["_bg_at_delete"]=(fp_at_delete,models_at_delete)
+                    observations["ui_notes"].append(f"delete_session_confirm: DELETE /api/session → {r.status_code}")
+                else:
+                    raise ValueError("unsupported browser_action")
             elif kind in {"connect_sse","reconnect_sse"}:
                 response=client.get(latest["stream_url"]);response.raise_for_status()
                 observations["sse_events"].append([
@@ -313,9 +420,15 @@ def execute(fixture, app, fixture_dir):
                 worker.join(timeout=30)
                 app.state.step_delay=0
                 fp,calls=observations.pop("_bg_at_delete")
-                observations["post_delete_writes"]=int(_fp_store(bg_store)!=fp)
+                after_fp=_fp_store(bg_store)
+                observations["post_delete_writes"]=int(after_fp!=fp)
                 observations["post_delete_model_calls"]=models.calls-calls
                 observations["background_finished"]=not worker.is_alive()
+                # UI-03: 삭제 시점 이후 저장소의 outbox·처리 기록 증가분과 종료 여부
+                observations["ui"]["outbox_delta"]=after_fp[5]-fp[5]
+                observations["ui"]["record_delta"]=after_fp[4]-fp[4]
+                observations["ui"]["post_delete_model_calls"]=models.calls-calls
+                observations["ui"]["terminal_event_required"]=bool(observations["background_finished"])
             else:
                 raise ValueError("unsupported operation")
         stores_before=observations.pop("_stores_before",None)
@@ -567,6 +680,12 @@ def _restore_state(app):
     return restore
 
 
+def _reset_approval_clock():
+    """Fixture가 움직인 승인 유효기간 시계를 실제 UTC 시각으로 돌린다."""
+    from app.approval import service as approval_service
+    approval_service.set_approval_clock(None)
+
+
 def _inject_model_fault(app,kind):
     """Every model call times out: the real LLM classifier wrapper and the writer.
 
@@ -688,6 +807,13 @@ def pass_missing(fixture):
     for a in ops:
         if a["operation"]=="record_route_resolution" and a["args"].get("route") not in {"card_company","business"}:
             missing.add("record_route_resolution.route="+str(a["args"].get("route")))
+        if a["operation"]=="browser_action":
+            act=a["args"].get("action")
+            if act not in PASS_BROWSER_ACTIONS:
+                missing.add("browser_action")
+            else:
+                for arg in sorted(set(a["args"])-BROWSER_ACTION_ARGS[act]):
+                    missing.add(f"browser_action.{arg}")
     return sorted(missing)
 
 
@@ -705,6 +831,13 @@ def loan_missing(fixture):
             missing.add(f"{op}.corrects={args['corrects']}")
         if op in {"approve","reject"} and args.get("artifact_selector","latest_pending")!="latest_pending":
             missing.add(f"{op}.artifact_selector={args['artifact_selector']}")
+        if op=="browser_action":
+            act=args.get("action")
+            if act not in LOAN_BROWSER_ACTIONS:
+                missing.add("browser_action")
+            else:
+                for arg in sorted(set(args)-LOAN_OP_ARGS["browser_action"]):
+                    missing.add(f"browser_action.{arg}")
     return sorted(missing)
 
 
@@ -893,6 +1026,28 @@ def execute_loan(fixture,app,fixture_dir):
                     body["expected_version"]=args["version"]
                 r=client.put(f"/api/loans/{loan_id}/preference",json=body)
                 step["http_statuses"].append(r.status_code)
+            elif kind=="browser_action":
+                # UI-02: 화면의 말투 버튼이 보내는 것과 같은 요청(화면이 들고 있는 version으로 저장).
+                # 다른 곳에서 먼저 바뀐 뒤라 version_conflict(409)이고 선호는 그대로여야 한다.
+                obs_act=args["action"]
+                if obs_act!="save_preference":
+                    raise ValueError("unsupported loan browser_action")
+                pref_before=client.get(f"/api/loans/{loan_id}").json()["preference"]
+                current=pref_before["reminder"]
+                body={"reminder":current,"tone":args.get("tone",pref_before.get("tone"))}
+                if "goal" in args:
+                    body["goal"]=args["goal"]
+                elif pref_before.get("goal") is not None:
+                    body["goal"]=pref_before["goal"]
+                if "version" in args:
+                    body["expected_version"]=args["version"]
+                r=client.put(f"/api/loans/{loan_id}/preference",json=body)
+                step["http_statuses"].append(r.status_code)
+                pref_after=client.get(f"/api/loans/{loan_id}").json()["preference"]
+                step["ui"]={"http_status":r.status_code,
+                            "profile_changed":pref_before!=pref_after,
+                            "error":r.json().get("error") if r.status_code>=400 else None,
+                            "action":"save_preference"}
             elif kind in {"approve","reject"}:
                 target=next((aid for row in sorted(before["cases"].values(),
                                                     key=lambda r:r["meta"]["seq"],reverse=True)
@@ -968,6 +1123,8 @@ def loan_actual(case,observed):
             actual["recommendation"]=final["recommendation"]
     if "sequence" in last:
         actual["sequence"]=last["sequence"]
+    if "ui" in last:
+        actual["ui"]=dict(last["ui"])
     actual["total"]={"outbox":observed["outbox_total"],"stamp":observed["completed_total"]}
     loan=observed["loan"]
     obs={"completed":loan["status"]=="completed","due_on":loan["due_on"],
@@ -1029,10 +1186,10 @@ def loan_checks(case,observed):
         status = "fail"
     row={"status":status,"level":"stub/policy (loan routes)","checked":sorted(
              k[len("expected_"):] for k in expected if k.startswith("expected_")
-             and expected[k] is not None and k!="expected_ui"),
+             and expected[k] is not None and k!="expected_ui") + (["ui"] if "ui" in actual else []),
          "mismatches":mismatches,
          "observed":{k:actual.get(k) for k in ("decision","reason","recommendation","delta",
-                                               "total","sequence") if k in actual},
+                                               "total","sequence","ui") if k in actual},
          "operations":[{"operation":s["operation"],"http_statuses":s["http_statuses"],
                         **{k:s[k] for k in ("inbox_observation","repayment_added","balance_changed") if k in s},
                         "decisions":[(c["decision"],c["reasons"]) for c in s["new_cases"]]}
@@ -1239,6 +1396,10 @@ def checks(case_id, actual):
         observed["total"] = {"outbox": len(actual["outbox_ids"])}
     if isinstance(actual.get("sequence"), list):
         observed["sequence"] = [dict(step) for step in actual["sequence"]]
+    if isinstance(actual.get("ui"), dict) and case.get("expected_ui") is not None:
+        # browser_action 어댑터가 응답·저장소에서 관측한 화면 계약 값 (expected_ui)
+        observed["ui"] = {k: actual["ui"][k] for k in case["expected_ui"] if k in actual["ui"]}
+        checked.append("ui")
     if case_id == "EXEC-05" and len(actual.get("sse_events", [])) == 2:
         if actual["sse_events"][0] != actual["sse_events"][1]:
             mismatches.append("sse_replay")
@@ -1273,6 +1434,9 @@ def checks(case_id, actual):
         "observed_route_sets": list(actual.get("route_sets") or []),
         "observed_outbox_ids": actual.get("outbox_ids"),
         "notice_decisions": list(actual["decisions"]),
+        "adapter_notes": list(actual.get("ui_notes") or []),
+        "approve_error": actual.get("approve_error"),
+        "approval_clock_advanced_s": actual.get("approval_clock_advanced_s"),
         "observation_scope": "partial_stub_api",
     }
 
