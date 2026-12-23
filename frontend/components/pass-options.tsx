@@ -4,6 +4,8 @@
 import { useState } from "react";
 import { Fold } from "@/components/td/flow";
 import { errorMessage, wave } from "@/lib/api";
+import type { Closing } from "@/lib/closing";
+import { formatDate } from "@/lib/copy";
 import type { Pass } from "@/lib/types";
 
 const OPTIONS = [
@@ -13,14 +15,16 @@ const OPTIONS = [
   { key: "refund", label: "환불 알아보기", find: /환불|환급|해지/, goal: "want_to_end" as const },
 ];
 
-export function PassOptions({ p, left }: { p: Pass; left: number }) {
+export function PassOptions({ p, left, today, closing = null }: { p: Pass; left: number; today: string; closing?: Closing | null }) {
   const [pick, setPick] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState("");
   const [fail, setFail] = useState("");
-  const rows = OPTIONS.map((o) => {
+  // 문 닫는 센터에는 휴회·연장을 권하지 않고, 닫은 뒤에는 계속 이용하기도 빼요.
+  const closed = !!closing?.on && closing.on < today;
+  const rows = OPTIONS.filter((o) => !closing || o.key === "refund" || (o.key === "keep" && !closed)).map((o) => {
     const c = o.find ? p.contract.clauses?.find((x) => o.find!.test(x.title)) ?? p.contract.clauses?.find((x) => o.find!.test(x.text)) : undefined;
-    return { ...o, basis: o.plain ?? (c ? `계약서 ‘${c.title}’ 조항이 있어요` : "계약서에서 찾지 못했어요 · 문의 필요"), missing: !o.plain && !c };
+    return { ...o, basis: closing && o.key === "keep" ? `${closing.on ? formatDate(closing.on) : "문 닫는 날"}까지만 쓸 수 있어요` : o.plain ?? (c ? `계약서 ‘${c.title}’ 조항이 있어요` : "계약서에서 찾지 못했어요 · 문의 필요"), missing: !o.plain && !c };
   });
   async function save() {
     const o = rows.find((x) => x.key === pick);
@@ -32,7 +36,7 @@ export function PassOptions({ p, left }: { p: Pass; left: number }) {
       setMsg(`‘${o.label}’로 기억했어요. 기억하는 것에서 지울 수 있어요.`);
     } catch (e) { setFail(errorMessage(e)); } finally { setBusy(false); }
   }
-  return <Fold id="options" title={`남은 ${left}회, 어떻게 할까요?`} sub="계속 이용 · 휴회 · 연장 · 환불 비교">
+  return <Fold id="options" title={`남은 ${left}회, 어떻게 할까요?`} sub={closed ? "환불 알아보기" : closing ? "문 닫을 때까지 쓰기 · 환불 비교" : "계속 이용 · 휴회 · 연장 · 환불 비교"}>
     <div role="radiogroup" aria-label="남은 횟수 선택지">{rows.map((o) => <label key={o.key} className="rowlink" style={{ cursor: "pointer" }}>
       <input type="radio" name="pass-option" checked={pick === o.key} disabled={busy} onChange={() => setPick(o.key)} style={{ width: 20, height: 20 }} />
       <span className="t"><b>{o.label}</b><span style={o.missing ? { color: "var(--amber-ink)" } : undefined}>{o.basis}</span></span></label>)}</div>
