@@ -90,7 +90,7 @@ export function PassDetail({ id }: { id: string }) {
       </Fold>
     </div>
     <div className="mt-16">
-      <RowLink href={`/notices/new?pass=${encodeURIComponent(p.pass_id)}`} title="받은 소식 전달하기" sub="센터가 보낸 문자나 공지를 이 이용권과 대조해요" />
+      <RowLink href={`/notices/new?pass=${encodeURIComponent(p.pass_id)}`} title="센터에서 문자 왔나요?" sub="받은 문자나 공지를 넣으면 할 일이 생겼는지 봐 드려요" />
       <RowLink href={`/agent?pass=${encodeURIComponent(p.pass_id)}`} title="떼돈에게 물어보기" sub="이 이용권 이야기를 바로 이어서 해요" />
       <RowLink href={`/passes/${encodeURIComponent(p.pass_id)}/edit`} title="이용권 정보 고치기" />
     </div>

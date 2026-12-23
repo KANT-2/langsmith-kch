@@ -19,5 +19,5 @@ export function reviewCta(x: { waiting: number; closure: boolean; left?: number 
     return x.nextBillingOn.slice(0, 10) === x.today ? "오늘 할부 나가기 전에 확인하기" : `${m}월 ${d}일 할부 나가기 전에 확인하기`;
   }
   if (x.closure && x.left) return `남은 ${x.left}회, 날리기 전에 요청서 보기`;
-  return `준비된 요청서 ${x.waiting}건 확인하기`;
+  return `요청서 ${x.waiting}건 보러 가기`;
 }
