@@ -3,6 +3,7 @@
 import { Suspense, useEffect, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { ProductShell } from "@/components/product-shell";
+import { SendText } from "@/components/send-text";
 import { RowLink } from "@/components/td/flow";
 import { ApiError, request, v15 } from "@/lib/api";
 import { prefillAnswers } from "@/lib/transfer-nearby";
@@ -194,7 +195,6 @@ function Guide({pass,listing}:{pass:string|null; listing:string|null}) {
 }
 
 function Report({data}:{data:Review}) {
-  const [notice,setNotice] = useState("");
   const fee = data.transfer_fee;
   const left = data.remaining.remaining_sessions;
   return <>
@@ -214,12 +214,8 @@ function Report({data}:{data:Review}) {
     </article>
     <h3>환불은 누구에게 물어보나요?</h3><p>{data.refund_note}</p>
     {data.drafts.map(d=><article key={d.to}>
-      <h3>{d.to}{d.to==="센터"?"에":"에게"} 물어볼 말</h3><p>{d.text}</p>
-      <button aria-label={d.to+" 초안 복사하기"} className="btn sec" onClick={async()=>{
-        try { await navigator.clipboard.writeText(d.text); setNotice(d.to+" 초안을 복사했어요. 아직 보내지 않았어요."); }
-        catch { setNotice(d.to+" 초안을 직접 선택해 복사해 주세요."); }
-      }}>초안 복사하기</button>
-    {notice.startsWith(d.to+" ") && <p role="status">{notice}</p>}
+      <h3>{d.to}{d.to==="센터"?"에":"에게"} 보낼 말</h3><p>{d.text}</p>
+      <SendText text={d.text} to={d.to+(d.to==="센터"?"에":"에게")}/>
     </article>)}
     <h3>참고한 근거 · {data.as_of}</h3>
     {data.legal_basis.some(x=>x.articles.some(a=>a.article_id.startsWith("yoga_pilates_terms:"))) && <p className="sub">요가·필라테스 표준약관은 비교용이에요. 업종과 실제 계약에 따라 적용 여부가 달라요.</p>}
