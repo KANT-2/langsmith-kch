@@ -8,10 +8,12 @@ import { useEffect, useRef, useState } from "react";
 import { MicInput } from "@/components/mic-input";
 import { ProductShell } from "@/components/product-shell";
 import { TdIcon } from "@/components/td/icon";
+import { FillButton, useFill } from "@/components/td/fill-button";
 import { Face, SCENE } from "@/components/td/ui";
 import { ApiError, errorMessage, v15 } from "@/lib/api";
 import { finishFirstMeet, firstIntent, pickName, urgentIntent } from "@/lib/first-meet";
 
+const HINT = "필라테스가 문 닫는대";
 type Line = { by: "bot" | "me"; text: string };
 type Step = "name" | "confirm" | "goal";
 const HELLO: Line[] = [
@@ -30,6 +32,7 @@ export function OnboardingChat({ onDone }: { onDone: (name: string | null, ask?:
   const [busy, setBusy] = useState(false);
   const input = useRef<HTMLInputElement>(null), end = useRef<HTMLDivElement>(null);
   useEffect(() => { if (lines.length > HELLO.length) end.current?.scrollIntoView({ block: "end" }); }, [lines, step]);
+  const { fill, justFilled } = useFill(setText, () => input.current?.focus());
   const say = (...more: Line[]) => setLines((old) => [...old, ...more]);
   const me = (t: string): Line => ({ by: "me", text: t }), bot = (t: string): Line => ({ by: "bot", text: t });
 
@@ -52,7 +55,7 @@ export function OnboardingChat({ onDone }: { onDone: (name: string | null, ask?:
   }
   function submit() {
     const t = text.trim();
-    if (!t || busy) return;
+    if (!t || busy || justFilled()) return;
     setText("");
     const urgent = urgentIntent(t); // 이름 대신 급한 일을 말하면 이름 묻기를 건너뛰고 바로 이어요
     if (step === "name" && !urgent) {
@@ -83,9 +86,10 @@ export function OnboardingChat({ onDone }: { onDone: (name: string | null, ask?:
       <form className="box say" onSubmit={(e) => { e.preventDefault(); submit(); }}>
         <span className="pal" aria-hidden="true"><Face k={SCENE.speak} /></span>
         <input ref={input} aria-label="떼돈에게 답하기" maxLength={500} value={text} disabled={busy} onChange={(e) => setText(e.target.value)}
-          placeholder="예: 필라테스가 문 닫는대" />
+          placeholder={HINT} />
         <MicInput disabled={busy} onText={(t) => { setText(t); input.current?.focus(); }} />
-        <button type="submit" className="send" aria-label="보내기" disabled={busy || !text.trim()}><TdIcon name="send" /></button>
+        {text ? <button type="submit" className="send" aria-label="보내기" disabled={busy || !text.trim()}><TdIcon name="send" /></button>
+          : <FillButton text={HINT} disabled={busy} onFill={fill} />}
       </form>
     </div>
   </ProductShell>;
