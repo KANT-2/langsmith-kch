@@ -1,4 +1,5 @@
 "use client";
+import { DRAFT, markParts } from "@/lib/transfer-view";
 import { changeConditions } from "@/lib/decision-change";
 import { CorrectionImpact } from "@/components/correction-impact";
 import { RecoveryCompare } from "@/components/recovery-compare";
@@ -229,7 +230,7 @@ export function CaseScreen({ id }: { id: string }) {
         <TextArea maxLength={5000} label="요청서 본문 고치기" value={body} disabled={pending} onChange={(e) => setBody(e.target.value)} />
         <div className="btn-row mt-12"><button type="button" className="btn sec" disabled={pending} onClick={() => setEditing(null)}>고치기 취소</button>
           <button type="button" className="btn pri" disabled={pending || !body.trim() || body.trim() === draft.body} onClick={() => act(draft, "edit")}>{pending ? "저장 중…" : "고친 요청서 저장하기"}</button></div>
-      </div> : <div className="paper product-draft-body mt-8">{draft.body}</div>}
+      </div> : <div className="paper product-draft-body mt-8"><Marked text={draft.body} /></div>}
       {draft.status === "mock_sent" && !latestCase && <SubmitGuide text={letterText(draft)} route={draft.route} primary={!waiting && draft === drafts.find((d) => d.status === "mock_sent")} />}
       {open && checked[draft.draft_id] && <Checked c={checked[draft.draft_id]} />}
       {open && over(draft) && <div className="guard amber mt-12"><div><b>승인할 수 있는 24시간이 지났어요.</b> 금액과 근거가 그대로인지 다시 확인해야 승인할 수 있어요.</div></div>}
@@ -249,7 +250,7 @@ export function CaseScreen({ id }: { id: string }) {
       rows={selected ? [["보낼 곳", ROUTE_LABEL[selected.route]], ["금액", selected.route === "card_company" ? `${won(m?.remaining_installment_principal)} · 남은 할부` : unusedText(m?.remaining_sessions, m?.unused_value)],
         ["근거", citeNames(selected)], ["요청서", checked[selected.draft_id] ? "다시 확인한 요청서" : selected.supersedes_draft_id ? "내가 고친 요청서" : "처음 만든 요청서"]] : []}
       footer={<><Button variant="outline" disabled={pending} onClick={() => setSelected(null)}>돌아가기</Button><Button disabled={pending || !selected || !canApprove(selected) || over(selected)} onClick={() => selected && act(selected, "approve")}>{pending ? "저장 중…" : "승인하고 저장하기"}</Button></>}>
-      <details className="fold mt-12"><summary>본문 다시 보기</summary><div className="paper product-draft-body">{selected?.body}</div></details>
+      <details className="fold mt-12"><summary>본문 다시 보기</summary><div className="paper product-draft-body"><Marked text={selected?.body ?? ""} /></div></details>
     </ApprovalSheet></div>
   </div></ProductShell>;
 
@@ -260,7 +261,7 @@ export function CaseScreen({ id }: { id: string }) {
     {!dead && feedback}{corrected}
     <div className="keys">
       <div className="kv"><span className="k">{UNUSED_LABEL}</span><span className="v num">{m?.unused_value == null ? "확인 필요" : `${manWon(m.unused_value)}어치`}<small>안 쓴 수업 {m?.remaining_sessions ?? "?"}회 · 단순 환산</small></span></div>
-      <div className="kv"><span className="k">앞으로 낼 할부</span><span className="v num">{m?.remaining_installment_principal == null ? "해당 없음" : manWon(m.remaining_installment_principal)}{m?.next_billing_on && <small>다음 청구 {formatDate(m.next_billing_on)}</small>}</span></div>
+      <div className="kv"><span className="k">앞으로 낼 할부</span><span className="v num">{m?.remaining_installment_principal == null ? "해당 없음" : manWon(m.remaining_installment_principal)}{m?.next_billing_on && <small>다음 청구 <b>{formatDate(m.next_billing_on)}</b></small>}</span></div>
     </div>
     <p className="help">두 금액은 성격이 달라 더하지 않아요. {REFUND_UNDECIDED}.</p>
     <h2 className="lbl-s">떼돈이 준비한 것</h2>
@@ -280,6 +281,11 @@ export function CaseScreen({ id }: { id: string }) {
       {correction}
     </div>
   </div></ProductShell>;
+}
+
+/** 요청서에서 금액과 요청하는 말에 형광펜. 글자는 그대로예요. */
+function Marked({ text }: { text: string }) {
+  return <>{markParts(text, DRAFT).map((p, i) => p.on ? <mark className="hl" key={i}>{p.text}</mark> : p.text)}</>;
 }
 
 /** 승인 창의 근거 줄: "할부거래법 제16조 · 소비자분쟁해결기준(체육시설) …" 처럼 법 이름까지 붙여요. 같은 조항은 한 번만. */
