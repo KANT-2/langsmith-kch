@@ -7,3 +7,6 @@
 .price { margin: 0; font-size: 16px; font-weight: 700; }
 .item a { justify-self: stretch; text-align: center; }
 .count { margin: 16px 0 0; font-size: 14px; color: var(--ink-3, #5b6470); }
+/* 고르는 칸은 모두 드롭다운: 구·동은 나란히, 종목은 한 줄 */
+.picks { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px 8px; }
+.wide { grid-column: 1 / -1; }
