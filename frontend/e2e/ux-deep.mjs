@@ -25,7 +25,7 @@ const client = async () => {
 const CLOSURE = "안녕하세요 A필라테스 연남점입니다. 사정으로 12월 15일부로 운영을 종료합니다.";
 await Promise.all([
   (async () => { const c = await client(), n = await c.notice(CLOSURE), goal = await c.call("POST", "/api/goals", { case_id: n.case_id });
-    await c.see("사건_비교와분쟁경로", `/cases/${n.case_id}`, ["요청할 수 있는 곳과 금액", "해결되지 않으면 갈 수 있는 곳", "확인한 근거", "금액은 이렇게 계산했어요", "운영을 종료합니다", "할부거래법 제16조"]);
+    await c.see("사건_비교와분쟁경로", `/cases/${n.case_id}`, ["어디에 얼마를 말할 수 있나요?", "해결되지 않으면 갈 수 있는 곳", "확인한 근거", "금액은 이렇게 계산했어요", "운영을 종료합니다", "할부거래법 제16조"]);
     await c.see("기록_요청서묶음", "/records", ["승인을 기다리는 요청서", "떼돈이 실제로 한 일", "맡긴 일"]);
     for (const d of await c.call("GET", `/api/cases/${n.case_id}/drafts`)) await c.call("POST", `/api/drafts/${d.draft_id}/approve`);
     await c.call("PUT", `/api/cases/${n.case_id}/refund-plan`, { expected_refund_on: day(3) }); await c.call("POST", `/api/goals/${goal.goal_id}/advance`);
@@ -56,7 +56,7 @@ await Promise.all([
     await c.ctx.close(); })(),
   (async () => { const c = await client(), n = await c.notice(CLOSURE), src = (await c.call("GET", `/api/cases/${n.case_id}`)).notice_id;
     const m = await c.notice("정정합니다. A필라테스 연남점은 폐업하지 않고 B필라테스가 이용권을 이어받아 계속 운영합니다.", { corrects_notice_id: src });
-    await c.see("사건_정정영향", `/cases/${m.case_id}`, ["정정으로 바뀐 것"]); await c.see("사건_이전사건", `/cases/${n.case_id}`, ["최신 사건 확인하기"]);
+    await c.see("사건_정정영향", `/cases/${m.case_id}`, ["정정으로 바뀐 것"]); await c.see("사건_이전사건", `/cases/${n.case_id}`, ["최신 소식 확인하기"]);
     await c.see("이용권_출처별소식", "/passes/pass-a", ["계약서", "남은 32회, 어떻게 할까요?", "만료 전에 다 쓸 수 있을까요?", /공식/, "업체 위치·전화 찾기"]);
     await c.see("홈_주간일정", "/", ["이번 주 일정"], async (p) => { const b = p.getByRole("button", { name: /이번 주|다음 확인/ }).first(); if (await b.count()) await b.click(); });
     await c.ctx.close(); })(),

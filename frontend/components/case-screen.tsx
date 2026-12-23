@@ -1,4 +1,5 @@
 "use client";
+import { DRAFT, markParts } from "@/lib/transfer-view";
 import { changeConditions } from "@/lib/decision-change";
 import { CorrectionImpact } from "@/components/correction-impact";
 import { RecoveryCompare } from "@/components/recovery-compare";
@@ -22,6 +23,7 @@ import { caseStartedAt, clearCaseStart, monitorCase, STEPS } from "@/lib/case-mo
 import { canApprove, invalidatePending, DRAFT_LABEL, holdTitle, isPending, missingLabel, ROUTE_LABEL } from "@/lib/presentation";
 import { DECISION_LABEL, MOCK_SEND_NOTICE, REFUND_UNDECIDED, UNUSED_LABEL, formatDate, manWon, sourceName, unusedText } from "@/lib/copy";
 import { letterText, providedInfo, type ProvidedInfo } from "@/lib/draft-info";
+import { reviewCta } from "@/lib/pass-cta";
 import { josa, placeOf } from "@/lib/today";
 import type { Case, Draft, Pass, ProgressEvent } from "@/lib/types";
 
@@ -167,14 +169,14 @@ export function CaseScreen({ id }: { id: string }) {
     {error && <div className="td-err mt-12" role="alert" ref={el => { el?.scrollIntoView({ block: "nearest" }); }}>
       <b>{error}</b>{missing.length > 0 && <Needs items={missing.map(missingLabel)} />}
       {changes.length > 0 && <p className="sub mt-4">바뀐 것 · {changes.join(", ")}</p>}
-      <button type="button" className="btn sec sm mt-12" onClick={() => latestCase ? router.push(`/cases/${encodeURIComponent(latestCase)}`) : retry()}>{latestCase ? "최신 사건 확인하기" : "다시 불러오기"}</button></div>}
+      <button type="button" className="btn sec sm mt-12" onClick={() => latestCase ? router.push(`/cases/${encodeURIComponent(latestCase)}`) : retry()}>{latestCase ? "최신 소식 확인하기" : "다시 불러오기"}</button></div>}
     {notice && <div className="guard mt-12" role="status" ref={el => { el?.scrollIntoView({ block: "nearest" }); }}><div><b>{notice}</b><br /><Link className="link" href="/records?f=outbox">처리 기록 보기<TdIcon name="right" /></Link></div></div>}
   </>;
   const title = place === "이용권" ? "확인 결과" : place;
 
   if (!data) return <ProductShell current="/cases" back="/" title="확인하는 중"><div className="td-case">
     {error ? feedback : <>
-      <Lead face="E07" title="내 이용권과 대조하고 있어요.">{slow ? "평소보다 오래 걸리고 있어요. 이 화면을 닫아도 계속 확인해요." : fallback ? "연결이 느려서 2초마다 다시 확인하고 있어요." : "끝난 단계만 표시해요. 닫아도 계속 확인해요."}</Lead>
+      <Lead face="E07" title="내 이용권에서 놓칠 돈이 있는지 보고 있어요.">{slow ? "평소보다 오래 걸리고 있어요. 이 화면을 닫아도 계속 확인해요." : fallback ? "연결이 느려서 2초마다 다시 확인하고 있어요." : "끝난 단계만 표시해요. 닫아도 계속 확인해요."}</Lead>
       <section aria-label="확인 진행 상황" role="status"><TaskTimeline groups={[{ title: "끝낸 일", steps: events.filter((e) => STEPS.includes(e.step as typeof STEPS[number])).map((e) => ({ key: e.step, state: "done" as const, title: STEP_LABELS[STEPS.indexOf(e.step as typeof STEPS[number])] })) }]} /></section></>}
   </div></ProductShell>;
 
@@ -196,7 +198,7 @@ export function CaseScreen({ id }: { id: string }) {
     {dead && <div className="guard amber mt-16"><div><b>전에 만든 요청서는 승인할 수 없어요.</b> 목표나 기록이 바뀌었어요. 같은 소식을 다시 넣으면 지금 기준으로 새로 준비해요.{changes.length > 0 && <><br />바뀐 것 · {changes.join(", ")}</>}<br />
       <Link className="link" href={`/notices/new?pass=${encodeURIComponent(data.pass_id)}`}>받은 소식 다시 넣기<TdIcon name="right" /></Link></div></div>}
     {latestCase && !error && <div className="guard amber mt-16"><div><b>정정 공지로 다시 판단했어요.</b> 이 사건의 요청서는 더 이상 승인할 수 없어요.<br />
-      <button type="button" className="link" onClick={() => router.push(`/cases/${encodeURIComponent(latestCase)}`)}>최신 사건 확인하기<TdIcon name="right" /></button></div></div>}
+      <button type="button" className="link" onClick={() => router.push(`/cases/${encodeURIComponent(latestCase)}`)}>최신 소식 확인하기<TdIcon name="right" /></button></div></div>}
   </>;
 
   // 확인 필요(보류)·별일 없음: 초안은 0개. 무엇이 있으면 다시 판단하는지 먼저 말해요.
@@ -229,7 +231,7 @@ export function CaseScreen({ id }: { id: string }) {
         <TextArea maxLength={5000} label="요청서 본문 고치기" value={body} disabled={pending} onChange={(e) => setBody(e.target.value)} />
         <div className="btn-row mt-12"><button type="button" className="btn sec" disabled={pending} onClick={() => setEditing(null)}>고치기 취소</button>
           <button type="button" className="btn pri" disabled={pending || !body.trim() || body.trim() === draft.body} onClick={() => act(draft, "edit")}>{pending ? "저장 중…" : "고친 요청서 저장하기"}</button></div>
-      </div> : <div className="paper product-draft-body mt-8">{draft.body}</div>}
+      </div> : <div className="paper product-draft-body mt-8"><Marked text={draft.body} /></div>}
       {draft.status === "mock_sent" && !latestCase && <SubmitGuide text={letterText(draft)} route={draft.route} primary={!waiting && draft === drafts.find((d) => d.status === "mock_sent")} />}
       {open && checked[draft.draft_id] && <Checked c={checked[draft.draft_id]} />}
       {open && over(draft) && <div className="guard amber mt-12"><div><b>승인할 수 있는 24시간이 지났어요.</b> 금액과 근거가 그대로인지 다시 확인해야 승인할 수 있어요.</div></div>}
@@ -244,23 +246,23 @@ export function CaseScreen({ id }: { id: string }) {
         <div className="btn-row"><button type="button" className="btn text" disabled={pending || !!editing} onClick={() => { setBody(draft.body); setEditing(draft.draft_id); }}>본문 고치기</button>
           <button type="button" className="btn text" style={{ color: "var(--ink-3)" }} disabled={pending || !!editing} onClick={() => act(draft, "reject")}>보내지 않기</button></div></>}
     </article>; })}
-    <button type="button" className="btn sec" onClick={back}>확인 결과로 돌아가기</button>
+    <button type="button" className="btn sec" onClick={back}>받은 소식 다시 보기</button>
     <div className="sj"><ApprovalSheet open={!!selected} busy={pending} onClose={() => setSelected(null)} title="모의 보낸 편지함에 저장할까요?" note={<><b>실제로 보내지 않아요.</b> {selected ? ROUTE_LABEL[selected.route] : ""} 제출은 직접 해 주세요.</>}
       rows={selected ? [["보낼 곳", ROUTE_LABEL[selected.route]], ["금액", selected.route === "card_company" ? `${won(m?.remaining_installment_principal)} · 남은 할부` : unusedText(m?.remaining_sessions, m?.unused_value)],
         ["근거", citeNames(selected)], ["요청서", checked[selected.draft_id] ? "다시 확인한 요청서" : selected.supersedes_draft_id ? "내가 고친 요청서" : "처음 만든 요청서"]] : []}
       footer={<><Button variant="outline" disabled={pending} onClick={() => setSelected(null)}>돌아가기</Button><Button disabled={pending || !selected || !canApprove(selected) || over(selected)} onClick={() => selected && act(selected, "approve")}>{pending ? "저장 중…" : "승인하고 저장하기"}</Button></>}>
-      <details className="fold mt-12"><summary>본문 다시 보기</summary><div className="paper product-draft-body">{selected?.body}</div></details>
+      <details className="fold mt-12"><summary>본문 다시 보기</summary><div className="paper product-draft-body"><Marked text={selected?.body ?? ""} /></div></details>
     </ApprovalSheet></div>
   </div></ProductShell>;
 
-  return <ProductShell current="/cases" back="/" title={title} cta={latestCase ? <Link className="btn pri" href={`/cases/${encodeURIComponent(latestCase)}`}>최신 사건 보기</Link>
-    : waiting ? <button type="button" className="btn pri" onClick={review}>요청서 {waiting}건 검토하기</button>
-    : drafts.length ? <><Link className="btn pri" href={`/cases/${encodeURIComponent(id)}/refund`}>환불 받았는지 기록하기</Link><button type="button" className="btn text" onClick={review}>요청서 다시 보기</button></> : undefined}><div className="td-case">
-    <Lead chip={DECISION_LABEL.ACTION} tone="coral" title={closure ? <>{josa(place, "이", "가")} 문을 닫아요.<br />내 이용권에 영향이 있어요.</> : data.summary} />
+  return <ProductShell current="/cases" back="/" title={title} cta={latestCase ? <Link className="btn pri" href={`/cases/${encodeURIComponent(latestCase)}`}>최신 소식 보기</Link>
+    : waiting ? <button type="button" className="btn pri" onClick={review}>{reviewCta({ waiting, closure, left: m?.remaining_sessions, nextBillingOn: m?.next_billing_on, today: new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Seoul" }) })}</button>
+    : drafts.length ? <><Link className="btn pri" href={`/cases/${encodeURIComponent(id)}/refund`}>돈 들어왔는지 확인하기</Link><button type="button" className="btn text" onClick={review}>요청서 다시 보기</button></> : undefined}><div className="td-case">
+    <Lead chip={DECISION_LABEL.ACTION} tone="coral" title={closure ? <>{josa(place, "이", "가")} 문을 닫아요.<br />{m?.remaining_sessions ? `남은 ${m.remaining_sessions}회, 지금 챙겨야 해요.` : "지금 확인해야 해요."}</> : data.summary} />
     {!dead && feedback}{corrected}
     <div className="keys">
       <div className="kv"><span className="k">{UNUSED_LABEL}</span><span className="v num">{m?.unused_value == null ? "확인 필요" : `${manWon(m.unused_value)}어치`}<small>안 쓴 수업 {m?.remaining_sessions ?? "?"}회 · 단순 환산</small></span></div>
-      <div className="kv"><span className="k">앞으로 낼 할부</span><span className="v num">{m?.remaining_installment_principal == null ? "해당 없음" : manWon(m.remaining_installment_principal)}{m?.next_billing_on && <small>다음 청구 {formatDate(m.next_billing_on)}</small>}</span></div>
+      <div className="kv"><span className="k">앞으로 낼 할부</span><span className="v num">{m?.remaining_installment_principal == null ? "해당 없음" : manWon(m.remaining_installment_principal)}{m?.next_billing_on && <small>다음 청구 <b>{formatDate(m.next_billing_on)}</b></small>}</span></div>
     </div>
     <p className="help">두 금액은 성격이 달라 더하지 않아요. {REFUND_UNDECIDED}.</p>
     <h2 className="lbl-s">떼돈이 준비한 것</h2>
@@ -273,13 +275,18 @@ export function CaseScreen({ id }: { id: string }) {
     <div className="folds">
       {evidence}
       <Fold title="금액은 이렇게 계산했어요"><p className="sub">{m?.basis || "계산 근거를 더 확인해야 해요."}</p></Fold>
-      <Fold title="요청할 수 있는 곳과 금액" sub="카드사 · 센터 · 소비자 상담 비교">
+      <Fold title="어디에 얼마를 말할 수 있나요?" sub="카드사 · 센터 · 소비자 상담 비교">
         {(data.excluded_routes || []).map((r) => <p className="sub" key={r.route}><b>{ROUTE_LABEL[r.route]}</b>은(는) 뺐어요 · {r.reason}</p>)}
         <RecoveryCompare caseId={id} /><DisputeRoutes caseId={id} /></Fold>
       {!!data.checklist?.length && <Fold title="더 있으면 좋은 자료" sub={`${data.checklist.length}가지`}><Needs items={data.checklist.map(missingLabel)} /></Fold>}
       {correction}
     </div>
   </div></ProductShell>;
+}
+
+/** 요청서에서 금액과 요청하는 말에 형광펜. 글자는 그대로예요. */
+function Marked({ text }: { text: string }) {
+  return <>{markParts(text, DRAFT).map((p, i) => p.on ? <mark className="hl" key={i}>{p.text}</mark> : p.text)}</>;
 }
 
 /** 승인 창의 근거 줄: "할부거래법 제16조 · 소비자분쟁해결기준(체육시설) …" 처럼 법 이름까지 붙여요. 같은 조항은 한 번만. */

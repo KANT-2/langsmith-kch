@@ -44,8 +44,8 @@ export function NoticeForm({ correctsNoticeId, passId }: { correctsNoticeId?: st
       <p className="notice-hint" style={{ margin: "8px 4px 0", textAlign: "left" }}>잘 모르겠다면 ‘잘 모르겠어요’를 골라 주세요. 출처를 확인하지 못하면 할 일로 바로 넘기지 않아요.</p>
       {sendError && <p className="td-err" role="alert">{sendError} 적은 내용은 그대로 있어요.</p>}
       <div className="notice-actions">
-        <Button block onClick={submit} disabled={pending || !selected || !source || !body.trim()}>{pending ? "공지를 전달하고 있어요…" : correctsNoticeId ? "정정 공지 확인하기" : "내 이용권과 대조하기"}</Button>
-        {!pending && !body.trim() && <p className="notice-hint">공지 원문을 넣으면 내 이용권과 대조할 수 있어요.</p>}
+        <Button block onClick={submit} disabled={pending || !selected || !source || !body.trim()}>{pending ? "공지를 전달하고 있어요…" : correctsNoticeId ? "정정 공지 확인하기" : "내 돈 걸린 소식인지 확인하기"}</Button>
+        {!pending && !body.trim() && <p className="notice-hint">받은 공지를 넣으면 바로 확인할 수 있어요.</p>}
       </div>
     </> : <p>등록된 이용권이 없어요. 약속이 등록되면 소식을 확인할 수 있어요.</p>}
   </section>;
