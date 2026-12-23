@@ -192,6 +192,70 @@ def test_main_agent_delegates_to_three_roles_with_allowlisted_tools():
     }
 
 
+def _rejected_tasks():
+    """12/23 실제 실행처럼 세 역할을 한꺼번에 부르며 없는 인자 task를 넣은 답."""
+    return AIMessage(
+        content="",
+        tool_calls=[
+            {
+                "name": "task",
+                "args": {"description": "확인", "subagent_type": role, "task": "자세한 지시"},
+                "id": f"bad-{role}",
+            }
+            for role in main_agent.ROLE_TOOLS
+        ],
+        usage_metadata=USAGE,
+    )
+
+
+def test_rejected_task_arguments_do_not_fail_a_completed_review():
+    model = RecordingModel(
+        responses=[
+            _rejected_tasks(),
+            _task("contract_checker", "t1"),
+            _call("get_contract", {}, "c1"),
+            _ai("계약 확인"),
+            _task("rules_researcher", "t2"),
+            _call("read_source", {"article_id": "a1"}, "c5"),
+            _ai("근거 확인"),
+            _task("request_writer", "t3"),
+            _ai("요청서 미리보기 준비"),
+            _ai("요약: 세 역할 결과를 모았어요."),
+        ]
+    )
+    agent = main_agent.build_main_agent(model, _store(), "pass-a", searcher=FakeSearcher())
+    out = main_agent.run_main_agent(agent, "검토해 주세요")
+    assert out["failure"] is None and out["answer"] == "요약: 세 역할 결과를 모았어요."
+    assert out["delegations"] == 3
+
+
+def test_rejected_task_arguments_never_count_as_a_finished_role():
+    model = RecordingModel(
+        responses=[
+            _rejected_tasks(),
+            _task("contract_checker", "t1"),
+            _call("get_contract", {}, "c1"),
+            _ai("계약 확인"),
+            _task("rules_researcher", "t2"),
+            _call("read_source", {"article_id": "a1"}, "c5"),
+            _ai("근거 확인"),
+            _ai("요청서 역할은 못 불렀지만 끝났다고 주장"),
+        ]
+    )
+    agent = main_agent.build_main_agent(model, _store(), "pass-a", searcher=FakeSearcher())
+    out = main_agent.run_main_agent(agent, "검토해 주세요")
+    assert out["failure"] == "delegation_incomplete" and out["plan"]["decision"] == "HOLD"
+
+
+def test_repeated_rejected_task_arguments_stop_at_the_budget():
+    model = RecordingModel(responses=[_rejected_tasks()])  # 같은 잘못을 끝없이 되풀이
+    budget = ExecutionBudget(max_calls=18)
+    agent = main_agent.build_main_agent(model, _store(), "pass-a", budget=budget)
+    out = main_agent.run_main_agent(agent, "검토해 주세요", budget=budget)
+    assert out["failure"] == "TimeoutError" and out["plan"]["decision"] == "HOLD"
+    assert budget.calls <= 18
+
+
 def test_duplicate_delegation_cannot_replace_missing_writer():
     budget = ExecutionBudget(max_calls=18)
     model = RecordingModel(

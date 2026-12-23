@@ -243,7 +243,11 @@ def tool_allowlist_middleware(allowed=READ_ONLY_TOOLS):
 
 
 def delegation_limit_middleware(max_delegations: int):
-    """Refuse ``task`` calls beyond the limit with a tool error instead of running them."""
+    """Refuse ``task`` calls beyond the limit with a tool error instead of running them.
+
+    A call whose arguments were rejected never started a subagent, so it gives its slot
+    back and is marked ``not_started``. The run budget still bounds repeated bad calls.
+    """
     from threading import Lock
 
     from langchain.agents.middleware import wrap_tool_call
@@ -266,7 +270,16 @@ def delegation_limit_middleware(max_delegations: int):
                     status="error",
                 )
             used["n"] += 1
-        return handler(request)
+        response = handler(request)
+        # The tool node turns only argument errors into an error message; a failure
+        # inside the subagent is raised.
+        if isinstance(response, ToolMessage) and response.status == "error":
+            with lock:
+                used["n"] -= 1
+            return response.model_copy(
+                update={"response_metadata": {**response.response_metadata, "not_started": True}}
+            )
+        return response
 
     return limit
 
