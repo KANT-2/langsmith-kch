@@ -454,3 +454,80 @@ def test_save_false_leaves_no_review_or_outbox(ctx):
     assert _listing(client, payment_stage="full", registered=True).status_code == 201
     assert client.get("/api/transfer-reviews").json() == before_reviews
     assert client.get("/api/outbox").json() == before_outbox
+
+
+@pytest.mark.parametrize(
+    ("stage", "expected", "banned"),
+    [
+        ("full", "명의 변경이 접수됐는지", "보류"),
+        ("partial", "잔금은 보내지 말고", "보류"),
+        ("none", "송금을 보류", "잔금"),
+        ("unknown", "송금을 보류", "잔금"),
+    ],
+)
+def test_buyer_next_step_follows_what_was_already_paid(ctx, stage, expected, banned):
+    client, _ = ctx
+    out = _listing(client, role="buyer", payment_stage=stage, registered=False).json()
+    assert expected in out["next_step"] and banned not in out["next_step"]
+
+
+def _closure_case(store, pass_id="pass-a", *, supersedes=None, **changes):
+    from datetime import date
+
+    from app.approval.store import new_id, now
+    from app.schemas import Case, Decision, NoticeClassification, NoticeType, ReasonCode
+
+    case = Case(
+        case_id=new_id("case"),
+        pass_id=pass_id,
+        notice_id=new_id("notice"),
+        decision=changes.get("decision", Decision.ACTION),
+        reasons=[ReasonCode.CLOSURE_WITH_REMAINING],
+        summary="확인용 사건",
+        classification=NoticeClassification(
+            notice_type=changes.get("kind", NoticeType.CLOSURE),
+            effective_on=date(2026, 12, 31),
+            is_official=True,
+            evidence_quote="운영을 종료합니다",
+        ),
+        supersedes_case_id=supersedes,
+        created_at=now(),
+    )
+    store.save_case(case)
+    return case
+
+
+def _pass_review(client, **extra):
+    body = {"pass_id": "pass-a", "role": "seller", "as_of": "2026-12-23", "save": False}
+    r = client.post("/api/transfer-reviews", json={**body, **extra})
+    assert r.status_code == 201, r.text
+    return r.json()
+
+
+def test_known_closure_notice_is_told_before_a_normal_transfer(ctx):
+    client, store = ctx
+    assert _pass_review(client)["situation"] == "normal"
+    _closure_case(store)
+    out = _pass_review(client)
+    assert out["situation"] == "closed"
+    assert "폐업을 공지한 센터" in out["transferability"]["label"]
+    assert any("2026년 12월 31일" in w and "구매자에게" in w for w in out["warnings"])
+    buyer = next(d for d in out["drafts"] if d["to"] == "구매자")
+    assert "문을 닫는다고 공지했어요" in buyer["text"]  # 구매자에게 숨기지 않는다
+    # 다른 상황을 골랐으면 그 상황은 그대로 두고 공지만 알린다
+    refused = _pass_review(client, situation="refused")
+    assert refused["situation"] == "refused"
+    assert any("문을 닫는다고" in w for w in refused["warnings"])
+
+
+def test_rumor_other_pass_or_corrected_closure_is_not_called_closed(ctx):
+    from app.schemas import Decision, NoticeType
+
+    client, store = ctx
+    _closure_case(store, "pass-b")
+    _closure_case(store, decision=Decision.HOLD)
+    first = _closure_case(store)
+    _closure_case(store, supersedes=first.case_id, kind=NoticeType.OTHER, decision=Decision.SILENT)
+    out = _pass_review(client)
+    assert out["situation"] == "normal"
+    assert not any("문을 닫는다고" in w for w in out["warnings"])

@@ -172,7 +172,7 @@ def guidance(
         "legal_basis": refs,
         "questions": questions,
         "drafts": drafts,
-        "next_step": _next_step(role, situation, registered, payment_stage),
+        "next_step": _next_step(role, situation, registered, payment_stage, payment_made),
         "refund_note": "기존 계약을 이어받은 업체와 환불 담당자를 서면으로 확인해 주세요."
         if situation == "business_transfer"
         else (
@@ -183,7 +183,7 @@ def guidance(
     }
 
 
-def _next_step(role, situation, registered, payment_stage):
+def _next_step(role, situation, registered, payment_stage, payment_made):
     buyer = role == "buyer"
     if situation == "business_transfer":
         return "새 운영자에게 기존 계약을 이어받았는지 서면으로 물어보세요."
@@ -207,6 +207,10 @@ def _next_step(role, situation, registered, payment_stage):
         if payment_stage in ("none", "partial"):
             return "입금 화면 캡처에만 의존하지 말고 내 계좌에서 실제 입금액을 확인해 주세요."
         return "이용권이 내 이름에서 빠졌는지, 자동결제가 남아 있는지 확인해 주세요."
+    if buyer and payment_stage == "partial":
+        return "잔금은 보내지 말고, 센터에 명의 변경이 되는지 먼저 확인해 주세요."
+    if buyer and payment_made:
+        return "센터에 명의 변경이 접수됐는지 확인하고, 변경 날짜를 서면으로 받아 주세요."
     if buyer:
         return "센터에 직접 조건을 확인할 때까지 송금을 보류해 주세요."
     return "센터에 변경 절차와 수수료 부담을 물어보고 구매자와 서면으로 정해 주세요."

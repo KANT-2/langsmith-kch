@@ -11,7 +11,7 @@ from app.bizstatus import get_provider as default_status_provider
 from app.bizstatus.lookup import BizStatus
 from app.bizstatus.lookup import normalize as normalize_biz_no
 from app.v15 import contract_ops as cops
-from app.v15.common import as_date, biz_digits, now_kst
+from app.v15.common import as_date, biz_digits, closure_cases, now_kst
 from app.v15.transfer_guidance import guidance
 
 TRANSFER_REVIEW = "transfer_review"  # doc_id = review_id
@@ -307,6 +307,13 @@ def review(
         and situation == "normal"
     ):
         situation = "closed" if biz_status["status"] == BizStatus.CLOSED.value else "interrupted"
+    closure = _closure_notice(store, pass_id) if pass_id is not None else None
+    found_closure = closure is not None and situation == "normal"
+    if found_closure:
+        situation = "closed"  # 사용자가 고르지 않아도 받은 공지를 먼저 알린다
+    if closure:
+        tell = role == "seller" and situation != "business_transfer"
+        warnings.append(closure + (" 구매자에게 이 사실을 알려 주세요." if tell else ""))
     if situation != "normal":
         warnings.append(
             {
@@ -405,6 +412,8 @@ def review(
             "closed": "폐업 공지와 명의 변경 기록을 먼저 챙겨 주세요.",
             "refund": "환불을 신청할 사람과 받을 사람을 확인해 주세요.",
         }[situation]
+        if found_closure and not registered and not payment_made:
+            label = "폐업을 공지한 센터예요. 거래하기 전에 환급부터 확인해 주세요."
         if permission is False:
             warnings.append("원계약서에 양도 제한 문구도 있어요.")
 
@@ -535,10 +544,24 @@ def review(
         },
         "transaction_performed": False,
     }
+    if closure and role == "seller":
+        for draft in out["drafts"]:
+            if draft["to"] == "구매자":
+                draft["text"] = f"{closure} {draft['text']}"
     if save:
         with store.lock:
             store.put_doc(TRANSFER_REVIEW, out["review_id"], out)
     return out
+
+
+def _closure_notice(store, pass_id: str) -> str | None:
+    """내 약속에 확인된 폐업 공지가 있으면 그 사실을 한 문장으로. 없으면 None."""
+    case = next((c for c in closure_cases(store) if c.pass_id == pass_id), None)
+    if case is None:
+        return None
+    end = case.classification.effective_on
+    when = f"{end.year}년 {end.month}월 {end.day}일에 " if end else ""
+    return f"센터가 {when}문을 닫는다고 공지했어요."
 
 
 def list_reviews(store) -> list[dict[str, Any]]:
