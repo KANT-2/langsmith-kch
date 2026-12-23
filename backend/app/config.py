@@ -107,8 +107,9 @@ class Settings(BaseSettings):
     # 법·규정 코퍼스 폴더 (app/rag). <category>/<source_id>.json
     rag_sources_dir: Path = ROOT_DIR / "data" / "sources"
 
-    # 이용권 데이터 폴더 (Pass 모양 *.json). 비어 있으면 backend/tests/fixtures로 지정해 쓸 수 있다
-    fixtures_dir: Path = ROOT_DIR / "data" / "fixtures"
+    # 새 세션의 예제 데이터 폴더 (Pass 모양 *.json). story.json이 있으면 1년치 이야기까지 채운다
+    # (app/demo_story.py). 평가용 사용자 A·B·C·D는 data/fixtures — 평가 실행기가 직접 지정한다
+    fixtures_dir: Path = ROOT_DIR / "data" / "demo"
     stub_step_delay_s: float = 0.4  # 그래프 단계 사이 쉬는 시간 (화면에서 진행 단계 확인용)
     # 근거 인용 없는 요청서도 승인 허용. 가짜 파이프라인으로 화면 만들 때만 켠다 (배포 금지)
     allow_incomplete_approval: bool = False

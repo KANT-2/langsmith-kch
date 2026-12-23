@@ -1,0 +1,53 @@
+{
+  "pass_id": "minji-pet",
+  "member": {
+    "member_id": "user-minji",
+    "display_name": "민지"
+  },
+  "business": {
+    "business_id": "biz-minji-pet",
+    "name": "멍뭉 놀이터"
+  },
+  "contract": {
+    "product_name": "반려견 유치원 20회",
+    "total_sessions": 20,
+    "price": 700000,
+    "signed_on": "2026-10-19",
+    "expires_on": "2027-04-18",
+    "prepayment_guarantee": "not_stated",
+    "clauses": [
+      {
+        "clause_id": "c2",
+        "title": "유효기간",
+        "text": "(가상 계약서) 돌봄은 계약서에 적힌 만료일까지 이용할 수 있다. 만료일 전에 요청하면 1회에 한해 30일 연장할 수 있다."
+      },
+      {
+        "clause_id": "c5",
+        "title": "예약 변경",
+        "text": "(가상 계약서) 예약 변경과 취소는 예약일 하루 전까지 매장에 알린다."
+      },
+      {
+        "clause_id": "c7",
+        "title": "환불",
+        "text": "(가상 계약서) 매장 사정으로 돌봄을 제공할 수 없게 된 경우 (총 결제금액 ÷ 총 횟수) × 남은 횟수를 환급한다."
+      }
+    ],
+    "version": 1
+  },
+  "payment": {
+    "method": "card_installment",
+    "amount": 700000,
+    "paid_on": "2026-10-19",
+    "card_label": "가상카드",
+    "installment": {
+      "months": 3,
+      "paid_count": 2,
+      "next_billing_on": "2026-12-27"
+    }
+  },
+  "usage": {
+    "used_sessions": 9,
+    "last_used_on": "2026-12-16"
+  },
+  "resolutions": []
+}

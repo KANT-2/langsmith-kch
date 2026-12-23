@@ -43,7 +43,7 @@ from app.schemas import (
     RecordKind,
 )
 
-from .store import KeepWrites, RunStatus, VersionConflict, new_id, now
+from .store import InMemoryStore, KeepWrites, RunStatus, VersionConflict, new_id, now
 
 log = logging.getLogger(__name__)
 
@@ -764,3 +764,63 @@ class PgStore:
         if count == 0:
             log.warning("이용권 데이터가 없습니다: %s", folder)
         return count
+
+    def import_story(self, src: InMemoryStore) -> None:
+        """미리 만든 예제 이야기를 빈 세션에 한 트랜잭션으로 넣는다 (app/demo_story.py)."""
+        rows: list[tuple[str, str, list[tuple]]] = [
+            (
+                "passes",
+                "pass_id, contract_version, body",
+                [(p.pass_id, p.contract.version, _j(p)) for p in src.passes.values()],
+            ),
+            ("notices", "notice_id, body", [(n.notice_id, _j(n)) for n in src.notices.values()]),
+            ("pass_state", "pass_id, relevant_notice_id", list(src.relevant_notice.items())),
+            (
+                "notice_dedup",
+                "pass_id, notice_hash, case_id",
+                [(*key, case_id) for key, case_id in src.seen_hashes.items()],
+            ),
+            (
+                "cases",
+                "case_id, pass_id, notice_id, supersedes_case_id, created_at, body",
+                [
+                    (c.case_id, c.pass_id, c.notice_id, c.supersedes_case_id, c.created_at, _j(c))
+                    for c in src.cases.values()
+                ],
+            ),
+            (
+                "drafts",
+                "draft_id, case_id, status, supersedes_draft_id, body",
+                [
+                    (d.draft_id, d.case_id, d.status.value, d.supersedes_draft_id, _j(d))
+                    for d in src.drafts.values()
+                ],
+            ),
+            (
+                "outbox",
+                "draft_id, outbox_id, body",
+                [(o.draft_id, o.outbox_id, _j(o)) for o in src.outbox.values()],
+            ),
+            (
+                "records",
+                "record_id, case_id, body",
+                [(r.record_id, r.case_id, _j(r)) for r in src.records],
+            ),
+            (
+                "runs",
+                "case_id, pass_id, status, detail",
+                [(cid, src.run_pass.get(cid), st, why) for cid, (st, why) in src.runs.items()],
+            ),
+            (
+                "docs",
+                "kind, doc_id, version, body",
+                [(kind, i, v, Jsonb(body)) for (kind, i), (v, body) in src.docs.items()],
+            ),
+        ]
+        with self.lock, self._conn() as conn, conn.cursor() as cur:
+            for table, cols, values in rows:
+                marks = ", ".join(["%s"] * (cols.count(",") + 2))
+                cur.executemany(
+                    f"INSERT INTO {table} (session_id, {cols}) VALUES ({marks})",
+                    [(self.session_id, *v) for v in values],
+                )

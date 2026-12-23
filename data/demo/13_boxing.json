@@ -1,20 +1,19 @@
 {
-  "pass_id": "demo-english",
+  "pass_id": "minji-boxing",
   "member": {
-    "member_id": "user-a",
-    "display_name": "사용자 A"
+    "member_id": "user-minji",
+    "display_name": "민지"
   },
   "business": {
-    "business_id": "biz-demo-academy",
-    "name": "E영어회화",
-    "branch": "신촌점"
+    "business_id": "biz-minji-boxing",
+    "name": "한걸음 복싱클럽"
   },
   "contract": {
-    "product_name": "회화 24회",
-    "total_sessions": 24,
-    "price": 1440000,
-    "signed_on": "2026-08-12",
-    "expires_on": "2027-05-31",
+    "product_name": "복싱 30회 이용권",
+    "total_sessions": 30,
+    "price": 900000,
+    "signed_on": "2026-02-16",
+    "expires_on": "2026-08-15",
     "prepayment_guarantee": "not_stated",
     "clauses": [
       {
@@ -36,19 +35,14 @@
     "version": 1
   },
   "payment": {
-    "method": "card_installment",
-    "amount": 1440000,
-    "paid_on": "2026-08-12",
-    "card_label": "가상카드",
-    "installment": {
-      "months": 6,
-      "paid_count": 4,
-      "next_billing_on": "2027-01-12"
-    }
+    "method": "card_lump_sum",
+    "amount": 900000,
+    "paid_on": "2026-02-16",
+    "card_label": "가상카드"
   },
   "usage": {
-    "used_sessions": 14,
-    "last_used_on": "2026-12-17"
+    "used_sessions": 12,
+    "last_used_on": "2026-06-10"
   },
   "resolutions": []
 }

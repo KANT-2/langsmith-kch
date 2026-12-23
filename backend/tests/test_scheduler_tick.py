@@ -381,8 +381,14 @@ def isolated_client():
         app.dependency_overrides.pop(get_store, None)
 
 
-def test_client_fixture_scheduler_does_not_double_count(isolated_client):
+def test_client_fixture_scheduler_does_not_double_count(isolated_client, monkeypatch):
     c, store = isolated_client
+
+    class OnlyThisStore:  # 다른 테스트가 남긴 세션(기본 데이터에 알림거리가 있다)은 돌지 않는다
+        def list_stores(self):
+            return [("isolated", store)]
+
+    monkeypatch.setitem(app.state._state, "tick_runner", TickRunner(OnlyThisStore()))
     r = c.post("/api/internal/tick", json={"as_of": D3.isoformat()})
     assert r.status_code == 200
     assert r.json()["executed"] is True

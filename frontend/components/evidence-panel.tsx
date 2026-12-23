@@ -138,14 +138,14 @@ export function EvidencePanel({ passId }: { passId: string }) {
         {EVIDENCE_KINDS.map((k) => <option key={k.value} value={k.value}>{k.label}</option>)}
       </select></div>
     <div className="field mt-12"><label htmlFor="ev-biz">업체 이름</label>
-      <input id="ev-biz" className="inp" maxLength={80} placeholder="예: A필라테스 연남점" value={bizName} disabled={!!busy} onChange={(e) => setBizName(e.target.value)} /></div>
+      <input id="ev-biz" className="inp" maxLength={80} placeholder="예: 온유 필라테스" value={bizName} disabled={!!busy} onChange={(e) => setBizName(e.target.value)} /></div>
     <div className="field mt-12"><label htmlFor="ev-amt">금액 (원)</label>
       <input id="ev-amt" className="inp" inputMode="numeric" placeholder="예: 2400000" value={amount} disabled={!!busy} onChange={(e) => setAmount(e.target.value)} /></div>
     <DateField id="ev-date" className="mt-12" label="계약일 · 결제일" value={signedOn} disabled={!!busy} onChange={setSignedOn} />
     <div className="field mt-12"><label htmlFor="ev-name">파일 이름 (선택)</label>
       <input id="ev-name" className="inp" maxLength={200} placeholder="예: receipt.pdf" value={filename} disabled={!!busy} onChange={(e) => setFilename(e.target.value)} /></div>
     <div className="field mt-12"><label htmlFor="ev-text">증빙에 적힌 내용 (선택)</label>
-      <textarea id="ev-text" className="inp" rows={3} maxLength={5000} value={text} disabled={!!busy} placeholder="예: 영수증 A필라테스 연남점 2,400,000원" onChange={(e) => setText(e.target.value)} /></div>
+      <textarea id="ev-text" className="inp" rows={3} maxLength={5000} value={text} disabled={!!busy} placeholder="예: 영수증 온유 필라테스 2,400,000원" onChange={(e) => setText(e.target.value)} /></div>
     <button type="button" className="btn sec mt-12" disabled={!!busy || !canAdd} onClick={add}>{busy === "add" ? "살펴보고 있어요…" : "증빙으로 추가하기"}</button>
     <p className="cap mt-8">넣은 증빙은 이용권의 업체명·금액·계약일·횟수와 맞춰 봐요. 신뢰도가 높으면 자동으로 연결하고, 애매하면 확인을 기다려요.</p>
   </Fold>;

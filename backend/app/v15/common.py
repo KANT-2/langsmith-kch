@@ -32,7 +32,9 @@ _DAYS_BEFORE = re.compile(
 
 
 def now_kst() -> datetime:
-    return datetime.now(KST)
+    from app.approval.store import now
+
+    return now()
 
 
 def as_date(value: date | datetime | str | None) -> date | None:

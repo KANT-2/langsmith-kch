@@ -42,7 +42,7 @@ from app.verify.wording import find_banned_words
 from . import snapshot
 from .body_check import edited_body_issues, money_issues
 from .info import InfoKind, check_value, classify_info, split_missing
-from .store import InMemoryStore, KeepWrites, new_id, now
+from .store import InMemoryStore, KeepWrites, new_id, now, story_clock
 
 MAX_BODY = 5000
 KST = ZoneInfo("Asia/Seoul")
@@ -59,7 +59,10 @@ def set_approval_clock(clock: Callable[[], datetime] | None) -> None:
 
 def now_utc() -> datetime:
     """서버 판정 시각. 승인 유효기간은 UTC 기준으로 본다 (화면 표시는 KST)."""
-    return _clock().astimezone(UTC) if _clock is not None else datetime.now(UTC)
+    if _clock is not None:
+        return _clock().astimezone(UTC)
+    story = story_clock.get()  # 시연 이야기를 만드는 동안에는 그 시각으로 판정
+    return story.at.astimezone(UTC) if story is not None else datetime.now(UTC)
 
 
 def approval_ttl() -> timedelta:
