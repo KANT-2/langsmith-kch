@@ -263,7 +263,7 @@ export function AgentChat({ current, title, intro, passId, about, first, suggest
         <button type="button" className="send" aria-label="다 말했어요" onClick={() => stopRec()}><TdIcon name="check" /></button>
       </div> : <form className="box say" onSubmit={(e) => { e.preventDefault(); ask(text, fromVoice); }}>
         <span className="pal" aria-hidden="true"><Face k={MOOD[busy ? "think" : text ? "listen" : "wait"]} /></span>
-        <input ref={inputRef} placeholder="떼돈에게 편하게 말해 주세요" maxLength={2000} value={text} disabled={busy || rec !== "idle"} aria-label="메시지"
+        <input ref={inputRef} placeholder="예: 남은 할부 얼마야?" maxLength={2000} value={text} disabled={busy || rec !== "idle"} aria-label="메시지"
           onChange={(e) => { setText(e.target.value); if (!e.target.value) setFromVoice(false); }} />
         <button type="button" className="ib" aria-label="음성으로 말하기" disabled={busy || rec !== "idle" || talk} onClick={startRec}
           ><TdIcon name="mic" /></button>
