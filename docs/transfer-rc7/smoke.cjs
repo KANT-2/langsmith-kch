@@ -119,8 +119,8 @@ async function run(browser) {
   if (await page.getByRole("button",{name:"구매자에게",exact:true}).count()) await click("구매자에게");
   assert.ok((await page.locator("body").innerText()).includes("내 계좌"));
   await page.evaluate(()=>Object.defineProperty(navigator,"clipboard",{value:undefined,configurable:true}));
-  await click("구매자 글 복사하기");
-  await page.getByText("구매자 글을 직접 선택해 복사해 주세요.").waitFor();
+  await click("구매자에게 보낼 글 복사하기");
+  await page.getByText("글을 복사했어요. 대화창에 붙여 넣으면 돼요. 아직 보내지 않았어요.").waitFor();
   await click("답변 수정하기");
   await page.getByRole("button",{name:/^구매자에게 얼마를 받았나요.*고치기$/}).click();
   await click("전부 받았어요");

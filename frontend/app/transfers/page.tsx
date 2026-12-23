@@ -3,6 +3,7 @@
 import { Suspense, useEffect, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { ProductShell } from "@/components/product-shell";
+import { SendText } from "@/components/send-text";
 import { Fold, RowLink } from "@/components/td/flow";
 import { Chip, Kv } from "@/components/td/ui";
 import { ApiError, request, v15 } from "@/lib/api";
@@ -216,7 +217,6 @@ function Marked({text,on}:{text:string; on:RegExp}) {
 const wonText = (n:number) => n.toLocaleString("ko-KR")+"원";
 
 function Report({data,asking}:{data:Review; asking:number|null}) {
-  const [notice,setNotice] = useState("");
   const [to,setTo] = useState(data.drafts[0]?.to);
   const fee = data.transfer_fee, left = data.remaining.remaining_sessions, days = data.remaining.days_left;
   const moved = data.situation==="business_transfer";
@@ -245,14 +245,10 @@ function Report({data,asking}:{data:Review; asking:number|null}) {
       {biz.error!=="missing_biz_reg_no" && <Kv k="센터 영업 상태" v={biz.demo?<em>확인 필요</em>:biz.label} small={biz.demo?"연습용 조회예요. 실제 영업 여부를 확인해 주세요.":undefined}/>}
     </div>
     {list.length>0 && <section className={styles.must} aria-label="꼭 확인할 것"><h3>꼭 확인할 것</h3><ol>{list.map(w=><li key={w}><span><Marked text={w} on={WARN}/></span></li>)}</ol></section>}
-    {draft && <section className={styles.ask} aria-label="물어볼 말"><h3>이렇게 물어보세요</h3>
-      {data.drafts.length>1 && <div className="seg" role="group" aria-label="누구에게 물어볼까요?">{data.drafts.map(d=><button type="button" key={d.to} aria-pressed={d.to===to} onClick={()=>{setTo(d.to);setNotice("");}}>{d.to}{d.to==="센터"?"에":"에게"}</button>)}</div>}
+    {draft && <section className={styles.ask} aria-label="보낼 말"><h3>이렇게 물어보세요</h3>
+      {data.drafts.length>1 && <div className="seg" role="group" aria-label="누구에게 물어볼까요?">{data.drafts.map(d=><button type="button" key={d.to} aria-pressed={d.to===to} onClick={()=>setTo(d.to)}>{d.to}{d.to==="센터"?"에":"에게"}</button>)}</div>}
       <p className={styles.letter}><Marked text={draft.text} on={ASK}/></p>
-      <button type="button" aria-label={draft.to+" 글 복사하기"} className="btn pri" onClick={async()=>{
-        try { await navigator.clipboard.writeText(draft.text); setNotice(draft.to+" 글을 복사했어요. 아직 보내지 않았어요."); }
-        catch { setNotice(draft.to+" 글을 직접 선택해 복사해 주세요."); }
-      }}>글 복사하기</button>
-      {notice && <p role="status">{notice}</p>}
+      <SendText key={draft.to} text={draft.text} to={draft.to+(draft.to==="센터"?"에":"에게")} primary/>
     </section>}
     <div className="folds">
       <Fold title="환불은 누구에게 물어보나요?" open={data.situation!=="normal" || data.payment_stage==="full" || data.payment_stage==="partial"}><p>{data.refund_note}</p></Fold>
