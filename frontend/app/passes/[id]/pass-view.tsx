@@ -24,7 +24,7 @@ import { Kv } from "@/components/td/ui";
 import { Button, Sheet } from "@/components/ui";
 import { api, errorMessage, v15, wave } from "@/lib/api";
 import { DECISION_LABEL, REFUND_UNDECIDED, UNUSED_LABEL, formatDate, manWon } from "@/lib/copy";
-import { closingChip, closingOf } from "@/lib/closing";
+import { closingChip, closingOf, todayLine } from "@/lib/closing";
 import { passCta } from "@/lib/pass-cta";
 import { placeOf } from "@/lib/today";
 import type { Case, Pass } from "@/lib/types";
@@ -61,7 +61,7 @@ export function PassDetail({ id }: { id: string }) {
 
   return shell(<>
     <Lead chip={closure ? closingChip(closingOf(data.cases), data.today) : hold ? "아직 확인 중" : left === 0 ? "다 썼어요" : "이용 중"} tone={closure ? "coral" : hold ? "amber" : "forest"} title={<Amount value={left} unit="회 남음" />}>
-      {p.contract.product_name}</Lead>
+      {p.contract.product_name}<br />{todayLine(data.today, closure ? closingOf(data.cases) : null)}</Lead>
     <UsageProgress used={used} total={total} right={days == null ? "만료일 확인 필요" : days < 0 ? "이용 기간이 지났어요" : days < 14 ? <>만료까지 <b>{days}일</b></> : <>만료까지 <b>{Math.floor(days / 7)}주</b></>} />
     {msg && <p className="guard mt-16" role="status">{msg}</p>}
     <div className="mt-20">

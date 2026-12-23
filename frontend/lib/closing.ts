@@ -23,3 +23,11 @@ export function closingTitle(place: string, on: string | null | undefined, today
   if (!d) return `${who} 문을 닫는다고 해요.`;
   return d > today ? `${who} ${day(d)}에 문을 닫아요.` : d === today ? `${who} 오늘 문을 닫아요.` : `${who} 문을 닫았어요.`;
 }
+
+/** 날짜 옆에 늘 붙이는 오늘 날짜. 폐업일을 알면 며칠 남았는지도 말해요. */
+export function todayLine(today: string, closing?: Closing | null): string {
+  const now = `오늘 ${day(today)}`;
+  if (!closing?.on) return now;
+  const n = Math.round((Date.parse(closing.on) - Date.parse(today)) / 86400000);
+  return n > 0 ? `${now} · 문 닫기까지 ${n}일 남았어요` : n === 0 ? `${now} · 오늘 문을 닫아요` : `${now} · 문 닫은 지 ${-n}일 지났어요`;
+}
