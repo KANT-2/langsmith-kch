@@ -102,7 +102,7 @@ export function RefundScreen({ id }: { id: string }) {
     <div style={{ width: 168, margin: "16px auto 0" }}><Face k="E22" /></div>
     <div className="center"><h2 className="h-xl mt-16">제 돈이 제자리에.</h2>
       <p className="p dim">{name} 환불{plan?.received_amount != null ? ` ${plan.received_amount.toLocaleString("ko-KR")}원을` : "을"} 모두 받았어요.</p></div>
-    <div className="mt-20"><MoneyProgress p={p} label="받은 환불금" compact /></div>
+    <div className="mt-20"><MoneyProgress p={p} label="받은 환불금" base={UNUSED_LABEL} compact /></div>
     {status}
     <div className="mt-20"><Kv k="떼돈이 맡은 일" v="끝났어요" small="같은 소식은 더 알리지 않아요" /></div>
     {record}
@@ -118,7 +118,7 @@ export function RefundScreen({ id }: { id: string }) {
   return shell(<>
     <div className="who mt-8">{name}</div>
     <Chip tone={chip[1]}>{chip[0]}</Chip>
-    <div className="mt-12"><MoneyProgress p={p} label={p.confirmed_received ? `${UNUSED_LABEL} 중 아직 받지 못한 돈` : UNUSED_LABEL} /></div>
+    <div className="mt-12"><MoneyProgress p={p} label={p.confirmed_received ? `${UNUSED_LABEL} 중 아직 받지 못한 돈` : UNUSED_LABEL} base={UNUSED_LABEL} /></div>
     {v.stage === "partial" && <div style={{ width: 64, marginTop: 16 }}><Face k="E07" /></div>}
     <h2 className="h-lg mt-20">{v.stage === "asking" ? "환불 받으셨나요?" : v.title}</h2>
     <p className="sub">{v.sub}</p>
@@ -127,7 +127,7 @@ export function RefundScreen({ id }: { id: string }) {
     {plan && <div className="mt-16">
       <Kv k={plan.status === "later" ? "다시 여쭤볼 날" : "다음 확인"} v={formatDate(p.next_check_at ?? plan.expected_refund_on)} small={plan.history.length > 0 && plan.history[0].expected_refund_on && plan.history[0].expected_refund_on !== plan.expected_refund_on ? `처음 약속 ${formatDate(plan.history[0].expected_refund_on)}` : (p.next_check_at ?? plan.expected_refund_on ?? "9999") < new Date().toLocaleDateString("sv-SE", { timeZone: "Asia/Seoul" }) ? "약속한 날이 지났어요" : undefined} />
       {/* 금액은 서버 값 그대로. 화면에서 더하거나 빼지 않아요. */}
-      <Kv k="금액 성격" v={`${UNUSED_LABEL} · 단순 환산`} small={REFUND_UNDECIDED} />
+      <Kv k="계산 방법" v="안 쓴 횟수 × 수업 1회 값" small={REFUND_UNDECIDED} />
       <Kv k="증빙" v={EVIDENCE_LABEL[p.evidence_status]} />
     </div>}
     {record}
