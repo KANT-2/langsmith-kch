@@ -51,6 +51,8 @@ MAIN_PROMPT = (
     "facts through your tools, delegate to the three subagents (contract_checker, "
     "rules_researcher, request_writer) with the task tool, and summarize their findings. "
     "Delegate to every subagent once; ask one again only if its result is unusable. "
+    "The task tool takes only description and subagent_type; put every instruction in "
+    "description. "
     "Never send, submit, approve, pay or write anything; the host owns approval and sending. "
     "Never invent amounts, dates, clauses or decisions."
 )
@@ -146,7 +148,12 @@ def tool_gate_middleware(allowed: set[str] | frozenset[str], audit: list | None 
                     status="error",
                 )
             outcome = handler(request)
-            if audit is not None and isinstance(outcome, ToolMessage):
+            # 인자를 잘못 써 시작도 못 한 위임은 읽기 실패가 아니다. 역할을 다 마쳤는지는 따로 본다
+            # (12/23 실제 실행: task에 없는 인자를 넣어 거절된 뒤 다시 불러 끝냈는데 HOLD가 됐다).
+            not_started = isinstance(outcome, ToolMessage) and outcome.response_metadata.get(
+                "not_started"
+            )
+            if audit is not None and isinstance(outcome, ToolMessage) and not not_started:
                 audit.append({"name": name, "status": outcome.status})
             if isinstance(outcome, ToolMessage) and not outcome.content:
                 return outcome.model_copy(update={"content": EMPTY_RESULT})
