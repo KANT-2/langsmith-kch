@@ -8,12 +8,21 @@ import { Lead, RowLink } from "@/components/td/flow";
 import { SCENE } from "@/components/td/ui";
 import { api } from "@/lib/api";
 import { BRAND_TO } from "@/lib/brand";
-import { placeOf } from "@/lib/today";
+import { placeOf, todayItems, type TodayItem } from "@/lib/today";
+import { loadToday } from "@/lib/today-load";
 
 export default function Page() { return <Suspense><Agent /></Suspense>; }
 
 function Agent() {
   const passId = useSearchParams().get("pass") ?? undefined;
+  // 이용권 하나를 이야기할 때는 다른 일을 끼워 넣지 않아요. 못 불러오면 추천만 없고 대화는 그대로예요.
+  const [todo, setTodo] = useState<TodayItem[]>();
+  useEffect(() => {
+    if (passId) return;
+    const ac = new AbortController();
+    loadToday(ac.signal).then((d) => { if (!ac.signal.aborted) setTodo(todayItems(d)); }).catch(() => {});
+    return () => ac.abort();
+  }, [passId]);
   const [about, setAbout] = useState("");
   useEffect(() => {
     if (!passId) return;
@@ -26,5 +35,5 @@ function Agent() {
     intro={<><Lead face={SCENE.speak} title="무엇을 챙겨 드릴까요?">약속을 읽고 답해 드려요. 바꾸거나 보내는 건 항상 직접 정하세요.</Lead>
       {!passId && <><RowLink href="/guide" title="떼돈이 할 수 있는 일" sub="맡길 수 있는 일과 직접 해야 하는 일" />
       <RowLink href="/transfers" title="이용권을 넘기거나 넘겨받고 싶어요" sub="계약 조건을 살펴보고 물어볼 말을 준비해요" /></>}
-      <ActiveGoals /></>} />;
+      <ActiveGoals /></>} todo={passId ? undefined : todo} />;
 }

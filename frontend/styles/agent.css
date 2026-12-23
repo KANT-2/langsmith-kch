@@ -219,6 +219,10 @@
 .td .cc blockquote { margin: 8px 0; padding: 10px 12px; border-radius: var(--r-md); background: #fff; font-size: 14px; line-height: 1.6; color: var(--ink-2); } .td .cc blockquote b { display: block; font-size: 13px; color: var(--ink-3); }
 .td .cc .draft { margin-top: 10px; padding: 12px; border-radius: var(--r-md); background: #fff; } .td .cc .draft p { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; margin-top: 4px; font-size: 14px; color: var(--ink-3); }
 .td .cc ul { margin: 8px 0 0; padding-left: 18px; list-style: disc; font-size: 14px; }
+.td .cc.next { padding: 14px 16px 4px; background: var(--bg-2); }
+.td .cc.next .rowlink { flex-wrap: wrap; gap: 6px 4px; padding: 12px 0; }
+.td .cc.next .rowlink .t { flex: 1 0 100%; }
+.td .cc.next .rowlink .e { flex: none; font-size: 13px; font-weight: 700; color: var(--forest-700); }
 .td .cc.list { padding: 4px 16px; }
 .td .cc.list > a { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 60px; padding: 10px 0; }
 .td .cc.list .t { flex: 1; min-width: 0; } .td .cc.list .t b, .td .cc.list .t > span { display: block; } .td .cc.list .t > span { font-size: 13px; color: var(--ink-3); }
