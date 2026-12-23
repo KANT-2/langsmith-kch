@@ -1,4 +1,4 @@
-import type { Case, Draft, OutboxItem, Pass, Record as ProcessingRecord } from "./types.ts";
+import type { Case, Draft, ExampleNotice, OutboxItem, Pass, Record as ProcessingRecord } from "./types.ts";
 import type { PlaceSearch } from "./places.ts";
 import type { PushStatusResponse, PushSubscriptionApi, PushSubscriptionJson } from "./push.ts";
 
@@ -78,6 +78,9 @@ export const api = {
   outbox: (signal?: AbortSignal) => request<OutboxItem[]>("/api/outbox", { signal }),
   drafts: (id: string, signal?: AbortSignal) => request<Draft[]>(`/api/cases/${encodeURIComponent(id)}/drafts`, { signal }),
   draft: (id: string) => request<Draft>(`/api/drafts/${encodeURIComponent(id)}`),
+  // 서버가 가진 가상 공지 (체험용). 본문·출처는 보내지 않는다.
+  exampleNotices: (signal?: AbortSignal) => request<ExampleNotice[]>("/api/example-notices", { signal }),
+  replayExample: (id: string) => request<{ case_id: string; notice_id: string }>(`/api/example-notices/${encodeURIComponent(id)}/replay`, { method: "POST" }),
   // source_trust를 비우면 서버가 커뮤니티 출처로 보고 HOLD(missing_notice_source)로 둔다.
   notice: (pass_id: string, body: string, corrects_notice_id?: string, source_trust?: "official" | "sms" | "community") =>
     request<{ case_id: string; notice_id: string }>("/api/notices", { method: "POST",

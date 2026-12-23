@@ -37,7 +37,7 @@ async function submit(p, who, decision, correction) {
   }else{
     await p.locator('button[aria-haspopup="listbox"]').first().click();
     await p.getByRole("option",{name:new RegExp("사용자 "+who)}).click();
-    await button(p,"가상 공지로 해 보기").click();
+    await p.getByRole("textbox",{name:/받은 공지 원문/}).fill("A필라테스 연남점은 12월 31일부로 운영을 종료합니다.");
   }
   {
     // 출처를 고르기 전에는 전달할 수 없어요
