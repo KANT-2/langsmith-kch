@@ -145,11 +145,11 @@ async function run(browser){
     await approve(old);
     assert.equal((await stale).status(),409);
     await box(old,0);
-    await button(old,"최신 사건 확인하기").waitFor();
+    await button(old,"최신 소식 확인하기").waitFor();
     await capture(old,"stale");
     console.log("S03 stale 409, outbox 0",decision);
     assert.equal(await old.getByRole("button",{name:"승인하기",disabled:false}).count(),0);
-    await button(old,"최신 사건 확인하기").click();
+    await button(old,"최신 소식 확인하기").click();
     await old.waitForURL("**/cases/"+next.c.case_id);
   }
   await drafts(cp);

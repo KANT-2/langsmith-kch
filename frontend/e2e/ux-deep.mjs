@@ -56,7 +56,7 @@ await Promise.all([
     await c.ctx.close(); })(),
   (async () => { const c = await client(), n = await c.notice(CLOSURE), src = (await c.call("GET", `/api/cases/${n.case_id}`)).notice_id;
     const m = await c.notice("정정합니다. A필라테스 연남점은 폐업하지 않고 B필라테스가 이용권을 이어받아 계속 운영합니다.", { corrects_notice_id: src });
-    await c.see("사건_정정영향", `/cases/${m.case_id}`, ["정정으로 바뀐 것"]); await c.see("사건_이전사건", `/cases/${n.case_id}`, ["최신 사건 확인하기"]);
+    await c.see("사건_정정영향", `/cases/${m.case_id}`, ["정정으로 바뀐 것"]); await c.see("사건_이전사건", `/cases/${n.case_id}`, ["최신 소식 확인하기"]);
     await c.see("이용권_출처별소식", "/passes/pass-a", ["계약서", "남은 32회, 어떻게 할까요?", "만료 전에 다 쓸 수 있을까요?", /공식/, "업체 위치·전화 찾기"]);
     await c.see("홈_주간일정", "/", ["이번 주 일정"], async (p) => { const b = p.getByRole("button", { name: /이번 주|다음 확인/ }).first(); if (await b.count()) await b.click(); });
     await c.ctx.close(); })(),

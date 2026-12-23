@@ -167,7 +167,7 @@ export function errorMessage(error: unknown): string {
     invalid_daily_limit: "하루 알림 수는 0~10 사이로 골라 주세요.",
     invalid_memory: "기억 내용을 다시 확인해 주세요.", invalid_until: "미룰 시각을 다시 골라 주세요.",
     not_refund_case: "요청서를 준비한 사건에만 환불 예정일을 적을 수 있어요.",
-    already_resolved: "이미 다 받았다고 기록한 약속이에요.", superseded: "정정 공지로 새 사건이 생겼어요. 최신 사건에서 확인해 주세요.",
+    already_resolved: "이미 다 받았다고 기록한 약속이에요.", superseded: "정정 공지로 내용이 바뀌었어요. 최신 소식에서 확인해 주세요.",
     already_answered: "이미 답한 확인이에요.", invalid_route: "이 사건에 없는 요청 경로예요.",
     not_due: "아직 예정일이 지나지 않았어요. 예정일이 지나면 여쭤볼게요.", no_refund_plan: "환불 예정일을 먼저 적어 주세요.",
     invalid_amount: "받은 금액이 남은 금액보다 클 수 없어요.", no_sent_draft: "모의 보낸 편지함에 저장한 요청서가 없어요. 준비된 요청서를 먼저 확인하고 보내 주세요.",

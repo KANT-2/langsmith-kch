@@ -51,7 +51,7 @@ export function PreventionPanel({ passId }: { passId: string }) {
   const top = risks[0];
   const upcoming = plan.upcoming_deadlines.filter((d) => d.days_left >= 0);
   const sub = top
-    ? `${preventionRiskLabel(top.kind)} · ${top.title}`
+    ? top.title
     : upcoming.length
       ? `${upcoming[0].label} ${dDayLabel(upcoming[0].days_left)}`
       : "지금은 급한 위험이 없어요";

@@ -185,7 +185,7 @@ def transfer_review(store, pass_id: str, *, as_of: date | None = None) -> dict[s
             "note": (
                 decision["label"]
                 if proof
-                else "개인 간 양도 조항을 찾지 못했어요 — 사업자에게 서면으로 확인이 필요해요"
+                else "넘겨도 되는지 계약서에서 못 찾았어요. 센터에 문자로 물어보고 답을 남겨 두세요"
             ),
         },
         {

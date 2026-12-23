@@ -169,7 +169,7 @@ export function CaseScreen({ id }: { id: string }) {
     {error && <div className="td-err mt-12" role="alert" ref={el => { el?.scrollIntoView({ block: "nearest" }); }}>
       <b>{error}</b>{missing.length > 0 && <Needs items={missing.map(missingLabel)} />}
       {changes.length > 0 && <p className="sub mt-4">바뀐 것 · {changes.join(", ")}</p>}
-      <button type="button" className="btn sec sm mt-12" onClick={() => latestCase ? router.push(`/cases/${encodeURIComponent(latestCase)}`) : retry()}>{latestCase ? "최신 사건 확인하기" : "다시 불러오기"}</button></div>}
+      <button type="button" className="btn sec sm mt-12" onClick={() => latestCase ? router.push(`/cases/${encodeURIComponent(latestCase)}`) : retry()}>{latestCase ? "최신 소식 확인하기" : "다시 불러오기"}</button></div>}
     {notice && <div className="guard mt-12" role="status" ref={el => { el?.scrollIntoView({ block: "nearest" }); }}><div><b>{notice}</b><br /><Link className="link" href="/records?f=outbox">처리 기록 보기<TdIcon name="right" /></Link></div></div>}
   </>;
   const title = place === "이용권" ? "확인 결과" : place;
@@ -198,7 +198,7 @@ export function CaseScreen({ id }: { id: string }) {
     {dead && <div className="guard amber mt-16"><div><b>전에 만든 요청서는 승인할 수 없어요.</b> 목표나 기록이 바뀌었어요. 같은 소식을 다시 넣으면 지금 기준으로 새로 준비해요.{changes.length > 0 && <><br />바뀐 것 · {changes.join(", ")}</>}<br />
       <Link className="link" href={`/notices/new?pass=${encodeURIComponent(data.pass_id)}`}>받은 소식 다시 넣기<TdIcon name="right" /></Link></div></div>}
     {latestCase && !error && <div className="guard amber mt-16"><div><b>정정 공지로 다시 판단했어요.</b> 이 사건의 요청서는 더 이상 승인할 수 없어요.<br />
-      <button type="button" className="link" onClick={() => router.push(`/cases/${encodeURIComponent(latestCase)}`)}>최신 사건 확인하기<TdIcon name="right" /></button></div></div>}
+      <button type="button" className="link" onClick={() => router.push(`/cases/${encodeURIComponent(latestCase)}`)}>최신 소식 확인하기<TdIcon name="right" /></button></div></div>}
   </>;
 
   // 확인 필요(보류)·별일 없음: 초안은 0개. 무엇이 있으면 다시 판단하는지 먼저 말해요.
@@ -246,7 +246,7 @@ export function CaseScreen({ id }: { id: string }) {
         <div className="btn-row"><button type="button" className="btn text" disabled={pending || !!editing} onClick={() => { setBody(draft.body); setEditing(draft.draft_id); }}>본문 고치기</button>
           <button type="button" className="btn text" style={{ color: "var(--ink-3)" }} disabled={pending || !!editing} onClick={() => act(draft, "reject")}>보내지 않기</button></div></>}
     </article>; })}
-    <button type="button" className="btn sec" onClick={back}>확인 결과로 돌아가기</button>
+    <button type="button" className="btn sec" onClick={back}>받은 소식 다시 보기</button>
     <div className="sj"><ApprovalSheet open={!!selected} busy={pending} onClose={() => setSelected(null)} title="모의 보낸 편지함에 저장할까요?" note={<><b>실제로 보내지 않아요.</b> {selected ? ROUTE_LABEL[selected.route] : ""} 제출은 직접 해 주세요.</>}
       rows={selected ? [["보낼 곳", ROUTE_LABEL[selected.route]], ["금액", selected.route === "card_company" ? `${won(m?.remaining_installment_principal)} · 남은 할부` : unusedText(m?.remaining_sessions, m?.unused_value)],
         ["근거", citeNames(selected)], ["요청서", checked[selected.draft_id] ? "다시 확인한 요청서" : selected.supersedes_draft_id ? "내가 고친 요청서" : "처음 만든 요청서"]] : []}
@@ -255,7 +255,7 @@ export function CaseScreen({ id }: { id: string }) {
     </ApprovalSheet></div>
   </div></ProductShell>;
 
-  return <ProductShell current="/cases" back="/" title={title} cta={latestCase ? <Link className="btn pri" href={`/cases/${encodeURIComponent(latestCase)}`}>최신 사건 보기</Link>
+  return <ProductShell current="/cases" back="/" title={title} cta={latestCase ? <Link className="btn pri" href={`/cases/${encodeURIComponent(latestCase)}`}>최신 소식 보기</Link>
     : waiting ? <button type="button" className="btn pri" onClick={review}>{reviewCta({ waiting, closure, left: m?.remaining_sessions, nextBillingOn: m?.next_billing_on, today: new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Seoul" }) })}</button>
     : drafts.length ? <><Link className="btn pri" href={`/cases/${encodeURIComponent(id)}/refund`}>돈 들어왔는지 확인하기</Link><button type="button" className="btn text" onClick={review}>요청서 다시 보기</button></> : undefined}><div className="td-case">
     <Lead chip={DECISION_LABEL.ACTION} tone="coral" title={closure ? <>{josa(place, "이", "가")} 문을 닫아요.<br />{m?.remaining_sessions ? `남은 ${m.remaining_sessions}회, 지금 챙겨야 해요.` : "지금 확인해야 해요."}</> : data.summary} />

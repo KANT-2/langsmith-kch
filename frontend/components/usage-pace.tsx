@@ -26,8 +26,8 @@ export function UsagePace({ p, today }: { p: Pass; today: string }) {
   if (weeks == null) return <Fold title="만료 전에 다 쓸 수 있을까요?" sub="만료일을 알면 계산해 드려요">
     <p className="sub">{pace?.message ?? "만료일이 없어 예측하지 않아요."} 계약서에 이용 기간이 적혀 있다면 이용권 정보에 넣어 주세요.</p></Fold>;
   const f = forecast(left, weeks, per), need = neededPerWeek(left, weeks);
-  return <Fold title="만료 전에 다 쓸 수 있을까요?" sub="예측 · 실제 기록 아님" open={!f.enough && weeks <= 12}>
-    <Chip tone="forest">예측 · 실제 기록 아님</Chip>
+  return <Fold title="만료 전에 다 쓸 수 있을까요?" sub="일주일에 몇 번 갈지 고르면 계산해 드려요" open={!f.enough && weeks <= 12}>
+    <Chip tone="forest">예상이에요 · 실제 기록 아님</Chip>
     <h3 className="h-lg mt-8" aria-live="polite">{f.enough ? <>이대로라면 다 쓸 수 있어요.</> : <>이대로라면 <span className="hl-coral">{f.left}회</span> 남을 수 있어요.</>}</h3>
     <UsageProgress used={used} total={total} guess={f.expected} left={<>사용 <b>{used}</b> · 예상 <b>{f.expected}</b></>} right={`전체 ${total}`} />
     <div className="field mt-16"><label htmlFor="per">일주일에 몇 번 갈 수 있을까요? <span className="dim">(가정)</span></label>
