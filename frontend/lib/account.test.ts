@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { ApiError, deleteAccount } from "./api.ts";
+import { ApiError, deleteAccount, request } from "./api.ts";
 
 test("deleteAccount calls DELETE /api/account with credentials and returns result", async t => {
   const calls: string[] = [];
@@ -25,4 +25,10 @@ test("deleteAccount surfaces 401 login_required without creating a session", asy
   await assert.rejects(deleteAccount(), (error: unknown) =>
     error instanceof ApiError && error.status === 401 && error.data.error === "login_required");
   assert.deepEqual(calls, ["DELETE /api/account"]);
+});
+
+test("a success response that cannot be read is a failure, not an empty object", async t => {
+  t.mock.method(globalThis, "fetch", async (url: string) => new URL(url).pathname === "/api/session"
+    ? Response.json({}) : new Response("{\"count\": 1, \"ite", { status: 200 }));
+  await assert.rejects(request("/api/prepay/checklist"));
 });
