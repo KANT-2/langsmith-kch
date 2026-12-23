@@ -62,9 +62,9 @@ export async function request<T>(path: string, init: RequestInit = {}): Promise<
     throw new ApiError(401, {});
   }
   if (response.status === 204) return undefined as T;
-  const data = await response.json().catch(() => ({}));
-  if (!response.ok) throw new ApiError(response.status, data);
-  return data as T;
+  if (!response.ok) throw new ApiError(response.status, await response.json().catch(() => ({})));
+  // 성공 응답을 끝까지 못 읽으면(화면을 떠나 취소됨 등) 빈 값으로 넘기지 않고 실패로 알려요.
+  return await response.json() as T;
 }
 export async function getCase(id: string, signal?: AbortSignal): Promise<Case | null> {
   const result = await request<Case | { status: "running" }>(`/api/cases/${encodeURIComponent(id)}`, { signal });
