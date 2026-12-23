@@ -13,6 +13,7 @@ import { won } from "@/components/td/promise-card";
 import { Chip } from "@/components/td/ui";
 import { ProductShell } from "./product-shell";
 import { NoticeForm } from "./notice-form";
+import { DraftBlanks } from "@/components/draft-blanks";
 import { SubmitGuide } from "@/components/submit-guide";
 import { GoalEntry } from "./goal-entry";
 import { api, API_BASE, ApiError, errorMessage, getCase, v15 } from "@/lib/api";
@@ -20,6 +21,7 @@ import { compareDrafts, deadlineText, looksExpired, nowMs, type DraftCheck } fro
 import { caseStartedAt, clearCaseStart, monitorCase, STEPS } from "@/lib/case-monitor";
 import { canApprove, invalidatePending, DRAFT_LABEL, holdTitle, isPending, missingLabel, ROUTE_LABEL } from "@/lib/presentation";
 import { DECISION_LABEL, MOCK_SEND_NOTICE, REFUND_UNDECIDED, UNUSED_LABEL, formatDate, manWon, sourceName, unusedText } from "@/lib/copy";
+import { letterText, providedInfo, type ProvidedInfo } from "@/lib/draft-info";
 import { josa, placeOf } from "@/lib/today";
 import type { Case, Draft, Pass, ProgressEvent } from "@/lib/types";
 
@@ -143,6 +145,19 @@ export function CaseScreen({ id }: { id: string }) {
       setNotice(action === "edit" ? "고친 요청서를 저장했어요. 내용을 다시 확인해 주세요." : action === "approve" ? "모의 보낸 편지함에 저장했어요. 실제 제출은 직접 해 주세요." : "이 요청서는 보내지 않기로 했어요. 모의 보낸 편지함에도 저장하지 않았어요.");
     } catch (e) { await failed(e, draft); } finally { lock.current = false; setPending(false); }
   }
+  /** 빈칸 채우기. 형식이 틀리면(422) 칸마다 이유를 보여 주도록 오류를 돌려줘요. */
+  async function fill(draft: Draft, items: ProvidedInfo[]) {
+    if (lock.current || latestCase || !isPending(draft)) return;
+    lock.current = true; setPending(true); setError(""); setNotice(""); setMissing([]); setChanges([]);
+    try {
+      const next = await api.fillInfo(draft.draft_id, items);
+      setDrafts((old) => old.map((d) => d.draft_id === draft.draft_id ? next : d));
+      setSaid((old) => draft.draft_id in old ? { ...old, [next.draft_id]: old[draft.draft_id] } : old);
+    } catch (e) {
+      if (e instanceof ApiError && e.data.error === "invalid_info") return e;
+      await failed(e, draft);
+    } finally { lock.current = false; setPending(false); }
+  }
   const clauses = pass?.contract.clauses?.filter(c => !c.text.includes("데이터·도메인이 채움")) ?? [];
   const cites = drafts.flatMap((d) => d.citations || []).filter((c, i, all) => all.findIndex((other) => other.citation_id === c.citation_id) === i);
   const place = pass ? placeOf(pass) : "이용권";
@@ -215,12 +230,13 @@ export function CaseScreen({ id }: { id: string }) {
         <div className="btn-row mt-12"><button type="button" className="btn sec" disabled={pending} onClick={() => setEditing(null)}>고치기 취소</button>
           <button type="button" className="btn pri" disabled={pending || !body.trim() || body.trim() === draft.body} onClick={() => act(draft, "edit")}>{pending ? "저장 중…" : "고친 요청서 저장하기"}</button></div>
       </div> : <div className="paper product-draft-body mt-8">{draft.body}</div>}
-      {draft.status === "mock_sent" && !latestCase && <SubmitGuide text={draft.body} route={draft.route} primary={!waiting && draft === drafts.find((d) => d.status === "mock_sent")} />}
+      {draft.status === "mock_sent" && !latestCase && <SubmitGuide text={letterText(draft)} route={draft.route} primary={!waiting && draft === drafts.find((d) => d.status === "mock_sent")} />}
       {open && checked[draft.draft_id] && <Checked c={checked[draft.draft_id]} />}
       {open && over(draft) && <div className="guard amber mt-12"><div><b>승인할 수 있는 24시간이 지났어요.</b> 금액과 근거가 그대로인지 다시 확인해야 승인할 수 있어요.</div></div>}
       {open && !over(draft) && deadlineText(draft) && <p className="cap mt-8">{deadlineText(draft)}까지 승인할 수 있어요. 그사이 금액이나 근거가 바뀔 수 있어서, 24시간이 지나면 한 번 더 확인해요.</p>}
       {open && !draft.citations?.length && <p className="guard amber mt-12">근거를 확인할 때까지 승인할 수 없어요.</p>}
-      {!!draft.missing_info?.length && <><h3 className="lbl-s">채워야 할 것</h3><Needs items={draft.missing_info.map(missingLabel)} /></>}
+      {!!providedInfo(draft).length && <p className="cap mt-8">적어 둔 정보 · {providedInfo(draft).map((x) => `${missingLabel(x.label)} ${x.value}`).join(", ")}</p>}
+      {open && !!draft.missing_info?.length && <DraftBlanks labels={draft.missing_info} busy={pending || !!editing || !!latestCase || over(draft)} sample={data.notice_id.startsWith("notice-replay")} onSave={(items) => fill(draft, items)} />}
       {(draft.evidence || []).length > 0 && <p className="cap mt-8">함께 볼 자료 · {draft.evidence!.map((e) => e.label).join(", ")}</p>}
       {open && editing !== draft.draft_id && <>
         {over(draft) ? <button type="button" className="btn pri mt-16" disabled={pending || !!editing || !!latestCase} onClick={() => reverify(draft)}>{pending ? "다시 확인하고 있어요…" : "지금 자료로 다시 확인하기"}</button>

@@ -168,3 +168,20 @@ def test_sent_draft_cannot_be_filled(client):
     client.post(f"/api/drafts/{d['draft_id']}/approve")
     r = _fill(client, d["draft_id"], **{"카드 승인번호": "12345678"})
     assert r.status_code == 409 and r.json()["error"] == "not_editable"
+
+
+def test_demo_sample_values_pass_the_server_check():
+    """화면의 '가상 값 넣기'(frontend/lib/draft-info.ts)가 넣는 값은 서버 검사를 통과해야 한다."""
+    import re
+    from pathlib import Path
+
+    from app.approval.info import check_value
+
+    src = Path(__file__).resolve().parents[2] / "frontend" / "lib" / "draft-info.ts"
+    body = src.read_text(encoding="utf-8").split("export function sampleValue")[1].split("\n}")[0]
+    values = {v for v in re.findall(r'return "([^"]+)"', body)}
+    assert "떼돈카드 고객센터" in values and "12345678" in values
+    labels = {"12345678": "카드 승인번호", "0000": "카드번호 끝 4자리", "010-0000-0000": "연락처"}
+    labels["minji@example.com"] = "회원 이메일"
+    for v in values:
+        assert check_value(labels.get(v, "카드사명"), v) is None, v

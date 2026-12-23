@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { api, errorMessage } from "@/lib/api";
 import { copyText, submitSteps } from "@/lib/submit";
+import { letterText, providedInfo } from "@/lib/draft-info";
 import type { Draft, Route } from "@/lib/types";
 
 export function CopyButton({ text, label = "글 복사하기", primary }: { text: string; label?: string; primary?: boolean }) {
@@ -26,7 +27,7 @@ export function OutboxCopy({ draftId }: { draftId: string }) {
   const [draft, setDraft] = useState<Draft | null>(null);
   const [busy, setBusy] = useState(false);
   const [fail, setFail] = useState("");
-  if (draft) return <><div className="paper product-draft-body mt-12">{draft.body}</div><SubmitGuide text={draft.body} route={draft.route} /></>;
+  if (draft) return <><div className="paper product-draft-body mt-12">{draft.body}</div>{providedInfo(draft).length > 0 && <p className="cap mt-8">적어 둔 정보 · {providedInfo(draft).map((x) => `${x.label} ${x.value}`).join(", ")}</p>}<SubmitGuide text={letterText(draft)} route={draft.route} /></>;
   return <><button type="button" className="btn sec sm mt-12" disabled={busy} onClick={async () => {
     setBusy(true); setFail("");
     try { setDraft(await api.draft(draftId)); } catch (e) { setFail(errorMessage(e)); } finally { setBusy(false); }
