@@ -25,11 +25,11 @@ test("요청서 버튼은 다음 할부 날짜를 마감으로 말하고, 지난
   assert.equal(reviewCta({ ...x, today: "2026-12-25" }), "오늘 할부 나가기 전에 확인하기");
   assert.equal(reviewCta({ ...x, today: "2026-12-26" }), "남은 32회, 날리기 전에 요청서 보기");
   assert.equal(reviewCta({ ...x, nextBillingOn: null }), "남은 32회, 날리기 전에 요청서 보기");
-  assert.equal(reviewCta({ ...x, closure: false }), "준비된 요청서 2건 확인하기");
+  assert.equal(reviewCta({ ...x, closure: false }), "요청서 2건 보러 가기");
 });
 test("홈 버튼도 남은 횟수를 말하고, 횟수를 모르면 요청서만 말한다", () => {
   const p = { pass_id: "p", business: { name: "온유 필라테스" }, contract: { total_sessions: 40 }, usage: { used_sessions: 8 } };
   const at = (pass: unknown) => todayItems({ active: [{ ...c("a", "ACTION"), pass_id: "p", summary: "" }], passes: [pass], loans: [], refunds: [], goals: [], priorities: [], today: "2026-12-23" } as never)[0].action;
   assert.equal(at(p), "남은 32회, 날리기 전에 확인하기");
-  assert.equal(at({ ...p, contract: {} }), "준비된 요청서 확인하기");
+  assert.equal(at({ ...p, contract: {} }), "요청서 보러 가기");
 });

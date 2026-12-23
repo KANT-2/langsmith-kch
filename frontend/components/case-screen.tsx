@@ -176,7 +176,7 @@ export function CaseScreen({ id }: { id: string }) {
 
   if (!data) return <ProductShell current="/cases" back="/" title="확인하는 중"><div className="td-case">
     {error ? feedback : <>
-      <Lead face="E07" title="내 이용권과 대조하고 있어요.">{slow ? "평소보다 오래 걸리고 있어요. 이 화면을 닫아도 계속 확인해요." : fallback ? "연결이 느려서 2초마다 다시 확인하고 있어요." : "끝난 단계만 표시해요. 닫아도 계속 확인해요."}</Lead>
+      <Lead face="E07" title="내 이용권에서 놓칠 돈이 있는지 보고 있어요.">{slow ? "평소보다 오래 걸리고 있어요. 이 화면을 닫아도 계속 확인해요." : fallback ? "연결이 느려서 2초마다 다시 확인하고 있어요." : "끝난 단계만 표시해요. 닫아도 계속 확인해요."}</Lead>
       <section aria-label="확인 진행 상황" role="status"><TaskTimeline groups={[{ title: "끝낸 일", steps: events.filter((e) => STEPS.includes(e.step as typeof STEPS[number])).map((e) => ({ key: e.step, state: "done" as const, title: STEP_LABELS[STEPS.indexOf(e.step as typeof STEPS[number])] })) }]} /></section></>}
   </div></ProductShell>;
 
@@ -257,7 +257,7 @@ export function CaseScreen({ id }: { id: string }) {
 
   return <ProductShell current="/cases" back="/" title={title} cta={latestCase ? <Link className="btn pri" href={`/cases/${encodeURIComponent(latestCase)}`}>최신 사건 보기</Link>
     : waiting ? <button type="button" className="btn pri" onClick={review}>{reviewCta({ waiting, closure, left: m?.remaining_sessions, nextBillingOn: m?.next_billing_on, today: new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Seoul" }) })}</button>
-    : drafts.length ? <><Link className="btn pri" href={`/cases/${encodeURIComponent(id)}/refund`}>환불 받았는지 기록하기</Link><button type="button" className="btn text" onClick={review}>요청서 다시 보기</button></> : undefined}><div className="td-case">
+    : drafts.length ? <><Link className="btn pri" href={`/cases/${encodeURIComponent(id)}/refund`}>돈 들어왔는지 확인하기</Link><button type="button" className="btn text" onClick={review}>요청서 다시 보기</button></> : undefined}><div className="td-case">
     <Lead chip={DECISION_LABEL.ACTION} tone="coral" title={closure ? <>{josa(place, "이", "가")} 문을 닫아요.<br />{m?.remaining_sessions ? `남은 ${m.remaining_sessions}회, 지금 챙겨야 해요.` : "지금 확인해야 해요."}</> : data.summary} />
     {!dead && feedback}{corrected}
     <div className="keys">
@@ -275,7 +275,7 @@ export function CaseScreen({ id }: { id: string }) {
     <div className="folds">
       {evidence}
       <Fold title="금액은 이렇게 계산했어요"><p className="sub">{m?.basis || "계산 근거를 더 확인해야 해요."}</p></Fold>
-      <Fold title="요청할 수 있는 곳과 금액" sub="카드사 · 센터 · 소비자 상담 비교">
+      <Fold title="어디에 얼마를 말할 수 있나요?" sub="카드사 · 센터 · 소비자 상담 비교">
         {(data.excluded_routes || []).map((r) => <p className="sub" key={r.route}><b>{ROUTE_LABEL[r.route]}</b>은(는) 뺐어요 · {r.reason}</p>)}
         <RecoveryCompare caseId={id} /><DisputeRoutes caseId={id} /></Fold>
       {!!data.checklist?.length && <Fold title="더 있으면 좋은 자료" sub={`${data.checklist.length}가지`}><Needs items={data.checklist.map(missingLabel)} /></Fold>}

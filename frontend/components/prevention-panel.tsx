@@ -58,7 +58,7 @@ export function PreventionPanel({ passId }: { passId: string }) {
   const def = plan.installment_defense;
   const ddayTone = (days: number) => (days < 0 ? "coral" : days <= 3 ? "amber" : days <= 7 ? "amber" : "forest");
 
-  return <Fold title="갱신·자동결제 미리 막기" sub={sub}>
+  return <Fold title="이대로 둬도 괜찮을까요?" sub={sub}>
     {msg && <p className="guard mt-12" role="status">{msg}</p>}
     {fail && <div className="td-err mt-12" role="alert">{fail}</div>}
 
