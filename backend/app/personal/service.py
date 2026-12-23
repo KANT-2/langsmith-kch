@@ -10,13 +10,13 @@
 """
 
 import copy
-import unicodedata
 from datetime import date, datetime
 from typing import Any
 
 from pydantic import ValidationError
 
 from app.approval.store import VersionConflict, new_id, now
+from app.personal.nickname import check_name
 from app.schemas import (
     AgreementKind,
     AgreementRef,
@@ -37,9 +37,6 @@ PASS_PREF = "pass_pref"
 MEMORY = "memory"
 LEGACY_PROFILE = "profile"
 LEGACY_PROFILE_DOC = "me"
-
-PROFANITY = ("시발", "씨발", "씨바", "ㅅㅂ", "병신", "ㅂㅅ", "개새", "좆", "fuck", "shit")
-MAX_NAME = 20
 
 
 class PersonalError(Exception):
@@ -69,15 +66,10 @@ def _default_quiet_hours() -> dict:
 
 
 def _clean_name(raw: str) -> str:
-    name = unicodedata.normalize("NFC", raw).strip()
-    if not 1 <= len(name) <= MAX_NAME:
-        raise PersonalError(422, "invalid_name", f"이름은 1~{MAX_NAME}자로 적어 주세요")
-    if any(unicodedata.category(ch) in ("Cc", "Cf") for ch in name):
-        raise PersonalError(422, "invalid_name", "이름에 쓸 수 없는 문자가 있어요")
-    folded = name.replace(" ", "").casefold()
-    if any(w in folded for w in PROFANITY):
-        raise PersonalError(422, "invalid_name", "이름으로 쓸 수 없는 말이 있어요")
-    return name
+    try:
+        return check_name(raw)
+    except ValueError as e:
+        raise PersonalError(422, "invalid_name", str(e)) from e
 
 
 # ---------------- 프로필 ----------------
