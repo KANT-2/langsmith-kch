@@ -195,6 +195,23 @@ def test_session_and_login_cookies_are_httponly_secure_samesite(auth_env, secure
 # ---------------- 게스트 A·B 데이터 격리 (IDOR) ----------------
 
 
+def test_refund_plan_and_check_are_session_scoped(auth_env):
+    a, b = guest(), guest()
+    case_id = notice(a)["case"]["case_id"]
+    path = f"/api/cases/{case_id}/refund-plan"
+    plan = {"expected_refund_on": "2025-01-01"}
+    assert a.put(path, json=plan).status_code == 200
+    assert b.post("/api/passes/refund-checks").status_code == 200
+    assert a.get(path).json()["checked_event_id"] is None
+    assert b.get(path).status_code == 404
+    assert b.put(path, json={"expected_refund_on": "2025-02-01"}).status_code == 404
+    assert a.post("/api/passes/refund-checks").status_code == 200
+    assert a.get(path).json()["checked_event_id"]
+    reply = {"response": "partial", "received_amount": 400000}
+    assert b.post(f"/api/cases/{case_id}/refund-check", json=reply).status_code == 404
+    assert a.get(path).json()["received_amount"] is None
+
+
 def test_guest_b_cannot_reach_guest_a_objects_by_id(auth_env):
     a = guest()  # 실제 세션 저장소 (dependency override 없음)
     create(a, pass_id="pass-a-only")
