@@ -44,7 +44,7 @@ function line(topic: Topic, f: NextFacts, first: boolean): string | null {
   switch (topic) {
     case "cases": return f.action ? (first ? "요청서 준비됐어?" : "그럼 요청서는 준비됐어?") : null;
     case "money": return f.installment ? (first ? "남은 할부 얼마야?" : "그럼 남은 할부는 얼마야?")
-      : f.pass ? (first ? "안 쓴 수업은 얼마어치야?" : "그럼 안 쓴 수업은 얼마어치야?") : null;
+      : f.pass ? (first ? "안 쓴 수업은 얼마야?" : "그럼 안 쓴 수업은 얼마야?") : null;
     case "loans": return f.borrower ? (f.borrower.length <= 6 ? `${f.borrower} 언제 갚기로 했지?` : "빌려준 돈은 언제 받아?") : null;
     case "passes": return f.pass ? "이용권 몇 번 남았어?" : null;
     case "notifications": return first ? null : "그럼 새 알림은 있어?";
