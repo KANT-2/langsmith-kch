@@ -7,7 +7,7 @@ import type { Case, Pass } from "./types.ts";
 export type PassAlert =
   | { kind: "closure"; tone: "coral" | "amber"; label: string; refundOn: string | null }
   | { kind: "hold" }
-  | { kind: "refunded"; received: number | null };
+  | { kind: "refunded"; check: RefundCheck | null };
 
 const day = (iso: string) => { const [, m, d] = iso.split("-").map(Number); return `${m}월 ${d}일`; };
 
@@ -19,7 +19,7 @@ export function passAlert(p: Pass, cases: Case[], refunds: RefundCheck[], today:
   const checks = refunds.filter((r) => r.pass_id === p.pass_id && r.status !== "superseded");
   const received = checks.find((r) => r.status === "received");
   if (received || p.resolutions?.some((r) => r.kind === "refund_received" && r.settles_all))
-    return hold ? { kind: "hold" } : { kind: "refunded", received: received?.received_amount ?? null };
+    return hold ? { kind: "hold" } : { kind: "refunded", check: received ?? null };
   const closures = mine.filter((c) => c.decision === "ACTION" && c.classification?.notice_type === "closure");
   if (!closures.length) return hold ? { kind: "hold" } : undefined;
   const check = checks.find((r) => closures.some((c) => c.case_id === r.case_id));

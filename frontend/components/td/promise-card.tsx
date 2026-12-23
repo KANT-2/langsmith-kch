@@ -2,7 +2,7 @@
 import Link from "next/link";
 import type { LoanView } from "@/lib/api";
 import { formatDate } from "@/lib/copy";
-import { loanProgress } from "@/lib/money-progress";
+import { loanProgress, refundProgress } from "@/lib/money-progress";
 import type { PassAlert } from "@/lib/pass-alert";
 import { passTag, placeOf } from "@/lib/today";
 import type { Pass } from "@/lib/types";
@@ -30,8 +30,8 @@ export function PassCard({ p, alert, all = [] }: { p: Pass; alert?: PassAlert; a
     <div className="top"><span className="nm">{placeOf(p)}{tag && <small className="tag">{tag}</small>}</span>
       {alert?.kind === "refunded" ? <Chip tone="forest">환불 완료</Chip> : alert?.kind === "closure" ? <Chip tone={alert.tone}>{alert.label}</Chip> : alert?.kind === "hold" ? <Chip tone="amber">아직 확인 중</Chip> : left === 0 ? <Chip tone="line">다 씀</Chip> : <Chip tone="forest">이용 중</Chip>}</div>
     {/* 환불까지 끝났으면 못 쓰는 남은 횟수 대신, 실제로 받은 돈을 보여 줘요. */}
-    <b className="fig num">{alert?.kind === "refunded" ? alert.received != null ? <>{won(alert.received)} <small>돌려받음</small></> : <small>환불을 다 받았어요</small> : left != null ? <>{left}회 <small>남음</small></> : <small>남은 횟수 확인 필요</small>}</b>
-    <UsageProgress used={used} total={total} right={alert?.kind === "refunded" ? "문을 닫아 끝난 이용권" : alert?.kind === "closure" && alert.refundOn ? alert.refundOn : d != null ? `만료 ${dLabel(d)}` : inst && instLeft ? `남은 할부 ${instLeft}회` : p.contract.product_name} />
+    <b className="fig num">{alert?.kind === "refunded" ? alert.check?.received_amount != null ? <>{won(alert.check.received_amount)} <small>돌려받음</small></> : <small>환불을 다 받았어요</small> : left != null ? <>{left}회 <small>남음</small></> : <small>남은 횟수 확인 필요</small>}</b>
+    {alert?.kind === "refunded" && alert.check ? <MoneyProgress p={refundProgress(alert.check)} label={`${placeOf(p)} 환불`} compact /> : <UsageProgress used={used} total={total} right={alert?.kind === "refunded" ? "환불까지 끝났어요" : alert?.kind === "closure" && alert.refundOn ? alert.refundOn : d != null ? `만료 ${dLabel(d)}` : inst && instLeft ? `남은 할부 ${instLeft}회` : p.contract.product_name} />}
   </Link>;
 }
 

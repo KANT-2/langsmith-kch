@@ -11,9 +11,10 @@ const check = (id: string, patch: object = {}) => ({ case_id: id, pass_id: "p", 
 const label = (r: RefundCheck) => { const a = passAlert(pass(), [kase("c")], [r], T); return a?.kind === "closure" ? a.label : a?.kind; };
 
 test("환불을 다 받은 이용권은 완료로 간다", () => {
-  assert.deepEqual(passAlert(pass(), [kase("c")], [check("c", { status: "received", received_amount: 540000 })], T), { kind: "refunded", received: 540000 });
+  const got = check("c", { status: "received", received_amount: 540000 });
+  assert.deepEqual(passAlert(pass(), [kase("c")], [got], T), { kind: "refunded", check: got });
   const settled = pass({ resolutions: [{ kind: "refund_received", settles_all: true }] });
-  assert.deepEqual(passAlert(settled, [kase("c")], [], T), { kind: "refunded", received: null });
+  assert.deepEqual(passAlert(settled, [kase("c")], [], T), { kind: "refunded", check: null });
 });
 
 test("일부만 받은 기록은 끝난 것이 아니다", () => {
