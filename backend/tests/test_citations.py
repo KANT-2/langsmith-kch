@@ -387,6 +387,23 @@ def test_repo_sources_dir_loads_without_errors():
     assert c.errors == []
 
 
+def test_sources_dir_follows_the_server_setting(monkeypatch, tmp_path):
+    """서버 이미지는 폴더 배치가 다르다. 파일 위치가 아니라 RAG_SOURCES_DIR을 따른다."""
+    from app.config import get_settings
+    from app.v15 import common
+
+    monkeypatch.setattr(get_settings(), "rag_sources_dir", tmp_path)
+    common._load_source.cache_clear()
+    try:
+        assert default_sources_dir() == tmp_path
+        assert common.law_ref("yoga_pilates_terms", None, as_of=AS_OF)["found"] is False
+        _write(tmp_path / "standard_terms" / "yoga_pilates_terms.json", {"title": "표준약관"})
+        common._load_source.cache_clear()
+        assert common.law_ref("yoga_pilates_terms", None, as_of=AS_OF)["found"] is True
+    finally:
+        common._load_source.cache_clear()
+
+
 # --- 검색 결과 행 어댑터 ---------------------------------------------------------------------
 
 

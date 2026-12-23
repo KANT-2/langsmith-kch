@@ -217,8 +217,14 @@ class FileCorpus:
 
 
 def default_sources_dir() -> Path:
-    """저장소의 data/sources (backend/app/verify/citations.py 기준)."""
-    return Path(__file__).resolve().parents[3] / "data" / "sources"
+    """법·규정·약관 원문 폴더. 설정(RAG_SOURCES_DIR)을 따른다.
+
+    서버 이미지에서는 이 파일이 /app/app/verify에 있어 파일 위치로 찾으면 /data/sources가 되고,
+    그 폴더는 없다. 그래서 설정값을 쓴다 (기본값은 저장소의 data/sources).
+    """
+    from app.config import get_settings
+
+    return Path(get_settings().rag_sources_dir)
 
 
 @dataclass
