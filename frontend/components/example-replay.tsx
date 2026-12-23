@@ -28,7 +28,7 @@ export function ExampleReplay({ passId, disabled }: { passId: string; disabled?:
   return <section className="mt-16" aria-labelledby="example-title">
     <h2 id="example-title" className="lbl-s">예제로 바로 해 보기</h2>
     <p className="help">가상 공지를 실제와 같은 방법으로 처리해요. 실제로 보내지는 건 없어요.</p>
-    <div className="opts mt-8" role="group" aria-labelledby="example-title">
+    <div className="opts mt-8" style={{ gridTemplateColumns: "1fr 1fr" }} role="group" aria-labelledby="example-title">
       {mine.map((e) => <Button key={e.example_id} variant="outline" size="sm" disabled={disabled || !!busy || !e.ready} onClick={() => play(e.example_id)}>{busy === e.example_id ? "넣고 있어요…" : e.title}</Button>)}
     </div>
     {mine.some((e) => !e.ready) && <p className="help mt-8">같은 공지와 정정 공지는 폐업 공지를 먼저 받아 본 뒤에 눌러 주세요.</p>}

@@ -53,6 +53,15 @@ def test_s03_correction_blocks_the_old_approval(client):
     assert outbox(client) == []
 
 
+def test_correction_after_duplicate_still_replaces_the_original_case(client):
+    """발표 순서: 폐업 → 같은 공지 → 정정. 정정은 중복 사건이 아니라 처음 사건을 바꾼다."""
+    first = replay(client, "pass-a-closure")
+    replay(client, "pass-a-duplicate")
+    fixed = replay(client, "pass-a-correction")["case"]
+    assert fixed["supersedes_case_id"] == first["case_id"]
+    assert {d["status"] for d in drafts(client, first["case_id"])} == {"invalidated"}
+
+
 def test_s04_rumor_is_held(client):
     case = replay(client, "pass-a-rumor")["case"]
     assert (case["decision"], case["draft_ids"]) == ("HOLD", [])

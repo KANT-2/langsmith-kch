@@ -16,13 +16,13 @@ from pathlib import Path
 
 from pydantic import BaseModel, ValidationError
 
-from app.schemas import NoticeChannel, SourceTrust
+from app.schemas import NoticeChannel, ReasonCode, SourceTrust
 
 log = logging.getLogger(__name__)
 
 TITLES = {
     "closure": "폐업 공지 받기",
-    "duplicate": "같은 공지 한 번 더 받기",
+    "duplicate": "같은 공지 다시 받기",
     "correction": "정정 공지 받기",
     "rumor": "소문만 들었을 때",
     "suspension": "휴업 공지 받기",
@@ -102,11 +102,16 @@ def load_examples(folder: Path) -> list[ExampleNotice]:
 
 
 def last_replayed(store, examples: list[ExampleNotice], example_id: str | None):
-    """이 세션에서 example_id를 마지막으로 재생해 판단까지 끝난 공지. 없으면 None."""
+    """이 세션에서 example_id를 마지막으로 재생해 판단까지 끝난 공지. 없으면 None.
+
+    같은 공지를 다시 받아 중복으로 끝난 사건은 건너뛴다. 정정은 원래 사건에 이어져야 한다.
+    """
     ex = next((e for e in examples if e.example_id == example_id), None)
     if ex is None:
         return None
     for case in store.list_cases(ex.pass_id):
+        if ReasonCode.DUPLICATE_NOTICE in case.reasons:
+            continue
         n = store.get_notice(case.notice_id)
         if n is not None and n.channel is NoticeChannel.REPLAY and n.body == ex.body:
             return n
