@@ -330,6 +330,8 @@ def _never_retried():
 
 
 def _is_retryable(exc) -> bool:
+    if isinstance(exc, TimeoutError):  # 예산·시간 초과. SDK를 새로 읽느라 기다리지 않는다
+        return False
     if isinstance(exc, _never_retried()):
         return False
     import importlib

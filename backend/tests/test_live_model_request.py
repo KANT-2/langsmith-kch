@@ -177,6 +177,55 @@ def test_repeated_role_still_leaves_room_for_the_writer():
     assert out["failure"] is None and out["delegations"] == 4
 
 
+def _run_of_12_23():
+    """12/23 실제 실행(46fd742): 약관 역할을 두 번 부르고 두 번 다 조항을 여러 개 읽었다."""
+    script = _live_like_review()
+    reads = [("read_source", {"article_id": f"a{i}"}) for i in range(1, 10)]
+    first = [
+        _task("rules_researcher", "t2"),
+        _calls("c1", ("get_contract", {})),
+        _calls("c2", ("search_rules", {"query": "해지"})),
+        _calls("c3", ("search_rules", {"query": "할부"})),
+        _calls("c4", *reads),
+        _ai("근거 확인"),
+    ]
+    again = [
+        _task("rules_researcher", "t4"),
+        _calls("g1", ("search_rules", {"query": "지급거절"})),
+        _calls("g2", ("search_rules", {"query": "환급"})),
+        _calls("g3", *reads),
+        _ai("근거 재확인"),
+    ]
+    responses = script[:4] + first + script[8:12] + again + script[12:]
+    for i, message in enumerate(responses):
+        block = {"type": "reasoning", "id": f"r{i}", "summary": [], "encrypted_content": "x" * 6000}
+        text = [{"type": "text", "text": message.content}] if message.content else []
+        responses[i] = message.model_copy(update={"content": [block, *text]})
+    return responses
+
+
+def test_asking_the_rules_role_twice_no_longer_runs_out_of_budget():
+    outs = []
+    for budget in (ExecutionBudget(max_calls=48, max_tokens=100_000, max_output_tokens=2048), None):
+        agent = main_agent.build_main_agent(
+            RecordingModel(responses=_run_of_12_23()),
+            _store(),
+            "pass-a",
+            searcher=FakeSearcher(),
+            budget=budget,
+        )
+        outs.append(main_agent.run_main_agent(agent, "검토해 주세요"))
+    assert outs[0]["failure"] == "TimeoutError"  # 예전 한도: 요청서 없이 HOLD
+    assert outs[1]["failure"] is None and outs[1]["delegations"] == 4
+
+
+def test_budget_failure_is_not_retried_and_loads_no_sdk(monkeypatch):
+    from app.agents import personal_skill
+
+    monkeypatch.setattr(personal_skill, "_never_retried", lambda: pytest.fail("SDK를 읽음"))
+    assert not personal_skill._is_retryable(TimeoutError("execution budget exhausted"))
+
+
 def test_review_output_limit_reaches_the_request_and_personal_keeps_512():
     from app.agents.personal_budget import bounded_model
 
