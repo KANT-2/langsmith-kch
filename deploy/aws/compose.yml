@@ -22,7 +22,10 @@ services:
     env_file: ["${ENV_FILE:-/opt/ttedon/.env}"]
     environment:
       DATABASE_URL: postgresql://kch:${DB_PASSWORD:?}@db:5432/kch
-      FIXTURES_DIR: /app/data/fixtures
+      FIXTURES_DIR: /app/data/demo
+      # 떼돈 목소리 모델. 폴더가 비어 있으면 쓰지 않는다 (docs/voice/CHARACTER_VOICES.md)
+      VOICE_CHARACTER_MODEL_DIR: /models/character
+    volumes: ["${VOICE_MODEL_DIR:-/opt/ttedon/voice/character}:/models/character:ro"]
     depends_on:
       db: { condition: service_healthy }
 

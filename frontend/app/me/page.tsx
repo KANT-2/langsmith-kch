@@ -30,11 +30,11 @@ export default function MyPage() {
   return shell(<>
     <section className="mine"><div><h2>{data.p.display_name ? `${data.p.display_name}님` : "아직 이름을 몰라요"}</h2>
       <p>{member ? data.me?.user?.email ?? "로그인했어요" : "로그인하지 않고 쓰는 중"}</p></div><Face k={data.p.display_name ? SCENE.greet : SCENE.check} /></section>
-    {!member && <div className="guard mt-8"><div>{sample && <><b>지금 보이는 약속은 가상 자료예요.</b> 실제 가게나 사람과 관계없어요.<br /></>}24시간이 지나면 기록이 사라져요.</div></div>}
+    {!member && <div className="guard mt-8"><div>{sample && <><b>지금 보이는 약속은 가상 자료예요.</b> 실제 센터나 사람과 관계없어요.<br /></>}24시간이 지나면 기록이 사라져요.</div></div>}
 
     <h2 className="lbl-s">떼돈이 나를 챙기는 방식</h2>
     <RowLink href="/settings" title="부를 이름" end={data.p.display_name ?? "정하기"} />
-    <RowLink href="/memory" title="기억하는 것" sub="직접 확인한 기억만 판단에 써요" end={active.length || pending.length ? `${active.length}개${pending.length ? ` · 확인 전 ${pending.length}` : ""}` : "없음"} />
+    <RowLink href="/memory" title="기억하는 것" sub="직접 확인한 기억만 참고해요" end={active.length || pending.length ? `${active.length}개${pending.length ? ` · 확인 전 ${pending.length}` : ""}` : "없음"} />
     <RowLink href="/settings#notify" title="알림" sub={data.eff ? `조용한 시간 ${quietLabel(data.eff.effective.quiet_hours)}` : undefined} end={data.eff ? limitLabel(data.eff.effective.daily_notification_limit) : undefined} />
     <RowLink href="/settings#voice" title="떼돈 목소리" sub="들어 보기를 누를 때만 소리가 나요" end={voice} />
     <RowLink href="/settings#link" title="연결한 서비스" sub="메일과 일정은 읽기만 해요" end={linked ? `${linked}개` : "없음"} />

@@ -1,4 +1,4 @@
-import type { Case, Draft, OutboxItem, Pass, Record as ProcessingRecord } from "./types.ts";
+import type { Case, Draft, ExampleNotice, OutboxItem, Pass, Record as ProcessingRecord } from "./types.ts";
 import type { PlaceSearch } from "./places.ts";
 import type { PushStatusResponse, PushSubscriptionApi, PushSubscriptionJson } from "./push.ts";
 
@@ -78,6 +78,9 @@ export const api = {
   outbox: (signal?: AbortSignal) => request<OutboxItem[]>("/api/outbox", { signal }),
   drafts: (id: string, signal?: AbortSignal) => request<Draft[]>(`/api/cases/${encodeURIComponent(id)}/drafts`, { signal }),
   draft: (id: string) => request<Draft>(`/api/drafts/${encodeURIComponent(id)}`),
+  // 서버가 가진 가상 공지 (체험용). 본문·출처는 보내지 않는다.
+  exampleNotices: (signal?: AbortSignal) => request<ExampleNotice[]>("/api/example-notices", { signal }),
+  replayExample: (id: string) => request<{ case_id: string; notice_id: string }>(`/api/example-notices/${encodeURIComponent(id)}/replay`, { method: "POST" }),
   // source_trust를 비우면 서버가 커뮤니티 출처로 보고 HOLD(missing_notice_source)로 둔다.
   notice: (pass_id: string, body: string, corrects_notice_id?: string, source_trust?: "official" | "sms" | "community") =>
     request<{ case_id: string; notice_id: string }>("/api/notices", { method: "POST",
@@ -97,16 +100,29 @@ export type Loan = { loan_id: string; role: "lender" | "borrower"; counterparty_
 export type LoanCase = { case: { case_id: string; decision: "ACTION" | "HOLD" | "SILENT"; reasons: string[]; summary: string; checklist: string[]; created_at: string; artifact_ids?: string[] }; meta: { kind: string; invalidated: boolean; event_id?: string; recommendation?: string | null; extracted?: { intent: string; proposed_due_on?: string } } };
 export type LoanArtifact = { artifact_id: string; case_id: string; kind: string; title: string; body: string; status: string; version: number };
 export type LoanView = { loan: Loan; balance: number | null; repayment_snapshot: { version: number; hash: string };
-  preference: { reminder: "d3" | "d0" | "off" | null; tone: string | null; goal?: "deadline_matters" | "flexible" | null; version: number }; cases?: LoanCase[];
+  preference: { reminder: "d3" | "d0" | "off" | null; tone: string | null; goal?: "deadline_matters" | "flexible" | null; version: number }; cases?: LoanCase[]; relation_label?: string | null;
   repayment_progress?: { principal: number | null; confirmed_received_amount: number; confirmed_principal_paid: number; pending_amount: number; balance: number | null; progress_pct: number | null; next_check_on: string | null } };
 export type Profile = { display_name: string | null; profile_version: number };
+// 동네 양도·양수 (가상 양도글, 읽기 전용) — backend/app/v15/transfer_nearby.py 그대로
+export type TransferListingSide = "sell" | "buy";
+export type TransferPrefill = { role: "buyer" | "seller"; listing_only: boolean; text: string; remaining_sessions: number | null; expires_on: string | null; biz_reg_no: string | null };
+export type TransferListing = { listing_id: string; side: TransferListingSide; side_label: string; category: string; business_name: string; branch: string | null; gu: string; dong: string;
+  distance_rank: number; distance_label: string | null; remaining_sessions: number | null; expires_on: string | null; days_left: number | null; asking_price: number | null;
+  price_per_session: number | null; original_price_per_session: number | null; transfer_fee_known: boolean; transfer_fee: number | null; posted_on: string;
+  flags: { code: string; label: string }[]; demo: boolean; review_prefill: TransferPrefill };
+export type TransferListings = { items: TransferListing[]; count: number; filters: { gu: string | null; dong: string | null; category: string | null; side: TransferListingSide | null };
+  defaults_from_pass: { gu: string; dong: string; category: string } | null; regions: { gu: string; dongs: string[] }[]; categories: string[]; demo: boolean; note: string };
 export const v15 = {
+  transferListings: (query: string, signal?: AbortSignal) => request<TransferListings>(`/api/transfer-listings${query}`, { signal }),
+  transferListing: (id: string, signal?: AbortSignal) => request<TransferListing>(`/api/transfer-listings/${encodeURIComponent(id)}`, { signal }),
   cases: (signal?: AbortSignal) => request<Case[]>("/api/cases", { signal }),
   notifications: (signal?: AbortSignal) => request<{ items: Notification[]; unread: number }>("/api/notifications", { signal }),
   read: (id: string) => request<{ read: boolean }>(`/api/notifications/${encodeURIComponent(id)}/read`, { method: "POST" }),
   loans: (signal?: AbortSignal) => request<LoanView[]>("/api/loans", { signal }),
+  readLoanCapture: (file: File, consentExternal: boolean) => { const form = new FormData(); form.append("file", file); if (consentExternal) form.append("consent_external", "true");
+    return request<{ text: string; saved: boolean }>("/api/loans/read-capture", { method: "POST", body: form }); },
   loan: (id: string, signal?: AbortSignal) => request<LoanView>(`/api/loans/${encodeURIComponent(id)}`, { signal }),
-  createLoan: (body: { counterparty_ref: string; principal?: number; due_on?: string; interest_kind?: "none_explicit" | "agreed" | "unknown"; interest_basis?: string; funded?: boolean }) =>
+  createLoan: (body: { counterparty_ref: string; principal?: number; due_on?: string; interest_kind?: "none_explicit" | "agreed" | "unknown"; interest_basis?: string; annual_rate_pct?: number; funded?: boolean }) =>
     request<LoanView>("/api/loans", { method: "POST", body: JSON.stringify(body) }),
   repay: (id: string, body: { amount: number; on: string; evidence_ref: string }) =>
     request<LoanView>(`/api/loans/${encodeURIComponent(id)}/repayments`, { method: "POST", body: JSON.stringify(body) }),
@@ -254,6 +270,8 @@ export type VoiceOption = { voice_id: string; label: string; description: string
 export type VoicePrefs = { voice: string; proactive_voice: boolean; privacy: "summary" | "full"; version: number; voices: VoiceOption[]; styles: string[] };
 export type VoicePrefsPatch = Partial<Pick<VoicePrefs, "voice" | "proactive_voice" | "privacy">>;
 export type VoicePreview = { voice: string; script: string; provider: string; audio_content_type: string | null; audio_base64: string | null; warning: string | null };
+/** 서버가 지금 실제로 할 수 있는 음성. 화면은 이걸 보고 어떤 목소리로 말하는지 그대로 알린다. */
+export type VoiceCapabilities = { provider: { name: string; available: boolean; server_audio?: boolean }; server_stt: boolean };
 export type ProactiveVoice = { item: { notification_id: string; script: string; style: string; expression: string; privacy: "summary" | "full"; voice: string } | null; reason: string | null };
 export type Me = { authenticated: boolean; user: { email: string | null; name: string | null; provider: string } | null };
 export type ConnectorStatus = { connectors: { provider: string; connected: boolean; scopes: string[]; connected_at: string | null; needs_reauth: boolean; reauth_reason?: string | null; capabilities: string[] }[]; oauth_mode: string; mcp_servers: number };
@@ -308,6 +326,7 @@ export const wave = {
   // 음성 3·4단계: 목소리·능동 음성 설정 (목록에 있는 값만 서버가 받아요)
   voicePrefs: (signal?: AbortSignal) => request<VoicePrefs>("/api/voice/preferences", { signal }),
   saveVoicePrefs: (patch: VoicePrefsPatch, expected_version: number) => request<VoicePrefs>("/api/voice/preferences", send("PATCH", { ...patch, expected_version })),
+  voiceCapabilities: (signal?: AbortSignal) => request<VoiceCapabilities>("/api/voice/capabilities", { signal }),
   voicePreview: (voice: string) => request<VoicePreview>("/api/voice/preview", send("POST", { voice })),
   proactiveVoice: (signal?: AbortSignal) => request<ProactiveVoice>("/api/voice/proactive", { signal }),
   ackProactive: (id: string) => request<{ ok: boolean }>(`/api/voice/proactive/${enc(id)}/ack`, send("POST")),
@@ -436,7 +455,7 @@ export type PortfolioPass = { pass_id: string; business: { name: string; branch:
   confirmed_goal: { goal: string; confirmed_at: string } | null; priority: { rank: number; kind: string; why: string[] } | null; why: string[];
   conflicts: { type: string; pass_id?: string; pass_ids?: string[]; message: string }[];
   alternatives: { kind: string; label: string; contract_clause_found: boolean; suggested: boolean; note: string; estimated_value?: number | null; estimate_note?: string }[];
-  expiry_urgency: string; recommended_order: number; first_to_watch: boolean };
+  expiry_urgency: string; recommended_order: number; first_to_watch: boolean; unusable_reason?: "closed" | "all_used" | "expired" | null };
 export type PassPortfolio = { as_of: string; pass_count: number; priority_engine: string; reused_priorities: { rank: number; kind: string; id: string; why: string[] }[];
   passes: PortfolioPass[]; conflicts: { type: string; message: string; pass_id?: string; pass_ids?: string[] }[];
   calendar: { source: string; real_google_calendar: boolean; stub_is_not_real: boolean; events_checked: number; note: string };

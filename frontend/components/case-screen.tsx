@@ -19,7 +19,7 @@ import { api, API_BASE, ApiError, errorMessage, getCase, v15 } from "@/lib/api";
 import { compareDrafts, deadlineText, looksExpired, nowMs, type DraftCheck } from "@/lib/approval";
 import { caseStartedAt, clearCaseStart, monitorCase, STEPS } from "@/lib/case-monitor";
 import { canApprove, invalidatePending, DRAFT_LABEL, holdTitle, isPending, missingLabel, ROUTE_LABEL } from "@/lib/presentation";
-import { DECISION_LABEL, MOCK_SEND_NOTICE, formatDate, sourceName } from "@/lib/copy";
+import { DECISION_LABEL, MOCK_SEND_NOTICE, REFUND_UNDECIDED, UNUSED_LABEL, formatDate, manWon, sourceName, unusedText } from "@/lib/copy";
 import { josa, placeOf } from "@/lib/today";
 import type { Case, Draft, Pass, ProgressEvent } from "@/lib/types";
 
@@ -30,6 +30,7 @@ export function CaseScreen({ id }: { id: string }) {
   const router = useRouter();
   const [data, setData] = useState<Case | null>(null);
   const [drafts, setDrafts] = useState<Draft[]>([]);
+  const [draftsLoaded, setDraftsLoaded] = useState(false); // 불러오기 전에 "요청서가 없어요"라고 말하지 않게
   const [passes, setPasses] = useState<Pass[]>([]);
   const [events, setEvents] = useState<ProgressEvent[]>([]);
   const [error, setError] = useState("");
@@ -57,7 +58,7 @@ export function CaseScreen({ id }: { id: string }) {
       onReady: (value) => {
         clearCaseStart(id);
         setData(value);
-        api.drafts(id, abort.signal).then(setDrafts).catch((e) => { if (!abort.signal.aborted) setError(errorMessage(e)); });
+        api.drafts(id, abort.signal).then((list) => { setDrafts(list); setDraftsLoaded(true); }).catch((e) => { if (!abort.signal.aborted) setError(errorMessage(e)); });
         // 정정 공지로 새 사건이 생겼다면 옛 사건에서 먼저 알려요 (승인은 서버가 409 stale로도 막아요).
         v15.cases(abort.signal).then((all) => { const next = all.find((c) => c.supersedes_case_id === id); if (next) setLatestCase(next.case_id); }).catch(() => {});
       },
@@ -139,7 +140,7 @@ export function CaseScreen({ id }: { id: string }) {
       setDrafts((old) => old.map((d) => d.draft_id === draft.draft_id ? result : d));
       setSelected(null);
       setEditing(null);
-      setNotice(action === "edit" ? "새 버전으로 저장했어요. 내용을 다시 확인해 주세요." : action === "approve" ? "모의 보낸 편지함에 저장했어요. 실제 제출은 직접 해 주세요." : "요청서를 거절했어요. 모의 보낸 편지함에는 저장하지 않았어요.");
+      setNotice(action === "edit" ? "고친 요청서를 저장했어요. 내용을 다시 확인해 주세요." : action === "approve" ? "모의 보낸 편지함에 저장했어요. 실제 제출은 직접 해 주세요." : "이 요청서는 보내지 않기로 했어요. 모의 보낸 편지함에도 저장하지 않았어요.");
     } catch (e) { await failed(e, draft); } finally { lock.current = false; setPending(false); }
   }
   const clauses = pass?.contract.clauses?.filter(c => !c.text.includes("데이터·도메인이 채움")) ?? [];
@@ -167,13 +168,14 @@ export function CaseScreen({ id }: { id: string }) {
   const dead = action && !latestCase && drafts.length > 0 && drafts.every((d) => d.status === "invalidated");
   const waiting = drafts.filter(isPending).length, sent = drafts.filter((d) => d.status === "mock_sent").length;
   const correction = !latestCase && <Fold title="정정 공지가 왔나요?" sub="내용이 바뀌면 다시 확인해요"><NoticeForm correctsNoticeId={data.notice_id} passId={data.pass_id} /></Fold>;
-  const evidence = <Fold title={action ? `확인한 근거 ${cites.length + clauses.length + (data.classification?.evidence_quote ? 1 : 0)}개` : "살펴본 내용"} sub="받은 소식 · 계약서 · 관련 기준">
+  const evidence = <Fold title={action ? `확인한 근거 ${cites.length + clauses.length + (data.classification?.evidence_quote ? 1 : 0)}개` : "살펴본 내용"} sub="받은 소식 · 계약서 · 법과 기준">
     {data.classification?.evidence_quote && <EvidenceCard source="받은 소식" where="내가 전달한 원문에서" quote={data.classification.evidence_quote} />}
     {clauses.map((c) => <EvidenceCard key={c.clause_id} source={`계약서 · ${c.title}`} where={`${pass?.contract.version ?? 1}번째 판`} quote={c.text} />)}
     {cites.map((c) => <EvidenceCard key={c.citation_id} source={`${sourceName(c.source_id)} ${c.article}`} where={c.source_version ? `${c.source_version.replaceAll("-", ".")} 판` : undefined} quote={c.quote} />)}
     {action && !cites.length && <p className="sub">요청서에 연결된 근거가 아직 없어요. 근거를 확인할 때까지 승인할 수 없어요.</p>}
   </Fold>;
   const corrected = <>
+    {data.notice_id.startsWith("notice-replay") && <p className="help mt-12" style={{ marginBottom: 16 }}>예제 재생 · 가상 공지로 처리한 결과예요. 실제로 보내지는 건 없어요.</p>}
     {data.supersedes_case_id && <div className="guard mt-16"><div><b>정정 공지를 기준으로 다시 확인했어요.</b> 이전 요청서는 쓸 수 없어요.</div></div>}
     {data.supersedes_case_id && <CorrectionImpact caseId={id} />}
     {dead && <div className="guard amber mt-16"><div><b>전에 만든 요청서는 승인할 수 없어요.</b> 목표나 기록이 바뀌었어요. 같은 소식을 다시 넣으면 지금 기준으로 새로 준비해요.{changes.length > 0 && <><br />바뀐 것 · {changes.join(", ")}</>}<br />
@@ -209,28 +211,28 @@ export function CaseScreen({ id }: { id: string }) {
       <div className="row between"><span className="who">{ROUTE_LABEL[draft.route]}에 보낼 요청서</span><Chip tone={draft.status === "mock_sent" ? "forest" : open ? "amber" : ""}>{DRAFT_LABEL[draft.status ?? "pending_approval"]}</Chip></div>
       <h2 className="h-lg mt-8">{draft.title}</h2>
       {editing === draft.draft_id ? <div className="sj">
-        <TextArea maxLength={5000} label="요청서 본문 수정" value={body} disabled={pending} onChange={(e) => setBody(e.target.value)} />
-        <div className="btn-row mt-12"><button type="button" className="btn sec" disabled={pending} onClick={() => setEditing(null)}>수정 취소</button>
-          <button type="button" className="btn pri" disabled={pending || !body.trim() || body.trim() === draft.body} onClick={() => act(draft, "edit")}>{pending ? "저장 중…" : "새 버전 저장"}</button></div>
+        <TextArea maxLength={5000} label="요청서 본문 고치기" value={body} disabled={pending} onChange={(e) => setBody(e.target.value)} />
+        <div className="btn-row mt-12"><button type="button" className="btn sec" disabled={pending} onClick={() => setEditing(null)}>고치기 취소</button>
+          <button type="button" className="btn pri" disabled={pending || !body.trim() || body.trim() === draft.body} onClick={() => act(draft, "edit")}>{pending ? "저장 중…" : "고친 요청서 저장하기"}</button></div>
       </div> : <div className="paper product-draft-body mt-8">{draft.body}</div>}
       {draft.status === "mock_sent" && !latestCase && <SubmitGuide text={draft.body} route={draft.route} primary={!waiting && draft === drafts.find((d) => d.status === "mock_sent")} />}
       {open && checked[draft.draft_id] && <Checked c={checked[draft.draft_id]} />}
       {open && over(draft) && <div className="guard amber mt-12"><div><b>승인할 수 있는 24시간이 지났어요.</b> 금액과 근거가 그대로인지 다시 확인해야 승인할 수 있어요.</div></div>}
-      {open && !over(draft) && deadlineText(draft) && <p className="cap mt-8">{deadlineText(draft)}까지 승인할 수 있어요.</p>}
+      {open && !over(draft) && deadlineText(draft) && <p className="cap mt-8">{deadlineText(draft)}까지 승인할 수 있어요. 그사이 금액이나 근거가 바뀔 수 있어서, 24시간이 지나면 한 번 더 확인해요.</p>}
       {open && !draft.citations?.length && <p className="guard amber mt-12">근거를 확인할 때까지 승인할 수 없어요.</p>}
       {!!draft.missing_info?.length && <><h3 className="lbl-s">채워야 할 것</h3><Needs items={draft.missing_info.map(missingLabel)} /></>}
       {(draft.evidence || []).length > 0 && <p className="cap mt-8">함께 볼 자료 · {draft.evidence!.map((e) => e.label).join(", ")}</p>}
       {open && editing !== draft.draft_id && <>
         {over(draft) ? <button type="button" className="btn pri mt-16" disabled={pending || !!editing || !!latestCase} onClick={() => reverify(draft)}>{pending ? "다시 확인하고 있어요…" : "지금 자료로 다시 확인하기"}</button>
-          : <button type="button" className="btn pri mt-16" disabled={pending || !!editing || !canApprove(draft)} onClick={() => setSelected(draft)}>내용 확인했어요</button>}
-        <div className="btn-row"><button type="button" className="btn text" disabled={pending || !!editing} onClick={() => { setBody(draft.body); setEditing(draft.draft_id); }}>본문 수정</button>
-          <button type="button" className="btn text" style={{ color: "var(--ink-3)" }} disabled={pending || !!editing} onClick={() => act(draft, "reject")}>이 요청서 거절하기</button></div></>}
+          : <button type="button" className="btn pri mt-16" disabled={pending || !!editing || !canApprove(draft)} onClick={() => setSelected(draft)}>승인하기</button>}
+        <div className="btn-row"><button type="button" className="btn text" disabled={pending || !!editing} onClick={() => { setBody(draft.body); setEditing(draft.draft_id); }}>본문 고치기</button>
+          <button type="button" className="btn text" style={{ color: "var(--ink-3)" }} disabled={pending || !!editing} onClick={() => act(draft, "reject")}>보내지 않기</button></div></>}
     </article>; })}
     <button type="button" className="btn sec" onClick={back}>확인 결과로 돌아가기</button>
     <div className="sj"><ApprovalSheet open={!!selected} busy={pending} onClose={() => setSelected(null)} title="모의 보낸 편지함에 저장할까요?" note={<><b>실제로 보내지 않아요.</b> {selected ? ROUTE_LABEL[selected.route] : ""} 제출은 직접 해 주세요.</>}
-      rows={selected ? [["보낼 곳", ROUTE_LABEL[selected.route]], ["금액", selected.route === "card_company" ? `${won(m?.remaining_installment_principal)} · 남은 할부` : `${won(m?.unused_value)} · 단순 환산`],
-        ["근거", `${[...new Set(selected.citations?.map((c) => c.article))].slice(0, 2).join(" · ") || "없음"}${(selected.citations?.length ?? 0) > 2 ? ` 외 ${selected.citations!.length - 2}개` : ""}`], ["버전", checked[selected.draft_id] ? "다시 확인한 새 버전" : selected.supersedes_draft_id ? "고친 버전" : "처음 버전"]] : []}
-      footer={<><Button variant="outline" disabled={pending} onClick={() => setSelected(null)}>돌아가기</Button><Button disabled={pending || !selected || !canApprove(selected) || over(selected)} onClick={() => selected && act(selected, "approve")}>{pending ? "저장 중…" : "승인하고 모의 저장"}</Button></>}>
+      rows={selected ? [["보낼 곳", ROUTE_LABEL[selected.route]], ["금액", selected.route === "card_company" ? `${won(m?.remaining_installment_principal)} · 남은 할부` : unusedText(m?.remaining_sessions, m?.unused_value)],
+        ["근거", citeNames(selected)], ["요청서", checked[selected.draft_id] ? "다시 확인한 요청서" : selected.supersedes_draft_id ? "내가 고친 요청서" : "처음 만든 요청서"]] : []}
+      footer={<><Button variant="outline" disabled={pending} onClick={() => setSelected(null)}>돌아가기</Button><Button disabled={pending || !selected || !canApprove(selected) || over(selected)} onClick={() => selected && act(selected, "approve")}>{pending ? "저장 중…" : "승인하고 저장하기"}</Button></>}>
       <details className="fold mt-12"><summary>본문 다시 보기</summary><div className="paper product-draft-body">{selected?.body}</div></details>
     </ApprovalSheet></div>
   </div></ProductShell>;
@@ -241,16 +243,16 @@ export function CaseScreen({ id }: { id: string }) {
     <Lead chip={DECISION_LABEL.ACTION} tone="coral" title={closure ? <>{josa(place, "이", "가")} 문을 닫아요.<br />내 이용권에 영향이 있어요.</> : data.summary} />
     {!dead && feedback}{corrected}
     <div className="keys">
-      <div className="kv"><span className="k">못 받은 수업 가치</span><span className="v num">{won(m?.unused_value)}<small>남은 {m?.remaining_sessions ?? "?"}회 · 단순 환산</small></span></div>
-      <div className="kv"><span className="k">앞으로 낼 할부</span><span className="v num">{m?.remaining_installment_principal == null ? "해당 없음" : won(m.remaining_installment_principal)}{m?.next_billing_on && <small>다음 청구 {formatDate(m.next_billing_on)}</small>}</span></div>
+      <div className="kv"><span className="k">{UNUSED_LABEL}</span><span className="v num">{m?.unused_value == null ? "확인 필요" : `${manWon(m.unused_value)}어치`}<small>안 쓴 수업 {m?.remaining_sessions ?? "?"}회 · 단순 환산</small></span></div>
+      <div className="kv"><span className="k">앞으로 낼 할부</span><span className="v num">{m?.remaining_installment_principal == null ? "해당 없음" : manWon(m.remaining_installment_principal)}{m?.next_billing_on && <small>다음 청구 {formatDate(m.next_billing_on)}</small>}</span></div>
     </div>
-    <p className="help">두 금액은 성격이 달라 더하지 않아요. 실제로 돌려받는 금액은 아직 정해지지 않았어요.</p>
+    <p className="help">두 금액은 성격이 달라 더하지 않아요. {REFUND_UNDECIDED}.</p>
     <h2 className="lbl-s">떼돈이 준비한 것</h2>
-    {drafts.map((d) => <RowLink key={d.draft_id} onClick={review} title={d.title} end={d.status === "mock_sent" ? "저장함" : d.status === "rejected" ? "거절함" : isPending(d) ? "요청서" : "쓸 수 없음"} />)}
-    {!drafts.length && <p className="sub">아직 준비된 요청서가 없어요.</p>}
+    {drafts.map((d) => <RowLink key={d.draft_id} onClick={review} title={d.title} end={d.status === "mock_sent" ? "저장함" : d.status === "rejected" ? "보내지 않음" : isPending(d) ? "요청서" : "쓸 수 없음"} />)}
+    {!drafts.length && <p className="sub" role="status">{draftsLoaded ? "아직 준비된 요청서가 없어요." : "요청서를 불러오고 있어요."}</p>}
     {!latestCase && <><h2 className="lbl-s">보낸 뒤에는</h2>
-      {data.reasons.includes("expiry_shortened") ? <p className="sub">가게가 기한을 되돌리거나 남은 횟수를 돌려주겠다고 답하면, 그 답을 새 소식으로 넣어 주세요. 다시 확인할게요.</p>
-        : <RowLink href={`/cases/${encodeURIComponent(id)}/refund`} title="환불 예정일·받았는지 기록하기" sub={sent ? "가게가 약속한 날을 적으면 그날 여쭤볼게요" : "가게가 날짜를 약속했다면 적어 두세요"} />}
+      {data.reasons.includes("expiry_shortened") ? <p className="sub">센터가 기한을 되돌리거나 남은 횟수를 돌려주겠다고 답하면, 그 답을 새 소식으로 넣어 주세요. 다시 확인할게요.</p>
+        : <RowLink href={`/cases/${encodeURIComponent(id)}/refund`} title="환불 확인일·받았는지 기록하기" sub={sent ? "센터가 약속한 날을 적으면 그날 여쭤볼게요" : "센터가 날짜를 약속했다면 적어 두세요"} />}
       <GoalEntry caseId={id} /></>}
     <div className="folds">
       {evidence}
@@ -262,6 +264,12 @@ export function CaseScreen({ id }: { id: string }) {
       {correction}
     </div>
   </div></ProductShell>;
+}
+
+/** 승인 창의 근거 줄: "할부거래법 제16조 · 소비자분쟁해결기준(체육시설) …" 처럼 법 이름까지 붙여요. 같은 조항은 한 번만. */
+function citeNames(d: Draft): string {
+  const names = [...new Set((d.citations ?? []).map((c) => `${sourceName(c.source_id)} ${c.article}`))];
+  return names.length ? `${names.slice(0, 2).join(" · ")}${names.length > 2 ? ` 외 ${names.length - 2}개` : ""}` : "없음";
 }
 
 /** 다시 확인한 결과: 금액·근거·글이 그대로인지, 바뀌었다면 무엇이 바뀌었는지 승인 버튼 앞에서 보여 줘요. */

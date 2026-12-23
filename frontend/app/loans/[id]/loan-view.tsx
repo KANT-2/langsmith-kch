@@ -21,7 +21,7 @@ import { TONES } from "@/lib/settings";
 import { josa } from "@/lib/today";
 
 const REMIND = { d3: "3일 전", d0: "당일", off: "끔" } as const;
-const INTEREST: Record<string, string> = { none_explicit: "무이자로 약속", agreed: "이자 약속 있음", unknown: "확인 필요" };
+const INTEREST: Record<string, string> = { none_explicit: "안 받기로 약속", agreed: "받기로 약속", unknown: "아직 정하지 않음" };
 const kst = () => new Date().toLocaleDateString("sv-SE", { timeZone: "Asia/Seoul" });
 
 export function LoanDetail({ id }: { id: string }) {
@@ -80,7 +80,7 @@ export function LoanDetail({ id }: { id: string }) {
         {TONES.map((t) => <button key={t.value} type="button" disabled={busy} aria-pressed={v.preference.tone === t.value}
           onClick={() => run(() => v15.preference(L.loan_id, v.preference.reminder!, t.value, v.preference.version), `말투를 ‘${t.label}’로 바꿨어요.`)}>{t.label}</button>)}
       </div></>}
-      <LoanRelation loanId={L.loan_id} />
+      <LoanRelation loanId={L.loan_id} onSaved={() => setReload((n) => n + 1)} />
     </Fold>
     <LoanTalk v={v} onChange={() => setReload((n) => n + 1)} />
     <LoanGoal loanId={L.loan_id} onChange={() => setReload((n) => n + 1)} />
@@ -111,7 +111,7 @@ export function LoanDetail({ id }: { id: string }) {
   // 끝. 돈을 다 받고 양쪽이 확인한 뒤에만 기쁜 표정이 나와요.
   if (done) return shell(<>
     <div style={{ width: 168, margin: "16px auto 0" }}><Face k="E22" /></div>
-    <div className="center"><h2 className="h-xl mt-16">{lent ? "제 돈이 제자리에." : "약속을 지켰어요."}</h2><p className="p dim">{L.counterparty_ref}에게 {lent ? "빌려준" : "빌린"} {won(L.principal)}, 양쪽이 확인했어요.</p></div>
+    <div className="center"><h2 className="h-xl mt-16">{lent ? "제 돈이 제자리에." : "약속을 지켰어요."}</h2>{v.relation_label && <Chip tone="line">{v.relation_label}</Chip>}<p className="p dim">{L.counterparty_ref}에게 {lent ? "빌려준" : "빌린"} {won(L.principal)}, 양쪽이 확인했어요.</p></div>
     <div className="mt-20"><MoneyProgress p={p} label="상환" got={got} base="원금" compact /></div>
     {msg && <p className="guard mt-16" role="status">{msg}</p>}
     <div className="mt-20"><Kv k="알림" v="더 보내지 않아요" /></div>
@@ -119,7 +119,7 @@ export function LoanDetail({ id }: { id: string }) {
   </>, <Link className="btn sec" href="/records">처리 기록 보기</Link>);
 
   return shell(<>
-    <div className="mt-8"><Chip tone={wait ? "amber" : d != null && d <= 7 ? "coral" : "forest"}>{wait ? "양쪽 확인 전" : d != null && d < 0 ? "예정일 지남" : p.state === "partial" ? `일부 ${got}` : "약속한 날 전"}</Chip></div>
+    <div className="mt-8"><Chip tone={wait ? "amber" : d != null && d <= 7 ? "coral" : "forest"}>{wait ? "양쪽 확인 전" : d != null && d < 0 ? "예정일 지남" : p.state === "partial" ? `일부 ${got}` : "약속한 날 전"}</Chip>{v.relation_label && <> <Chip tone="line">{v.relation_label}</Chip></>}</div>
     <div className="mt-12"><MoneyProgress p={p} label={lent ? "아직 받을 돈" : "아직 갚을 돈"} got={got} base="원금" /></div>
     {msg && <p className="guard mt-16" role="status">{msg}</p>}
     {!sheet && err}
@@ -127,7 +127,7 @@ export function LoanDetail({ id }: { id: string }) {
       <p>{mine ? `내 확인은 끝났어요. ${josa(L.counterparty_ref, "이", "가")} 맞다고 하면 눌러 주세요. 상대 확인도 내가 전해 들은 내용으로 기록돼요.` : `${won(L.principal)}을 모두 ${lent ? "받은" : "갚은"} 게 맞는지 먼저 확인해 주세요.`}</p></section>}
     <div className="mt-16">
       <Kv k="갚기로 한 날" v={L.due_on ? `${formatDate(L.due_on)} · ${dLabel(d)}` : "확인 필요"} />
-      <Kv k="이자" v={INTEREST[L.interest.kind] ?? "확인 필요"} small={L.interest.basis_ref ?? undefined} />
+      <Kv k="이자" v={L.interest.kind === "agreed" && L.interest.annual_rate_pct != null ? `1년에 ${L.interest.annual_rate_pct}%로 약속` : INTEREST[L.interest.kind] ?? "확인 필요"} small={L.interest.basis_ref ? `${L.interest.basis_ref}에서 약속` : undefined} />
       <Kv k="알림" v={v.preference.reminder ? REMIND[v.preference.reminder] : "아직 안 정함"} />
     </div>
     {records}

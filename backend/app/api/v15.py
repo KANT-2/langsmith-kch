@@ -7,7 +7,7 @@
 - E 상대방 답변 후속:    /api/replies*, /api/cases/{id}/followup-request, /api/cases/{id}/settlement
 - F 피드백 개인화:       /api/recommendations/feedback*, /api/personalization
 - G 월간 리포트:         /api/reports/monthly*
-- H 중고 이용권 양수:    /api/transfer-reviews*
+- H 중고 이용권 양수:    /api/transfer-reviews*, /api/transfer-listings* (동네 가상 양도글)
 """
 
 from __future__ import annotations
@@ -20,6 +20,7 @@ from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.approval.store import now
+from app.config import get_settings
 from app.passes import registration as reg
 from app.v15 import contract_ops as cops
 from app.v15 import evidence_links as ev
@@ -27,6 +28,7 @@ from app.v15 import feedback as fb
 from app.v15 import monthly_report as mr
 from app.v15 import portfolio as pf
 from app.v15 import replies as rp
+from app.v15 import transfer_nearby as tn
 from app.v15 import transfer_review as tr
 
 from .deps import Store
@@ -544,3 +546,63 @@ def get_transfer_review(review_id: str, store: Store):
         return tr.get_review(store, review_id)
     except tr.TransferError as e:
         return _err(e.status, e.code, e.detail)
+
+
+# ---------------------------------------------------------------- H-2. 동네 양도·양수 (가상 양도글)
+
+
+@router.get("/transfer-listings")
+def list_transfer_listings(
+    store: Store,
+    gu: str | None = None,
+    dong: str | None = None,
+    category: tn.Category | None = None,
+    side: tn.Side | None = None,
+    pass_id: str | None = None,
+    as_of: date | None = None,
+):
+    """동네 가상 양도글 (읽기 전용). 같은 동 → 같은 구 → 다른 구 순. 거래·연락 기능 없음."""
+    try:
+        defaults = None
+        if pass_id:
+            area = tn.area_of_pass(store, pass_id)
+            if area:
+                p_gu, p_dong, p_cat = area
+                defaults = {"gu": p_gu, "dong": p_dong, "category": p_cat}
+                if not gu and not dong:
+                    gu, dong = p_gu, p_dong
+                category = category or p_cat  # type: ignore[assignment]
+        gu, dong = tn.resolve_area(gu, dong)
+        rows = tn.search(
+            tn.load_listings(tn.listings_path(get_settings())),
+            gu=gu,
+            dong=dong,
+            category=category,
+            side=side,
+            as_of=_as_of(as_of),
+        )
+    except tn.NearbyError as e:
+        return _err(e.status, e.code, e.detail)
+    return {
+        "items": rows,
+        "count": len(rows),
+        "filters": {"gu": gu, "dong": dong, "category": category, "side": side},
+        "defaults_from_pass": defaults,
+        "regions": tn.regions_payload(),
+        "categories": list(tn.CATEGORIES),
+        "demo": True,
+        "note": tn.NOTE,
+        "read_only": True,
+    }
+
+
+@router.get("/transfer-listings/{listing_id}")
+def get_transfer_listing(listing_id: str, store: Store, as_of: date | None = None):
+    try:
+        rows = tn.load_listings(tn.listings_path(get_settings()))
+    except tn.NearbyError as e:
+        return _err(e.status, e.code, e.detail)
+    for row in rows:
+        if row.listing_id == listing_id:
+            return tn.describe(row, gu=None, dong=None, as_of=_as_of(as_of))
+    return _err(404, "listing_not_found", "양도글을 찾지 못했어요. 목록에서 다시 골라 주세요.")

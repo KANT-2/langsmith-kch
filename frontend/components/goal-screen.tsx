@@ -82,7 +82,7 @@ export function GoalScreen({ id }: { id: string }) {
         <ul className="plain">{g.history.slice().reverse().slice(0, 12).map((h, i) => <li key={i}>{h.message} <span className="cap">{when(h.at)}</span></li>)}</ul></Fold>
       <Fold title="상세 실행 기록" sub="떼돈이 쓴 도구와 계획 버전">
         <p className="sub">계획 {g.plan_version}판 · 단계 {g.progress.total}개 중 {g.progress.done}개 지나감(건너뜀 포함) · {when(g.updated_at)} 확인</p>
-        <p className="sub">{g.planner.kind === "deep_agents" ? `하위 에이전트 검토에 AI를 ${g.planner.model_calls}번 썼어요.` : "규칙과 확인 도구로 진행했어요. AI 호출은 쓰지 않았어요."}</p>
+        <p className="sub">{g.planner.kind === "deep_agents" ? `여러 역할로 나눠 다시 검토하며 AI를 ${g.planner.model_calls}번 썼어요.` : "규칙과 확인 도구로 진행했어요. AI 호출은 쓰지 않았어요."}</p>
         <GoalReport g={g} />
         <ul className="plain mt-8">{g.steps.map((s) => <li key={s.step_id}><b>{s.title}</b> · {STEP_MARK[s.status]?.label ?? s.status}
           {s.evidence.length > 0 && <span className="cap"> · {s.evidence.map((e) => `${TOOL_LABEL[e.tool] ?? e.tool}${e.ok ? "" : "(실패)"}`).join(", ")}</span>}</li>)}</ul>

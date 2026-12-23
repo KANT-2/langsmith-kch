@@ -13,12 +13,12 @@ export const placeOf = (p?: Pass) => p ? [p.business.name, p.business.branch].fi
 
 const PAY: Record<string, string> = { card_lump_sum: "카드 일시불", bank_transfer: "계좌이체", cash: "현금" };
 const payOf = (p: Pass) => { const i = p.payment.installment; return p.payment.method === "card_installment" ? `카드 ${i ? `${i.months}개월 ` : ""}할부` : PAY[p.payment.method] ?? ""; };
-/** 같은 가게 이름의 이용권이 여러 장이면 서로 다른 점(누구 것·결제 방법·계약일)을 짧게 붙여 구분해요. 한 장뿐이면 빈 문자열. */
+/** 같은 센터 이름의 이용권이 여러 장이면 서로 다른 점(결제 방법·계약일)을 짧게 붙여 구분해요. 한 장뿐이면 빈 문자열.
+ * 등록된 이용권은 모두 사용자 본인 것이라, 데이터의 회원 이름(예: 시연용 '사용자 A')은 화면에 붙이지 않아요. */
 export function passTag(p: Pass, all: Pass[]): string {
   const same = all.filter((o) => placeOf(o) === placeOf(p));
   if (same.length < 2) return "";
   const parts: string[] = [];
-  if (new Set(same.map((o) => o.member?.display_name)).size > 1 && p.member?.display_name) parts.push(p.member.display_name);
   if (new Set(same.map(payOf)).size > 1 && payOf(p)) parts.push(payOf(p));
   if (!parts.length && p.contract.signed_on) parts.push(`${short(p.contract.signed_on)} 계약`);
   return parts.join(" · ");

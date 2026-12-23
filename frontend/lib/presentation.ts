@@ -1,7 +1,7 @@
 import type { Draft, Route } from "./types.ts";
 import { formatMoney } from "./copy.ts";
 export const ROUTE_LABEL: { [key in Route]: string } = { card_company: "카드사", business: "센터", consumer_agency: "소비자원", successor: "승계 업체", guarantor: "보증기관" };
-export const DRAFT_LABEL = { pending_approval: "검토 대기", approved: "저장 중", mock_sent: "모의 보낸 편지함에 저장됨", rejected: "거절함", invalidated: "이제 쓸 수 없어요", superseded: "새 요청서로 바뀜" };
+export const DRAFT_LABEL = { pending_approval: "검토 대기", approved: "저장 중", mock_sent: "모의 보낸 편지함에 저장됨", rejected: "보내지 않음", invalidated: "이제 쓸 수 없어요", superseded: "새 요청서로 바뀜" };
 export const moneyLabel = (value: number | null | undefined) => value == null ? "확인 필요" : formatMoney(value);
 export const isPending = (draft: Draft) => (draft.status ?? "pending_approval") === "pending_approval";
 export function missingLabel(value: string) {

@@ -19,8 +19,11 @@ import { clearChat, loadChat, saveChat, type ChatTurn } from "@/lib/chat-log";
 import { MAX_RECORD_S, SPEECH_NOTE, TRANSCRIPT_NOTE, clock, formatFromMime, micErrorMessage, pickRecordingFormat, recordingBlocker,
   speechOutcome, sttErrorMessage, transcriptOutcome, type RecordingFormat } from "@/lib/voice";
 import { BLOCK_LABEL, audioSrc, confirmationScreen } from "@/lib/agent";
+import { SaidCard } from "@/components/said-card";
 import { VoiceConversation } from "@/components/voice-conversation";
 import { playSpeech, stopSpeech } from "@/lib/voice-play";
+import { playClip, unlockAudio } from "@/lib/voice-output";
+import type { PlaybackHandle } from "@/lib/voice-stream";
 import { briefFace, turnFace } from "@/lib/voice-agent";
 import { friendlyDates } from "@/lib/copy";
 
@@ -43,7 +46,7 @@ export function AgentChat({ current, title, intro, passId, about, first, suggest
   const [brief, setBrief] = useState<VoiceBriefing | null>(null);
   const [voice, setVoice] = useState<"idle" | "loading" | "playing" | "error">("idle");
   const [voiceErr, setVoiceErr] = useState("");
-  const audio = useRef<HTMLAudioElement | null>(null);
+  const audio = useRef<PlaybackHandle | null>(null);
   // 음성으로 말하기
   const [rec, setRec] = useState<Rec>("idle");
   const [recNote, setRecNote] = useState<{ text: string; tone: "info" | "warn" | "error" } | null>(null);
@@ -76,7 +79,7 @@ export function AgentChat({ current, title, intro, passId, about, first, suggest
     stream.current?.getTracks().forEach((t) => t.stop()); stream.current = null;
   }
   // 화면을 떠날 때(언마운트) 마이크·녹음·브라우저 음성 재생까지 모두 멈춘다
-  useEffect(() => () => { audio.current?.pause(); audio.current = null; cancelled.current = true; stopSpeech(); if (recorder.current?.state === "recording") recorder.current.stop(); release(); }, []);
+  useEffect(() => () => { audio.current?.stop(); audio.current = null; cancelled.current = true; stopSpeech(); if (recorder.current?.state === "recording") recorder.current.stop(); release(); }, []);
   // 첫 렌더 뒤에 앞 대화를 불러와요(서버 렌더와 어긋나지 않게).
   useEffect(() => {
     const t = setTimeout(() => {
@@ -93,6 +96,7 @@ export function AgentChat({ current, title, intro, passId, about, first, suggest
   async function ask(raw: string, viaVoice = false) {
     const message = raw.trim();
     if (!message || lock.current) return;
+    if (viaVoice) unlockAudio(); // 답을 소리로 읽을 거라 보내기를 누른 순간에 연다
     lock.current = true; setBusy(true); setText(""); setFromVoice(false); setRecNote(null);
     const id = ++seq.current;
     setTurns((t) => [...t, { id, me: message, voice: viaVoice }]);
@@ -107,7 +111,7 @@ export function AgentChat({ current, title, intro, passId, about, first, suggest
   const patchTurn = (id: number, p: Partial<Turn>) => setTurns((all) => all.map((x) => x.id === id ? { ...x, ...p } : x));
   // 재생 중인 소리는 하나만: 브리핑이든 답변이든 새로 틀기 전에 앞의 것을 멈춰요.
   function stopAll() {
-    audio.current?.pause(); audio.current = null; stopSpeech();
+    audio.current?.stop(); audio.current = null; stopSpeech();
     setVoice((v) => v === "playing" ? "idle" : v);
     setTurns((all) => all.some((x) => x.speech === "playing") ? all.map((x) => x.speech === "playing" ? { ...x, speech: undefined } : x) : all);
   }
@@ -119,6 +123,7 @@ export function AgentChat({ current, title, intro, passId, about, first, suggest
     patchTurn(id, { speech: undefined, speechNote: out.note ?? (out.engine === "browser" ? "이 기기의 한국어 목소리로 읽었어요(브라우저 음성)." : undefined) });
   }
   async function listen() {
+    unlockAudio(); // 누른 순간에 바로 소리를 연다(iOS)
     if (voice === "loading") return;
     if (voice === "playing") return stop();
     stopAll();
@@ -129,12 +134,11 @@ export function AgentChat({ current, title, intro, passId, about, first, suggest
       // 키가 없을 때의 짧은 무음은 "읽는 중"으로 보이지 않게 틀지 않아요.
       const src = speechOutcome(b).kind === "real" ? audioSrc(b.audio_content_type, b.audio_base64) : null;
       if (!src) { setVoice("idle"); return; }
-      const a = new Audio(src);
+      const a = playClip(src);
       audio.current = a;
-      a.onended = () => { if (audio.current === a) { audio.current = null; setVoice("idle"); } };
-      a.onerror = () => { if (audio.current === a) { audio.current = null; setVoice("error"); setVoiceErr("음성을 재생하지 못했어요. 아래 글로 읽어 주세요."); } };
-      await a.play();
-      setVoice("playing");
+      void a.started.then(() => { if (audio.current === a) setVoice("playing"); }, () => {});
+      await a.promise;
+      if (audio.current === a) { audio.current = null; setVoice("idle"); }
     } catch (e) {
       audio.current = null;
       setVoice("error"); setVoiceErr(e instanceof DOMException ? "브라우저가 재생을 막았어요. 다시 눌러 주세요." : errorMessage(e));
@@ -232,13 +236,14 @@ export function AgentChat({ current, title, intro, passId, about, first, suggest
             {t.reply.pending_confirmation && !t.dismissed && (() => {
               const c = t.reply.pending_confirmation, go = confirmationScreen(c.action);
               return <div className="rcard mt-12" role="group" aria-label="확인 카드">
-                <div className="row" style={{ gap: 6 }}><Chip tone="amber" sm>아직 바꾸지 않았어요</Chip></div>
-                <p className="sub mt-8">{c.summary}</p>
-                <p className="cap mt-8">제가 대신 바꾸지 않아요. 직접 화면에서 확인하고 정해 주세요. 이 카드는 {new Date(c.expires_at).toLocaleTimeString("ko-KR", { timeZone: "Asia/Seoul", hour: "numeric", minute: "2-digit" })}까지 유효해요.</p>
-                <div className="ra mt-12" style={{ display: "flex", gap: 8 }}>
+                <div className="row" style={{ gap: 6 }}><Chip tone={t.saved ? "forest" : "amber"} sm>{t.saved ? "기록했어요" : "아직 바꾸지 않았어요"}</Chip></div>
+                {!t.saved && <p className="sub mt-8">{c.summary}</p>}
+                <SaidCard action={c.action} said={t.me} onSaved={() => setTurns((all) => all.map((x) => x.id === t.id ? { ...x, saved: true } : x))} />
+                {!t.saved && <p className="cap mt-8">제가 대신 바꾸지 않아요. 직접 화면에서 확인하고 정해 주세요. 이 카드는 {new Date(c.expires_at).toLocaleTimeString("ko-KR", { timeZone: "Asia/Seoul", hour: "numeric", minute: "2-digit" })}까지 유효해요.</p>}
+                {!t.saved && <div className="ra mt-12" style={{ display: "flex", gap: 8 }}>
                   {go && <Link className="btn sm sec" href={go.href}>{go.label}</Link>}
                   <button type="button" className="btn sm sec" onClick={() => setTurns((all) => all.map((x) => x.id === t.id ? { ...x, dismissed: true } : x))}>그만두기</button>
-                </div></div>;
+                </div>}</div>;
             })()}
             {t.reply.pending_confirmation && t.dismissed && <span className="cap" style={{ display: "block", marginTop: 6 }}>그만뒀어요. 아무것도 바꾸지 않았어요.</span>}
           </>}

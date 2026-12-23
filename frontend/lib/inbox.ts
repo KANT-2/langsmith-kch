@@ -1,5 +1,5 @@
-import type { Case, Draft, Record as Log } from "./types.ts";
-import { isPending } from "./presentation.ts";
+import type { Case, Draft, Record as Log, Route } from "./types.ts";
+import { isPending, ROUTE_LABEL } from "./presentation.ts";
 
 // 처리 기록에는 공지 사건(case-…)과 빌려준 돈 사건(loancase-…)이 섞여 있어요.
 // 빌려준 돈 사건은 /api/cases 에 없어서, 공지 사건처럼 불러오면 404가 나요. 번호 앞부분으로 나눠요.
@@ -43,14 +43,40 @@ export async function activeCases(records: Log[], read: (id: string) => Promise<
 }
 
 const labels: Record<Log["kind"], string> = {
-  notice_received: "소식을 받았어요", approved: "요청서를 승인했어요", rejected: "요청서를 거절했어요",
-  edited: "새 버전으로 저장했어요", invalidated: "이전 요청서는 더 이상 사용할 수 없어요",
-  draft_ready: "요청서를 준비했어요", mock_sent: "모의 보낸 편지함에 저장했어요", decided: "확인을 마쳤어요",
+  notice_received: "소식을 받았어요", approved: "요청서를 승인했어요", rejected: "요청서를 보내지 않기로 했어요",
+  edited: "고친 요청서를 저장했어요", invalidated: "이전 요청서는 더 이상 쓸 수 없어요",
+  draft_ready: "요청서를 준비했어요", mock_sent: "요청서를 모의 보낸 편지함에 저장했어요", decided: "확인을 마쳤어요",
 };
+const ROUTES = Object.keys(ROUTE_LABEL) as Route[];
+const DRAFT_KINDS: Log["kind"][] = ["draft_ready", "approved", "rejected", "edited", "mock_sent"];
+/** 요청서 기록("draft-1 (card_company) 준비", "draft-1 승인", "draft-1 → draft-2 …")에서 요청서 번호들을 꺼내요. */
+const draftIds = (r: Log) => DRAFT_KINDS.includes(r.kind) ? r.message.match(/[\w-]*draft[\w-]*/g) ?? [] : [];
+/** 기록 전체를 보고 요청서 번호 → 보낼 곳을 이어요. 준비 기록에만 보낼 곳이 적혀 있어, 승인·저장 줄은 이걸로 알아요. */
+export function recordRoutes(records: Log[], extra: Iterable<[string, Route]> = []): Map<string, Route> {
+  const out = new Map<string, Route>(extra);
+  for (const r of records) {
+    const route = ROUTES.find((x) => r.message.includes(`(${x})`));
+    if (r.kind === "draft_ready" && route) for (const id of draftIds(r)) out.set(id, route);
+  }
+  // 고친 요청서는 원래 요청서와 같은 곳으로 가요.
+  for (const r of records) if (r.kind === "edited") { const [a, b] = draftIds(r); if (a && b && out.has(a) && !out.has(b)) out.set(b, out.get(a)!); }
+  return out;
+}
+/** 같은 기록이 두 번 오거나(같은 번호), 같은 사건·같은 분에 같은 줄이 겹치면 한 줄만 남겨요. */
+export function uniqueRecords(records: Log[], routes?: Map<string, Route>): Log[] {
+  const ids = new Set<string>(), lines = new Set<string>();
+  return records.filter((r) => {
+    const line = `${r.case_id ?? ""}|${r.at.slice(0, 16)}|${recordLabel(r, routes)}`;
+    if (ids.has(r.record_id) || lines.has(line)) return false;
+    ids.add(r.record_id); lines.add(line); return true;
+  });
+}
 // 서버가 남긴 판단 기록 중 개발용 표현(모델 키, 검색 상위 8, Personal 등)을 사용자 말로 바꿔요.
 // 원문은 recordDetail 로 따로 남겨, 처리 기록의 "자세한 기록"에서 볼 수 있어요 (심사 증빙용).
 const FRIENDLY: [RegExp, (m: RegExpMatchArray) => string][] = [
-  [/^근거 조항 (\d+)건 확인/, m => `근거 조항 ${m[1]}건을 확인했어요`],
+  // 여기 숫자는 검색 단계에서 찾은 수라, 사건 화면 '확인한 근거 N개'(화면에 보이는 카드 수)와 다를 수 있어요. 숫자는 사건 화면에서만 보여 줘요.
+  [/^근거 조항 0건 확인/, () => "법·기준에서 근거를 찾지 못했어요"],
+  [/^근거 조항 \d+건 확인/, () => "법·기준에서 근거를 찾아 원문과 맞춰 봤어요"],
   [/^Deep Agents 검토: 모델 키가 없어/, () => "추가 교차 검토는 이번에 하지 않았어요"],
   [/^Deep Agents 검토:/, () => "여러 역할로 나눠 한 번 더 검토했어요 (판단은 그대로)"],
   [/^Personal (결정형 폴백|미실행)/, () => "내 기억과 설정을 정해진 규칙으로 확인했어요"],
@@ -65,8 +91,13 @@ const FRIENDLY: [RegExp, (m: RegExpMatchArray) => string][] = [
   [/^H9 환불 확인:\s*(.*)$/, m => `환불 확인 · ${m[1].replace(/\s*→\s*/g, " · ")}`],
 ];
 const CODE = /^\s*(\[차용(\s+(ACTION|HOLD|SILENT))?\]|(ACTION|HOLD|SILENT):)\s*/;
-export function recordLabel(r: Log) {
-  if (r.kind !== "decided") return labels[r.kind] || "처리 기록";
+export function recordLabel(r: Log, routes?: Map<string, Route>) {
+  if (r.kind !== "decided") {
+    // 카드사·센터 요청서가 함께 준비되면 같은 줄이 두 번처럼 보여서, 어디로 갈 요청서인지 앞에 붙여요.
+    const route = draftIds(r).map((id) => routes?.get(id)).find(Boolean) ?? ROUTES.find((x) => r.kind === "draft_ready" && r.message.includes(`(${x})`));
+    const base = labels[r.kind] || "처리 기록";
+    return route && base.startsWith("요청서") ? `${ROUTE_LABEL[route]} ${base}` : base;
+  }
   // "ACTION: …", "[차용 ACTION] …" 같은 판단 코드는 화면에 보이지 않게 떼요.
   const text = r.message.replace(CODE, "");
   for (const [re, say] of FRIENDLY) { const m = text.match(re); if (m) return say(m); }

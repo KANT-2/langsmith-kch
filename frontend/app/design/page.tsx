@@ -32,7 +32,7 @@ import {
 import { type Decision, MOCK_SEND_NOTICE, formatMoney } from "@/lib/copy";
 
 // 살아 있는 스타일 가이드. 화면을 만들 때 여기서 컴포넌트를 골라 씁니다.
-// 아래 숫자·업체는 모두 가상 예제(민지, A필라테스 연남점)입니다.
+// 아래 숫자·업체는 모두 가상 예제(민지, 온유 필라테스)입니다.
 
 // RC5 공통 토큰은 styles/rc5.css에서 최종 적용합니다.
 const COLORS = [
@@ -109,19 +109,19 @@ const TYPE = [
 
 type Rec = { at: string; title: string; state: Decision; reason: string };
 const RECORDS: Rec[] = [
-  { at: "12월 13일 21:31", title: "연남점 운영 종료 소문", state: "HOLD", reason: "센터가 보낸 공지 원문이 없어 요청서를 만들지 않았어요." },
+  { at: "12월 13일 21:31", title: "온유 필라테스 운영 종료 소문", state: "HOLD", reason: "센터가 보낸 공지 원문이 없어 요청서를 만들지 않았어요." },
   { at: "12월 14일 18:02", title: "같은 공지 재수신 (문자)", state: "SILENT", reason: "이미 확인한 공지와 내용이 같아 알리지 않았어요." },
 ];
 
 const DESTS = [
   { value: "card", label: "카드사 고객센터" },
-  { value: "center", label: "A필라테스 연남점" },
+  { value: "center", label: "온유 필라테스" },
   { value: "agency", label: "소비자 상담 기관" },
 ];
 
 const DRAFTS: Rec2[] = [
   { to: "카드사 고객센터", kind: "할부 항변 요청서", state: "모의 보낸 편지함", at: "12월 14일 18:20" },
-  { to: "A필라테스 연남점", kind: "환급 요청서", state: "작성 중", at: "12월 14일 18:12" },
+  { to: "온유 필라테스", kind: "환급 요청서", state: "작성 중", at: "12월 14일 18:12" },
 ];
 type Rec2 = { to: string; kind: string; state: string; at: string };
 
@@ -147,7 +147,7 @@ export default function DesignPage() {
   const [dest, setDest] = useState("card");
   const [sheet, setSheet] = useState(false);
   const [toast, setToast] = useState("");
-  const [body, setBody] = useState("A필라테스 연남점 대표자님께\n\n계약서 제7조에 따라 남은 32회분 환급을 요청드립니다.");
+  const [body, setBody] = useState("온유 필라테스 대표자님께\n\n계약서 제7조에 따라 남은 32회분 환급을 요청드립니다.");
 
   const showToast = (t: string) => {
     setToast(t);
@@ -262,7 +262,7 @@ export default function DesignPage() {
 
         <Section id="numbers" eyebrow="06 / 숫자 · 강조" title="큰 숫자는 기준과 함께">
           <Stats>
-            <Stat value={32} unit="회" label="A필라테스 남은 수업" />
+            <Stat value={32} unit="회" label="온유 필라테스 남은 수업" />
             <Stat value={formatMoney(1920000)} label="아직 받지 못한 수업" />
             <Stat value={formatMoney(1600000)} label="앞으로 낼 할부 원금" />
             <Stat value={11} unit="일" label="다음 카드 청구일까지" tone="due" />
@@ -400,7 +400,7 @@ export default function DesignPage() {
           <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(min(300px,100%),1fr))", gap: 24 }}>
             <ProgressSteps
               steps={[
-                { event: "event.received", label: "A필라테스 연남점 공지를 받았어요", state: "done" },
+                { event: "event.received", label: "온유 필라테스 공지를 받았어요", state: "done" },
                 { event: "precheck.done", label: "이전 기록과 비교했어요", state: "done" },
                 { event: "contract.read", label: "계약서 3쪽 환급·휴폐업 조항을 읽었어요", state: "done" },
                 { event: "rules.search", label: "할부 거래와 환급 기준 원문을 찾았어요", state: "run" },

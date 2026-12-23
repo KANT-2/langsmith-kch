@@ -1,0 +1,48 @@
+{
+  "pass_id": "minji-dental",
+  "member": {
+    "member_id": "user-minji",
+    "display_name": "민지"
+  },
+  "business": {
+    "business_id": "biz-minji-dental",
+    "name": "하얀솔 치과"
+  },
+  "contract": {
+    "product_name": "스케일링·미백 4회 패키지",
+    "total_sessions": 4,
+    "price": 480000,
+    "signed_on": "2026-02-10",
+    "expires_on": "2027-02-09",
+    "prepayment_guarantee": "not_stated",
+    "clauses": [
+      {
+        "clause_id": "c2",
+        "title": "유효기간",
+        "text": "(가상 계약서) 진료은 계약서에 적힌 만료일까지 이용할 수 있다. 만료일 전에 요청하면 1회에 한해 30일 연장할 수 있다."
+      },
+      {
+        "clause_id": "c5",
+        "title": "예약 변경",
+        "text": "(가상 계약서) 예약 변경과 취소는 예약일 하루 전까지 의원에 알린다."
+      },
+      {
+        "clause_id": "c7",
+        "title": "환불",
+        "text": "(가상 계약서) 의원 사정으로 진료을 제공할 수 없게 된 경우 (총 결제금액 ÷ 총 횟수) × 남은 횟수를 환급한다."
+      }
+    ],
+    "version": 1
+  },
+  "payment": {
+    "method": "card_lump_sum",
+    "amount": 480000,
+    "paid_on": "2026-02-10",
+    "card_label": "가상카드"
+  },
+  "usage": {
+    "used_sessions": 3,
+    "last_used_on": "2026-10-22"
+  },
+  "resolutions": []
+}

@@ -20,11 +20,12 @@ from __future__ import annotations
 
 import hashlib
 import json
-import uuid
 from collections.abc import Callable
 from datetime import date, datetime, timedelta
 from typing import Any
 from zoneinfo import ZoneInfo
+
+from app.approval.store import new_id
 
 KIND = "agent_goal"
 MAX_STEP_ATTEMPTS = 2
@@ -154,7 +155,7 @@ def create_goal(
             if same_key or (g["case_ids"][-1] == case_id and g["status"] not in FINAL):
                 return g, False
         goal = {
-            "goal_id": f"goal-{uuid.uuid4().hex[:12]}",
+            "goal_id": new_id("goal"),
             "kind": "refund_recovery",
             "title": "선결제 이용권 환불 끝까지 챙기기",
             "pass_id": case.pass_id,

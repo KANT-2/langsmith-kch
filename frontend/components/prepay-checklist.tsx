@@ -36,7 +36,7 @@ export function PrepayReview({ onNext }: { onNext: () => void }) {
   if (!d) return <p className="sub" role="status">물어볼 질문을 모으고 있어요.</p>;
   const ask = d.items.filter((i) => !known.includes(i.id));
   function save() {
-    const url = URL.createObjectURL(new Blob([`계약 전에 가게에 물어볼 질문\n\n${ask.map((i, n) => `${n + 1}. ${i.question}\n   이유: ${i.why}`).join("\n\n")}\n`], { type: "text/plain;charset=utf-8" }));
+    const url = URL.createObjectURL(new Blob([`계약 전에 센터에 물어볼 질문\n\n${ask.map((i, n) => `${n + 1}. ${i.question}\n   이유: ${i.why}`).join("\n\n")}\n`], { type: "text/plain;charset=utf-8" }));
     const a = document.createElement("a"); a.href = url; a.download = "계약전_물어볼_질문.txt"; a.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   }

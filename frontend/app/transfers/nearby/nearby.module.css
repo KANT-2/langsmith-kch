@@ -1,0 +1,9 @@
+.list { display: grid; gap: 12px; margin: 8px 0 32px; padding: 0; list-style: none; }
+.item { display: grid; gap: 8px; padding: 16px; border-radius: 16px; background: var(--bg, #f5f7f6); word-break: keep-all; overflow-wrap: anywhere; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.item h3 { margin: 0; font-size: 17px; line-height: 1.4; }
+.where { margin: 0; font-size: 13px; color: var(--ink-3, #5b6470); }
+.facts { display: flex; flex-wrap: wrap; gap: 4px 12px; margin: 0; font-size: 15px; font-weight: 600; }
+.price { margin: 0; font-size: 15px; }
+.item a { justify-self: stretch; text-align: center; }
+.count { margin: 16px 0 0; font-size: 14px; color: var(--ink-3, #5b6470); }

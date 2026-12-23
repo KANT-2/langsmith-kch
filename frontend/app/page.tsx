@@ -18,7 +18,7 @@ import { api, errorMessage, getCase, request, v15, wave, type Goal, type LoanVie
 import { formatDate } from "@/lib/copy";
 import { goalStatus } from "@/lib/goal";
 import { activeCasesWithFailures } from "@/lib/inbox";
-import { nextCheck, todayItems, type Priority } from "@/lib/today";
+import { nextCheck, passTag, todayItems, type Priority } from "@/lib/today";
 import type { Case, Pass } from "@/lib/types";
 
 type Data = { active: Case[]; all: Case[]; passes: Pass[]; loans: LoanView[]; refunds: RefundCheck[]; goals: Goal[]; priorities: Priority[];
@@ -81,7 +81,8 @@ export default function Home() {
   const items = todayItems(data), [first, ...rest] = items;
   const goals = data.goals.filter(g => g.status !== "completed" && g.status !== "cancelled");
   const next = nextCheck({ loans, refunds: data.refunds, week: data.week?.deadlines ?? [], today: data.today, passes: data.passes });
-  const promises = data.passes.length + loans.length;
+  // "내 약속" 화면의 "전체"와 같은 수예요. 다 받은 돈도 완료로 세고, 취소한 약속만 빼요.
+  const promises = data.passes.length + data.loans.filter(l => l.loan.status !== "cancelled").length;
   const days = data.week?.deadlines ?? [];
 
   const call = data.name ? `${data.name}님, ` : "";
@@ -135,10 +136,11 @@ export default function Home() {
   </>;
 }
 
-// 같은 가게의 기한이 여러 이용권에 있으면(예: 사용자 A·D) 누구 이용권인지 붙여 중복처럼 보이지 않게 해요.
+// 같은 센터의 기한이 여러 이용권에 있으면 어떤 이용권인지(결제 방법·계약일) 붙여 중복처럼 보이지 않게 해요.
+// 이용권은 모두 본인 것이라 회원 이름(시연용 '사용자 A')은 붙이지 않아요.
 function deadlineOwner(data: Data, d: WeeklyBriefing["deadlines"][number]): string {
   const same = data.week?.deadlines.filter(x => x.title === d.title && x.date === d.date).length ?? 0;
   if (same < 2 || !d.pass_id) return "";
-  const owner = data.passes.find(p => p.pass_id === d.pass_id)?.member?.display_name;
-  return owner ? ` (${owner})` : "";
+  const p = data.passes.find(q => q.pass_id === d.pass_id), tag = p ? passTag(p, data.passes) : "";
+  return tag ? ` (${tag})` : "";
 }

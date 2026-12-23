@@ -8,13 +8,17 @@ import type { Pass } from "./types.ts";
 const D = "2026-12-25";
 const pass = (id: string, patch: object = {}) => ({ pass_id: id, business: { name: "온유필라테스" }, contract: { expires_on: null }, payment: { installment: { months: 6, paid_count: 2, next_billing_on: D } }, resolutions: [], ...patch }) as unknown as Pass;
 const loan = (patch: object = {}, balance: number | null = 700000) => ({ balance, loan: { loan_id: "l1", role: "lender", counterparty_ref: "친구 B", due_on: D, status: "active", ...patch } }) as unknown as LoanView;
-const refund = { key: "c1:scheduled", case_id: "c1", pass_id: "p1", date: D, kind: "scheduled", tone: "ink", label: "환불 예정", due: 1620000, received: 300000, promised_on: D, resolved: false, carried: true } as CalEntry;
+const refund = { key: "c1:scheduled", case_id: "c1", pass_id: "p1", date: D, kind: "scheduled", tone: "ink", label: "환불 확인일", due: 1620000, received: 300000, promised_on: D, resolved: false, carried: true } as CalEntry;
 const name = () => "온유필라테스";
 
 test("같은 날 여러 일정이 모이고, 환불 → 차용 → 할부 순서로 선다", () => {
   const e = moneyEvents([refund], [pass("p1"), pass("p2")], [loan()], name);
   assert.deepEqual(e.map((x) => x.kind), ["refund", "loan", "bill", "bill"]);
-  assert.equal(e[0].short, "환불 162만"); assert.equal(e[1].short, "친구 B 70만"); assert.equal(e[2].short, "할부 3회");
+  assert.equal(e[0].short, "환불 확인일"); assert.equal(e[0].amount, null); assert.equal(e[1].short, "친구 B 70만"); assert.equal(e[2].short, "할부 3회차");
+  assert.equal(e[2].title, "온유필라테스 할부 3회차 청구"); assert.equal(e[2].sub, "6개월 할부 · 남은 할부 4회");
+});
+test("같은 이용권이 두 번 와도 할부 칸은 한 번만", () => {
+  assert.equal(moneyEvents([], [pass("p1"), pass("p1")], [], name).filter((x) => x.kind === "bill").length, 1);
 });
 test("칸에는 2개까지, 3개부터는 나머지를 접는다", () => {
   const list = (n: number) => Array.from({ length: n }, (_, i) => ({ key: String(i) }) as MoneyEvent);

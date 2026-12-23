@@ -14,7 +14,7 @@ const open = async (width) => {
   const call = async (method, path, data) => (await ctx.request.fetch(API + path, { method, data })).json().catch(() => null);
   const n = await call("POST", "/api/notices", { pass_id: "pass-a", body: "안녕하세요 A필라테스 연남점입니다. 사정으로 12월 15일부로 운영을 종료합니다.", source_trust: "official", channel: "manual" });
   for (let i = 0; i < 80; i++) { if ((await call("GET", `/api/cases/${n.case_id}`))?.decision) break; await new Promise((r) => setTimeout(r, 100)); }
-  const loan = (await call("POST", "/api/loans", { counterparty_ref: "친구 B", principal: 1000000, due_on: "2027-01-25", interest_kind: "none_explicit", interest_basis: "메신저 무이자 약속", funded: true })).loan.loan_id;
+  const loan = (await call("POST", "/api/loans", { counterparty_ref: "동기", principal: 1000000, due_on: "2027-01-25", interest_kind: "none_explicit", interest_basis: "메신저 무이자 약속", funded: true })).loan.loan_id;
   const goal = (await call("POST", "/api/goals", { case_id: n.case_id })).goal_id;
   return { ctx, page: await ctx.newPage(), call, caseId: n.case_id, loan, goal };
 };
@@ -40,12 +40,12 @@ try {
       check(`${w} 키보드만으로 Tab 이동·포커스 표시`, ring && new Set(seen).size > 7, seen.join(" > "));
     });
     await step(`${w} 승인 창 키보드 열기·가두기·Esc·포커스 복귀`, async () => {
-      await go(`/cases/${s.caseId}?view=drafts`); const b = page.getByRole("button", { name: "내용 확인했어요" }).first(); await b.focus(); await page.keyboard.press("Enter");
+      await go(`/cases/${s.caseId}?view=drafts`); const b = page.getByRole("button", { name: "승인하기" }).first(); await b.focus(); await page.keyboard.press("Enter");
       const d = page.getByRole("dialog"); await d.waitFor(); await page.waitForTimeout(200); let inside = true;
       for (let i = 0; i < 8; i++) { await page.keyboard.press("Tab"); inside &&= (await active(page)).inDialog; }
       await page.keyboard.press("Escape"); await d.waitFor({ state: "hidden" }); await page.waitForTimeout(150); const back = await active(page);
       const outbox = await s.call("GET", "/api/outbox");
-      check(`${w} 승인 창 키보드 열기·가두기·Esc·포커스 복귀`, inside && back.text.includes("내용 확인했어요") && outbox.length === 0, `안에 머묾 ${inside}, 돌아온 곳 ${back.text}, 편지함 ${outbox.length}`);
+      check(`${w} 승인 창 키보드 열기·가두기·Esc·포커스 복귀`, inside && back.text.includes("승인하기") && outbox.length === 0, `안에 머묾 ${inside}, 돌아온 곳 ${back.text}, 편지함 ${outbox.length}`);
     });
     await step(`${w} 기록 필터를 고르고 갔다가 뒤로 오면 그대로`, async () => {
       await go("/records"); await page.getByRole("tab", { name: /확인할 일/ }).or(page.getByRole("button", { name: /^확인할 일/ })).first().click(); await page.waitForURL(/f=/); const url = page.url();
@@ -55,9 +55,9 @@ try {
     await step(`${w} 화면 안 뒤로 버튼`, async () => {
       await go("/passes"); await page.locator('a[href="/passes/pass-a"]').first().click(); await page.waitForURL(/pass-a$/); await page.getByRole("button", { name: /뒤로/ }).or(page.getByRole("link", { name: /뒤로/ })).first().click(); await page.waitForURL(/\/passes$/); check(`${w} 화면 안 뒤로 버튼`, true);
     });
-    await step(`${w} 본문 수정 중 취소·입력 유지`, async () => {
-      await go(`/cases/${s.caseId}?view=drafts`); await page.getByRole("button", { name: "본문 수정" }).first().click(); const t = page.getByLabel("요청서 본문 수정"); const v = (await t.inputValue()) + " 확인"; await t.fill(v); await page.waitForTimeout(300);
-      check(`${w} 본문 수정 중 취소·입력 유지`, (await t.inputValue()) === v);
+    await step(`${w} 본문 고치기 중 취소·입력 유지`, async () => {
+      await go(`/cases/${s.caseId}?view=drafts`); await page.getByRole("button", { name: "본문 고치기" }).first().click(); const t = page.getByLabel("요청서 본문 고치기"); const v = (await t.inputValue()) + " 확인"; await t.fill(v); await page.waitForTimeout(300);
+      check(`${w} 본문 고치기 중 취소·입력 유지`, (await t.inputValue()) === v);
     });
     await step(`${w} 서버가 끊겨도 적은 내용 유지`, async () => {
       await go("/notices/new"); const t = page.locator("textarea").first(); await t.fill("센터에서 이번 달까지만 한다고 해요."); await page.route(/\/api\/notices$/, (r) => r.abort()); await page.getByLabel("어디서 받은 공지인가요?").click(); await page.getByRole("option", { name: /공식/ }).first().click(); await page.getByRole("button", { name: "내 이용권과 대조하기" }).click(); await page.waitForTimeout(500);

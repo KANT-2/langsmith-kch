@@ -22,7 +22,7 @@ import { daysUntil, won } from "@/components/td/promise-card";
 import { Kv } from "@/components/td/ui";
 import { Button, Sheet } from "@/components/ui";
 import { api, errorMessage, v15, wave } from "@/lib/api";
-import { DECISION_LABEL, formatDate } from "@/lib/copy";
+import { DECISION_LABEL, REFUND_UNDECIDED, UNUSED_LABEL, formatDate, manWon } from "@/lib/copy";
 import { placeOf } from "@/lib/today";
 import type { Case, Pass } from "@/lib/types";
 import { DateField } from "@/components/ui/fields";
@@ -64,10 +64,10 @@ export function PassDetail({ id }: { id: string }) {
     {msg && <p className="guard mt-16" role="status">{msg}</p>}
     <div className="mt-20">
       <Kv k="마지막 이용" v={p.usage.last_used_on ? formatDate(p.usage.last_used_on) : "기록 없음"} />
-      <Kv k="미사용 가치" v={left != null && unit != null ? won(Math.round(left * unit)) : "확인 필요"} small="단순 환산 · 실제 환불액 아님" />
-      {inst && <Kv k="남은 할부" v={instLeft ? `${instLeft}회 · ${won(Math.round(p.payment.amount / inst.months * instLeft))}` : "모두 냈어요"} small={instLeft && inst.next_billing_on ? `다음 청구 ${formatDate(inst.next_billing_on)}` : undefined} />}
+      <Kv k={UNUSED_LABEL} v={left != null && unit != null ? `${manWon(Math.round(left * unit))}어치` : "확인 필요"} small={left != null ? `안 쓴 수업 ${left}회 · 단순 환산` : "단순 환산"} />
+      {inst && <Kv k="남은 할부" v={instLeft ? `${instLeft}회 · ${won(Math.round(p.payment.amount / inst.months * instLeft))}` : "모두 냈어요"} small={instLeft && inst.next_billing_on ? `다음 청구 ${formatDate(inst.next_billing_on)} · 할부 ${inst.paid_count + 1}회차` : undefined} />}
       <Kv k="결제" v={won(p.payment.amount)} small={inst ? `카드 ${inst.months}개월 할부` : "일시 납부"} />
-      <Kv k="확정 환불액" v="아직 없음" small="가게가 답해야 정해져요" />
+      <Kv k="돌려받을 돈" v="아직 몰라요" small={REFUND_UNDECIDED} />
       <Kv k="보증보험" v={p.contract.prepayment_guarantee === "not_stated" ? "계약서에 없음" : p.contract.prepayment_guarantee === "stated" ? "가입 문구 있음" : p.contract.prepayment_guarantee === "verified" ? "가입 확인됨" : "확인 필요"} />
     </div>
     <div className="folds">
@@ -89,7 +89,7 @@ export function PassDetail({ id }: { id: string }) {
       </Fold>
     </div>
     <div className="mt-16">
-      <RowLink href={`/notices/new?pass=${encodeURIComponent(p.pass_id)}`} title="받은 소식 전달하기" sub="가게가 보낸 문자나 공지를 이 이용권과 대조해요" />
+      <RowLink href={`/notices/new?pass=${encodeURIComponent(p.pass_id)}`} title="받은 소식 전달하기" sub="센터가 보낸 문자나 공지를 이 이용권과 대조해요" />
       <RowLink href={`/agent?pass=${encodeURIComponent(p.pass_id)}`} title="떼돈에게 물어보기" sub="이 이용권 이야기를 바로 이어서 해요" />
       <RowLink href={`/passes/${encodeURIComponent(p.pass_id)}/edit`} title="이용권 정보 고치기" />
     </div>

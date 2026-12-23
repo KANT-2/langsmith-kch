@@ -10,7 +10,7 @@ import { FIELD_TITLE, FIELD_TO_FORM, cameraFor, evidenceSteps, percentBox, uprig
 import type { PassForm } from "@/lib/pass-form";
 
 const WHY: Record<string, string> = {
-  "business.name": "이 이름으로 온 소식을 내 이용권과 맞춰 봐요.", "business.branch": "같은 가게의 다른 지점 소식과 헷갈리지 않게 해요.",
+  "business.name": "이 이름으로 온 소식을 내 이용권과 맞춰 봐요.", "business.branch": "같은 센터의 다른 지점 소식과 헷갈리지 않게 해요.",
   "contract.product_name": "무엇을 샀는지 알려 주는 이름이에요.", "contract.total_sessions": "남은 횟수를 셀 때 기준이 돼요.",
   "contract.price": "계약서에 적힌 전체 금액이에요. 1회 값을 나눠 볼 때 써요.", "contract.signed_on": "이날부터 어떤 약관과 법이 적용되는지 봐요.",
   "contract.expires_on": "이날이 가까워지면 미리 알려 드려요.", "payment.method": "할부인지 일시불인지에 따라 요청할 곳이 달라져요.",

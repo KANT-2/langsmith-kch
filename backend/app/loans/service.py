@@ -196,7 +196,10 @@ def repayment_progress(loan: LoanAgreement) -> dict[str, Any]:
 
 
 def view(store, loan: LoanAgreement) -> dict:
+    from app.p0b.preferences_ext import get_relation
+
     pref = get_pref(store, loan.loan_id)
+    rel = get_relation(store, loan.loan_id)
     return {
         "loan": _j(loan),
         "balance": balance(loan),
@@ -206,6 +209,8 @@ def view(store, loan: LoanAgreement) -> dict:
             "hash": snapshot_hash(loan),
         },
         "preference": _pref_view(pref),
+        # 사용자가 고른 관계만. 고르지 않았거나 미확인·기타면 None (추측하지 않는다)
+        "relation_label": rel["label"] if rel["relation_known"] else None,
     }
 
 

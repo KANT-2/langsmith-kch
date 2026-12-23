@@ -104,8 +104,8 @@ try {
     const read = async (p) => { await p.setInputFiles("#doc", doc); await p.getByRole("button", { name: "이 파일 읽기" }).click(); await p.locator(".dr-paper img").waitFor(); };
     await shot(main, "read-overview", "/register/upload", { full: false, act: async (p) => { await read(p); await p.locator(".dr-stage").dispatchEvent("pointerdown"); } });
     await shot(main, "read-zoom", "/register/upload", { full: false, act: async (p) => { await read(p); await p.locator(".dr-stage").dispatchEvent("pointerdown"); await p.getByRole("button", { name: "하나씩 보기" }).click(); await p.waitForTimeout(500); } });
-    await shot(main, "read-fields", "/register/upload", { act: async (p) => { await read(p); await p.getByRole("tab", { name: /읽은 값/ }).click(); } }); await shot(main, "register-talk", "/register/talk"); await shot(main, "register-talk-text", "/register/talk", { act: async (p) => { await p.getByLabel("들은 말").fill("친구 B한테 100만 원 1월 25일까지 빌려줬어"); } });
-    await shot(main, "loan-from-talk", "/register/talk", { act: async (p) => { await p.getByLabel("들은 말").fill("친구 B한테 100만 원 1월 25일까지 빌려줬어"); await p.getByRole("button", { name: "칸에 옮겨서 확인하기" }).click(); await p.waitForURL("**/loans/new"); await p.getByText("칸을 채워 뒀어요").waitFor(); } });
+    await shot(main, "read-fields", "/register/upload", { act: async (p) => { await read(p); await p.getByRole("tab", { name: /읽은 값/ }).click(); } }); await shot(main, "register-talk", "/register/talk"); await shot(main, "register-talk-text", "/register/talk", { act: async (p) => { await p.getByLabel("들은 말").fill("동기한테 100만 원 1월 25일까지 빌려줬어"); } });
+    await shot(main, "loan-from-talk", "/register/talk", { act: async (p) => { await p.getByLabel("들은 말").fill("동기한테 100만 원 1월 25일까지 빌려줬어"); await p.getByRole("button", { name: "칸에 옮겨서 확인하기" }).click(); await p.waitForURL("**/loans/new"); await p.getByText("칸을 채워 뒀어요").waitFor(); } });
     await shot(main, "register-before", "/register/pass?before=1");
     await shot(main, "loans-new", "/loans/new"); await shot(main, "pass", "/passes/pass-a"); await shot(main, "pass-edit", "/passes/pass-a/edit");
     // 3. 사건 ACTION · HOLD · SILENT
@@ -114,7 +114,7 @@ try {
     const silent = await seedNotice(call, CLOSURE, "official");
     await shot(main, "home-action", "/"); await shot(main, "case-action", `/cases/${act.case_id}`); await shot(main, "case-hold", `/cases/${hold.case_id}`); await shot(main, "case-silent", `/cases/${silent.case_id}`);
     await shot(main, "case-drafts", `/cases/${act.case_id}?view=drafts`);
-    await shot(main, "approve-sheet", `/cases/${act.case_id}?view=drafts`, { full: false, act: async (p) => { await p.getByRole("button", { name: "내용 확인했어요" }).first().click(); await p.getByRole("dialog").waitFor(); } });
+    await shot(main, "approve-sheet", `/cases/${act.case_id}?view=drafts`, { full: false, act: async (p) => { await p.getByRole("button", { name: "승인하기" }).first().click(); await p.getByRole("dialog").waitFor(); } });
     await shot(main, "refund-none", `/cases/${act.case_id}/refund`);
     const goal = await call("POST", "/api/goals", { case_id: act.case_id });
     await shot(main, "goal-approval", `/goals/${goal.goal_id}`);
@@ -128,7 +128,7 @@ try {
     await shot(main, "refund-partial", `/cases/${act.case_id}/refund`); await shot(main, "goal-waiting", `/goals/${goal.goal_id}`); await shot(main, "goals", "/goals");
     await shot(main, "refund-sheet", `/cases/${act.case_id}/refund`, { full: false, act: async (p) => { await p.getByRole("button", { name: "입금 기록하기" }).click(); await p.getByRole("dialog").waitFor(); } });
     // 4. 차용
-    const loan = await call("POST", "/api/loans", { counterparty_ref: "친구 B", principal: 1000000, due_on: "2027-01-25", interest_kind: "none_explicit", interest_basis: "메신저 무이자 약속", funded: true });
+    const loan = await call("POST", "/api/loans", { counterparty_ref: "동기", principal: 1000000, due_on: "2027-01-25", interest_kind: "none_explicit", interest_basis: "메신저 무이자 약속", funded: true });
     const id = loan.loan.loan_id;
     await shot(main, "loan-new-active", `/loans/${id}`);
     await call("POST", `/api/loans/${id}/repayments`, { amount: 300000, on: day(-12), evidence_ref: "계좌 입금 알림" });
@@ -138,7 +138,7 @@ try {
     await shot(main, "select-open", "/notices/new", { full: false, act: async (p) => { await p.locator(".sj-dd > button").first().click(); } });
     await shot(main, "date-open", "/loans/new", { full: false, act: async (p) => { await p.locator("#due").click(); await p.waitForTimeout(600); } });
     await shot(main, "time-open", "/settings#notify", { full: false, act: async (p) => { await p.getByRole("button", { name: /^시작/ }).click(); } });
-    const late = await call("POST", "/api/loans", { counterparty_ref: "동료 C", principal: 200000, due_on: day(-4), interest_kind: "none_explicit", interest_basis: "메신저", funded: true });
+    const late = await call("POST", "/api/loans", { counterparty_ref: "회사 선배", principal: 200000, due_on: day(-4), interest_kind: "none_explicit", interest_basis: "메신저", funded: true });
     await shot(main, "loan-overdue", `/loans/${late.loan.loan_id}`);
     const paid = await call("POST", `/api/loans/${id}/repayments`, { amount: 700000, on: day(0), evidence_ref: "계좌 입금 알림 2" });
     await shot(main, "loan-wait-confirm", `/loans/${id}`);
@@ -158,7 +158,7 @@ try {
     await call("POST", `/api/cases/${act.case_id}/refund-check`, { response: "received", client_request_id: "tour-received-1" });
     await shot(main, "refund-done", `/cases/${act.case_id}/refund`);
     await shot(main, "agent", "/agent");
-    await shot(main, "agent-reply", "/agent", { act: async (p) => { await p.getByLabel("메시지", { exact: true }).fill("친구 B 언제 갚기로 했지?"); await p.getByRole("button", { name: "보내기" }).click(); await p.waitForTimeout(1200); } });
+    await shot(main, "agent-reply", "/agent", { act: async (p) => { await p.getByLabel("메시지", { exact: true }).fill("동기 언제 갚기로 했지?"); await p.getByRole("button", { name: "보내기" }).click(); await p.waitForTimeout(1200); } });
     await shot(main, "home-chat", "/", { full: false, act: async (p) => { await p.getByLabel("메시지", { exact: true }).fill("센터가 문 닫으면 얼마 돌려받아?"); await p.getByRole("button", { name: "보내기" }).click(); await p.waitForTimeout(1200); } });
     await shot(main, "agent-pass", "/agent?pass=pass-a"); await shot(main, "results", "/results"); await shot(main, "me", "/me");
     await shot(main, "menu", "/passes", { full: false, act: async (p) => { await p.getByRole("button", { name: "전체 메뉴" }).click(); await p.getByRole("dialog", { name: "전체 메뉴" }).waitFor(); await p.waitForTimeout(300); } });

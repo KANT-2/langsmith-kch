@@ -1,0 +1,47 @@
+{
+  "pass_id": "minji-korean-med",
+  "member": {
+    "member_id": "user-minji",
+    "display_name": "민지"
+  },
+  "business": {
+    "business_id": "biz-minji-korean-med",
+    "name": "온기담 한의원"
+  },
+  "contract": {
+    "product_name": "추나요법 10회",
+    "total_sessions": 10,
+    "price": 600000,
+    "signed_on": "2026-05-20",
+    "expires_on": "2026-11-20",
+    "prepayment_guarantee": "not_stated",
+    "clauses": [
+      {
+        "clause_id": "c2",
+        "title": "유효기간",
+        "text": "(가상 계약서) 치료은 계약서에 적힌 만료일까지 이용할 수 있다. 만료일 전에 요청하면 1회에 한해 30일 연장할 수 있다."
+      },
+      {
+        "clause_id": "c5",
+        "title": "예약 변경",
+        "text": "(가상 계약서) 예약 변경과 취소는 예약일 하루 전까지 한의원에 알린다."
+      },
+      {
+        "clause_id": "c7",
+        "title": "환불",
+        "text": "(가상 계약서) 한의원 사정으로 치료을 제공할 수 없게 된 경우 (총 결제금액 ÷ 총 횟수) × 남은 횟수를 환급한다."
+      }
+    ],
+    "version": 1
+  },
+  "payment": {
+    "method": "bank_transfer",
+    "amount": 600000,
+    "paid_on": "2026-05-20"
+  },
+  "usage": {
+    "used_sessions": 10,
+    "last_used_on": "2026-11-12"
+  },
+  "resolutions": []
+}

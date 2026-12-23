@@ -14,9 +14,9 @@ test("같은 가게 이용권이 한 장이면 구분 글자를 붙이지 않는
   assert.equal(passTag(a, [a, m]), "");
 });
 
-test("같은 가게 이용권이 여러 장이면 다른 점(누구 것·결제 방법)으로 구분한다", () => {
+test("같은 가게 이용권이 여러 장이면 결제 방법으로 구분하고, 회원 이름(사용자 A)은 붙이지 않는다", () => {
   const all = [mk("a", "사용자 A", "card_installment", 6), mk("b", "사용자 B", "card_installment", 2), mk("c", "사용자 C", "bank_transfer")];
-  assert.deepEqual(all.map((p) => passTag(p, all)), ["사용자 A · 카드 6개월 할부", "사용자 B · 카드 2개월 할부", "사용자 C · 계좌이체"]);
+  assert.deepEqual(all.map((p) => passTag(p, all)), ["카드 6개월 할부", "카드 2개월 할부", "계좌이체"]);
 });
 
 test("내 이용권끼리는 이름 대신 결제 방법, 그것도 같으면 계약일로 구분한다", () => {
@@ -26,13 +26,13 @@ test("내 이용권끼리는 이름 대신 결제 방법, 그것도 같으면 �
   assert.equal(passTag(x, [x, z]), "9월 20일 계약");
 });
 
-test("다음 확인: 같은 날 할 일이 여럿이면 '외 N건', 같은 가게면 누구 것인지 붙인다", async () => {
+test("다음 확인: 같은 날 할 일이 여럿이면 '외 N건', 같은 가게면 어떤 이용권인지 붙인다", async () => {
   const { nextCheck } = await import("./today.ts");
-  const a = mk("a", "사용자 A", "card_installment", 6), d = mk("d", "사용자 D", "card_installment", 6);
+  const a = mk("a", "사용자 A", "card_installment", 6), d = mk("d", "사용자 A", "bank_transfer");
   const week = [
     { title: "A필라테스 연남점 할부 3회차 청구", date: "2026-12-25", pass_id: "a" },
     { title: "A필라테스 연남점 할부 3회차 청구", date: "2026-12-25", pass_id: "d" },
   ];
   const got = nextCheck({ loans: [], refunds: [], week, today: "2026-12-22", passes: [a, d] });
-  assert.deepEqual(got, { date: "2026-12-25", what: "A필라테스 연남점 할부 3회차 청구 (사용자 A) 외 1건" });
+  assert.deepEqual(got, { date: "2026-12-25", what: "A필라테스 연남점 할부 3회차 청구 (카드 6개월 할부) 외 1건" });
 });
