@@ -175,7 +175,7 @@ export function CaseScreen({ id }: { id: string }) {
     {action && !cites.length && <p className="sub">요청서에 연결된 근거가 아직 없어요. 근거를 확인할 때까지 승인할 수 없어요.</p>}
   </Fold>;
   const corrected = <>
-    {data.notice_id.startsWith("notice-replay") && <p className="help mt-12">예제 재생 · 가상 공지로 처리한 결과예요. 실제로 보내지는 건 없어요.</p>}
+    {data.notice_id.startsWith("notice-replay") && <p className="help mt-12" style={{ marginBottom: 16 }}>예제 재생 · 가상 공지로 처리한 결과예요. 실제로 보내지는 건 없어요.</p>}
     {data.supersedes_case_id && <div className="guard mt-16"><div><b>정정 공지를 기준으로 다시 확인했어요.</b> 이전 요청서는 쓸 수 없어요.</div></div>}
     {data.supersedes_case_id && <CorrectionImpact caseId={id} />}
     {dead && <div className="guard amber mt-16"><div><b>전에 만든 요청서는 승인할 수 없어요.</b> 목표나 기록이 바뀌었어요. 같은 소식을 다시 넣으면 지금 기준으로 새로 준비해요.{changes.length > 0 && <><br />바뀐 것 · {changes.join(", ")}</>}<br />
