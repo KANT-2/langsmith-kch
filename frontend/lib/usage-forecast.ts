@@ -21,3 +21,9 @@ export function neededPerWeek(remaining: number, weeks: number): number | null {
   for (let n = 1; n <= 7; n++) if (forecast(remaining, weeks, n).enough) return n;
   return null;
 }
+
+/** 실제로 쓸 수 있는 마지막 날: 만료일과 문 닫는 날 중 빠른 날. closing이면 문 닫는 날이 먼저예요. */
+export function lastUsableDay(expiresOn: string | null | undefined, closingOn: string | null | undefined): { on: string | null; closing: boolean } {
+  const exp = expiresOn?.slice(0, 10) ?? null, end = closingOn?.slice(0, 10) ?? null;
+  return end && (!exp || end <= exp) ? { on: end, closing: true } : { on: exp, closing: false };
+}
