@@ -9,6 +9,7 @@ import { OutboxCopy } from "@/components/submit-guide";
 import { ResultReportCard } from "@/components/result-report-card";
 import { TdIcon } from "./icon";
 import { Fold, State } from "./flow";
+import { Loading } from "@/components/td/state";
 import { NoticeList } from "./notice-list";
 import { Chip, Dec } from "./ui";
 import { api, errorMessage, v15, type LoanView } from "@/lib/api";
@@ -56,7 +57,7 @@ export function RecordsView({ initial }: { initial: F }) {
   }, []);
   const shell = (b: React.ReactNode) => <ProductShell current="/records" title="기록" action={<Link className="ib" href="/notices/new" aria-label="받은 소식 넣기"><TdIcon name="plus" /></Link>}>{b}</ProductShell>;
   if (error) return shell(<div className="td-err" role="alert">{error}</div>);
-  if (!data) return shell(<p className="sub" role="status">기록을 불러오고 있어요.</p>);
+  if (!data) return shell(<Loading>기록을 불러오고 있어요.</Loading>);
   const dec = new Map(data.cases.map((c) => [c.case_id, c.decision]));
   // 요청서 번호 → 카드사·센터. 준비 기록과 모의 보낸 편지함에서 알아내, 승인·저장 줄이 두 번처럼 보이지 않게 해요.
   const routes = recordRoutes(data.logs, data.outbox.map((o) => [o.draft_id, o.route] as [string, OutboxItem["route"]]));

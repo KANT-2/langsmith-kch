@@ -5,9 +5,9 @@ import type { ReactNode } from "react";
 import { BackLink } from "./back-link";
 
 /** 뒤로 가기가 있는 하위 화면의 틀. title·back은 진짜 화면이 처음 보여 주는 값과 같게 넣어요. */
-export function LoadingFrame({ title, back, cta, children }: { title: string; back: string; cta?: ReactNode; children: ReactNode }) {
+export function LoadingFrame({ title, back, cta, children }: { title: string; back?: string; cta?: ReactNode; children: ReactNode }) {
   return <div className="td td-app"><div className="td-col">
-    <header className="appbar"><BackLink href={back} /><h1>{title}</h1><span style={{ width: 44 }} /></header>
+    <header className="appbar">{back ? <BackLink href={back} /> : <span style={{ width: 44 }} />}<h1>{title}</h1><span style={{ width: 44 }} /></header>
     <main id="main-content" tabIndex={-1} className={`body ${cta ? "has-cta" : ""}`}>{children}</main>
     {cta && <div className="ctabar">{cta}</div>}
   </div></div>;
