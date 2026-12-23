@@ -23,6 +23,7 @@ import { caseStartedAt, clearCaseStart, monitorCase, STEPS } from "@/lib/case-mo
 import { canApprove, invalidatePending, DRAFT_LABEL, holdTitle, isPending, missingLabel, ROUTE_LABEL } from "@/lib/presentation";
 import { DECISION_LABEL, MOCK_SEND_NOTICE, REFUND_UNDECIDED, UNUSED_LABEL, formatDate, manWon, sourceName, unusedText } from "@/lib/copy";
 import { letterText, providedInfo, type ProvidedInfo } from "@/lib/draft-info";
+import { reviewCta } from "@/lib/pass-cta";
 import { josa, placeOf } from "@/lib/today";
 import type { Case, Draft, Pass, ProgressEvent } from "@/lib/types";
 
@@ -255,7 +256,7 @@ export function CaseScreen({ id }: { id: string }) {
   </div></ProductShell>;
 
   return <ProductShell current="/cases" back="/" title={title} cta={latestCase ? <Link className="btn pri" href={`/cases/${encodeURIComponent(latestCase)}`}>최신 사건 보기</Link>
-    : waiting ? <button type="button" className="btn pri" onClick={review}>요청서 {waiting}건 검토하기</button>
+    : waiting ? <button type="button" className="btn pri" onClick={review}>{reviewCta({ waiting, closure, left: m?.remaining_sessions, nextBillingOn: m?.next_billing_on, today: new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Seoul" }) })}</button>
     : drafts.length ? <><Link className="btn pri" href={`/cases/${encodeURIComponent(id)}/refund`}>환불 받았는지 기록하기</Link><button type="button" className="btn text" onClick={review}>요청서 다시 보기</button></> : undefined}><div className="td-case">
     <Lead chip={DECISION_LABEL.ACTION} tone="coral" title={closure ? <>{josa(place, "이", "가")} 문을 닫아요.<br />{m?.remaining_sessions ? `남은 ${m.remaining_sessions}회, 지금 챙겨야 해요.` : "지금 확인해야 해요."}</> : data.summary} />
     {!dead && feedback}{corrected}
