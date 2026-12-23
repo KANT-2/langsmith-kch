@@ -4,6 +4,7 @@ import { Suspense, useEffect, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { ProductShell } from "@/components/product-shell";
 import { RowLink } from "@/components/td/flow";
+import { DealsLink, StartDeal } from "@/components/transfer-deal-entry";
 import { ApiError, request, v15 } from "@/lib/api";
 import { prefillAnswers } from "@/lib/transfer-nearby";
 import styles from "./transfer.module.css";
@@ -42,6 +43,7 @@ function Conversation() {
   const listing = pass ? null : params.get("listing");
   return <ProductShell title="이용권 양도·양수" current="/passes" back={listing ? "/transfers/nearby" : "/passes"}>
     {!listing && <RowLink href={pass ? `/transfers/nearby?pass=${encodeURIComponent(pass)}` : "/transfers/nearby"} title="우리 동네 양도글 보기" sub="가까운 가상 양도글의 조건을 바로 점검해 봐요" />}
+    {!listing && <DealsLink />}
     <Guide key={`${pass}|${listing}`} pass={pass} listing={listing} />
   </ProductShell>;
 }
@@ -163,7 +165,7 @@ function Guide({pass,listing}:{pass:string|null; listing:string|null}) {
   return <section ref={heading} className={styles.guide}>
     <p className={styles.tag}>{!pass && index===0 ? "거래 전후 확인" : succession && index>0 ? "센터 운영자 변경" : buyer?"넘겨받는 분 · 양수인":"넘기는 분 · 양도인"}</p>
     {from && !result && <p className="sub" role="status">{from}</p>}
-    {result ? <Report data={result}/> : <>
+    {result ? <><Report data={result}/>{result.situation==="normal" && (pass || buyer) && <StartDeal pass={pass} listing={listing}/>}</> : <>
       <h2 tabIndex={-1} aria-live="polite">{step.title}</h2>
       {error && step.id!=="review" && <p role="alert">{error}</p>}
       {step.hint && <p className="sub">{step.hint}</p>}
