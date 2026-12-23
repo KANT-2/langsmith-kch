@@ -21,6 +21,9 @@ dependencies = [
     "fpdf2>=2.9.0",
     "pillow>=13.0.0",
     "pymupdf>=2.3",
+    "numpy",
+    "onnxruntime",
+    "sentencepiece",
 ]
 
 [dependency-groups]
