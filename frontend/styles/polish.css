@@ -24,7 +24,16 @@
 .td .skel-line.w60 { width: 60%; height: 20px; } .td .skel-line.w90 { width: 90%; } .td .skel-line.w40 { width: 40%; }
 .td .skel .sub { margin-top: 4px; color: var(--ink-3); }
 @keyframes td-skel { from { background-position: 100% 0; } to { background-position: -100% 0; } }
-@media (prefers-reduced-motion: reduce) { .td .skel-line { animation: none; } }
+/* 화면이 넘어가는 동안의 회색 상자 (components/td/skeleton). 줄 높이와 간격은 진짜 화면과 맞춰요. */
+.td .sk-box { display: block; max-width: 100%; border-radius: 6px; background: var(--line); animation: td-sk 1.4s ease-in-out infinite; }
+.td .ctabar .sk-box { border-radius: var(--r-md); }
+.td .sk-lead { display: grid; gap: 10px; padding: 8px 0 32px; }
+.td .sk-row { display: flex; justify-content: space-between; gap: 12px; padding-top: 10px; }
+.td .sk-row.line { padding: 16px 0; }
+.td .sk-end { display: grid; gap: 8px; justify-items: end; }
+.td .sk-row.line + .sk-row.line { border-top: 1px solid var(--line-2); }
+@keyframes td-sk { 50% { opacity: .55; } }
+@media (prefers-reduced-motion: reduce) { .td .skel-line, .td .sk-box { animation: none; } }
 
 /* 체크박스·라디오: 브라우저 기본 모양 대신 같은 모양(진짜 input이라 키보드·읽어주기 그대로) */
 .td input[type="checkbox"]:not(.switch), .td input[type="radio"] { appearance: none; -webkit-appearance: none; flex: none; width: 22px; height: 22px; margin: 1px 0 0; border: 1.5px solid #9aa59c; background: #fff; display: inline-grid; place-content: center; cursor: pointer; transition: background .15s, border-color .15s; }
