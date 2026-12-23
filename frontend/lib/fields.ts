@@ -61,6 +61,16 @@ export function dateProblem(iso: string, min?: string, max?: string): string {
 /* ───────────── 금액 ───────────── */
 export const digitsOf = (s: string) => s.replace(/\D/g, "");
 export const withCommas = (digits: string) => (digits ? Number(digits).toLocaleString("ko-KR") : "");
+/**
+ * 금액 칸에 친 글 → 쉼표 없는 원 단위 숫자. "50만원"은 500000, 전각 숫자도 읽습니다.
+ * 원으로 정할 수 없는 소수("1.5")는 null — 소수점만 지워 15원으로 바꾸지 않으려는 거예요.
+ */
+export function typedWon(raw: string): string | null {
+  const s = raw.normalize("NFKC").replace(/[,\s]/g, "");
+  const man = s.match(/^(\d+(?:\.\d{1,4})?)만(\d{0,4})원?$/);
+  if (man) return String(Math.round(Number(man[1]) * 10000) + Number(man[2] || 0));
+  return /\d\.|\.\d/.test(s) ? null : digitsOf(s).replace(/^0+(?=\d)/, "");
+}
 /** 금액 문자열 → 숫자. 빈칸은 null(모름) — 0원과 구분합니다. */
 export function amountOf(s: string): number | null {
   const d = digitsOf(s);

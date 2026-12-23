@@ -36,3 +36,12 @@ test("maps intake missing_fields to form keys", async () => {
   const { missingKeys } = await import("./pass-form.ts");
   assert.deepEqual(missingKeys(["contract.price", "payment.paid_on", "unknown"]), ["price", "paidOn"]);
 });
+
+test("정수가 아닌 횟수는 다른 값으로 바꾸지 않고 다시 적게 한다", () => {
+  const f = { ...emptyForm(), name: "A", product: "20회", signedOn: "2026-12-01", method: "cash" as const, amount: "600,000", paidOn: "2026-12-01", sessions: "50" };
+  for (const used of ["2.5", "-2", "두번"]) assert.ok(formErrors({ ...f, used }).used, used);
+  for (const sessions of ["-10", "1.5e3"]) assert.ok(formErrors({ ...f, sessions }).sessions, sessions);
+  const ok = { ...f, used: "５회" };
+  assert.deepEqual(formErrors(ok), {});
+  assert.equal(toPayload(ok).usage?.used_sessions, 5);
+});

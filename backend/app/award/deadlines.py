@@ -149,7 +149,7 @@ def compute_deadlines(
                     "clause_id": None,
                     "clause_title": None,
                     "quote": f"계약서 만료일 {expiry.isoformat()}",
-                    "derivation": "이용권 계약의 만료일(expires_on)",
+                    "derivation": "이용권 계약의 만료일",
                 },
                 "action": ACTION_HINT["pass_expiry"],
             }

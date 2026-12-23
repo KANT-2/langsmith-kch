@@ -111,11 +111,11 @@ def preprocess_image(
     try:
         img = Image.open(io.BytesIO(data))
         img.load()
-    except Exception as e:
+    except Exception:
         return data, {
             "status": "unreadable",
             "applied": [],
-            "warnings": [f"이미지 파일을 열지 못했어요({type(e).__name__})"],
+            "warnings": ["이미지 파일을 열지 못했어요"],
             "note": "손상된 이미지이거나 이미지가 아닌 파일이에요",
         }
 

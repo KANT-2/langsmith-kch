@@ -44,7 +44,7 @@ export function LoanDetail({ id }: { id: string }) {
   async function run(fn: () => Promise<unknown>, ok: string, clear = false) {
     if (lock.current) return;
     lock.current = true; setBusy(true); setError(""); setMsg("");
-    try { await fn(); setMsg(ok); setSheet(null); if (clear) setForm({ amount: "", on: kst(), evidence: "" }); setReload((n) => n + 1); }
+    try { const warn = await fn(); setMsg(typeof warn === "string" ? warn : ok); setSheet(null); if (clear) setForm({ amount: "", on: kst(), evidence: "" }); setReload((n) => n + 1); }
     catch (e) { setError(errorMessage(e)); }
     finally { lock.current = false; setBusy(false); }
   }
@@ -133,6 +133,10 @@ export function LoanDetail({ id }: { id: string }) {
     </div>
     {records}
     {settings}{history}{sheets}
-  </>, wait ? <button type="button" className="btn pri" disabled={busy} onClick={() => run(() => v15.confirmLoan(L.loan_id, mine ? "counterparty" : "owner", v.repayment_snapshot), mine ? "양쪽 확인이 끝났어요." : "내 확인을 기록했어요. 상대 확인이 남았어요.")}>{busy ? "기록 중…" : mine ? "상대도 맞다고 했어요" : "네, 맞아요"}</button>
+  </>, wait ? <button type="button" className="btn pri" disabled={busy} onClick={() => run(async () => {
+    // 그새 다른 화면에서 기록이 바뀌었으면 서버는 확인으로 세지 않아요. 됐다고 말하지 않고 최신 기록을 다시 보여 줘요.
+    const sent = v.repayment_snapshot, now = await v15.confirmLoan(L.loan_id, mine ? "counterparty" : "owner", sent);
+    if (now.repayment_snapshot.hash !== sent.hash) return "그새 기록이 바뀌어서 확인하지 않았어요. 최신 내용을 보고 다시 눌러 주세요.";
+  }, mine ? "양쪽 확인이 끝났어요." : "내 확인을 기록했어요. 상대 확인이 남았어요.")}>{busy ? "기록 중…" : mine ? "상대도 맞다고 했어요" : "네, 맞아요"}</button>
     : L.status === "active" ? <button type="button" className="btn pri" onClick={() => { setMsg(""); setError(""); setSheet("input"); }}>{lent ? "받은 돈 기록하기" : "갚은 돈 기록하기"}</button> : undefined);
 }

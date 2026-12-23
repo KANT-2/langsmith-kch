@@ -2,10 +2,10 @@
 import type { Pass } from "./types.ts";
 
 const COUNT: Record<string, number> = { 한: 1, 두: 2, 세: 3, 네: 4, 다섯: 5, 여섯: 6, 일곱: 7, 여덟: 8, 아홉: 9, 열: 10 };
-/** "두 번 썼어" → 2. 횟수를 말하지 않았으면 1("다녀왔어"). */
+/** "두 번 썼어" → 2. "32회 중 2회"는 뒤의 2회예요. 횟수를 말하지 않았으면 1("다녀왔어"). */
 export function timesIn(text: string): number {
-  const m = text.match(/(\d{1,2}|한|두|세|네|다섯|여섯|일곱|여덟|아홉|열)\s*(?:번|회)(?!권)/);
-  return m ? COUNT[m[1]] ?? Number(m[1]) : 1;
+  const m = text.replace(/\d+\s*(?:번|회)\s*중(?:에서|에)?/g, "").match(/(?<![\d.])(\d{1,4}|한|두|세|네|다섯|여섯|일곱|여덟|아홉|열)\s*(?:번|회)(?!권)/);
+  return m ? Math.max(1, COUNT[m[1]] ?? Number(m[1])) : 1;
 }
 
 const bare = (s: string | null | undefined) => (s ?? "").replace(/\s/g, "").toLowerCase();

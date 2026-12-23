@@ -221,6 +221,9 @@ def record_usage(store, pass_id: str, body: UsageRecordIn | None = None) -> Pass
                 {"used_sessions": new_used, "total_sessions": total},
             )
         on = body.last_used_on or body.on or now().date()
+        last = cur.usage.last_used_on
+        if last is not None and last > on and (old_used is None or new_used >= old_used):
+            on = last  # 지난 날짜의 이용을 뒤늦게 적어도 마지막 이용일은 되돌리지 않는다
         updated = cur.model_copy(update={"usage": Usage(used_sessions=new_used, last_used_on=on)})
         store.save_pass(updated)
         return updated

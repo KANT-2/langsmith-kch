@@ -227,21 +227,25 @@ def validate_criteria(body: dict[str, Any]) -> dict[str, Any]:
         try:
             out["deadline"] = date.fromisoformat(str(raw)).isoformat()
         except ValueError as e:
-            raise GoalToolError(422, "invalid_criteria", "deadline은 YYYY-MM-DD 여야 해요") from e
+            raise GoalToolError(422, "invalid_criteria", "마감일을 다시 골라 주세요") from e
     if body.get("max_follow_ups") is not None:
         v = body["max_follow_ups"]
         if isinstance(v, bool) or not isinstance(v, int) or not 1 <= v <= 10:
-            raise GoalToolError(422, "invalid_criteria", "max_follow_ups는 1~10이어야 해요")
+            raise GoalToolError(
+                422, "invalid_criteria", "다시 요청하는 횟수는 1~10회로 적어 주세요"
+            )
         out["max_follow_ups"] = v
     if body.get("stop_below_amount") is not None:
         v = body["stop_below_amount"]
         if isinstance(v, bool) or not isinstance(v, int) or not 0 <= v <= 10_000_000_000:
-            raise GoalToolError(422, "invalid_criteria", "stop_below_amount는 0 이상 정수여야 해요")
+            raise GoalToolError(
+                422, "invalid_criteria", "남은 금액 기준은 0원에서 100억 원 사이로 적어 주세요"
+            )
         out["stop_below_amount"] = v
     if body.get("no_response_days") is not None:
         v = body["no_response_days"]
         if isinstance(v, bool) or not isinstance(v, int) or not 1 <= v <= 180:
-            raise GoalToolError(422, "invalid_criteria", "no_response_days는 1~180이어야 해요")
+            raise GoalToolError(422, "invalid_criteria", "답이 없는 날 수는 1~180일로 적어 주세요")
         out["no_response_days"] = v
     if not out:
         raise GoalToolError(422, "no_criteria", "포기 기준을 하나 이상 정해 주세요")

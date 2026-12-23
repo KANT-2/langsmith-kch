@@ -96,7 +96,7 @@ export function PassDetail({ id }: { id: string }) {
       <RowLink href={`/agent?pass=${encodeURIComponent(p.pass_id)}`} title="떼돈에게 물어보기" sub="이 이용권 이야기를 바로 이어서 해요" />
       <RowLink href={`/passes/${encodeURIComponent(p.pass_id)}/edit`} title="이용권 정보 고치기" />
     </div>
-    {adding && <UsageSheet p={p} today={data.today} onClose={() => setAdding(false)} onSaved={(np, n) => { setAdding(false); setData({ ...data, pass: np }); setMsg(`${n}회 이용을 기록했어요. 이제 ${(np.contract.total_sessions ?? 0) - (np.usage.used_sessions ?? 0)}회 남았어요.`); }} />}
+    {adding && <UsageSheet p={p} today={data.today} onClose={() => setAdding(false)} onSaved={(np, n) => { setAdding(false); setData({ ...data, pass: np }); setMsg(`${n}회 이용을 기록했어요.${np.contract.total_sessions == null ? "" : ` 이제 ${np.contract.total_sessions - (np.usage.used_sessions ?? 0)}회 남았어요.`}`); }} />}
   </>, <>{cta && <Link className="btn pri" href={`/cases/${encodeURIComponent(cta.caseId)}`}>{cta.label}</Link>}{add}</>);
 }
 

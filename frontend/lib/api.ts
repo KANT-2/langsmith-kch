@@ -160,7 +160,7 @@ export function errorMessage(error: unknown): string {
     rejected: "이미 거절한 요청서예요.", already_sent: "이미 모의 보낸 편지함에 저장된 요청서예요.",
     not_editable: "이 요청서는 수정할 수 없어요.", banned_words: "쓸 수 없는 문구가 있어요. 요청서 문구를 다시 확인해 주세요.",
     invalid_terms: "금액·날짜를 다시 확인해 주세요.", invalid_repayment: "받은 금액과 날짜, 증빙 위치를 확인해 주세요.",
-    already_revoked: "이미 취소한 기록이에요.", nothing_to_confirm: "확인할 상환 기록이 아직 없어요.", overpaid: "남은 금액보다 많아요. 금액을 다시 확인해 주세요.",
+    already_revoked: "이미 취소한 기록이에요.", duplicate_repayment: "같은 날, 같은 금액, 같은 증빙으로 적은 기록이 이미 있어요. 받은 기록을 확인해 주세요.", nothing_to_confirm: "확인할 상환 기록이 아직 없어요.", overpaid: "남은 금액보다 많아요. 금액을 다시 확인해 주세요.",
     not_active: "진행 중인 약속에만 기록할 수 있어요.", invalid_name: "이름은 1~20자로 적어 주세요.",
     // v1.5 Wave 1~4 화면 (기억·설정·환불 확인·등록·대화)
     invalid_quiet_hours: "조용한 시간을 확인해 주세요. 시작과 끝은 같을 수 없어요.",
@@ -383,7 +383,7 @@ export type RecoveryRoute = { route: string; label: string; in_case: boolean; av
 export type RecoveryComparison = { case_id: string; pass_id: string; decision: string; routes: RecoveryRoute[]; sum_allowed: boolean; sum_note: string;
   time_cost: { hourly_value_krw: number; recommendation: string; best_route: string | null; max_known_amount: number | null; message: string; user_choice_remains: boolean } };
 export type DisputeRoute = { route: string; title: string; available: boolean; already_filed: boolean; unavailable_reason: string | null; basis: string[];
-  steps: { step: number; title: string; detail: string }[]; contacts: { name: string; number: string }[]; required_docs: string[]; note?: string };
+  steps: { step: number; title: string; detail: string }[]; contacts: { name: string; number?: string; url?: string }[]; required_docs: string[]; note?: string };
 export type DisputeRoutes = { case_id: string; pass_id: string; settled: boolean; decision: string; routes: DisputeRoute[] };
 export type GiveUpCriteria = { goal_id: string; version: number; criteria: { deadline?: string | null; max_follow_ups?: number | null; stop_below_amount?: number | null; no_response_days?: number | null } | null;
   give_up: { triggered?: boolean; status?: string; reasons?: { code: string; message?: string }[] } | null; status: string };

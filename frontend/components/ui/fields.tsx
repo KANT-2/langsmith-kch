@@ -13,7 +13,7 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 
 import { CrayonCircle } from "@/components/td/crayon";
-import { WEEK, addDays, addMonths, amountOf, daysIn, dateProblem, digitsOf, longDate, shortDate, parseIso, parseTyped, toIso, todayKst, weekday, withCommas, type Ymd } from "@/lib/fields";
+import { WEEK, addDays, addMonths, amountOf, daysIn, dateProblem, digitsOf, longDate, shortDate, parseIso, parseTyped, toIso, todayKst, typedWon, weekday, withCommas, type Ymd } from "@/lib/fields";
 export { amountOf, dateProblem, longDate, parseIso, parseTyped, toIso, todayKst, withCommas } from "@/lib/fields";
 
 /* ───────────── 달력 ───────────── */
@@ -209,7 +209,14 @@ export function AmountInput({ id, value, onChange, disabled, invalid, placeholde
 }) {
   const ref = useRef<HTMLInputElement>(null);
   const caret = useRef<number | null>(null);
-  const shown = withCommas(digitsOf(value));
+  // 한글을 조합하는 중("50ㅁ")이거나 소수("1.5만")를 치는 중에는 친 글을 그대로 두고, 원으로 읽힐 때 숫자로 바꿔요.
+  const [draft, setDraft] = useState<string | null>(null);
+  const shown = draft ?? withCommas(digitsOf(value));
+  const commit = (raw: string) => {
+    const won = typedWon(raw);
+    setDraft(won == null ? raw : null);
+    onChange(won == null ? "" : withCommas(won.slice(0, 13)));
+  };
   useLayoutEffect(() => {
     const el = ref.current, want = caret.current;
     if (!el || want == null || document.activeElement !== el) return;
@@ -224,9 +231,12 @@ export function AmountInput({ id, value, onChange, disabled, invalid, placeholde
         value={shown} disabled={disabled} aria-invalid={invalid || undefined} aria-describedby={describedBy} onFocus={onFocus}
         onChange={(e) => {
           const el = e.target, at = el.selectionStart ?? el.value.length;
-          caret.current = digitsOf(el.value.slice(0, at)).replace(/^0+(?=\d)/, "").length;
-          onChange(withCommas(digitsOf(el.value).replace(/^0+(?=\d)/, "").slice(0, 13)));
-        }} />
+          if ((e.nativeEvent as InputEvent).isComposing) { setDraft(el.value); return; }
+          caret.current = typedWon(el.value) == null ? null : /만/.test(el.value) ? 13 : digitsOf(el.value.slice(0, at)).replace(/^0+(?=\d)/, "").length;
+          commit(el.value);
+        }}
+        onCompositionEnd={(e) => { caret.current = 13; commit(e.currentTarget.value); }}
+        onBlur={() => setDraft(null)} />
       <span className="af-unit" aria-hidden>{unit}</span>
     </div>
   );

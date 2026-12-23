@@ -11,6 +11,9 @@ test("말한 횟수만 읽고 '30회권'은 횟수로 세지 않는다", () => {
   assert.equal(timesIn("헬스 두 번 갔어"), 2);
   assert.equal(timesIn("필라테스 30회권 오늘 썼어"), 1);
   assert.equal(timesIn("3회 사용했어"), 3);
+  assert.equal(timesIn("필라테스 32회 중 2회 썼어"), 2);
+  assert.equal(timesIn("30회 중에 한 번 갔어"), 1);
+  assert.equal(timesIn("100회 썼어"), 100); // 00회로 잘라 읽지 않아요
 });
 
 test("이름이 맞는 이용권만, 모르면 고르게 한다", () => {
