@@ -13,6 +13,8 @@ import { TdIcon } from "@/components/td/icon";
 import { ChatCards } from "@/components/chat-cards";
 import { RowLink } from "@/components/td/flow";
 import { moodOf, nextAsks } from "@/lib/chat-cards";
+import { nextSteps } from "@/lib/next-steps";
+import type { TodayItem } from "@/lib/today";
 import { Chip, Face, Guard, MOOD } from "@/components/td/ui";
 import { errorMessage, wave, type VoiceBriefing } from "@/lib/api";
 import { clearChat, loadChat, saveChat, type ChatTurn } from "@/lib/chat-log";
@@ -32,8 +34,8 @@ type Rec = "idle" | "asking" | "recording" | "transcribing";
 // 서버가 실제로 답하는 질문만 권해요.
 const SUGGEST = ["새 알림 있어?", "빌려준 돈은?"];
 
-type Props = { current: string; title?: string; intro: ReactNode; passId?: string; about?: string; first?: string; suggest?: string[] };
-export function AgentChat({ current, title, intro, passId, about, first, suggest = SUGGEST }: Props) {
+type Props = { current: string; title?: string; intro: ReactNode; passId?: string; about?: string; first?: string; suggest?: string[]; todo?: TodayItem[] };
+export function AgentChat({ current, title, intro, passId, about, first, suggest = SUGGEST, todo = [] }: Props) {
   const [turns, setTurns] = useState<Turn[]>([]);
   const [restored, setRestored] = useState(0); // 이 탭에서 앞서 나눈 대화 수
   const [text, setText] = useState("");
@@ -198,6 +200,7 @@ export function AgentChat({ current, title, intro, passId, about, first, suggest
 
   const listenBtn = <button type="button" className="ib" aria-label={voice === "playing" ? "브리핑 멈추기" : "오늘 브리핑 듣기"} disabled={voice === "loading"} onClick={listen}>
     <TdIcon name={voice === "playing" ? "pause" : "volume"} /></button>;
+  const last = turns.at(-1), steps = nextSteps(last?.reply, todo);
   return <ProductShell current={current} title={title} action={listenBtn}>
     {intro}
     {turns.length > 0 && <div className="chat-day"><span>{restored ? "앞서 나눈 대화" : "지금 나눈 대화"}</span><button type="button" onClick={forget}>대화 지우기</button></div>}
@@ -245,6 +248,8 @@ export function AgentChat({ current, title, intro, passId, about, first, suggest
                   <button type="button" className="btn sm sec" onClick={() => setTurns((all) => all.map((x) => x.id === t.id ? { ...x, dismissed: true } : x))}>그만두기</button>
                 </div>}</div>;
             })()}
+            {t === last && steps.length > 0 && <section className="cc next" aria-label="이어서 할 일"><b className="h">이어서 이걸 챙겨 볼까요?</b>
+              {steps.map((x) => <RowLink key={x.key} href={x.href} chip={x.chip} tone={x.tone} title={x.title} sub={x.reason} end={x.action} />)}</section>}
             {t.reply.pending_confirmation && t.dismissed && <span className="cap" style={{ display: "block", marginTop: 6 }}>그만뒀어요. 아무것도 바꾸지 않았어요.</span>}
           </>}
         </div></div>

@@ -14,24 +14,11 @@ import { RowLink, State, TodayAction } from "@/components/td/flow";
 import { Face, SCENE } from "@/components/td/ui";
 import { TdIcon } from "@/components/td/icon";
 import { CrayonLine } from "@/components/td/crayon";
-import { api, errorMessage, getCase, request, v15, wave, type Goal, type LoanView, type RefundCheck, type WeeklyBriefing } from "@/lib/api";
+import { errorMessage, type WeeklyBriefing } from "@/lib/api";
 import { formatDate } from "@/lib/copy";
 import { goalStatus } from "@/lib/goal";
-import { activeCasesWithFailures } from "@/lib/inbox";
-import { nextCheck, passTag, todayItems, type Priority } from "@/lib/today";
-import type { Case, Pass } from "@/lib/types";
-
-type Data = { active: Case[]; all: Case[]; passes: Pass[]; loans: LoanView[]; refunds: RefundCheck[]; goals: Goal[]; priorities: Priority[];
-  name: string | null; today: string; label: string; week: WeeklyBriefing | null; partial: boolean };
-
-// 한 가지 자료를 못 불러와도 홈 전체가 깨지지 않게, 자료마다 따로 받아요.
-// 중단(AbortError)만 그대로 올리고, 나머지 오류는 기본값으로 바꾼 뒤 partial 로 알려요.
-function part<T>(job: Promise<T>, fallback: T, onFail: (e: unknown) => void): Promise<T> {
-  return job.catch(e => {
-    if (e instanceof DOMException && e.name === "AbortError") throw e;
-    onFail(e); return fallback;
-  });
-}
+import { nextCheck, passTag, todayItems } from "@/lib/today";
+import { loadToday, type Today as Data } from "@/lib/today-load";
 
 export default function Home() {
   const [data, setData] = useState<Data | null>(null);
@@ -42,29 +29,10 @@ export default function Home() {
   const [ask, setAsk] = useState<string>();
   useEffect(() => {
     const abort = new AbortController();
-    const signal = abort.signal;
-    const failures: unknown[] = [];
-    const fail = (e: unknown) => { failures.push(e); };
-    Promise.all([
-      part(api.records(signal).then(records => activeCasesWithFailures(records, id => getCase(id, signal), id => api.drafts(id, signal))),
-        { cases: [], failed: 0 }, fail),
-      part(v15.cases(signal), [] as Case[], fail), part(api.passes(signal), null as Pass[] | null, fail), part(v15.loans(signal), null as LoanView[] | null, fail),
-      part(wave.refundChecks(signal).then(r => r.checks), [] as RefundCheck[], fail),
-      part(wave.goals(signal), [] as Goal[], fail),
-      request<Priority[]>("/api/priorities", { signal }).catch(() => [] as Priority[]),
-      v15.profile(signal).catch(() => ({ display_name: null })),
-      wave.weekly(signal).catch(() => null),
-    ]).then(([active, all, passes, loans, refunds, goals, priorities, profile, week]) => {
-      if (signal.aborted) return;
-      // 이용권과 빌려준 돈을 둘 다 못 불러왔으면 보여 줄 게 없어서 전체 오류로 알려요.
-      if (passes === null && loans === null) { setError(errorMessage(failures[0])); return; }
-      const now = new Date();
-      setData({ active: active.cases, all, passes: passes ?? [], loans: loans ?? [], refunds, goals, priorities, name: profile.display_name, week,
-        partial: failures.length > 0 || active.failed > 0,
-        today: now.toLocaleDateString("sv-SE", { timeZone: "Asia/Seoul" }),
-        label: now.toLocaleDateString("ko-KR", { timeZone: "Asia/Seoul", month: "long", day: "numeric", weekday: "long" }) });
-      setMet(!!profile.display_name || firstMeetDone());
-    }).catch(e => { if (!signal.aborted) setError(errorMessage(e)); });
+    loadToday(abort.signal).then(d => {
+      if (abort.signal.aborted) return;
+      setData(d); setMet(!!d.name || firstMeetDone());
+    }).catch(e => { if (!abort.signal.aborted) setError(errorMessage(e)); });
     return () => abort.abort();
   }, []);
 
@@ -88,7 +56,7 @@ export default function Home() {
   const call = data.name ? `${data.name}님, ` : "";
   const doing = goals.length === 1 ? `/goals/${encodeURIComponent(goals[0].goal_id)}` : "/goals";
 
-  return <><AgentChat current="/" first={ask} intro={<div className="brief-today">
+  return <><AgentChat current="/" first={ask} todo={items} intro={<div className="brief-today">
     <p className="day">{data.label}</p>
     {data.partial && <div className="td-note" role="status">
       <span>일부 소식을 불러오지 못했어요. 보이는 내용은 그대로 확인할 수 있어요.</span>
