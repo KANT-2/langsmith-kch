@@ -18,8 +18,9 @@ from typing import Any
 from app.approval.store import KST
 from app.approval.store import now as kst_now
 from app.p0b.goal_tools import build_ics
-from app.schemas import Decision, DraftStatus, NoticeType
+from app.schemas import DraftStatus
 from app.v15 import portfolio as v15_portfolio
+from app.v15.common import closure_cases
 
 _ALT_LABEL = {"pause": "휴회·연기", "extension": "기간 연장", "refund": "환불"}
 _ALT_NOTE = {
@@ -38,19 +39,9 @@ def _closed_passes(store, today: date) -> set[str]:
     종료일 전이면 아직 쓸 수 있다. 종료일을 모르면 단정하지 않고, 요청서를 승인한 뒤부터 뺀다.
     """
     out: set[str] = set()
-    for c in store.list_cases():
-        cls = c.classification
-        if (
-            cls is not None
-            and cls.notice_type is NoticeType.CLOSURE
-            and c.decision is Decision.ACTION
-            and store.successor_case(c.case_id) is None
-            and (
-                cls.effective_on <= today
-                if cls.effective_on is not None
-                else any(d.status in _SENT for d in store.drafts_of(c))
-            )
-        ):
+    for c in closure_cases(store):
+        end = c.classification.effective_on
+        if end <= today if end is not None else any(d.status in _SENT for d in store.drafts_of(c)):
             out.add(c.pass_id)
     return out
 

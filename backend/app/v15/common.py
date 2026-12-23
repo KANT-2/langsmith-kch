@@ -237,3 +237,18 @@ def law_ref(source_id: str, article_ids: list[str] | None, *, as_of: date) -> di
 def law_links(refs: list[tuple[str, list[str]]], *, as_of: date) -> list[dict[str, Any]]:
     """[(source_id, [article_id,...]), ...] → 법령 연결 목록 (기준일 검증 포함)."""
     return [law_ref(sid, aids, as_of=as_of) for sid, aids in refs]
+
+
+def closure_cases(store):
+    """확인된 폐업 공지 사건. 소문처럼 확인되지 않은 소식과 정정된 판단은 뺀다."""
+    from app.schemas import Decision, NoticeType
+
+    for case in store.list_cases():
+        cls = case.classification
+        if (
+            cls is not None
+            and cls.notice_type is NoticeType.CLOSURE
+            and case.decision is Decision.ACTION
+            and store.successor_case(case.case_id) is None
+        ):
+            yield case
