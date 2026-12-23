@@ -13,7 +13,7 @@ import { Chip, Face, Kv, man } from "@/components/td/ui";
 import { Button, Sheet } from "@/components/ui";
 import { AmountField, DateField } from "@/components/ui/fields";
 import { api, ApiError, errorMessage, getCase, v15, wave, type RefundCheck, type RefundReply } from "@/lib/api";
-import { NOT_ADDITIVE_NOTE, REPLY_LABEL, latestSuccessor, newRequestId, partialProblem, refundViewFor } from "@/lib/refund";
+import { NOT_ADDITIVE_NOTE, REPLY_LABEL, latestSuccessor, newRequestId, partialProblem, refundViewFor, replyOptions } from "@/lib/refund";
 import { REFUND_UNDECIDED, UNUSED_LABEL, formatDate } from "@/lib/copy";
 import { EVIDENCE_LABEL, refundProgress } from "@/lib/money-progress";
 import { placeOf } from "@/lib/today";
@@ -81,14 +81,14 @@ export function RefundScreen({ id }: { id: string }) {
   if (error) return shell(<Failed message={error} onRetry={reload} />);
   if (!data) return shell(<Loading>환불 확인을 불러오고 있어요.</Loading>);
   if (!data.c) return shell(<><Loading>사건을 아직 확인하고 있어요.</Loading><button type="button" className="btn ghost sm mt-12" onClick={reload}>다시 불러오기</button></>);
-  const c = data.c, plan = data.plan, v = refundViewFor(plan, data.successor);
+  const today = new Date().toLocaleDateString("sv-SE", { timeZone: "Asia/Seoul" });
+  const c = data.c, plan = data.plan, v = refundViewFor(plan, data.successor, today);
   const name = data.pass ? placeOf(data.pass) : "이 이용권";
   if (c.decision !== "ACTION" && !plan) return shell(<State face="E14" title="이 사건은 환불을 챙기지 않아요" action={<Link className="btn sec" href={`/cases/${encodeURIComponent(id)}`}>사건으로 돌아가기</Link>}>요청서를 준비한 사건에서만 환불 예정일을 적을 수 있어요.</State>);
   // #68 계약: 일부 수령 뒤에는 남은 금액(remaining_amount)까지만 '이번에 받은 금액'으로 적을 수 있어요.
   const partialLimit = plan?.remaining_amount ?? plan?.expected_refund_amount ?? null;
   const problem = picked === "partial" ? partialProblem(amount, partialLimit) : null;
   const steps = v.stage === "not_received" || v.stage === "partial" ? plan?.next_steps_detail ?? [] : [];
-  const today = new Date().toLocaleDateString("sv-SE", { timeZone: "Asia/Seoul" });
   const p = refundProgress(plan);
   const paid = (plan?.history ?? []).filter((h) => h.received_amount != null).reverse();
   const openSheet = (k: "answer" | "date") => { setFail(""); setMsg(""); setPicked(null); setSheet(k); };
@@ -111,7 +111,7 @@ export function RefundScreen({ id }: { id: string }) {
   const locked = v.stage === "superseded";
   const cta = locked ? <Link className="btn pri" href={`/cases/${encodeURIComponent(data.successor ?? id)}${data.successor ? "/refund" : ""}`}>최신 사건에서 확인하기</Link>
     : !plan ? <button type="button" className="btn pri" onClick={() => openSheet("date")}>환불 예정일 적기</button>
-    : v.canAnswer ? <><button type="button" className="btn pri" onClick={() => openSheet("answer")}>{v.stage === "asking" ? "받았는지 알려 주기" : "입금 기록하기"}</button>
+    : v.canAnswer ? <><button type="button" className="btn pri" onClick={() => openSheet("answer")}>{v.stage === "asking" ? "받았는지 알려 주기" : v.stage === "scheduled" ? "받은 돈 기록하기" : "입금 기록하기"}</button>
         <button type="button" className="btn text" onClick={() => openSheet("date")}>다음 확인일 바꾸기</button></>
     : <button type="button" className="btn sec" onClick={() => openSheet("date")}>다음 확인일 바꾸기</button>;
 
@@ -125,7 +125,7 @@ export function RefundScreen({ id }: { id: string }) {
     {status}
 
     {plan && <div className="mt-16">
-      <Kv k={plan.status === "later" ? "다시 여쭤볼 날" : "다음 확인"} v={formatDate(p.next_check_at ?? plan.expected_refund_on)} small={plan.history.length > 0 && plan.history[0].expected_refund_on && plan.history[0].expected_refund_on !== plan.expected_refund_on ? `처음 약속 ${formatDate(plan.history[0].expected_refund_on)}` : (p.next_check_at ?? plan.expected_refund_on ?? "9999") < new Date().toLocaleDateString("sv-SE", { timeZone: "Asia/Seoul" }) ? "약속한 날이 지났어요" : undefined} />
+      <Kv k={plan.status === "later" ? "다시 여쭤볼 날" : "다음 확인"} v={formatDate(p.next_check_at ?? plan.expected_refund_on)} small={plan.history.length > 0 && plan.history[0].expected_refund_on && plan.history[0].expected_refund_on !== plan.expected_refund_on ? `처음 약속 ${formatDate(plan.history[0].expected_refund_on)}` : (p.next_check_at ?? plan.expected_refund_on ?? "9999") < today ? "약속한 날이 지났어요" : undefined} />
       {/* 금액은 서버 값 그대로. 화면에서 더하거나 빼지 않아요. */}
       <Kv k="금액 성격" v={`${UNUSED_LABEL} · 단순 환산`} small={REFUND_UNDECIDED} />
       <Kv k="증빙" v={EVIDENCE_LABEL[p.evidence_status]} />
@@ -158,7 +158,7 @@ export function RefundScreen({ id }: { id: string }) {
       <Sheet open={sheet === "date"} title={plan ? "다음 확인일 바꾸기" : "환불 예정일 적기"} onClose={() => { if (!busy) setSheet(null); }}
         footer={<><Button variant="outline" disabled={!!busy} onClick={() => setSheet(null)}>닫기</Button><Button disabled={!!busy || !date} onClick={replan}>{busy === "plan" ? "저장 중…" : "이 날짜로 저장"}</Button></>}>
         <div className="td"><DateField id="due" label="센터가 약속한 환불 날짜" value={date} disabled={!!busy} onChange={setDate}
-          help={date && date < today ? "지난 날짜예요. 저장하면 다음 점검 때 바로 여쭤봐요." : "그날이 지나면 받았는지 여쭤볼게요. 이미 받은 금액 기록은 그대로 남아요."} />
+          help={date && date < today ? "지난 날짜예요. 저장하면 받았는지 바로 답할 수 있어요." : "그날이 지나면 받았는지 여쭤볼게요. 이미 받은 금액 기록은 그대로 남아요."} />
           {fail && <div className="td-err mt-12" role="alert">{fail}</div>}</div>
       </Sheet>
       <Sheet open={sheet === "answer"} title="받은 돈이 있나요?" onClose={() => { if (!busy) setSheet(null); }}
@@ -169,7 +169,7 @@ export function RefundScreen({ id }: { id: string }) {
             <AmountField id="amt" label="이번에 받은 금액" value={amount} disabled={!!busy} onChange={setAmount} error={amount && problem ? problem : undefined}
               help={`남은 금액 ${partialLimit != null ? `${partialLimit.toLocaleString("ko-KR")}원` : "확인 필요"}${paid.length ? " · 지난번에 받은 돈은 빼고 적어 주세요" : ""}`} /></>
             : picked === "received" ? <p className="p">{name} 환불을 끝난 일로 기록하고, 같은 소식은 더 알리지 않아요. 이 기록은 되돌릴 수 없어요.</p>
-            : (["received", "partial", "not_received", "later"] as const).filter((r) => r === "partial" || r !== plan?.status).map((r) =>
+            : replyOptions(plan, today).map((r) =>
               <button key={r} type="button" className="rowlink" disabled={!!busy} onClick={() => r === "received" || r === "partial" ? setPicked(r) : answer(r)}>
                 <span className="t"><b>{busy === r ? "기록하는 중…" : REPLY_LABEL[r]}</b>
                   <span>{r === "received" ? "이 일을 끝난 일로 기록해요" : r === "partial" ? "받은 금액을 적고 남은 돈은 계속 챙겨요" : r === "not_received" ? "다음에 할 수 있는 일을 알려 드려요" : "확인 안 된 건 못 받은 것과 달라요"}</span></span><TdIcon name="right" /></button>)}

@@ -193,7 +193,7 @@ def test_api_tick_creates_n28_only_after_expected_date(client):
     _plan(client, case["case_id"])
     assert _tick_api(client, "2026-12-25T23:00:00+09:00")["count"] == 0
     assert _refund_inbox(client) == []
-    r = client.post(f"/api/cases/{case['case_id']}/refund-check", json={"response": "received"})
+    r = client.post(f"/api/cases/{case['case_id']}/refund-check", json={"response": "not_received"})
     assert r.status_code == 409 and r.json()["error"] == "not_due"
 
     out = _tick_api(client, "2026-12-26T09:00:00+09:00")

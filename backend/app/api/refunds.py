@@ -30,9 +30,11 @@ from app.approval import snapshot as snapshot_mod
 from app.approval.store import KST, new_id, now
 from app.events.refund_check import (
     LATER_SNOOZE_DAYS,
+    awaits_due_date,
     expected_refund_amount,
     follow_up_detail,
     follow_up_steps,
+    is_overdue,
 )
 from app.notifications import emit as notify_emit
 from app.passes.refund_check import (
@@ -328,10 +330,18 @@ def respond_refund_check(case_id: str, body: RefundCheckIn, store: Store):
             return _conflict("no_refund_plan", "환불 예정일이 기록되지 않은 사건이에요")
         if chk.status is RefundCheckStatus.SUPERSEDED:
             return _conflict("superseded", "정정·대체된 사건이에요. 새 사건에서 기록해 주세요")
-        if chk.checked_event_id is None and chk.status is RefundCheckStatus.WAITING:
-            return _conflict("not_due", "아직 예정일이 지나지 않아 확인을 여쭤보지 않았어요")
         want = body.response
         at = body.at or now()
+        # 들어온 돈(다 받음·일부)은 예정일 전에도 기록한다. '못 받음·나중에'는 약속한 날이
+        # 지나야 답할 수 있다. 자동 점검이 돌지 않았어도 날짜가 지났으면 받는다
+        if (
+            want in (RefundCheckReply.NOT_RECEIVED, RefundCheckReply.LATER)
+            and awaits_due_date(chk)
+            and not is_overdue(chk.expected_refund_on, at)
+        ):
+            return _conflict(
+                "not_due", "아직 약속한 날이 지나지 않았어요. 그날이 지나면 여쭤볼게요"
+            )
         p = store.get_pass(chk.pass_id)
         rid = body.client_request_id
         seen = rid is not None and any(h.request_id == rid for h in chk.history)

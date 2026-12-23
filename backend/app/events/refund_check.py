@@ -85,6 +85,21 @@ def is_overdue(expected_on: date, as_of: datetime) -> bool:
     return as_of.astimezone(KST).date() > expected_on
 
 
+def awaits_due_date(check: RefundCheck) -> bool:
+    """약속한 날을 아직 기다리는 중인가 (한 번도 여쭤보지 않은 건).
+
+    예정일 전에 일부만 받았다고 먼저 알려 준 건도 남은 금액을 그날 여쭤봐야 하므로 포함한다.
+    예정일이 지난 뒤에 답한 일부 수령은 이미 답한 것이라 포함하지 않는다.
+    """
+    if check.checked_event_id is not None:
+        return False
+    if check.status is RefundCheckStatus.PARTIAL:
+        return check.responded_at is not None and not is_overdue(
+            check.expected_refund_on, check.responded_at
+        )
+    return check.status is RefundCheckStatus.WAITING
+
+
 def later_due(check: RefundCheck, as_of: datetime) -> bool:
     """'나중에' 유예가 끝나 다시 물어볼 날이 됐나 (snooze_until 당일부터)."""
     if check.snooze_until is None:
@@ -218,6 +233,8 @@ def check_refund_checks(
             if c.snooze_until is not None and not later_due(c, as_of):
                 continue
             round_no = 0
+        elif awaits_due_date(c):
+            round_no = 0  # 예정일 전에 일부만 받은 건: 남은 금액을 약속한 날 여쭤본다
         else:
             continue  # 받았어요 / 일부 / 못 받았어요 / 대체됨으로 이미 응답
         p = pass_by_id.get(c.pass_id)

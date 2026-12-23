@@ -166,7 +166,8 @@ GET  /api/outbox · /api/records?case_id= · /api/passes
   - 응답 `{"as_of", "count", "events": [EventEnvelope…]}` · `GET /api/passes/refund-checks` → `{"seen": [키…]}`
   - 알림함(`GET /api/notifications`)에 코드 `N28` "환불 예정일이 지났어요" (`kind: "confirm"`, `target.type: "refund"`)로 보입니다. 응답하면 알림함에서 빠집니다
 - `POST /api/cases/{case_id}/refund-check` `{"response": "received" | "not_received", "at": "…"(선택)}`
-  - 예정일 경과 확인 전이면 409 `not_due`, 예정일 기록이 없으면 409 `no_refund_plan`
+  - `received`·`partial`은 예정일 전에도 기록합니다. `not_received`·`later`는 예정일(KST)이 지나기 전이면 409 `not_due`(자동 점검이 돌지 않았어도 날짜가 지났으면 받음). 예정일 전에 일부만 받았으면 예정일이 지난 뒤 남은 금액을 한 번 여쭤봅니다
+  - 예정일 기록이 없으면 409 `no_refund_plan`
   - `received`(받았어요) → 이용권에 `refund_received` 해결 기록(`settles_all: true`) · `status: "received"` → **해결 완료, 이후 SILENT** (이후 공지는 `already_resolved`, 확인 요청·알림 없음). 두 번 눌러도 같은 결과
   - `not_received`(아직 못 받았어요) → `status: "not_received"` + `next_steps`(A12: 가게에 다시 요청 → 카드사 할부 항변 → 1372 소비자상담센터). 나중에 실제로 받으면 `received`로 바꿀 수 있음
   - 응답 `{"case_id", "pass_id", "expected_refund_on", "response", "status": "resolved"|"follow_up", "silent_after", "next_steps", "responded_at"}`

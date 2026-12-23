@@ -1,6 +1,6 @@
 // H9 환불 받았는지 확인 (S17). 서버 모양: GET /api/cases/{id}/refund-plan → RefundCheck.
 // "일부만 받았어요"는 해결이 아니에요 — 남은 금액을 계속 챙겨요.
-import type { RefundCheck } from "./api.ts";
+import type { RefundCheck, RefundReply } from "./api.ts";
 
 export type RefundStage = "none" | "scheduled" | "asking" | "received" | "partial" | "not_received" | "later" | "superseded";
 export type RefundView = { stage: RefundStage; tone: "forest" | "amber" | "coral" | "line"; title: string; sub: string;
@@ -11,7 +11,22 @@ const won = (n: number | null | undefined) => n == null ? "확인 필요"
   : n >= 10000 && n % 10000 === 0 ? `${(n / 10000).toLocaleString("ko-KR")}만 원` : `${n.toLocaleString("ko-KR")}원`;
 const day = (d: string | null | undefined) => d ? d.replaceAll("-", ".") : "미정";
 
-export function refundView(c: RefundCheck | null): RefundView {
+const isPastDue = (c: RefundCheck, today?: string) => !!today && c.expected_refund_on < today;
+const kstDay = (at: string) => new Date(at).toLocaleDateString("sv-SE", { timeZone: "Asia/Seoul" });
+
+/** 약속한 날을 아직 기다리는 건 (서버 awaits_due_date와 같은 기준). 예정일 전에 일부만 받은 건도 그날 남은 돈을 여쭤봐요. */
+export function awaitsDueDate(c: RefundCheck): boolean {
+  if (c.checked_event_id) return false;
+  return c.status === "waiting" || (c.status === "partial" && !!c.responded_at && kstDay(c.responded_at) <= c.expected_refund_on);
+}
+
+/** 지금 고를 수 있는 답. 약속한 날이 지나기 전에는 들어온 돈만 기록해요('못 받음·나중에'는 서버도 not_due로 거절). */
+export function replyOptions(c: RefundCheck | null, today: string): RefundReply[] {
+  if (c && awaitsDueDate(c) && !isPastDue(c, today)) return ["received", "partial"];
+  return (["received", "partial", "not_received", "later"] as const).filter((r) => r === "partial" || r !== c?.status);
+}
+
+export function refundView(c: RefundCheck | null, today?: string): RefundView {
   if (!c) return { stage: "none", tone: "line", title: "환불 예정일을 아직 몰라요", sub: "센터가 약속한 환불 날짜를 적어 두면, 그날이 지났을 때 받았는지 여쭤볼게요.", resolved: false, canAnswer: false, canReplan: true };
   switch (c.status) {
     case "received":
@@ -26,9 +41,9 @@ export function refundView(c: RefundCheck | null): RefundView {
     case "superseded":
       return { stage: "superseded", tone: "line", title: "정정 공지로 새 사건이 생겼어요", sub: "이 사건의 예정일은 더 묻지 않아요. 최신 사건에서 확인해 주세요.", resolved: false, canAnswer: false, canReplan: false };
     default:
-      return c.checked_event_id
+      return c.checked_event_id || isPastDue(c, today)
         ? { stage: "asking", tone: "amber", title: `약속한 날(${day(c.expected_refund_on)})이 지났어요`, sub: "계좌는 보지 않아요. 받으셨는지 알려 주세요.", resolved: false, canAnswer: true, canReplan: true }
-        : { stage: "scheduled", tone: "line", title: `약속한 날(${day(c.expected_refund_on)})이 지나면 여쭤볼게요`, sub: "그때까지는 조용히 기다려요. 날짜가 바뀌면 고쳐 주세요.", resolved: false, canAnswer: false, canReplan: true };
+        : { stage: "scheduled", tone: "line", title: `약속한 날(${day(c.expected_refund_on)})이 지나면 여쭤볼게요`, sub: "먼저 들어온 돈이 있으면 지금 기록해 주세요. 날짜가 바뀌면 고쳐 주세요.", resolved: false, canAnswer: true, canReplan: true };
   }
 }
 
@@ -63,8 +78,8 @@ export function refundAmounts(c: RefundCheck | null): RefundAmountRow[] {
 export const NOT_ADDITIVE_NOTE = "센터 환불과 카드사 할부 항변은 같은 돈을 두 번 받는 길이 아니에요. 카드사가 남은 할부 청구를 멈추면 그만큼은 센터에 받을 돈에서 빠질 수 있어요. 두 금액을 더하지 말고, 정확한 금액은 센터·카드사와 확인해 주세요.";
 
 /** 정정 공지로 새 사건이 생긴 사건이면 서버 상태와 상관없이 '대체됨'으로 보여요 (답·예정일 입력 잠금). */
-export function refundViewFor(c: RefundCheck | null, successorId: string | null): RefundView {
-  if (!successorId) return refundView(c);
+export function refundViewFor(c: RefundCheck | null, successorId: string | null, today?: string): RefundView {
+  if (!successorId) return refundView(c, today);
   return { stage: "superseded", tone: "line", title: "정정 공지로 새 사건이 생겼어요", sub: "이 사건에서는 더 묻지 않아요. 환불 기록은 최신 사건에서 이어서 확인해 주세요.", resolved: false, canAnswer: false, canReplan: false };
 }
 
