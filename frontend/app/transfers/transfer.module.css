@@ -1,27 +1,32 @@
-.guide, .guide form, .guide article {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 12px;
-  line-height: 1.6;
-  word-break: keep-all;
-  overflow-wrap: anywhere;
-}
+.guide, .guide form { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; line-height: 1.6; word-break: keep-all; overflow-wrap: anywhere; }
 .guide { padding: 16px 0 32px; }
-.guide h2 { font-size: 23px; line-height: 1.4; margin: 0 0 8px; }
-.guide h3 { font-size: 17px; }
-.guide input, .guide textarea, .guide article, .answer {
-  width: 100%;
-  min-width: 0;
-  padding: 14px;
-  border-radius: 16px;
-  border: 1px solid #d9dfe8;
-  font: inherit;
-  background: white;
-  text-align: left;
-}
-.guide blockquote, .guide details { border-top: 1px solid #dde4ed; padding: 12px 0; }
-.guide details p { white-space: pre-line; font-size: 14px; margin: 12px 0; }
-.guide summary, .answer { cursor: pointer; }
-.guide a { text-decoration: underline; }
-.guide ul { background: #fff4df; color: #784009; padding: 14px 16px 14px 30px; border-radius: 16px; list-style: disc; }
-.tag, .answer small, .guide a { display: block; font-size: 14px; color: #126253; font-weight: 650; }
+.guide h2 { font-size: 24px; line-height: 1.36; font-weight: 800; letter-spacing: -.02em; margin: 0; }
+/* 화면이 바뀔 때 읽기 도구를 위해 제목으로 옮긴 초점이라 테두리를 그리지 않아요 */
+section.guide h2[tabindex]:focus, section.guide h2[tabindex]:focus-visible { outline: 0 solid transparent !important; box-shadow: none; }
+.guide input, .guide textarea { width: 100%; min-width: 0; padding: 14px; border-radius: var(--r-lg); border: 1px solid var(--line); font: inherit; background: #fff; }
+.tag { font-size: 14px; color: var(--forest-700); font-weight: 700; }
+.answer { display: flex; justify-content: space-between; align-items: center; gap: 16px; width: 100%; min-height: 48px; padding: 10px 0; border-bottom: 1px solid var(--line); font-size: 15px; line-height: 1.5; }
+.answer span { flex: none; color: var(--ink-3); }
+.answer b { min-width: 0; font-weight: 700; text-align: right; }
+.links { display: flex; justify-content: center; flex-wrap: wrap; gap: 0 24px; }
+.head { display: grid; justify-items: start; gap: 8px; }
+.head p { color: var(--ink-3); font-size: 15px; }
+.total { padding: 16px; border-radius: var(--r-lg); background: var(--mint-50); }
+.total strong { display: block; font-size: 28px; line-height: 1.3; font-weight: 800; color: var(--forest-700); font-variant-numeric: tabular-nums; }
+.total p { font-size: 14px; color: var(--ink-3); }
+/* 아직 모르거나 확인이 필요한 값 */
+.guide em, .unsure { font-style: normal; color: var(--amber-ink); font-weight: 700; }
+.guide mark { background: linear-gradient(transparent 52%, #ffe08a 52%); color: var(--ink); font-weight: 700; }
+.guide h3:not(:global(.lbl-s)) { font-size: 18px; line-height: 1.4; font-weight: 800; margin: 0; }
+.must { padding: 16px; border-radius: var(--r-lg); background: var(--amber-100); }
+.must mark { background: none; color: var(--amber-ink); font-weight: 800; }
+.must ol { list-style: none; counter-reset: n; margin: 4px 0 0; padding: 0; }
+.must li { counter-increment: n; display: flex; gap: 10px; padding: 8px 0; font-size: 15px; }
+.must li::before { content: counter(n); flex: none; display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: var(--amber-ink); color: #fff; font-size: 13px; font-weight: 700; }
+.ask { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; margin-top: 12px; }
+.letter { padding: 16px; border-radius: var(--r-lg); background: var(--bg-2); font-size: 15px; line-height: 1.75; }
+.guide blockquote { margin: 0; padding: 8px 0; font-size: 15px; }
+.guide details details { border-top: 1px solid var(--line-2); padding: 12px 0; }
+.guide details details summary { cursor: pointer; font-size: 15px; font-weight: 700; }
+.guide details details p { white-space: pre-line; font-size: 15px; margin: 12px 0; }
+.guide details a { display: inline-flex; align-items: center; min-height: 44px; font-size: 14px; font-weight: 700; color: var(--forest-700); text-decoration: underline; }

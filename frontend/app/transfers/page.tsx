@@ -3,18 +3,20 @@
 import { Suspense, useEffect, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { ProductShell } from "@/components/product-shell";
-import { RowLink } from "@/components/td/flow";
+import { Fold, RowLink } from "@/components/td/flow";
+import { Chip, Kv } from "@/components/td/ui";
 import { ApiError, request, v15 } from "@/lib/api";
 import { prefillAnswers } from "@/lib/transfer-nearby";
+import { ASK, checks, CLAUSE, dayLabel, headline, markParts, payTotal, WARN } from "@/lib/transfer-view";
 import styles from "./transfer.module.css";
 
 type Review = {
-  as_of: string;
+  as_of: string; role?: string;
   situation: string;
   listing_only: boolean;
   next_step: string; payment_stage:string; registered:boolean|null;
-  transferability: { label: string; basis: {text:string}[] };
-  remaining: { duration_only:boolean; remaining_sessions: number|null; expires_on: string|null };
+  transferability: { label: string; status?: string; permission?: boolean|null; requires_business_consent?: boolean; basis: {text:string}[] };
+  remaining: { duration_only:boolean; remaining_sessions: number|null; expires_on: string|null; days_left?: number|null };
   business_status: { label: string; error?:string; demo?: boolean };
   transfer_fee: { amount?: number; percent?: number; note?: string; text?:string };
   refund_note: string;
@@ -28,6 +30,9 @@ const situations = [
   ["closed","센터에서 폐업을 공지했어요"], ["interrupted","센터가 닫혀 있는데 이유를 몰라요"], ["unreachable","상대방과 연락이 끊겼어요"], ["refund","양도 후 환불받고 싶어요"],
   ["business_transfer","센터 운영자가 바뀌었어요"],
 ];
+const situationGroups = [["거래하는 중",["normal"]],["센터에 문제가 생겼을 때",["refused","closed","interrupted","business_transfer"]],["거래에 문제가 생겼을 때",["unreachable","refund"]]] as [string,string[]][];
+// 답변 확인 목록에서 질문 대신 쓰는 짧은 이름
+const SHORT:Record<string,string> = {role:"내 역할",situation:"상황",payment:"주고받은 돈",registered:"명의 변경",owner:"계약자 본인",consent:"센터 동의",source:"자료",text:"양도 조건",remaining:"남은 횟수",expiry:"만료일",biz:"사업자번호"};
 const yesNo = [["yes","네"],["no","아니요"],["unknown","아직 몰라요"]];
 const truth = (s:string) => !s || s === "unknown" ? null : s === "yes";
 
@@ -59,12 +64,14 @@ function Guide({pass,listing}:{pass:string|null; listing:string|null}) {
   const pending = useRef<AbortController | null>(null);
   const heading = useRef<HTMLElement>(null);
   const [from,setFrom]=useState("");
+  const [asking,setAsking]=useState<number|null>(null);
   useEffect(()=>{
     if(!listing) return;
     const abort=new AbortController();
     v15.transferListing(listing,abort.signal).then(l=>{
       if(abort.signal.aborted) return;
       setAnswers(prefillAnswers(l.review_prefill)); setIndex(1);
+      if(l.side==="sell") setAsking(l.asking_price);
       setFrom(`${l.business_name}${l.branch?" "+l.branch:""} · ${l.side_label} 글의 조건을 채워 뒀어요. 답을 고르면서 고칠 수 있어요.`);
     }).catch(()=>{ if(!abort.signal.aborted) setFrom("양도글을 불러오지 못했어요. 직접 입력해서 확인해 주세요."); });
     return ()=>abort.abort();
@@ -73,7 +80,7 @@ function Guide({pass,listing}:{pass:string|null; listing:string|null}) {
     function expire(){
       pending.current?.abort();
       pending.current=null;
-      original.current={}; setBusy(false); setResult(undefined); setEditing(false); setIndex(0); setAnswers({});
+      original.current={}; setBusy(false); setResult(undefined); setEditing(false); setIndex(0); setAnswers({}); setAsking(null);
       setError("연결이 만료돼 입력 내용을 지웠어요. 처음부터 다시 확인해 주세요.");
     }
     window.addEventListener("session-expired",expire);
@@ -160,14 +167,22 @@ function Guide({pass,listing}:{pass:string|null; listing:string|null}) {
   const invalid = step.type==="text" && /(?:01[016789][ -]?\d{3,4}[ -]?\d{4}|\d{6}-?\d{7}|[\w.+-]+@[\w.-]+\.\w+)/.test(value)
     ? "연락처나 개인 식별 번호로 보이는 부분을 지워 주세요." :
     step.type==="tel" && value && !/^\d{10}$/.test(value) ? "사업자등록번호는 숫자 10자리예요." : "";
+  const shown = (st:Step) => st.choices?.find(([k])=>k===answers[st.id])?.[1]
+    || (answers[st.id] ? st.id==="remaining" ? answers.remaining==="duration"?"기간권":answers.remaining+"회" : st.id==="expiry" ? dayLabel(answers.expiry) : answers[st.id] : "") || "미확인";
+  const reviewRow = (st:Step) => <button type="button" key={st.id} className={styles.answer} disabled={busy} aria-label={`${st.title} ${shown(st)} 고치기`}
+    onClick={()=>{original.current=answers;setEditing(true);move(steps.indexOf(st));}}><span>{SHORT[st.id]}</span><b className={shown(st)==="미확인"||answers[st.id]==="unknown"?styles.unsure:undefined}>{shown(st)}</b></button>;
+  const PASS_STEPS=["source","text","remaining","expiry","biz"];
+  const asked=steps.slice(0,-1), deal=asked.filter(x=>!PASS_STEPS.includes(x.id)), goods=asked.filter(x=>PASS_STEPS.includes(x.id));
   return <section ref={heading} className={styles.guide}>
-    <p className={styles.tag}>{!pass && index===0 ? "거래 전후 확인" : succession && index>0 ? "센터 운영자 변경" : buyer?"넘겨받는 분 · 양수인":"넘기는 분 · 양도인"}</p>
-    {from && !result && <p className="sub" role="status">{from}</p>}
-    {result ? <Report data={result}/> : <>
+    <p className={styles.tag}>{!pass && index===0 ? "거래 전후 확인" : succession && index>0 ? "센터 운영자 변경" : buyer?"넘겨받는 분 · 양수인":"넘기는 분 · 양도인"}{!result && step.id!=="review" && ` · ${index+1}번째 질문`}</p>
+    {from && !result && step.id!=="review" && <p className="sub" role="status">{from}</p>}
+    {result ? <Report data={result} asking={buyer && !succession && answers.source==="listing" ? asking : null}/> : <>
       <h2 tabIndex={-1} aria-live="polite">{step.title}</h2>
       {error && step.id!=="review" && <p role="alert">{error}</p>}
       {step.hint && <p className="sub">{step.hint}</p>}
-      {step.choices?.map(([key,label])=><button className="btn sec" key={step.id+key} onClick={()=>next(key)}>{label}</button>)}
+      {step.id==="situation" ? situationGroups.map(([name,keys])=><div key={name}><h3 className="lbl-s">{name}</h3>
+        {keys.map(k=><RowLink key={k} title={situations.find(x=>x[0]===k)![1]} onClick={()=>next(k)}/>)}</div>)
+        : step.choices?.map(([key,label])=><button className="btn sec" key={step.id+key} onClick={()=>next(key)}>{label}</button>)}
       {step.type && <form key={step.id} onSubmit={e=>{e.preventDefault();if(!invalid && value.trim())next(value.trim());}}>
         {step.type==="text" ? <textarea aria-label={step.title} rows={5} maxLength={4000} value={value}
           onChange={e=>setAnswers({...answers,[step.id]:e.target.value})}/> :
@@ -180,53 +195,76 @@ function Guide({pass,listing}:{pass:string|null; listing:string|null}) {
         <button className="btn sec" type="button" onClick={()=>next("")}>아직 몰라요</button>
       </form>}
       {step.id==="review" && <>
-        {steps.slice(0,index).map((s,i)=><button key={s.id} className={styles.answer} disabled={busy} onClick={()=>{original.current=answers;setEditing(true);move(i);}}>
-          <small>{s.title} · 수정</small>
-          {s.choices?.find(([k])=>k===answers[s.id])?.[1] || (s.id==="remaining" && answers[s.id]?answers.remaining==="duration"?"기간권":answers[s.id]+"회":answers[s.id]) || "미확인"}
-        </button>)}
+        <p className="sub">고칠 것이 있으면 그 줄을 눌러 주세요.</p>
+        <div><h3 className="lbl-s">거래 상황</h3>{deal.map(reviewRow)}</div>
+        {goods.length>0 && <div><h3 className="lbl-s">이용권 내용</h3>{goods.map(reviewRow)}</div>}
         {error && <p role="alert">{error}</p>}
         <button className="btn pri" onClick={review} disabled={busy}>{busy?"확인하고 있어요":"조건 확인하기"}</button>
       </>}
     </>}
-    {(index>0 || result) && <button className="btn sec" disabled={busy} onClick={()=>{if(editing)setAnswers(original.current);setEditing(false);move(editing?steps.length-1:result?index:index-1);}}>{editing?"수정 취소":result?"답변 수정하기":"이전 질문"}</button>}
-    {result && <button className="btn sec" onClick={()=>{setAnswers({});move(0);}}>처음부터 다시 확인하기</button>}
+    <div className={styles.links}>
+      {(index>0 || result) && <button type="button" className="link" disabled={busy} onClick={()=>{if(editing)setAnswers(original.current);setEditing(false);move(editing?steps.length-1:result?index:index-1);}}>{editing?"수정 취소":result?"답변 수정하기":"이전 질문"}</button>}
+      {result && <button type="button" className="link" onClick={()=>{setAnswers({});setAsking(null);setFrom("");move(0);}}>처음부터 다시 확인하기</button>}
+    </div>
   </section>;
 }
 
-function Report({data}:{data:Review}) {
+/** 꼭 볼 말만 형광펜으로. 원문은 그대로예요. */
+function Marked({text,on}:{text:string; on:RegExp}) {
+  return <>{markParts(text,on).map((p,i)=>p.on?<mark key={i}>{p.text}</mark>:p.text)}</>;
+}
+const wonText = (n:number) => n.toLocaleString("ko-KR")+"원";
+
+function Report({data,asking}:{data:Review; asking:number|null}) {
   const [notice,setNotice] = useState("");
-  const fee = data.transfer_fee;
-  const left = data.remaining.remaining_sessions;
+  const [to,setTo] = useState(data.drafts[0]?.to);
+  const fee = data.transfer_fee, left = data.remaining.remaining_sessions, days = data.remaining.days_left;
+  const moved = data.situation==="business_transfer";
+  const head = headline(data), list = checks(data), total = payTotal(asking,fee.amount), draft = data.drafts.find(d=>d.to===to);
+  const ok = data.transferability.status==="allowed_with_consent" && data.situation==="normal";
+  const denied = data.transferability.permission===false;
+  const soon = days!=null && days<=30;
+  const biz = data.business_status;
+  // 폐업·휴업이면 양도 조항보다 폐업 통지 조항을 먼저 보여요
+  const closing = data.situation==="closed" || data.situation==="interrupted";
+  const articles = data.legal_basis.flatMap(ref=>ref.articles.map(a=>({ref,a,key:markParts(a.text,CLAUSE).some(p=>p.on)}))).sort((x,y)=>Number(y.key)-Number(x.key) || Number(closing && y.a.article_id.includes(":art12-"))-Number(closing && x.a.article_id.includes(":art12-")));
   return <>
-    <h2 tabIndex={-1}>{data.transferability.label}</h2>
-    <p className="sub">{data.next_step}</p>
-    {data.situation!=="business_transfer" && <p className={styles.tag}>
-      {({none:"입금 전",partial:"일부 입금",full:"전액 입금",unknown:"입금 미확인"} as Record<string,string>)[data.payment_stage]}
-      {" · "}{data.registered===true?"명의 변경됨":data.registered===false?"명의 변경 전":"명의 변경 미확인"} (내 답변)
-    </p>}
-    {data.warnings.length>0 && <ul>{data.warnings.map(w=><li key={w}>{w}</li>)}</ul>}
-    <article>
-      <h3>{data.situation==="business_transfer"?"기존 이용권":"남은 횟수와 비용"}</h3>
-      <p>{data.remaining.duration_only?"기간권":left==null?"횟수 미확인":left+"회 남음"} · {data.remaining.expires_on ? data.remaining.expires_on+"까지":"만료일 미확인"}</p>
-      {data.situation!=="business_transfer" && <p>{data.listing_only?"판매글에 적힌 ":""}{fee.amount!=null || fee.percent!=null ? "양도 수수료 · " : ""} {fee.amount!=null ? fee.amount.toLocaleString("ko-KR")+"원" : fee.percent!=null ? fee.percent+"%" : fee.note}</p>}
-      {data.business_status.error !== "missing_biz_reg_no" && <p className="sub">{data.business_status.demo?"연습용 조회 · 실제 영업 여부는 확인해 주세요.":data.business_status.label}</p>}
-      {data.situation!=="business_transfer" && data.transferability.basis.map((b,i)=><blockquote key={i}>{b.text}</blockquote>)}
-    </article>
-    <h3>환불은 누구에게 물어보나요?</h3><p>{data.refund_note}</p>
-    {data.drafts.map(d=><article key={d.to}>
-      <h3>{d.to}{d.to==="센터"?"에":"에게"} 물어볼 말</h3><p>{d.text}</p>
-      <button aria-label={d.to+" 초안 복사하기"} className="btn sec" onClick={async()=>{
-        try { await navigator.clipboard.writeText(d.text); setNotice(d.to+" 초안을 복사했어요. 아직 보내지 않았어요."); }
-        catch { setNotice(d.to+" 초안을 직접 선택해 복사해 주세요."); }
-      }}>초안 복사하기</button>
-    {notice.startsWith(d.to+" ") && <p role="status">{notice}</p>}
-    </article>)}
-    <h3>참고한 근거 · {data.as_of}</h3>
-    {data.legal_basis.some(x=>x.articles.some(a=>a.article_id.startsWith("yoga_pilates_terms:"))) && <p className="sub">요가·필라테스 표준약관은 비교용이에요. 업종과 실제 계약에 따라 적용 여부가 달라요.</p>}
-    {!data.legal_basis.length && <p>이 날짜에 맞는 근거를 찾지 못했어요.</p>}
-    {data.legal_basis.flatMap(ref=>ref.articles.map(a=><details key={a.article_id}>
-      <summary>{ref.title} {a.article}{ref.kind==="summary"?" (요약)":""}</summary>
-      <p>{a.text}</p><a href={ref.url} target="_blank" rel="noreferrer">공식 자료 보기 ↗</a>
-    </details>))}
+    <div className={styles.head}><Chip tone={ok?"forest":denied?"red":"amber"}>{ok?"조건 확인됨":denied?"양도 제한 있음":"확인 필요"}</Chip>
+      <h2 tabIndex={-1}>{head.title}</h2>
+      {head.notes.map(x=><p key={x}>{x}</p>)}</div>
+    {total && <div className={styles.total}><p>{total.withFee?"판매글 금액에 수수료를 더하면":"판매글 금액"}</p><strong>{wonText(total.total)}</strong>
+      <p>{total.withFee?`판매글 ${wonText(asking!)} + 양도 수수료 ${wonText(fee.amount!)}`:"양도 수수료는 아직 몰라요. 센터에 확인해 주세요."}</p></div>}
+    <div>
+      <Kv k={data.remaining.duration_only?"이용 방식":"남은 횟수"} v={data.remaining.duration_only?"기간권":left==null?<em>미확인</em>:left===0?<em>0회</em>:left+"회"}/>
+      <Kv k="만료일" v={data.remaining.expires_on?dayLabel(data.remaining.expires_on):<em>미확인</em>} small={days==null?undefined:soon?<em>{days<0?"이미 지났어요":days===0?"오늘까지예요":`${days}일 남았어요`}</em>:`${days}일 남았어요`}/>
+      {!moved && <>
+        <Kv k="양도 수수료" v={fee.amount!=null?wonText(fee.amount):fee.percent!=null?fee.percent+"%":<em>확인 필요</em>} small={fee.amount==null&&fee.percent==null?fee.note:data.listing_only?"판매글에 적힌 내용":undefined}/>
+        <Kv k="입금" v={({none:"입금 전",partial:"일부 입금",full:"전액 입금"} as Record<string,string>)[data.payment_stage]??<em>미확인</em>} small="내 답변"/>
+        <Kv k="명의 변경" v={data.registered===true?"변경됨":data.registered===false?<em>변경 전</em>:<em>미확인</em>} small="내 답변"/>
+      </>}
+      {biz.error!=="missing_biz_reg_no" && <Kv k="센터 영업 상태" v={biz.demo?<em>확인 필요</em>:biz.label} small={biz.demo?"연습용 조회예요. 실제 영업 여부를 확인해 주세요.":undefined}/>}
+    </div>
+    {list.length>0 && <section className={styles.must} aria-label="꼭 확인할 것"><h3>꼭 확인할 것</h3><ol>{list.map(w=><li key={w}><span><Marked text={w} on={WARN}/></span></li>)}</ol></section>}
+    {draft && <section className={styles.ask} aria-label="물어볼 말"><h3>이렇게 물어보세요</h3>
+      {data.drafts.length>1 && <div className="seg" role="group" aria-label="누구에게 물어볼까요?">{data.drafts.map(d=><button type="button" key={d.to} aria-pressed={d.to===to} onClick={()=>{setTo(d.to);setNotice("");}}>{d.to}{d.to==="센터"?"에":"에게"}</button>)}</div>}
+      <p className={styles.letter}><Marked text={draft.text} on={ASK}/></p>
+      <button type="button" aria-label={draft.to+" 글 복사하기"} className="btn pri" onClick={async()=>{
+        try { await navigator.clipboard.writeText(draft.text); setNotice(draft.to+" 글을 복사했어요. 아직 보내지 않았어요."); }
+        catch { setNotice(draft.to+" 글을 직접 선택해 복사해 주세요."); }
+      }}>글 복사하기</button>
+      {notice && <p role="status">{notice}</p>}
+    </section>}
+    <div className="folds">
+      <Fold title="환불은 누구에게 물어보나요?" open={data.situation!=="normal" || data.payment_stage==="full" || data.payment_stage==="partial"}><p>{data.refund_note}</p></Fold>
+      {!moved && data.transferability.basis.length>0 && <Fold title={data.listing_only?"판매글에 적힌 양도 조건":"계약서에 적힌 양도 조건"} open={denied}>{data.transferability.basis.map((b,i)=><blockquote key={i}><Marked text={b.text} on={CLAUSE}/></blockquote>)}</Fold>}
+      <Fold title="참고한 근거" sub={articles.length?`${dayLabel(data.as_of)} 기준`:"이 날짜에 맞는 근거를 찾지 못했어요."} open={articles.length>0}>
+        {data.legal_basis.some(x=>x.articles.some(a=>a.article_id.startsWith("yoga_pilates_terms:"))) && <p className="sub">요가·필라테스 표준약관은 비교용이에요. 업종과 실제 계약에 따라 적용 여부가 달라요.</p>}
+        {!articles.length && <p>법령과 약관을 확인하지 못했으니 센터 답을 서면으로 받아 두세요.</p>}
+        {articles.map(({ref,a,key},i)=><details key={a.article_id} open={key || i===0}>
+          <summary>{ref.title} {a.article}{ref.kind==="summary"?" (요약)":""}</summary>
+          <p><Marked text={a.text} on={CLAUSE}/></p><a href={ref.url} target="_blank" rel="noreferrer">공식 자료 보기 ↗</a>
+        </details>)}
+      </Fold>
+    </div>
   </>;
 }
