@@ -18,7 +18,7 @@ export const dLabel = (d: number | null) => d == null ? "기한 미확인" : d >
 /** 원 단위 금액. */
 export const won = (n?: number | null) => n == null ? "확인 필요" : `${n.toLocaleString("ko-KR")}원`;
 
-export function PassCard({ p, alert, all = [] }: { p: Pass; alert?: "closure" | "hold"; all?: Pass[] }) {
+export function PassCard({ p, alert, closing, all = [] }: { p: Pass; alert?: "closure" | "hold"; closing?: string; all?: Pass[] }) {
   const tag = passTag(p, all);
   const total = p.contract.total_sessions, used = p.usage.used_sessions ?? null;
   const left = total != null && used != null ? total - used : null;
@@ -27,7 +27,7 @@ export function PassCard({ p, alert, all = [] }: { p: Pass; alert?: "closure" | 
   const d = daysUntil(p.contract.expires_on);
   return <Link className="card press prow" href={`/passes/${encodeURIComponent(p.pass_id)}`}>
     <div className="top"><span className="nm">{placeOf(p)}{tag && <small className="tag">{tag}</small>}</span>
-      {alert === "closure" ? <Chip tone="coral">운영 종료</Chip> : alert === "hold" ? <Chip tone="amber">아직 확인 중</Chip> : left === 0 ? <Chip tone="line">다 씀</Chip> : <Chip tone="forest">이용 중</Chip>}</div>
+      {alert === "closure" ? <Chip tone="coral">{closing}</Chip> : alert === "hold" ? <Chip tone="amber">아직 확인 중</Chip> : left === 0 ? <Chip tone="line">다 씀</Chip> : <Chip tone="forest">이용 중</Chip>}</div>
     <b className="fig num">{left != null ? <>{left}회 <small>남음</small></> : <small>남은 횟수 확인 필요</small>}</b>
     <UsageProgress used={used} total={total} right={d != null ? `만료 ${dLabel(d)}` : inst && instLeft ? `남은 할부 ${instLeft}회` : p.contract.product_name} />
   </Link>;

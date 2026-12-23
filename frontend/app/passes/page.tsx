@@ -6,6 +6,7 @@ import { Suspense, useEffect, useState } from "react";
 import { ProductShell } from "@/components/product-shell";
 import { PassPortfolio } from "@/components/pass-portfolio";
 import { TdIcon } from "@/components/td/icon";
+import { closingChip, closingOf } from "@/lib/closing";
 import { LoanCard, PassCard } from "@/components/td/promise-card";
 import { RowLink, State } from "@/components/td/flow";
 import { SecT } from "@/components/td/ui";
@@ -36,10 +37,10 @@ function Passes() {
   const latest = data.cases.filter(c => !data.cases.some(o => o.supersedes_case_id === c.case_id));
   const alertOf = (p: Pass) => data.cases.some(c => c.pass_id === p.pass_id && c.classification?.notice_type === "closure") ? "closure" as const
     : latest.some(c => c.pass_id === p.pass_id && c.decision === "HOLD") ? "hold" as const : undefined;
-  const need = [...data.passes.filter(p => alertOf(p)).map(p => ({ k: p.pass_id, el: <PassCard key={p.pass_id} p={p} alert={alertOf(p)} all={data.passes} /> })),
+  const today = new Date().toLocaleDateString("sv-SE", { timeZone: "Asia/Seoul" });
+  const need = [...data.passes.filter(p => alertOf(p)).map(p => ({ k: p.pass_id, el: <PassCard key={p.pass_id} p={p} alert={alertOf(p)} closing={closingChip(closingOf(data.cases.filter(c => c.pass_id === p.pass_id)), today)} all={data.passes} /> })),
     ...data.loans.filter(l => l.loan.status === "active" || l.loan.status === "pending_review").map(l => ({ k: l.loan.loan_id, el: <LoanCard key={l.loan.loan_id} v={l} /> }))];
   // 다 쓴 이용권이나 기한이 지난 이용권은 '완료'로 세요. 오늘은 한국 날짜 기준이에요.
-  const today = new Date().toLocaleDateString("sv-SE", { timeZone: "Asia/Seoul" });
   const finished = (p: Pass) => (p.usage.used_sessions != null && p.contract.total_sessions != null && p.usage.used_sessions >= p.contract.total_sessions) || (!!p.contract.expires_on && p.contract.expires_on < today);
   const use = data.passes.filter(p => !alertOf(p) && !finished(p));
   const donePasses = data.passes.filter(p => !alertOf(p) && finished(p));
