@@ -1,1 +1,2 @@
-export default function Loading() { return <p role="status">이용권을 불러오고 있어요.</p>; }
+import { CtaSkeleton, LoadingFrame, PassSkeleton } from "@/components/td/skeleton";
+export default function Loading() { return <LoadingFrame title="이용권 상세" back="/passes" cta={<CtaSkeleton />}><PassSkeleton /></LoadingFrame>; }

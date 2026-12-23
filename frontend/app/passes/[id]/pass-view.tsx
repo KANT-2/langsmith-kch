@@ -17,6 +17,7 @@ import { ProductShell } from "@/components/product-shell";
 import { SourceClaims } from "@/components/source-claims";
 import { UsagePace } from "@/components/usage-pace";
 import { Fold, Lead, RowLink, State } from "@/components/td/flow";
+import { CtaSkeleton, PassSkeleton } from "@/components/td/skeleton";
 import { Amount, UsageProgress } from "@/components/td/progress";
 import { daysUntil, won } from "@/components/td/promise-card";
 import { Kv } from "@/components/td/ui";
@@ -45,7 +46,7 @@ export function PassDetail({ id }: { id: string }) {
   const p = data?.pass;
   const shell = (body: React.ReactNode, cta?: React.ReactNode) => <ProductShell current="/passes" back="/passes" title={p ? placeOf(p) : "이용권 상세"} cta={cta}>{body}</ProductShell>;
   if (error) return shell(<State face="E14" title="이용권을 불러오지 못했어요" alert action={<button type="button" className="btn pri" onClick={() => setReload(n => n + 1)}>다시 불러오기</button>}>{error}</State>);
-  if (!data) return shell(<p className="sub" role="status">이용권을 불러오고 있어요.</p>);
+  if (!data) return shell(<PassSkeleton />, <CtaSkeleton />);
   if (!p) return shell(<State face="E14" title="이 이용권을 찾지 못했어요" action={<Link className="btn pri" href="/passes">내 약속으로 가기</Link>}>지웠거나 다른 계정의 이용권일 수 있어요.</State>);
   const total = p.contract.total_sessions, used = p.usage.used_sessions ?? null;
   const left = total != null && used != null ? total - used : null;
