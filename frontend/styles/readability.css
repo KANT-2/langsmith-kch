@@ -1,0 +1,35 @@
+/* 가독성: 모든 화면의 작은 글씨·간격·강조. 가장 마지막에 불러와요. */
+/* 설명 글은 14px, 표시(칩·탭)는 13px 아래로 내려가지 않아요. */
+.td .cap, .td .help, .td .eyebrow, .td .nosum, .td .notice-hint, .td .guard,
+.td .kv .v small, .td .rowlink > .t span, .td .rowlink .t span, .td .mp .ends, .td .diff small, .td .ev .src,
+.td .fold > summary small, .td .prow .nm .tag, .td .ck small, .td .tgl .t span, .td .set .sr2 .tx span,
+.td .task .steps em, .td .tl li div span, .td .cc.sum small, .td .cc > p, .td .cc.list .t > span, .td .audit span, .td .audit time { font-size: 14px; line-height: 1.55; }
+.td .cap, .td .help, .td .rowlink > .t span, .td .fold > summary small { color: var(--ink-2); }
+.td .chip, .td .chip.sm, .td .dec, .td .mem .tx b, .td .mem .tx span, .td .rec-detail, .td .ocr-need, .td .ocr-mine { font-size: 13px; }
+
+/* 나란한 입력 칸은 이름과 칸의 높이를 맞춰요. */
+.td .body .btn-row { align-items: start; }
+.td .body .btn-row > .field + .field { margin-top: 12px; }
+/* 선택지가 많으면 화면 밖으로 넘치지 않게 좁혀요. */
+.td .seg { min-width: 0; max-width: 100%; }
+.td .field { grid-template-columns: minmax(0, 1fr); }
+.td .field .seg:has(> :nth-child(4)) { display: grid; grid-template-columns: 1fr 1fr; }
+
+/* 확인 결과: 두 금액을 한 묶음으로. 서로 더하지 않는 돈이라 가운데를 나눠요. */
+.td .body .keys { margin-top: 16px; padding: 4px 16px; border-radius: var(--r-lg); background: var(--mint-50); }
+.td .body .keys .kv { padding: 16px 0; }
+.td .body .keys .kv + .kv { border-top: 1px solid var(--mint-200); }
+.td .body .keys .kv .k { font-size: 15px; font-weight: 700; color: var(--ink-2); }
+.td .body .keys .kv .v { color: var(--forest-700); }
+.td .body .keys .kv .v small { font-size: 15px; color: var(--ink-2); }
+.td .body .keys .kv .v small b { color: var(--coral-ink, #a83a16); font-weight: 800; }
+.td .body .keys + .help { margin-top: 12px; }
+
+/* 요청서와 근거에서 꼭 볼 말은 형광펜으로. */
+.td .hl { background: linear-gradient(transparent 52%, #ffe08a 52%); color: var(--ink); font-weight: 700; }
+.td .letter-card + .btn { margin-top: 16px; }
+/* 좁은 날짜 칸: 지우기 단추 옆에서도 연·월·일이 다 보이게 */
+.td .btn-row .df-btn { padding-inline: 12px; font-size: 15px; }
+.td .btn-row .df-clear { right: 0; width: 36px; }
+.td .btn-row .df-row:has(.df-clear) .df-ic { display: none; }
+.td .btn-row .df-row:has(.df-clear) .df-btn { padding-right: 32px; }

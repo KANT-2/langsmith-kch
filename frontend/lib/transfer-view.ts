@@ -22,6 +22,9 @@ export const CLAUSE = /폐업 예정일 14일 전까지 그 사실을 회원에�
 /** 주의 문구에서 먼저 눈에 들어와야 할 말 */
 export const WARN = /원계약서|문을 닫는다고 공지했어요|구매자에게 이 사실을 알려 주세요|명의 변경이 되는지|수수료를 누가 내는지|어떻게 돌려받을지|보내지 마세요|거래를 멈추고|이미 지났어요|오늘이 만료일|만료가 \d+일|남은 횟수가 없어요|거절됐어요|계약 명의자와 달라요|양도 제한|이체 내역|보관해 주세요/;
 
+/** 폐업 요청서에서 꼭 볼 말: 금액과 요청하는 일. */
+export const DRAFT = /\d[\d,]*(?:만 ?)?원|지급(?:을)? ?거절|계약(?:의)? 해지|환급|\d+월 \d+일/;
+
 export type ViewInput = {
   role?: string; situation: string; payment_stage: string | null; registered: boolean | null; next_step: string; warnings: string[];
   transferability: { label: string; status?: string; requires_business_consent?: boolean };
