@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { cardsOf, moodOf, nextAsks, readTrail } from "./chat-cards.ts";
+import { cardsOf, moodOf, nextAsks, noticeHref, readTrail } from "./chat-cards.ts";
 const amount = { pass_id: "a", label: "A", settled: false, unused_value: 1, remaining_installment_principal: 2, next_billing_on: null };
 test("묻는 말에 맞는 카드만, 해결된 이용권의 금액은 뺀다", () => {
   const data = { amounts: [amount, { ...amount, settled: true }], passes: [{ pass_id: "a" }] };
@@ -21,4 +21,14 @@ test("상태: 오류·생각·막힘·확인·결과·빈 답을 나눈다", () 
   assert.equal(moodOf(undefined, "x"), "error"); assert.equal(moodOf(undefined), "think"); assert.equal(moodOf({ intent: "blocked_send", blocked: {} }), "hold"); assert.equal(moodOf({ intent: "unknown" }), "check");
   assert.equal(moodOf({ intent: "money", data: { amounts: [amount] } }), "result"); assert.equal(moodOf({ intent: "goals", tool_calls: [{ tool: "goals", ok: true, count: 0 }] }), "empty"); assert.equal(moodOf({ intent: "passes", tool_calls: [{ tool: "passes", ok: true, count: 1 }] }), "speak");
   assert.equal(nextAsks("money").length, 2); assert.equal(nextAsks(undefined).length, 2);
+});
+test("할부를 물으면 이용권 3개까지, 다른 돈 질문은 2개까지", () => {
+  const amounts = [amount, amount, amount, amount];
+  assert.equal(cardsOf({ intent: "money", data: { amounts, amounts_about: "installment" } }).amounts.length, 3);
+  assert.equal(cardsOf({ intent: "money", data: { amounts } }).amounts.length, 2);
+});
+test("폐업 소식을 말하면 소식 넣기로 이어 준다", () => {
+  assert.equal(noticeHref({ intent: "unknown", data: { next_step: { kind: "add_notice", pass_id: "a b" } } }), "/notices/new?pass=a%20b");
+  assert.equal(noticeHref({ intent: "unknown", data: { next_step: { kind: "add_notice", pass_id: null } } }), "/notices/new");
+  assert.equal(noticeHref({ intent: "unknown", data: {} }), null);
 });

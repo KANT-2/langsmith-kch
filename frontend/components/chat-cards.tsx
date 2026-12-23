@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { TdIcon } from "@/components/td/icon";
 import { api, getCase, type AgentReply } from "@/lib/api";
-import { MAX_CARDS, cardsOf, readTrail, type AmountRow, type CaseRow } from "@/lib/chat-cards";
+import { MAX_CARDS, asksInstallment, cardsOf, noticeHref, readTrail, type AmountRow, type CaseRow } from "@/lib/chat-cards";
 import { formatDate } from "@/lib/copy";
 import { goalStatus } from "@/lib/goal";
 import type { Draft, Pass } from "@/lib/types";
@@ -12,9 +12,12 @@ import type { Draft, Pass } from "@/lib/types";
 const won = (n: number) => `${n.toLocaleString("ko-KR")}원`;
 
 export function ChatCards({ reply }: { reply: AgentReply }) {
-  const c = cardsOf(reply), trail = readTrail(reply);
+  const c = cardsOf(reply), trail = readTrail(reply), notice = noticeHref(reply);
   return <>
-    {c.amounts.map((a) => <Amounts key={a.pass_id} a={a} />)}
+    {asksInstallment(reply) ? c.amounts.some((a) => a.remaining_installment_principal) && <div className="cc list">{c.amounts.filter((a) => a.remaining_installment_principal).map((a) => <Link key={a.pass_id} href={`/passes/${encodeURIComponent(a.pass_id)}`}>
+      <span className="t"><b>{a.label}</b><span>{a.next_billing_on ? `다음 결제 ${formatDate(a.next_billing_on)}` : "다음 결제일을 몰라요"}</span></span>
+      <span className="n num">{won(a.remaining_installment_principal!)}</span></Link>)}</div>
+      : c.amounts.map((a) => <Amounts key={a.pass_id} a={a} />)}
     {c.cases.map((x) => <CaseCard key={x.case_id} c={x} />)}
     {c.passes.length > 0 && <div className="cc list">{c.passes.slice(0, MAX_CARDS).map((p) => <Link key={p.pass_id} href={`/passes/${encodeURIComponent(p.pass_id)}`}>
       <span className="t"><b>{[p.business_name, p.branch].filter(Boolean).join(" ")}</b><span>{p.product_name}{p.expires_on ? ` · ${formatDate(p.expires_on)}까지` : ""}</span>
@@ -27,6 +30,7 @@ export function ChatCards({ reply }: { reply: AgentReply }) {
     {c.goals.length > 0 && <div className="cc list">{c.goals.slice(0, MAX_CARDS).map((g) => <Link key={g.goal_id} href={g.source === "case_goal" ? `/goals/${encodeURIComponent(g.goal_id)}` : "/goals"}>
       <span className="t"><b>{g.title}</b><span>{g.needs_approval ? "승인을 기다려요" : goalStatus(g.status).label}{g.progress_total ? ` · ${g.progress_total}단계 중 ${g.progress_done}단계 끝` : ""}</span></span></Link>)}</div>}
     {c.notifications.length > 0 && <div className="cc list">{c.notifications.slice(0, MAX_CARDS).map((n) => <Link key={n.notification_id} href="/notifications"><span className="t"><b>{n.title}</b><span>{n.body}</span></span></Link>)}</div>}
+    {notice && <div className="cc list"><Link href={notice}><span className="t"><b>받은 소식 넣기</b><span>센터가 보낸 문자나 공지를 붙여 넣어요</span></span></Link></div>}
     {trail && <p className="trail"><TdIcon name="check" />{trail}</p>}
   </>;
 }
@@ -41,6 +45,8 @@ function Amounts({ a }: { a: AmountRow }) {
   }
   if (a.settled) return null;
   return <div className="cc sum"><b className="h">{a.label}</b>
+    {!!a.refund_received && !!a.refund_remaining && <><div><span>받은 돈</span><strong className="num">{won(a.refund_received)}</strong></div>
+      <div><span>더 기다리는 돈</span><strong className="num">{won(a.refund_remaining)}</strong></div></>}
     {a.unused_value != null && <div><span>안 쓴 수업 가치</span><strong className="num">{won(a.unused_value)}</strong></div>}
     {!!a.remaining_installment_principal && <div><span>앞으로 낼 할부{a.next_billing_on ? <small>다음 {formatDate(a.next_billing_on)}</small> : null}</span><strong className="num">{won(a.remaining_installment_principal)}</strong></div>}
     <p>{a.remaining_installment_principal ? "서로 다른 돈이라 더하지 않아요. " : ""}남은 횟수로 나눈 값이에요. 돌려받을 돈은 센터 답을 받아야 정해져요.</p>
