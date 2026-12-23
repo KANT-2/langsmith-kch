@@ -8,7 +8,7 @@ const never = () => () => {};
 const useShare = () => useSyncExternalStore(never, () => typeof navigator !== "undefined" && typeof navigator.share === "function", () => false);
 
 /** to: "센터에", "판매자에게"처럼 조사까지 붙인 받는 쪽. */
-export function SendText({ text, to }: { text: string; to: string }) {
+export function SendText({ text, to, primary }: { text: string; to: string; primary?: boolean }) {
   const share = useShare();
   const [msg, setMsg] = useState("");
   const [shown, setShown] = useState(false);
@@ -21,7 +21,7 @@ export function SendText({ text, to }: { text: string; to: string }) {
     if (result === "blocked") { setMsg("이 브라우저가 복사를 막았어요. 아래 글을 골라 뒀으니 바로 복사할 수 있어요."); setShown(true); }
   }
   return <>
-    <button type="button" className="btn sec mt-12" aria-label={share ? `${to} 보내기` : `${to} 보낼 글 복사하기`} onClick={press}>{share ? `${to} 보내기` : "보낼 글 복사하기"}</button>
+    <button type="button" className={`btn ${primary ? "pri" : "sec"} mt-12`} aria-label={share ? `${to} 보내기` : `${to} 보낼 글 복사하기`} onClick={press}>{share ? `${to} 보내기` : "보낼 글 복사하기"}</button>
     {msg && <p className="cap mt-8" role="status">{msg}</p>}
     {shown && <textarea ref={pick} aria-label="보낼 글" readOnly rows={4} value={text} />}
   </>;

@@ -23,6 +23,7 @@ async function run(browser) {
     }
     return route.continue();
   });
+  const squash = value => value.replace(/\s+/g, " ");
   const click = name => page.getByRole("button", { name, exact: true }).click();
   async function capture(name) {
     await page.evaluate(() => document.fonts.ready);
@@ -47,10 +48,15 @@ async function run(browser) {
     if (name === "business") assert.equal(result.drafts.length, 1);
     await page.getByText("답변 수정하기").waitFor();
     await page.waitForFunction(() => window.scrollY < 5);
-    const text = await page.locator("body").innerText();
-    for (const phrase of phrases) assert.ok(text.includes(phrase), name + " missing " + phrase);
-    if (name === "business") assert.ok(!text.includes("구매자에게 보낼 말"));
     await capture(name);
+    // 물어볼 말은 탭으로 나뉘어 있어서 탭마다 눌러 글을 모아요.
+    let text = await page.locator("body").innerText();
+    const tabs = page.getByRole("group", { name: "누구에게 물어볼까요?" }).getByRole("button");
+    for (let i = 0; i < await tabs.count(); i++) { await tabs.nth(i).click(); text += await page.locator("body").innerText(); }
+    for (const w of [...result.warnings, result.refund_note]) assert.ok((await page.locator("body").textContent()).includes(w), name + " lost " + w);
+    for (const d of result.drafts) assert.ok(squash(text).includes(squash(d.text)), name + " lost draft: " + d.text);
+    for (const phrase of phrases) assert.ok(text.includes(phrase), name + " missing " + phrase);
+    if (name === "business") assert.ok(!text.includes("구매자에게"));
     assert.deepEqual(failures, []);
     console.log("PASS", name);
   }
@@ -74,15 +80,15 @@ async function run(browser) {
   await click("다음");
   await click("아직 몰라요");
   await check("buyer", "buyer", "refused", "civil:548",
-    ["12회 남음", "30,000원", "민법 제548조", "판매자에게", "이미 보낸 돈"]);
+    ["12회", "30,000원", "민법 제548조", "판매자에게", "이미 보낸 돈"]);
   await click("답변 수정하기");
-  await page.getByText(/지금 어떤 상황인가요.*수정/).click();
+  await page.getByRole("button",{name:/^지금 어떤 상황인가요.*고치기$/}).click();
   await click("센터에서 폐업을 공지했어요");
   for (let i = 0; i < 4; i++) await click("아직 몰라요");
   await click("아직 자료가 없어요");
   for (let i = 0; i < 3; i++) await click("아직 몰라요");
   await check("closed", "buyer", "closed", "yoga_pilates_terms:art12-p1",
-    ["횟수 미확인", "제12조 제1항", "폐업", "만료일 미확인"]);
+    ["남은 횟수\n미확인", "제12조 제1항", "폐업", "만료일\n미확인"]);
   await page.goto(web + "/transfers?pass=pass-a");
   await click("거래 조건이나 진행 상황을 확인할래요");
   await click("아직 못 받았어요");
@@ -90,11 +96,11 @@ async function run(browser) {
   await click("네");
   await click("네");
   await check("seller", "seller", "normal", "yoga_pilates_terms:art4-p6",
-    ["32회 남음", "구매자에게", "서면으로 확인"]);
+    ["32회", "구매자에게", "서면으로 확인"]);
   await page.goto(web + "/transfers?pass=pass-a");
   await click("센터 운영자가 바뀌었어요");
   await check("business", "seller", "business_transfer", "sports:27-1",
-    ["체육시설법 제27조", "운영자 변경", "센터에 보낼 말"]);
+    ["체육시설법 제27조", "운영자 변경", "이렇게 물어보세요"]);
   await page.goto(web + "/transfers");
   await click("내 이용권을 넘겨요");
   await click("양도 후 환불받고 싶어요");
@@ -102,19 +108,21 @@ async function run(browser) {
   await click("아직 자료가 없어요");
   for (let i = 0; i < 3; i++) await click("아직 몰라요");
   await check("refund", "seller", "refund", "dispute_criteria_sports:art4-i2",
-    ["구매자에게 보낼 말", "횟수 미확인", "따로 정산"]);
+    ["구매자에게", "남은 횟수\n미확인", "따로 정산"]);
   await page.goto(web + "/transfers?pass=pass-a");
   await click("거래 조건이나 진행 상황을 확인할래요");
   await click("일부만 받았어요");
   await click("네");
   await click("네");
   await check("balance","seller","normal","yoga_pilates_terms:art4-p6",
-    ["명의는 바뀌었지만","일부 입금","구매자에게","내 계좌"]);
+    ["명의는 바뀌었지만","일부 입금","구매자에게"]);
+  if (await page.getByRole("button",{name:"구매자에게",exact:true}).count()) await click("구매자에게");
+  assert.ok((await page.locator("body").innerText()).includes("내 계좌"));
   await page.evaluate(()=>Object.defineProperty(navigator,"clipboard",{value:undefined,configurable:true}));
   await click("구매자에게 보낼 글 복사하기");
   await page.getByText("글을 복사했어요. 대화창에 붙여 넣으면 돼요. 아직 보내지 않았어요.").waitFor();
   await click("답변 수정하기");
-  await page.getByText(/구매자에게 얼마를 받았나요.*수정/).click();
+  await page.getByRole("button",{name:/^구매자에게 얼마를 받았나요.*고치기$/}).click();
   await click("전부 받았어요");
   await check("settled","seller","normal","yoga_pilates_terms:art4-p6",["전액 입금","자동결제"]);
   await page.goto(web + "/transfers");
@@ -133,9 +141,9 @@ async function run(browser) {
   await click("다음");
   await check("deposit","buyer","unreachable","yoga_pilates_terms:art4-p6",
     ["기간권","추가로 돈을 보내지","일부 입금","연습용 조회"]);
-  assert.ok(!(await page.locator("body").innerText()).includes("횟수 미확인"));
+  assert.ok(!(await page.locator("body").innerText()).includes("남은 횟수\n미확인"));
   await click("답변 수정하기");
-  await page.getByText(/어느 쪽이세요.*수정/).click();
+  await page.getByRole("button",{name:/^어느 쪽이세요.*고치기$/}).click();
   await click("내 이용권을 넘겨요");
   await click("센터가 닫혀 있는데 이유를 몰라요");
   for (let i=0;i<4;i++) await click("아직 몰라요");
@@ -146,11 +154,11 @@ async function run(browser) {
   assert.equal(await page.locator("input[type=tel]").inputValue(),"");
   await click("아직 몰라요");
   await check("interrupted","seller","interrupted","yoga_pilates_terms:art12-p1",
-    ["재개일","입금 미확인","구매자에게"]);
+    ["재개일","입금\n미확인","구매자에게"]);
   await page.evaluate(()=>window.dispatchEvent(new Event("session-expired")));
   // 공통 셸이 화면을 만료 안내로 바꾸고 양도 화면을 내린다(입력·결과 폐기).
-  await page.getByText("세션이 끝났어요").waitFor();
-  assert.ok(!(await page.locator("body").innerText()).includes("구매자에게 보낼 말"));
+  await page.getByText("연결 시간이 지났어요").waitFor();
+  assert.ok(!(await page.locator("body").innerText()).includes("이렇게 물어보세요"));
 }
 
 (async () => {
