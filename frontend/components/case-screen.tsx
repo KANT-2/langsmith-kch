@@ -257,7 +257,7 @@ export function CaseScreen({ id }: { id: string }) {
   return <ProductShell current="/cases" back="/" title={title} cta={latestCase ? <Link className="btn pri" href={`/cases/${encodeURIComponent(latestCase)}`}>최신 사건 보기</Link>
     : waiting ? <button type="button" className="btn pri" onClick={review}>요청서 {waiting}건 검토하기</button>
     : drafts.length ? <><Link className="btn pri" href={`/cases/${encodeURIComponent(id)}/refund`}>환불 받았는지 기록하기</Link><button type="button" className="btn text" onClick={review}>요청서 다시 보기</button></> : undefined}><div className="td-case">
-    <Lead chip={DECISION_LABEL.ACTION} tone="coral" title={closure ? <>{josa(place, "이", "가")} 문을 닫아요.<br />내 이용권에 영향이 있어요.</> : data.summary} />
+    <Lead chip={DECISION_LABEL.ACTION} tone="coral" title={closure ? <>{josa(place, "이", "가")} 문을 닫아요.<br />{m?.remaining_sessions ? `남은 ${m.remaining_sessions}회, 지금 챙겨야 해요.` : "지금 확인해야 해요."}</> : data.summary} />
     {!dead && feedback}{corrected}
     <div className="keys">
       <div className="kv"><span className="k">{UNUSED_LABEL}</span><span className="v num">{m?.unused_value == null ? "확인 필요" : `${manWon(m.unused_value)}어치`}<small>안 쓴 수업 {m?.remaining_sessions ?? "?"}회 · 단순 환산</small></span></div>
