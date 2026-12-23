@@ -68,11 +68,12 @@ export function todayItems(x: { active: Case[]; passes: Pass[]; loans: LoanView[
   }
   for (const c of x.active) {
     const hold = c.decision === "HOLD", closed = c.classification?.notice_type === "closure", name = placeOf(pass.get(c.pass_id)), tag = tagOf(c.pass_id);
+    const p = pass.get(c.pass_id), total = p?.contract?.total_sessions, used = p?.usage?.used_sessions, left = total != null && used != null ? total - used : 0;
     out.push({ key: `case-${c.case_id}`, bucket: hold ? 2 : 1, rank: rankOf(c.case_id), due: null, tone: hold ? "amber" : "coral",
       chip: hold ? "아직 확인 중" : closed ? "운영 종료" : "승인 필요",
       title: hold ? `${name} 소식을 더 확인해야 해요.` : closed ? `${josa(name, "이", "가")} 문을 닫아요.` : c.summary,
       reason: tag + (hold ? c.summary : "요청서를 준비했어요. 승인 전에는 아무것도 보내지 않아요."),
-      href: `/cases/${enc(c.case_id)}`, action: hold ? "필요한 자료 보기" : "요청서 검토하기", meta: hold ? "자료 필요" : "승인 필요", face: hold ? "E12" : "E13" });
+      href: `/cases/${enc(c.case_id)}`, action: hold ? "필요한 자료 보기" : closed && left ? `남은 ${left}회, 날리기 전에 확인하기` : "준비된 요청서 확인하기", meta: hold ? "자료 필요" : "승인 필요", face: hold ? "E12" : "E13" });
   }
   return out.sort((a, b) => a.bucket - b.bucket || a.rank - b.rank || (a.due ?? "9999").localeCompare(b.due ?? "9999") || a.key.localeCompare(b.key));
 }

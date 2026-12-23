@@ -54,15 +54,13 @@ function Nearby() {
     </div>
 
     {data && <>
-      <div className="sj td-dd mt-12"><Dropdown label="어느 구예요?" value={shown.gu} onChange={(gu) => change({ gu, dong: "" })}
-        options={[{ value: "", label: "전체 지역" }, ...data.regions.map((r) => ({ value: r.gu, label: r.gu }))]} /></div>
-      {dongs.length > 0 && <div className="filters wrap" role="group" aria-label="동네 고르기">
-        <button type="button" aria-pressed={!shown.dong} onClick={() => change({ dong: "" })}>{shown.gu} 전체</button>
-        {dongs.map((d) => <button key={d} type="button" aria-pressed={shown.dong === d} onClick={() => change({ dong: d })}>{d}</button>)}
-      </div>}
-      <div className="filters wrap" role="group" aria-label="종목 고르기">
-        <button type="button" aria-pressed={!shown.category} onClick={() => change({ category: "" })}>전체 종목</button>
-        {data.categories.map((c) => <button key={c} type="button" aria-pressed={shown.category === c} onClick={() => change({ category: c })}>{c}</button>)}
+      <div className={`sj td-dd mt-12 ${styles.picks}`}>
+        <Dropdown label="구" value={shown.gu} onChange={(gu) => change({ gu, dong: "" })}
+          options={[{ value: "", label: "전체 지역" }, ...data.regions.map((r) => ({ value: r.gu, label: r.gu }))]} />
+        <Dropdown label="동" value={shown.dong} onChange={(dong) => change({ dong })} disabled={!dongs.length}
+          options={[{ value: "", label: "전체 동" }, ...dongs.map((d) => ({ value: d, label: d }))]} />
+        <div className={styles.wide}><Dropdown label="종목" value={shown.category} onChange={(category) => change({ category })}
+          options={[{ value: "", label: "전체 종목" }, ...data.categories.map((c) => ({ value: c, label: c }))]} /></div>
       </div>
     </>}
 

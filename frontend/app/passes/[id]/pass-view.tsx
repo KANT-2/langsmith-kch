@@ -24,6 +24,7 @@ import { Kv } from "@/components/td/ui";
 import { Button, Sheet } from "@/components/ui";
 import { api, errorMessage, v15, wave } from "@/lib/api";
 import { DECISION_LABEL, REFUND_UNDECIDED, UNUSED_LABEL, formatDate, manWon } from "@/lib/copy";
+import { passCta } from "@/lib/pass-cta";
 import { placeOf } from "@/lib/today";
 import type { Case, Pass } from "@/lib/types";
 import { DateField } from "@/components/ui/fields";
@@ -54,9 +55,8 @@ export function PassDetail({ id }: { id: string }) {
   const inst = p.payment.installment, instLeft = inst ? inst.months - inst.paid_count : 0;
   const latest = data.cases.filter(c => !data.cases.some(o => o.supersedes_case_id === c.case_id));
   const closure = data.cases.some(c => c.classification?.notice_type === "closure"), hold = latest.some(c => c.decision === "HOLD");
-  const last = latest.at(-1), days = daysUntil(p.contract.expires_on);
-  const urgent = last && (closure || hold);
-  const add = <button type="button" className={`btn ${urgent ? "text" : "pri"}`} disabled={left === 0} onClick={() => { setMsg(""); setAdding(true); }}>이용 기록 추가</button>;
+  const cta = passCta(latest, closure, left), days = daysUntil(p.contract.expires_on);
+  const add = <button type="button" className={`btn ${cta ? "text" : "pri"}`} disabled={left === 0} onClick={() => { setMsg(""); setAdding(true); }}>이용 기록 추가</button>;
 
   return shell(<>
     <Lead chip={closure ? "운영 종료" : hold ? "아직 확인 중" : left === 0 ? "다 썼어요" : "이용 중"} tone={closure ? "coral" : hold ? "amber" : "forest"} title={<Amount value={left} unit="회 남음" />}>
@@ -95,7 +95,7 @@ export function PassDetail({ id }: { id: string }) {
       <RowLink href={`/passes/${encodeURIComponent(p.pass_id)}/edit`} title="이용권 정보 고치기" />
     </div>
     {adding && <UsageSheet p={p} today={data.today} onClose={() => setAdding(false)} onSaved={(np, n) => { setAdding(false); setData({ ...data, pass: np }); setMsg(`${n}회 이용을 기록했어요. 이제 ${(np.contract.total_sessions ?? 0) - (np.usage.used_sessions ?? 0)}회 남았어요.`); }} />}
-  </>, <>{urgent && <Link className="btn pri" href={`/cases/${encodeURIComponent(last.case_id)}`}>{hold && !closure ? "필요한 자료 보기" : "내게 미치는 영향 보기"}</Link>}{add}</>);
+  </>, <>{cta && <Link className="btn pri" href={`/cases/${encodeURIComponent(cta.caseId)}`}>{cta.label}</Link>}{add}</>);
 }
 
 function UsageSheet({ p, today, onClose, onSaved }: { p: Pass; today: string; onClose: () => void; onSaved: (p: Pass, n: number) => void }) {

@@ -7,7 +7,7 @@ const API = process.env.API_URL || "http://127.0.0.1:18106";
 for (const url of [UI, API]) assert.match(url, /^http:\/\/(localhost|127\.0\.0\.1):\d+$/);
 const button = (p, name) => p.getByRole("button", {name, exact: true}).first();
 // ?view=drafts 주소로 바로 열면 이미 요청서 화면이에요
-const drafts = async p => p.url().includes("view=drafts") ? undefined : p.getByRole("button", {name: /^요청서 \d+건 검토하기/}).click();
+const drafts = async p => p.url().includes("view=drafts") ? undefined : p.getByRole("button", {name: /(할부 나가기 전에 확인하기|날리기 전에 요청서 보기|준비된 요청서 \d+건 확인하기)$/}).click();
 const review = p => button(p, "승인하기").click();
 const approve = p => button(p, "승인하고 저장하기").click();
 const read = async (p, path) => {

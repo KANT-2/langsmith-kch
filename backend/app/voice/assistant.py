@@ -19,7 +19,7 @@ from app.loans import service as loans
 from app.passes import registration as reg
 from app.schemas import PaymentMethod
 from app.verify.money import summarize
-from app.voice import briefing, luna
+from app.voice import briefing, luna, situation
 
 KIND_USAGE = "agent_chat_usage"
 DOC_USAGE = "hourly"
@@ -72,6 +72,10 @@ _PASS_WORDS = ("이용권", "수강권", "회원권", "남은 횟수", "몇 회"
 _LOAN_WORDS = ("상환", "갚", "빌려", "차용", "기한")
 _OVERVIEW_WORDS = ("뭐 있", "뭐가 있", "뭐있", "현황", "상황", "전체", "한눈")
 _BRIEF_WORDS = ("브리핑", "요약", "정리")
+# '뭐부터 해야 해?' '급한 거 있어?' — 목록이 아니라 지금 상황을 묻는 말
+_PRIORITY = re.compile(
+    r"뭐 ?부터|무엇부터|급한|먼저 (?:할|볼|챙)|할 ?일|챙길|중요한|무슨 일|뭐 ?해야"
+)
 _GOAL_WORDS = ("맡긴 일", "맡긴일", "목표", "어디까지 했", "어디까지 진행")
 _GOAL_STATUS_LABEL = {
     "replan_needed": "계획을 다시 세우는 중",
@@ -377,6 +381,8 @@ def _llm_context(
     cases = _case_rows(store, pass_id, limit=5)
     context = {
         "now": moment.isoformat(),
+        # 급한 순서와 이유. 자료가 길어 뒤가 잘려도 남도록 맨 앞에 둔다
+        "situation": situation.build(store, moment),
         "passes": passes,
         "refunds": refunds,
         "loans": loan_rows,
@@ -407,6 +413,7 @@ _MONEY = re.compile(r"얼마(?!나)|얼마나 ?(?:돌려|받)|금액|돌려 ?받
 _INSTALLMENT = re.compile(r"할부|카드 ?값")
 _GREETING = re.compile(r"^(?:안녕|반가|하이|헬로)")
 _COUNT = re.compile(r"횟수|몇 ?(?:회|번)")
+_LEFT = re.compile(r"횟수|몇 ?(?:회|번)|남았|남은|언제까지|만료|기간")
 _CLOSING = re.compile(r"폐업|문 ?닫|문을 ?닫|종료")
 # 급한 마음에 대화창에 바로 하는 말 ('필라테스 문 닫는대 어떡해?'). '알림 종료' 같은 말은 뺀다
 _SHUTTING = re.compile(r"폐업|문을? ?닫|망했|망한")
@@ -496,7 +503,7 @@ def detect_intent(text: str) -> str:
         return "loans"
     if _has_any(text, _BRIEF_WORDS):
         return "briefing"
-    if _has_any(text, _OVERVIEW_WORDS):
+    if _has_any(text, _OVERVIEW_WORDS) or _PRIORITY.search(text):
         return "overview"
     return "unknown"
 
@@ -809,6 +816,11 @@ def run_chat(
     # '서준한테 받을 돈 얼마야?'는 이용권이 아니라 그 사람과의 약속을 묻는 말이다
     if intent in ("money", "unknown") and pass_id is None and _names_counterparty(store, question):
         intent = "loans"
+    # '모아짐 몇 번 남았어?'처럼 이용권 이름을 대고 횟수·기간을 물으면 그 이용권으로 답한다
+    asked_pass = pass_id
+    if pass_id is None and intent in ("unknown", "passes") and _LEFT.search(question):
+        asked_pass = _only_named(store, question)
+        intent = "passes" if asked_pass else intent
     tool_calls: list[dict[str, Any]] = []
     data: dict[str, Any] = {}
     pending: dict[str, Any] | None = None
@@ -854,6 +866,8 @@ def run_chat(
         )
         data["notifications"] = rows
         reply = _notifications_reply(rows)
+        if now_items := situation.build(store, moment):
+            reply = f"{situation.say(now_items)} {reply}"
     elif intent == "goals":
         rows = _goal_rows(store)
         tool_calls.append({"tool": "goals", "arguments": {}, "ok": True, "count": len(rows)})
@@ -878,12 +892,12 @@ def run_chat(
         data["cases"] = rows
         reply = _cases_reply(rows)
     elif intent == "passes":
-        rows = _pass_rows(store, pass_id)
+        rows = _pass_rows(store, asked_pass)
         tool_calls.append(
-            {"tool": "passes", "arguments": {"pass_id": pass_id}, "ok": True, "count": len(rows)}
+            {"tool": "passes", "arguments": {"pass_id": asked_pass}, "ok": True, "count": len(rows)}
         )
         data["passes"] = rows
-        reply = _passes_reply(rows, pass_id)
+        reply = _passes_reply(rows, asked_pass)
     elif intent == "loans":
         rows = _loan_rows(store)
         tool_calls.append({"tool": "loans", "arguments": {}, "ok": True, "count": len(rows)})
@@ -950,7 +964,10 @@ def run_chat(
         )
         data["passes"] = p_rows
         data["notifications"] = n_rows
-        reply = f"{_passes_reply(p_rows, pass_id)} {_notifications_reply(n_rows)}".strip()
+        if pass_id is None:
+            reply = situation.say(situation.build(store, moment))
+        else:
+            reply = f"{_passes_reply(p_rows, pass_id)} {_notifications_reply(n_rows)}".strip()
 
     llm_out, reply = _llm_reply(
         store,
