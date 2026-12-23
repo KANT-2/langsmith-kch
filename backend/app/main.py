@@ -31,6 +31,7 @@ from app.api import (
     refunds,
     session,
     stream,
+    transfer_deals,
     v15,
     voice,
 )
@@ -162,6 +163,7 @@ for r in (
     publicdata.router,
     award_api.router,
     v15.router,
+    transfer_deals.router,
 ):
     app.include_router(r)
 
