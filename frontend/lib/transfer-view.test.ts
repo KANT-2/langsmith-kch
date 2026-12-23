@@ -34,3 +34,11 @@ test("수수료를 모르면 더하지 않고, 모르는 금액은 만들지 않
   assert.equal(payTotal(null, 50000), null);
   assert.equal(dayLabel("2027-03-31"), "2027년 3월 31일");
 });
+
+test("요청서 형광펜은 금액과 요청하는 말만 표시하고 글자를 바꾸지 않아요", async () => {
+  const { DRAFT, markParts: parts } = await import("./transfer-view.ts");
+  const text = "1,600,000원의 지급 거절을 요청드립니다. 계약의 해지와 환급을 요청드립니다.";
+  const out = parts(text, DRAFT);
+  assert.equal(out.map((p) => p.text).join(""), text);
+  assert.deepEqual(out.filter((p) => p.on).map((p) => p.text), ["1,600,000원", "지급 거절", "계약의 해지", "환급"]);
+});
