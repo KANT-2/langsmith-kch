@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { nextLine, sameTopic, type NextFacts } from "./next-line.ts";
+import { factsFrom, nextLine, sameTopic, type NextFacts } from "./next-line.ts";
 const all: NextFacts = { action: true, installment: true, pass: true, borrower: "동기" };
 const said = (...intents: string[]) => intents.map((intent) => ({ reply: { intent } }));
 
@@ -23,6 +23,20 @@ test("답하지 못했거나 오류가 난 뒤에도 답할 수 있는 말을 �
 });
 test("위 버튼과 같은 이야기를 겹쳐 권하지 않는다", () => {
   assert.equal(sameTopic("요청서 준비됐어?", "그럼 요청서는 준비됐어?"), true);
+  assert.equal(sameTopic("얼마 돌려받아?", "그럼 안 쓴 수업은 얼마어치야?"), true);
   assert.equal(sameTopic("맡긴 일 있어?", "그럼 요청서는 준비됐어?"), false);
   assert.equal(sameTopic("새 알림 있어?", null), false);
+});
+const pass = (pass_id: string, left = 0) => ({ pass_id, payment: left ? { method: "card_installment", amount: 1, installment: { months: 6, paid_count: 6 - left } } : { method: "card_lump_sum", amount: 1 } }) as never;
+const act = (case_id: string, pass_id: string) => ({ case_id, pass_id, decision: "ACTION" }) as never;
+test("할부가 없는 이용권으로 답할 상황이면 할부 대신 안 쓴 수업을 권한다", () => {
+  const passes = [pass("pilates", 4), pass("swim")];
+  assert.equal(factsFrom(passes, [], []).installment, true);
+  assert.equal(factsFrom(passes, [act("c1", "pilates")], []).installment, true);
+  const swim = factsFrom(passes, [act("c1", "swim")], []);
+  assert.equal(swim.installment, false);
+  assert.equal(nextLine(said("cases"), swim), "그럼 안 쓴 수업은 얼마어치야?");
+  assert.equal(factsFrom(passes, [act("c1", "pilates"), act("c2", "swim")], []).installment, false);
+  assert.equal(factsFrom(passes, [], [], "swim").installment, false);
+  assert.equal(factsFrom([], [], []).installment, false);
 });

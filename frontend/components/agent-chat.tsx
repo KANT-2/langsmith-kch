@@ -27,7 +27,7 @@ import type { PlaybackHandle } from "@/lib/voice-stream";
 import { briefFace, turnFace } from "@/lib/voice-agent";
 import { friendlyDates } from "@/lib/copy";
 import { api, v15 } from "@/lib/api";
-import { nextLine, sameTopic, type NextFacts } from "@/lib/next-line";
+import { factsFrom, nextLine, sameTopic, type NextFacts } from "@/lib/next-line";
 import { FillButton, useFill } from "@/components/td/fill-button";
 
 type Turn = ChatTurn;
@@ -82,10 +82,7 @@ export function AgentChat({ current, title, intro, passId, about, first, suggest
     const ac = new AbortController();
     Promise.all([api.passes(ac.signal).catch(() => []), v15.cases(ac.signal).catch(() => []), v15.loans(ac.signal).catch(() => [])]).then(([passes, cases, loans]) => {
       if (ac.signal.aborted) return;
-      const mine = passId ? passes.filter((p) => p.pass_id === passId) : passes;
-      setFacts({ pass: mine.length > 0, installment: mine.some((p) => p.payment.method === "card_installment"),
-        action: cases.some((c) => c.decision === "ACTION" && (!passId || c.pass_id === passId) && !cases.some((o) => o.supersedes_case_id === c.case_id)),
-        borrower: loans.find((l) => l.loan.role === "lender" && l.loan.status !== "completed" && l.loan.status !== "cancelled")?.loan.counterparty_ref ?? null });
+      setFacts(factsFrom(passes, cases, loans, passId));
     });
     return () => ac.abort();
   }, [passId]);
