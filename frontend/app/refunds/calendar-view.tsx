@@ -96,7 +96,8 @@ export function RefundCalendar() {
 }
 
 function Item({ e }: { e: MoneyEvent }) {
-  return <Link className={`${s.item} ${e.done ? s.over : ""}`} href={e.href}>
+  // 누른 뒤에 상세 화면을 받으면 빈 틀이 오래 보여서, 화면에 보이는 줄은 미리 받아 둬요.
+  return <Link prefetch={true} className={`${s.item} ${e.done ? s.over : ""}`} href={e.href}>
     <i className={s[e.kind]} aria-hidden="true" /><span className={s.tx}><b>{e.title}</b><span>{e.sub}</span></span>
     {e.amount != null && e.amount > 0 && <span className={`${s.won} num`}>{man(e.amount)}</span>}<TdIcon name="right" /></Link>;
 }
