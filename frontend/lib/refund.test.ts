@@ -78,3 +78,13 @@ test("환불 응답 요청 id는 매번 다르고 서버 길이 제한(8~80자) 
   assert.notEqual(a, b);
   for (const x of [a, b]) assert.ok(x.length >= 8 && x.length <= 80);
 });
+
+test("지난 예정일은 서버 점검 전까지 응답을 잠그고 정정·수령 상태를 우선한다", () => {
+  assert.equal(refundViewFor(base, null, "2026-12-10").stage, "scheduled");
+  const due = refundViewFor(base, null, "2026-12-11");
+  assert.equal(due.stage, "overdue");
+  assert.equal(due.canAnswer, false);
+  assert.equal(refundViewFor(base, "new", "2026-12-11").stage, "superseded");
+  assert.equal(refundView({ ...base, checked_event_id: "checked" }, "2026-12-11").stage, "asking");
+  assert.equal(refundView({ ...base, status: "partial" }, "2026-12-11").stage, "partial");
+});
