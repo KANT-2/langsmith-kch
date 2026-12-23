@@ -93,7 +93,7 @@ export function RefundScreen({ id }: { id: string }) {
   const today = new Date().toLocaleDateString("sv-SE", { timeZone: "Asia/Seoul" });
   const c = data.c, plan = data.plan, v = refundViewFor(plan, data.successor, today);
   const name = data.pass ? placeOf(data.pass) : "이 이용권";
-  if (c.decision !== "ACTION" && !plan) return shell(<State face="E14" title="이 사건은 환불을 챙기지 않아요" action={<Link className="btn sec" href={`/cases/${encodeURIComponent(id)}`}>사건으로 돌아가기</Link>}>요청서를 준비한 사건에서만 환불 예정일을 적을 수 있어요.</State>);
+  if (c.decision !== "ACTION" && !plan) return shell(<State face="E14" title="이 사건은 환불을 챙기지 않아요" action={<Link className="btn sec" href={`/cases/${encodeURIComponent(id)}`}>받은 소식 다시 보기</Link>}>요청서를 준비한 사건에서만 환불 예정일을 적을 수 있어요.</State>);
   // #68 계약: 일부 수령 뒤에는 남은 금액(remaining_amount)까지만 '이번에 받은 금액'으로 적을 수 있어요.
   const partialLimit = plan?.remaining_amount ?? plan?.expected_refund_amount ?? null;
   const problem = picked === "partial" ? partialProblem(amount, partialLimit) : null;
@@ -119,7 +119,7 @@ export function RefundScreen({ id }: { id: string }) {
   </>, <Link className="btn sec" href="/records">처리 기록 보기</Link>);
 
   const locked = v.stage === "superseded";
-  const cta = locked ? <Link className="btn pri" href={`/cases/${encodeURIComponent(data.successor ?? id)}${data.successor ? "/refund" : ""}`}>최신 사건에서 확인하기</Link>
+  const cta = locked ? <Link className="btn pri" href={`/cases/${encodeURIComponent(data.successor ?? id)}${data.successor ? "/refund" : ""}`}>최신 소식에서 확인하기</Link>
     : !plan ? <button type="button" className="btn pri" onClick={() => openSheet("date")}>환불 예정일 적기</button>
     : v.stage === "overdue" ? <><button type="button" className="btn pri" disabled={!!busy} onClick={checkDue}>{busy ? "점검 중…" : "지금 환불 점검하기"}</button>
         <button type="button" className="btn text" disabled={!!busy} onClick={() => openSheet("date")}>다음 확인일 바꾸기</button></>

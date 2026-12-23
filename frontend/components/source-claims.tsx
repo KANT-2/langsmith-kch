@@ -18,7 +18,7 @@ export function SourceClaims({ passId }: { passId: string }) {
   }, [passId]);
   if (!x || x.claims.length === 0) return null;
   const live = x.claims.filter((c) => !c.superseded);
-  return <Fold title="출처별 소식" sub={x.conflicts.length ? "서로 엇갈리는 내용이 있어요" : `${live.length}건`} open={x.conflicts.length > 0}>
+  return <Fold title="누가 뭐라고 했나요?" sub={x.conflicts.length ? "서로 엇갈리는 내용이 있어요" : `${live.length}건`} open={x.conflicts.length > 0}>
     <ul className="cap" style={{ paddingLeft: 18 }}>
       {live.map((c) => <li key={c.case_id}>{TRUST[c.source_trust ?? ""] ?? "출처 미상"} · {c.claim ? (CLAIM[c.claim] ?? c.claim) : "분류 전 보류(출처 확인 필요)"}</li>)}
     </ul>

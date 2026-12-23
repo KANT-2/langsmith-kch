@@ -49,5 +49,5 @@ def test_transfer_review_is_read_only_checklist_from_own_contract():
         out = c.get(f"/api/award/passes/pass-a/transfer-review?as_of={AS_OF}").json()
         assert out["transfer_clause_found"] is False
         clause_q = next(x for x in out["checklist"] if x["id"] == "contract_allows")
-        assert "사업자에게 서면으로 확인" in clause_q["note"]
+        assert "센터에 문자로 물어보고" in clause_q["note"]
         assert c.get("/api/award/passes/nope/transfer-review").status_code == 404

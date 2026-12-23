@@ -56,7 +56,7 @@ export function PassDetail({ id }: { id: string }) {
   const latest = data.cases.filter(c => !data.cases.some(o => o.supersedes_case_id === c.case_id));
   const closure = data.cases.some(c => c.classification?.notice_type === "closure"), hold = latest.some(c => c.decision === "HOLD");
   const cta = passCta(latest, closure, left), days = daysUntil(p.contract.expires_on);
-  const add = <button type="button" className={`btn ${cta ? "text" : "pri"}`} disabled={left === 0} onClick={() => { setMsg(""); setAdding(true); }}>이용 기록 추가</button>;
+  const add = <button type="button" className={`btn ${cta ? "text" : "pri"}`} disabled={left === 0} onClick={() => { setMsg(""); setAdding(true); }}>다녀온 횟수 적기</button>;
 
   return shell(<>
     <Lead chip={closure ? "운영 종료" : hold ? "아직 확인 중" : left === 0 ? "다 썼어요" : "이용 중"} tone={closure ? "coral" : hold ? "amber" : "forest"} title={<Amount value={left} unit="회 남음" />}>
@@ -90,7 +90,7 @@ export function PassDetail({ id }: { id: string }) {
       </Fold>
     </div>
     <div className="mt-16">
-      <RowLink href={`/notices/new?pass=${encodeURIComponent(p.pass_id)}`} title="받은 소식 전달하기" sub="센터가 보낸 문자나 공지를 이 이용권과 대조해요" />
+      <RowLink href={`/notices/new?pass=${encodeURIComponent(p.pass_id)}`} title="센터에서 문자 왔나요?" sub="받은 문자나 공지를 넣으면 할 일이 생겼는지 봐 드려요" />
       <RowLink href={`/agent?pass=${encodeURIComponent(p.pass_id)}`} title="떼돈에게 물어보기" sub="이 이용권 이야기를 바로 이어서 해요" />
       <RowLink href={`/passes/${encodeURIComponent(p.pass_id)}/edit`} title="이용권 정보 고치기" />
     </div>
@@ -115,7 +115,7 @@ function UsageSheet({ p, today, onClose, onSaved }: { p: Pass; today: string; on
       onSaved(await wave.recordUsage(p.pass_id, used + n, on), n);
     } catch (e) { setError(errorMessage(e)); } finally { lock.current = false; setBusy(false); }
   }
-  return <Sheet open title="이용 기록 추가" onClose={() => { if (!busy) onClose(); }}
+  return <Sheet open title="다녀온 횟수 적기" onClose={() => { if (!busy) onClose(); }}
     footer={<><Button variant="outline" disabled={busy} onClick={onClose}>닫기</Button><Button disabled={busy || !on || on > today} onClick={save}>{busy ? "저장 중…" : "기록 저장"}</Button></>}>
     <div className="td">
       <div className="field"><label htmlFor="u-n">이용한 횟수</label>

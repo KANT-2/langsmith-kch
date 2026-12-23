@@ -52,7 +52,7 @@ export function GoalScreen({ id }: { id: string }) {
   const before = g.plan_history?.[g.plan_history.length - 1];
   const titles = (kinds: string[]) => kinds.map((k) => stepTitle({ kind: k, title: k })).join(" → ") || "남은 일 없음";
 
-  const cta = final ? undefined : g.needs_approval ? <Link className="btn pri" href={`${caseHref}?view=drafts`}>요청서 검토하러 가기</Link>
+  const cta = final ? undefined : g.needs_approval ? <Link className="btn pri" href={`${caseHref}?view=drafts`}>요청서 보러 가기</Link>
     : g.status === "paused" ? <button type="button" className="btn pri" disabled={!!busy} onClick={() => act("resume")}>{busy === "resume" ? "이어 가는 중…" : "다시 이어 가기"}</button>
     : <button type="button" className="btn sec" disabled={!!busy} onClick={() => act("advance")}>{busy === "advance" ? "확인하고 있어요…" : "지금 다시 확인하기"}</button>;
 

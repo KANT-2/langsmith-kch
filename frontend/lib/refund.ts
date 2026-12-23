@@ -24,7 +24,7 @@ export function refundView(c: RefundCheck | null, today?: string): RefundView {
     case "later":
       return { stage: "later", tone: "line", title: `${day(c.snooze_until)}에 다시 여쭤볼게요`, sub: "확인되지 않은 건 받지 못한 것과 달라요. 그 전에 확인되면 지금 바로 답해도 돼요.", resolved: false, canAnswer: true, canReplan: true };
     case "superseded":
-      return { stage: "superseded", tone: "line", title: "정정 공지로 새 사건이 생겼어요", sub: "이 사건의 예정일은 더 묻지 않아요. 최신 사건에서 확인해 주세요.", resolved: false, canAnswer: false, canReplan: false };
+      return { stage: "superseded", tone: "line", title: "정정 공지로 내용이 바뀌었어요", sub: "이 사건의 예정일은 더 묻지 않아요. 최신 소식에서 확인해 주세요.", resolved: false, canAnswer: false, canReplan: false };
     default:
       if (c.status === "waiting" && !c.checked_event_id && today && c.expected_refund_on && c.expected_refund_on < today)
         return { stage: "overdue", tone: "amber", title: "환불 예정일이 지났어요", sub: "예정일이 지난 환불 건을 점검한 뒤 받은 금액을 기록할 수 있어요.", resolved: false, canAnswer: false, canReplan: true };
@@ -67,7 +67,7 @@ export const NOT_ADDITIVE_NOTE = "센터 환불과 카드사 할부 항변은 �
 /** 정정 공지로 새 사건이 생긴 사건이면 서버 상태와 상관없이 '대체됨'으로 보여요 (답·예정일 입력 잠금). */
 export function refundViewFor(c: RefundCheck | null, successorId: string | null, today?: string): RefundView {
   if (!successorId) return refundView(c, today);
-  return { stage: "superseded", tone: "line", title: "정정 공지로 새 사건이 생겼어요", sub: "이 사건에서는 더 묻지 않아요. 환불 기록은 최신 사건에서 이어서 확인해 주세요.", resolved: false, canAnswer: false, canReplan: false };
+  return { stage: "superseded", tone: "line", title: "정정 공지로 내용이 바뀌었어요", sub: "이 사건에서는 더 묻지 않아요. 환불 기록은 최신 소식에서 이어서 확인해 주세요.", resolved: false, canAnswer: false, canReplan: false };
 }
 
 /** 사건 목록에서 이 사건을 대체한 가장 최근 사건 번호 (없으면 null). */

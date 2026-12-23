@@ -7,7 +7,7 @@ const API = process.env.API_URL || "http://127.0.0.1:18106";
 for (const url of [UI, API]) assert.match(url, /^http:\/\/(localhost|127\.0\.0\.1):\d+$/);
 const button = (p, name) => p.getByRole("button", {name, exact: true}).first();
 // ?view=drafts 주소로 바로 열면 이미 요청서 화면이에요
-const drafts = async p => p.url().includes("view=drafts") ? undefined : p.getByRole("button", {name: /(할부 나가기 전에 확인하기|날리기 전에 요청서 보기|준비된 요청서 \d+건 확인하기)$/}).click();
+const drafts = async p => p.url().includes("view=drafts") ? undefined : p.getByRole("button", {name: /(할부 나가기 전에 확인하기|날리기 전에 요청서 보기|요청서 \d+건 보러 가기)$/}).click();
 const review = p => button(p, "승인하기").click();
 const approve = p => button(p, "승인하고 저장하기").click();
 const read = async (p, path) => {
@@ -45,7 +45,7 @@ async function submit(p, who, decision, correction) {
     await p.getByRole("option",{name:/센터/}).first().click();
   }
   const result=p.waitForResponse(r=>r.url()===API+"/api/notices"&&r.request().method()==="POST");
-  await button(p,correction?"정정 공지 확인하기":"내 이용권과 대조하기").click();
+  await button(p,correction?"정정 공지 확인하기":"내 돈 걸린 소식인지 확인하기").click();
   const resp=await result;
   assert.equal(resp.status(),202);
   const {case_id}=await resp.json();
@@ -145,11 +145,11 @@ async function run(browser){
     await approve(old);
     assert.equal((await stale).status(),409);
     await box(old,0);
-    await button(old,"최신 사건 확인하기").waitFor();
+    await button(old,"최신 소식 확인하기").waitFor();
     await capture(old,"stale");
     console.log("S03 stale 409, outbox 0",decision);
     assert.equal(await old.getByRole("button",{name:"승인하기",disabled:false}).count(),0);
-    await button(old,"최신 사건 확인하기").click();
+    await button(old,"최신 소식 확인하기").click();
     await old.waitForURL("**/cases/"+next.c.case_id);
   }
   await drafts(cp);
