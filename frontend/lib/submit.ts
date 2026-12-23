@@ -10,9 +10,28 @@ const CHANNEL: Record<Route, string[]> = {
 };
 export const submitSteps = (route: Route): string[] => [...(CHANNEL[route] ?? []), "보낸 날짜가 보이게 화면을 남겨 두세요."];
 
-/** 복사가 막힌 브라우저에서는 false를 돌려줘요. 성공한 척하지 않아요. */
+/** 새 복사 기능이 막히면 예전 방식으로 한 번 더 해 봐요. 둘 다 막히면 false예요. 성공한 척하지 않아요. */
 export async function copyText(text: string): Promise<boolean> {
-  try { await navigator.clipboard.writeText(text); return true; } catch { return false; }
+  try { await navigator.clipboard.writeText(text); return true; } catch { return copyOldWay(text); }
+}
+function copyOldWay(text: string): boolean {
+  if (typeof document === "undefined") return false;
+  const back = document.activeElement as HTMLElement | null;
+  const area = document.createElement("textarea");
+  area.value = text; area.readOnly = true;
+  area.style.cssText = "position:fixed;top:0;left:0;opacity:0;font-size:16px";
+  document.body.append(area);
+  area.select();
+  try { return document.execCommand("copy"); } catch { return false; } finally { area.remove(); back?.focus({ preventScroll: true }); }
+}
+
+/** 기기의 공유창으로 글을 넘겨요. 닫으면 closed(아무 말도 안 해요), 공유가 막히면 복사로 대신해요. */
+export async function sendText(text: string): Promise<"shared" | "closed" | "copied" | "blocked"> {
+  try { await navigator.share({ text }); return "shared"; }
+  catch (e) {
+    if ((e as { name?: string } | null)?.name === "AbortError") return "closed";
+    return (await copyText(text)) ? "copied" : "blocked";
+  }
 }
 
 /** 붙여 넣은 답장을 구분하는 번호. 같은 글을 두 번 넣어도 한 번만 세게 같은 번호가 나와요. */

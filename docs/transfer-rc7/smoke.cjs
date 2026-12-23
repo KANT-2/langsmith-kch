@@ -49,7 +49,7 @@ async function run(browser) {
     await page.waitForFunction(() => window.scrollY < 5);
     const text = await page.locator("body").innerText();
     for (const phrase of phrases) assert.ok(text.includes(phrase), name + " missing " + phrase);
-    if (name === "business") assert.ok(!text.includes("구매자에게 물어볼 말"));
+    if (name === "business") assert.ok(!text.includes("구매자에게 보낼 말"));
     await capture(name);
     assert.deepEqual(failures, []);
     console.log("PASS", name);
@@ -94,7 +94,7 @@ async function run(browser) {
   await page.goto(web + "/transfers?pass=pass-a");
   await click("센터 운영자가 바뀌었어요");
   await check("business", "seller", "business_transfer", "sports:27-1",
-    ["체육시설법 제27조", "운영자 변경", "센터에 물어볼 말"]);
+    ["체육시설법 제27조", "운영자 변경", "센터에 보낼 말"]);
   await page.goto(web + "/transfers");
   await click("내 이용권을 넘겨요");
   await click("양도 후 환불받고 싶어요");
@@ -102,7 +102,7 @@ async function run(browser) {
   await click("아직 자료가 없어요");
   for (let i = 0; i < 3; i++) await click("아직 몰라요");
   await check("refund", "seller", "refund", "dispute_criteria_sports:art4-i2",
-    ["구매자에게 물어볼 말", "횟수 미확인", "따로 정산"]);
+    ["구매자에게 보낼 말", "횟수 미확인", "따로 정산"]);
   await page.goto(web + "/transfers?pass=pass-a");
   await click("거래 조건이나 진행 상황을 확인할래요");
   await click("일부만 받았어요");
@@ -111,8 +111,8 @@ async function run(browser) {
   await check("balance","seller","normal","yoga_pilates_terms:art4-p6",
     ["명의는 바뀌었지만","일부 입금","구매자에게","내 계좌"]);
   await page.evaluate(()=>Object.defineProperty(navigator,"clipboard",{value:undefined,configurable:true}));
-  await click("구매자 초안 복사하기");
-  await page.getByText("구매자 초안을 직접 선택해 복사해 주세요.").waitFor();
+  await click("구매자에게 보낼 글 복사하기");
+  await page.getByText("글을 복사했어요. 대화창에 붙여 넣으면 돼요. 아직 보내지 않았어요.").waitFor();
   await click("답변 수정하기");
   await page.getByText(/구매자에게 얼마를 받았나요.*수정/).click();
   await click("전부 받았어요");
@@ -150,7 +150,7 @@ async function run(browser) {
   await page.evaluate(()=>window.dispatchEvent(new Event("session-expired")));
   // 공통 셸이 화면을 만료 안내로 바꾸고 양도 화면을 내린다(입력·결과 폐기).
   await page.getByText("세션이 끝났어요").waitFor();
-  assert.ok(!(await page.locator("body").innerText()).includes("구매자에게 물어볼 말"));
+  assert.ok(!(await page.locator("body").innerText()).includes("구매자에게 보낼 말"));
 }
 
 (async () => {
