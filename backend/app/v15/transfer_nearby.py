@@ -50,8 +50,9 @@ REGIONS: dict[str, tuple[str, ...]] = {
     "성동구": ("성수동",),
 }
 
-# Pass 스키마는 모르는 필드를 막는다(extra="forbid") → 데모 가게의 구·동·업종은 여기 둔다
-BUSINESS_AREA: dict[str, tuple[str, str, str]] = {
+# Pass 스키마는 모르는 필드를 막는다(extra="forbid") → 데모 가게의 구·동·업종은 여기 둔다.
+# 업종이 None이면 양도글에 없는 업종(병원·미용 등)이라 동네만 고르고 종목은 거르지 않는다
+BUSINESS_AREA: dict[str, tuple[str, str, str | None]] = {
     "biz-a-yeonnam": ("마포구", "연남동", "필라테스"),
     "biz-demo-yoga": ("마포구", "합정동", "요가"),
     "biz-demo-gym": ("마포구", "망원동", "헬스"),
@@ -60,6 +61,21 @@ BUSINESS_AREA: dict[str, tuple[str, str, str]] = {
     "biz-demo-climb": ("마포구", "서교동", "클라이밍"),
     "biz-demo-golf": ("마포구", "상암동", "골프"),
     "biz-demo-barre": ("서대문구", "연희동", "바레"),
+    # 1년치 시연 이야기(민지)의 가상 가게
+    "biz-minji-pilates": ("마포구", "연남동", "필라테스"),
+    "biz-minji-pt": ("마포구", "망원동", "헬스"),
+    "biz-minji-yoga": ("마포구", "합정동", "요가"),
+    "biz-minji-english": ("서대문구", "신촌동", "어학"),
+    "biz-minji-swim": ("성동구", "성수동", "수영"),
+    "biz-minji-boxing": ("마포구", "서교동", None),
+    "biz-minji-skin": ("마포구", "서교동", None),
+    "biz-minji-ortho": ("마포구", "합정동", None),
+    "biz-minji-dental": ("마포구", "연남동", None),
+    "biz-minji-korean-med": ("마포구", "망원동", None),
+    "biz-minji-hair": ("마포구", "연남동", None),
+    "biz-minji-nail": ("마포구", "연남동", None),
+    "biz-minji-study": ("서대문구", "신촌동", None),
+    "biz-minji-pet": ("마포구", "상암동", None),
 }
 
 NOTE = "가상 양도글이에요. 떼돈은 거래를 중개하지 않고, 조건만 점검해요. 위치는 구·동까지만 써요."
@@ -110,7 +126,7 @@ def load_listings(path: Path) -> list[Listing]:
     return rows
 
 
-def area_of_pass(store, pass_id: str) -> tuple[str, str, str] | None:
+def area_of_pass(store, pass_id: str) -> tuple[str, str, str | None] | None:
     """등록 이용권의 가게 → (구, 동, 업종). 모르는 가게면 None."""
     p = store.get_pass(pass_id)
     if p is None:

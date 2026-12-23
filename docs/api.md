@@ -10,7 +10,7 @@ cd backend
 FIXTURES_DIR=$PWD/tests/fixtures ALLOW_INCOMPLETE_APPROVAL=true uv run uvicorn app.main:app --reload
 ```
 
-- `FIXTURES_DIR`: 이용권 JSON 폴더 (안 주면 `data/fixtures/`). 위 예는 사용자 A 예제
+- `FIXTURES_DIR`: 이용권 JSON 폴더 (안 주면 `data/demo/` — 민지의 1년치 이야기). 위 예는 사용자 A 예제
 - `ALLOW_INCOMPLETE_APPROVAL=true`: 근거 인용이 없는 요청서도 승인 허용. **가짜 파이프라인으로 화면 만들 때만** 켭니다 (기본 false → 409 `incomplete`)
 - API 문서: http://localhost:8000/docs
 
@@ -68,6 +68,15 @@ GET  /api/outbox · /api/records?case_id= · /api/passes
 
 **관련 공지**(종료·승계 공지, 또는 정정 공지)가 처리되면 그 이용권의 대기 중 요청서는 무효(`invalidated`)가 되고, 새 사건의 `supersedes_case_id`에 옛 사건이 들어갑니다 (S03). 가격 안내·휴업·소문은 기존 요청서를 건드리지 않습니다.
 공지가 거의 동시에 여러 건 와도 **나중에 접수된 관련 공지가 기준**입니다. 먼저 접수됐는데 늦게 끝난 공지는 요청서를 만들지 않고 SILENT(`newer_notice_exists`)로 끝납니다.
+
+### 예제 공지 재생 (공개 체험용)
+
+운영(`PRODUCTION_MODE=true`)에서는 `POST /api/notices`로 들어온 공지를 모두 `community`로 보므로 요청서까지 가지 않습니다. 처음 온 사람이 전체 흐름을 해 볼 수 있게 **서버가 가진 가상 공지**만 같은 처리 경로로 재생합니다.
+
+- `GET /api/example-notices` → `[{example_id, pass_id, title, body, ready, corrects}]`. 지금 세션에 있는 이용권의 예제만 나옵니다. `ready:false`면 먼저 재생할 예제가 있습니다.
+- `POST /api/example-notices/{example_id}/replay` → 202, `POST /api/notices`와 같은 응답. 요청 본문은 쓰지 않으므로 글과 출처를 바꿀 수 없습니다. 없는 예제 404, 순서가 틀리면 409.
+- 저장된 공지는 `channel:"replay"`이고 `notice_id`가 `notice-replay-`로 시작합니다. 화면은 이것으로 '예제 재생'을 표시합니다.
+- 예제는 `<FIXTURES_DIR>/notices.json`에서 읽고, 없으면 A필라테스 연남점 기본 예제를 씁니다.
 
 ## 진행 단계 (SSE)
 

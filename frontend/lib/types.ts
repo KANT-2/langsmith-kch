@@ -247,6 +247,9 @@ export type Notice = {
   "corrects_notice_id"?: string | null;
 };
 
+/** GET /api/example-notices — 체험용 가상 공지 */
+export type ExampleNotice = { example_id: string; pass_id: string; title: string; body: string; ready: boolean; corrects: boolean };
+
 export type NoticeChannel = "group_chat" | "sms" | "manual" | "replay" | "status_lookup";
 
 export type NoticeClassification = {

@@ -107,8 +107,9 @@ class Settings(BaseSettings):
     # 법·규정 코퍼스 폴더 (app/rag). <category>/<source_id>.json
     rag_sources_dir: Path = ROOT_DIR / "data" / "sources"
 
-    # 이용권 데이터 폴더 (Pass 모양 *.json). 비어 있으면 backend/tests/fixtures로 지정해 쓸 수 있다
-    fixtures_dir: Path = ROOT_DIR / "data" / "fixtures"
+    # 새 세션의 예제 데이터 폴더 (Pass 모양 *.json). story.json이 있으면 1년치 이야기까지 채운다
+    # (app/demo_story.py). 평가용 사용자 A·B·C·D는 data/fixtures — 평가 실행기가 직접 지정한다
+    fixtures_dir: Path = ROOT_DIR / "data" / "demo"
     stub_step_delay_s: float = 0.4  # 그래프 단계 사이 쉬는 시간 (화면에서 진행 단계 확인용)
     # 근거 인용 없는 요청서도 승인 허용. 가짜 파이프라인으로 화면 만들 때만 켠다 (배포 금지)
     allow_incomplete_approval: bool = False
@@ -158,7 +159,12 @@ class Settings(BaseSettings):
     #             없으면 로컬(faster-whisper+MeloTTS 설치됨) → OpenAI 키 → stub
     # local: 로컬만 / openai: OpenAI 오디오 API / stub: 로컬·테스트용
     # remote: 독립 음성 서버만(VOICE_SERVER_URL 필요, 실패 시 502 → 화면은 브라우저 음성)
-    voice_provider: Literal["auto", "openai", "local", "remote", "stub"] = "auto"
+    voice_provider: Literal["auto", "openai", "local", "remote", "supertonic", "stub"] = "auto"
+    # 캐릭터 목소리 4종(CPU·무료). 모델 폴더가 비어 있으면 쓰지 않는다
+    # 만들기·받기: docs/voice/CHARACTER_VOICES.md
+    voice_character_model_dir: str = ""
+    voice_character_threads: int = Field(default=2, ge=1, le=16)
+    voice_character_steps: int = Field(default=8, ge=2, le=16)
     # 독립 음성 서버(voice_server/) 연결. 서버 간 비밀은 백엔드 환경변수에만 둔다(브라우저 모름)
     voice_server_url: str = ""
     voice_server_token: str = ""

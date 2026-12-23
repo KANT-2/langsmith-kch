@@ -191,3 +191,18 @@ def test_broken_seed_is_503(ctx, tmp_path, monkeypatch):
     )
     monkeypatch.setattr(tn, "listings_path", lambda _s: bad)
     assert _get(client).status_code == 503
+
+
+def test_every_demo_pass_has_an_area():
+    """시연 이용권을 바꾸면 동네도 같이 넣어야 한다. 빠지면 화면이 동네를 못 고른다."""
+    folder = tn._DEFAULT_LISTINGS.parents[1]
+    ids = [
+        d["business"]["business_id"]
+        for d in (json.loads(p.read_text(encoding="utf-8")) for p in folder.glob("*.json"))
+        if "business" in d
+    ]
+    assert len(ids) == 14
+    for i in ids:
+        gu, dong, category = tn.BUSINESS_AREA[i]
+        assert dong in tn.REGIONS[gu]
+        assert category is None or category in tn.CATEGORIES

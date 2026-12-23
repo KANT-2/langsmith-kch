@@ -7,13 +7,14 @@ ENV UV_COMPILE_BYTECODE=1 UV_LINK_MODE=copy UV_PROJECT_ENVIRONMENT=/opt/venv \
 
 WORKDIR /app
 COPY backend/pyproject.toml backend/uv.lock backend/.python-version ./
-RUN uv sync --frozen --no-install-project
+# 내려받은 꾸러미 사본을 이미지에 남기지 않는다 (작은 서버의 디스크)
+RUN uv sync --frozen --no-install-project --no-cache
 
 COPY backend/ .
 # 근거 검색·인용 검증이 읽는 법·규정 원문 (app/graph/evidence.py)
 COPY data/sources /app/data/sources
 ENV RAG_SOURCES_DIR=/app/data/sources
-# 가상 사용자 A·B·C·D 데모 이용권 (#35). 실제 개인정보 없음
+# 평가용 사용자 A·B·C·D(fixtures)와 새 세션 기본 예제(demo). 실제 개인정보 없음
 COPY data/fixtures /app/data/fixtures
 COPY data/demo /app/data/demo
 EXPOSE 8000

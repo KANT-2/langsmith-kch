@@ -12,6 +12,7 @@ import logging
 import threading
 import uuid
 from collections import defaultdict
+from contextvars import ContextVar
 from datetime import datetime
 from pathlib import Path
 from typing import Literal
@@ -38,11 +39,27 @@ log = logging.getLogger(__name__)
 RunStatus = Literal["running", "done", "error"]
 
 
+class StoryClock:
+    """시연 이야기(app/demo_story.py)를 만드는 동안의 시각과 번호. 매번 같은 ID가 나온다."""
+
+    def __init__(self, at: datetime) -> None:
+        self.at, self.n = at, 0
+
+
+# 이 값은 이야기를 만드는 스레드 안에서만 보인다. 다른 요청의 시각·ID는 바뀌지 않는다
+story_clock: ContextVar[StoryClock | None] = ContextVar("story_clock", default=None)
+
+
 def now() -> datetime:
-    return datetime.now(KST)
+    clock = story_clock.get()
+    return clock.at if clock is not None else datetime.now(KST)
 
 
 def new_id(prefix: str) -> str:
+    clock = story_clock.get()
+    if clock is not None:
+        clock.n += 1
+        return f"{prefix}-demo{clock.n:06d}"
     return f"{prefix}-{uuid.uuid4().hex[:10]}"
 
 
@@ -317,3 +334,7 @@ class InMemoryStore:
         if count == 0:
             log.warning("이용권 데이터가 없습니다: %s", folder)
         return count
+
+    def import_story(self, src: "InMemoryStore") -> None:
+        """미리 만든 예제 이야기를 빈 세션에 넣는다 (app/demo_story.py)."""
+        src.merge_into(self)

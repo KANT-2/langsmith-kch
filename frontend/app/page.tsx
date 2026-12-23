@@ -81,7 +81,8 @@ export default function Home() {
   const items = todayItems(data), [first, ...rest] = items;
   const goals = data.goals.filter(g => g.status !== "completed" && g.status !== "cancelled");
   const next = nextCheck({ loans, refunds: data.refunds, week: data.week?.deadlines ?? [], today: data.today, passes: data.passes });
-  const promises = data.passes.length + loans.length;
+  // "내 약속" 화면의 "전체"와 같은 수예요. 다 받은 돈도 완료로 세고, 취소한 약속만 빼요.
+  const promises = data.passes.length + data.loans.filter(l => l.loan.status !== "cancelled").length;
   const days = data.week?.deadlines ?? [];
 
   const call = data.name ? `${data.name}님, ` : "";

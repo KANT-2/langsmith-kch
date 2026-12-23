@@ -1,0 +1,42 @@
+{
+  "note": "촬영 중 '받은 소식 넣기'에 붙여 넣는 가상 공지. 자동으로 접수되지 않는다.",
+  "notices": [
+    {
+      "id": "closure",
+      "scene": "01·03 폐업 공지",
+      "pass_id": "minji-pilates",
+      "body": "안녕하세요 온유 필라테스입니다. 센터 운영상의 사정으로 2026년 12월 31일부로 영업을 종료합니다. 남은 이용권 및 환불 관련 사항은 별도 문의를 통해 확인 부탁드립니다."
+    },
+    {
+      "id": "duplicate",
+      "scene": "07 같은 공지 다시 받기 (closure 다음)",
+      "pass_id": "minji-pilates",
+      "same_as": "closure"
+    },
+    {
+      "id": "correction",
+      "scene": "07 정정 공지 (closure를 정정)",
+      "pass_id": "minji-pilates",
+      "corrects": "closure",
+      "body": "정정: 다온 스튜디오가 회원권을 승계합니다. 남은 횟수는 그대로 이용 가능합니다."
+    },
+    {
+      "id": "rumor",
+      "scene": "근거가 부족한 소문",
+      "pass_id": "minji-pt",
+      "body": "친구가 그러는데 모아짐 폐업한대. 공지는 아직 못 봤어."
+    },
+    {
+      "id": "suspension",
+      "scene": "휴업 공지",
+      "pass_id": "minji-yoga",
+      "body": "안녕하세요 숨고르기 요가입니다. 시설 공사로 2027년 1월 4일부터 1월 8일까지 휴업합니다. 남은 횟수는 그대로 유지됩니다."
+    },
+    {
+      "id": "irrelevant",
+      "scene": "할 일이 없는 소식",
+      "pass_id": "minji-skin",
+      "body": "안녕하세요 맑은결 피부과입니다. 1층 로비에 새 정수기를 설치했습니다. 편하게 이용해 주세요."
+    }
+  ]
+}
