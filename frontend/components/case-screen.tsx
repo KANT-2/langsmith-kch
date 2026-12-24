@@ -23,8 +23,9 @@ import { caseStartedAt, clearCaseStart, monitorCase, STEPS } from "@/lib/case-mo
 import { canApprove, invalidatePending, DRAFT_LABEL, holdTitle, isPending, missingLabel, ROUTE_LABEL } from "@/lib/presentation";
 import { DECISION_LABEL, MOCK_SEND_NOTICE, REFUND_UNDECIDED, UNUSED_LABEL, formatDate, manWon, sourceName, unusedText } from "@/lib/copy";
 import { letterText, providedInfo, type ProvidedInfo } from "@/lib/draft-info";
+import { closingTitle, todayLine } from "@/lib/closing";
 import { reviewCta } from "@/lib/pass-cta";
-import { josa, placeOf } from "@/lib/today";
+import { placeOf } from "@/lib/today";
 import type { Case, Draft, Pass, ProgressEvent } from "@/lib/types";
 
 const STEP_LABELS = ["공지를 받았어요", "이전 기록과 관련성을 확인했어요", "계약·결제 기록을 확인했어요", "근거 자료 연결 상태를 확인했어요", "금액과 요건을 확인했어요", "요청서를 준비했어요"];
@@ -180,6 +181,7 @@ export function CaseScreen({ id }: { id: string }) {
       <section aria-label="확인 진행 상황" role="status"><TaskTimeline groups={[{ title: "끝낸 일", steps: events.filter((e) => STEPS.includes(e.step as typeof STEPS[number])).map((e) => ({ key: e.step, state: "done" as const, title: STEP_LABELS[STEPS.indexOf(e.step as typeof STEPS[number])] })) }]} /></section></>}
   </div></ProductShell>;
 
+  const today = new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Seoul" });
   const m = data.money, action = data.decision === "ACTION", hold = data.decision === "HOLD", closure = data.classification?.notice_type === "closure";
   // 목표나 기록이 바뀌어 서버가 요청서를 모두 무효로 한 경우. 같은 소식을 다시 넣으면 지금 기준으로 새로 준비해요.
   const dead = action && !latestCase && drafts.length > 0 && drafts.every((d) => d.status === "invalidated");
@@ -256,9 +258,9 @@ export function CaseScreen({ id }: { id: string }) {
   </div></ProductShell>;
 
   return <ProductShell current="/cases" back="/" title={title} cta={latestCase ? <Link className="btn pri" href={`/cases/${encodeURIComponent(latestCase)}`}>최신 소식 보기</Link>
-    : waiting ? <button type="button" className="btn pri" onClick={review}>{reviewCta({ waiting, closure, left: m?.remaining_sessions, nextBillingOn: m?.next_billing_on, today: new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Seoul" }) })}</button>
+    : waiting ? <button type="button" className="btn pri" onClick={review}>{reviewCta({ waiting, closure, left: m?.remaining_sessions, nextBillingOn: m?.next_billing_on, today: today })}</button>
     : drafts.length ? <><Link className="btn pri" href={`/cases/${encodeURIComponent(id)}/refund`}>돈 들어왔는지 확인하기</Link><button type="button" className="btn text" onClick={review}>요청서 다시 보기</button></> : undefined}><div className="td-case">
-    <Lead chip={DECISION_LABEL.ACTION} tone="coral" title={closure ? <>{josa(place, "이", "가")} 문을 닫아요.<br />{m?.remaining_sessions ? `남은 ${m.remaining_sessions}회, 지금 챙겨야 해요.` : "지금 확인해야 해요."}</> : data.summary} />
+    <Lead chip={DECISION_LABEL.ACTION} tone="coral" title={closure ? <>{closingTitle(place, data.classification?.effective_on, today)}<br />{m?.remaining_sessions ? `남은 ${m.remaining_sessions}회, 지금 챙겨야 해요.` : "지금 확인해야 해요."}</> : data.summary}>{todayLine(today, closure ? { on: data.classification?.effective_on?.slice(0, 10) ?? null } : null)}</Lead>
     {!dead && feedback}{corrected}
     <div className="keys">
       <div className="kv"><span className="k">{UNUSED_LABEL}</span><span className="v num">{m?.unused_value == null ? "확인 필요" : `${manWon(m.unused_value)}어치`}<small>안 쓴 수업 {m?.remaining_sessions ?? "?"}회 · 단순 환산</small></span></div>

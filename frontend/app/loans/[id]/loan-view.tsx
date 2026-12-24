@@ -10,6 +10,7 @@ import { LoanRelation } from "@/components/loan-relation";
 import { LoanTalk } from "@/components/loan-talk";
 import { ProductShell } from "@/components/product-shell";
 import { Fold, State } from "@/components/td/flow";
+import { Loading } from "@/components/td/state";
 import { MoneyProgress } from "@/components/td/progress";
 import { dLabel, daysUntil, won } from "@/components/td/promise-card";
 import { Chip, Dec, Face, Kv } from "@/components/td/ui";
@@ -50,7 +51,7 @@ export function LoanDetail({ id }: { id: string }) {
   const L = v?.loan, lent = L?.role !== "borrower";
   const shell = (body: React.ReactNode, cta?: React.ReactNode) => <ProductShell current="/loans" back="/passes" title={L ? `${L.counterparty_ref}에게 ${lent ? "빌려준" : "빌린"} 돈` : "빌려준 돈"} cta={cta}>{body}</ProductShell>;
   if (!v || !L) return shell(error ? <State face="E14" title="약속을 불러오지 못했어요" alert action={<button type="button" className="btn pri" onClick={() => { setError(""); setReload((n) => n + 1); }}>다시 불러오기</button>}>{error}</State>
-    : <p className="sub" role="status">약속을 불러오고 있어요.</p>);
+    : <Loading>약속을 불러오고 있어요.</Loading>);
   const d = daysUntil(L.due_on), p = loanProgress(v), done = p.state === "done", got = lent ? "받음" : "갚음";
   const amount = Number(form.amount.replace(/\D/g, "")) || 0, today = kst();
   const problem = !form.amount ? "" : !amount ? "금액을 적어 주세요." : v.balance != null && amount > v.balance ? `남은 금액 ${won(v.balance)}보다 많아요.` : "";

@@ -24,6 +24,7 @@ import { Kv } from "@/components/td/ui";
 import { Button, Sheet } from "@/components/ui";
 import { api, errorMessage, v15, wave } from "@/lib/api";
 import { DECISION_LABEL, REFUND_UNDECIDED, UNUSED_LABEL, formatDate, manWon } from "@/lib/copy";
+import { closingChip, closingOf, todayLine } from "@/lib/closing";
 import { passCta } from "@/lib/pass-cta";
 import { placeOf } from "@/lib/today";
 import type { Case, Pass } from "@/lib/types";
@@ -55,12 +56,13 @@ export function PassDetail({ id }: { id: string }) {
   const inst = p.payment.installment, instLeft = inst ? inst.months - inst.paid_count : 0;
   const latest = data.cases.filter(c => !data.cases.some(o => o.supersedes_case_id === c.case_id));
   const closure = data.cases.some(c => c.classification?.notice_type === "closure"), hold = latest.some(c => c.decision === "HOLD");
+  const closing = closingOf(data.cases);
   const cta = passCta(latest, closure, left), days = daysUntil(p.contract.expires_on);
   const add = <button type="button" className={`btn ${cta ? "text" : "pri"}`} disabled={left === 0} onClick={() => { setMsg(""); setAdding(true); }}>다녀온 횟수 적기</button>;
 
   return shell(<>
-    <Lead chip={closure ? "운영 종료" : hold ? "아직 확인 중" : left === 0 ? "다 썼어요" : "이용 중"} tone={closure ? "coral" : hold ? "amber" : "forest"} title={<Amount value={left} unit="회 남음" />}>
-      {p.contract.product_name}</Lead>
+    <Lead chip={closure ? closingChip(closing, data.today) : hold ? "아직 확인 중" : left === 0 ? "다 썼어요" : "이용 중"} tone={closure ? "coral" : hold ? "amber" : "forest"} title={<Amount value={left} unit="회 남음" />}>
+      {p.contract.product_name}<br />{todayLine(data.today, closing)}</Lead>
     <UsageProgress used={used} total={total} right={days == null ? "만료일 확인 필요" : days < 0 ? "이용 기간이 지났어요" : days < 14 ? <>만료까지 <b>{days}일</b></> : <>만료까지 <b>{Math.floor(days / 7)}주</b></>} />
     {msg && <p className="guard mt-16" role="status">{msg}</p>}
     <div className="mt-20">
@@ -72,8 +74,8 @@ export function PassDetail({ id }: { id: string }) {
       <Kv k="보증보험" v={p.contract.prepayment_guarantee === "not_stated" ? "계약서에 없음" : p.contract.prepayment_guarantee === "stated" ? "가입 문구 있음" : p.contract.prepayment_guarantee === "verified" ? "가입 확인됨" : "확인 필요"} />
     </div>
     <div className="folds">
-      <UsagePace p={p} today={data.today} />
-      {left ? <PassOptions p={p} left={left} /> : null}
+      <UsagePace p={p} today={data.today} closing={closing} />
+      {left ? <PassOptions p={p} left={left} today={data.today} closing={closing} /> : null}
       <ActionDeadlines passId={p.pass_id} expiresOn={p.contract.expires_on ?? null} />
       <ContractReview passId={p.pass_id} />
       <PreventionPanel passId={p.pass_id} />
