@@ -209,12 +209,13 @@ export function AmountInput({ id, value, onChange, disabled, invalid, placeholde
 }) {
   const ref = useRef<HTMLInputElement>(null);
   const caret = useRef<number | null>(null);
-  // 한글을 조합하는 중("50ㅁ")이거나 소수("1.5만")를 치는 중에는 친 글을 그대로 두고, 원으로 읽힐 때 숫자로 바꿔요.
+  // 한글을 조합하는 중("50ㅁ")이거나 소수("1.5만")를 치는 중에는 친 글을 그대로 둬요.
+  // "50만"도 칸을 벗어날 때까지 그대로 둬요. 바로 500,000으로 바꾸면 이어서 친 "5000"이 뒤에 붙어 50억이 돼요.
   const [draft, setDraft] = useState<string | null>(null);
   const shown = draft ?? withCommas(digitsOf(value));
   const commit = (raw: string) => {
     const won = typedWon(raw);
-    setDraft(won == null ? raw : null);
+    setDraft(won == null || /만/.test(raw) ? raw : null);
     onChange(won == null ? "" : withCommas(won.slice(0, 13)));
   };
   useLayoutEffect(() => {
@@ -232,10 +233,10 @@ export function AmountInput({ id, value, onChange, disabled, invalid, placeholde
         onChange={(e) => {
           const el = e.target, at = el.selectionStart ?? el.value.length;
           if ((e.nativeEvent as InputEvent).isComposing) { setDraft(el.value); return; }
-          caret.current = typedWon(el.value) == null ? null : /만/.test(el.value) ? 13 : digitsOf(el.value.slice(0, at)).replace(/^0+(?=\d)/, "").length;
+          caret.current = typedWon(el.value) == null || /만/.test(el.value) ? null : digitsOf(el.value.slice(0, at)).replace(/^0+(?=\d)/, "").length;
           commit(el.value);
         }}
-        onCompositionEnd={(e) => { caret.current = 13; commit(e.currentTarget.value); }}
+        onCompositionEnd={(e) => { caret.current = /만/.test(e.currentTarget.value) ? null : 13; commit(e.currentTarget.value); }}
         onBlur={() => setDraft(null)} />
       <span className="af-unit" aria-hidden>{unit}</span>
     </div>
