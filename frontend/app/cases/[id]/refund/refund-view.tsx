@@ -13,7 +13,7 @@ import { Chip, Face, Kv, man } from "@/components/td/ui";
 import { Button, Sheet } from "@/components/ui";
 import { AmountField, DateField } from "@/components/ui/fields";
 import { api, ApiError, errorMessage, getCase, v15, wave, type RefundCheck, type RefundReply } from "@/lib/api";
-import { NOT_ADDITIVE_NOTE, REPLY_LABEL, latestSuccessor, newRequestId, partialProblem, refundViewFor } from "@/lib/refund";
+import { NOT_ADDITIVE_NOTE, REPLY_LABEL, latestSuccessor, newRequestId, partialProblem, refundViewFor, replyOptions } from "@/lib/refund";
 import { REFUND_UNDECIDED, UNUSED_LABEL, formatDate } from "@/lib/copy";
 import { EVIDENCE_LABEL, refundProgress } from "@/lib/money-progress";
 import { placeOf } from "@/lib/today";
@@ -98,7 +98,6 @@ export function RefundScreen({ id }: { id: string }) {
   const partialLimit = plan?.remaining_amount ?? plan?.expected_refund_amount ?? null;
   const problem = picked === "partial" ? partialProblem(amount, partialLimit) : null;
   const steps = v.stage === "not_received" || v.stage === "partial" ? plan?.next_steps_detail ?? [] : [];
-
   const p = refundProgress(plan);
   const paid = (plan?.history ?? []).filter((h) => h.received_amount != null).reverse();
   const openSheet = (k: "answer" | "date") => { setFail(""); setMsg(""); setPicked(null); setSheet(k); };
@@ -123,7 +122,7 @@ export function RefundScreen({ id }: { id: string }) {
     : !plan ? <button type="button" className="btn pri" onClick={() => openSheet("date")}>환불 예정일 적기</button>
     : v.stage === "overdue" ? <><button type="button" className="btn pri" disabled={!!busy} onClick={checkDue}>{busy ? "점검 중…" : "지금 환불 점검하기"}</button>
         <button type="button" className="btn text" disabled={!!busy} onClick={() => openSheet("date")}>다음 확인일 바꾸기</button></>
-    : v.canAnswer ? <><button type="button" className="btn pri" onClick={() => openSheet("answer")}>{v.stage === "asking" ? "받았는지 알려 주기" : "입금 기록하기"}</button>
+    : v.canAnswer ? <><button type="button" className="btn pri" onClick={() => openSheet("answer")}>{v.stage === "asking" ? "받았는지 알려 주기" : v.stage === "scheduled" ? "받은 돈 기록하기" : "입금 기록하기"}</button>
         <button type="button" className="btn text" onClick={() => openSheet("date")}>다음 확인일 바꾸기</button></>
     : <button type="button" className="btn sec" onClick={() => openSheet("date")}>다음 확인일 바꾸기</button>;
 
@@ -181,7 +180,7 @@ export function RefundScreen({ id }: { id: string }) {
             <AmountField id="amt" label="이번에 받은 금액" value={amount} disabled={!!busy} onChange={setAmount} error={amount && problem ? problem : undefined}
               help={`남은 금액 ${partialLimit != null ? `${partialLimit.toLocaleString("ko-KR")}원` : "확인 필요"}${paid.length ? " · 지난번에 받은 돈은 빼고 적어 주세요" : ""}`} /></>
             : picked === "received" ? <p className="p">{name} 환불을 끝난 일로 기록하고, 같은 소식은 더 알리지 않아요. 이 기록은 되돌릴 수 없어요.</p>
-            : (["received", "partial", "not_received", "later"] as const).filter((r) => r === "partial" || r !== plan?.status).map((r) =>
+            : replyOptions(plan, today).map((r) =>
               <button key={r} type="button" className="rowlink" disabled={!!busy} onClick={() => r === "received" || r === "partial" ? setPicked(r) : answer(r)}>
                 <span className="t"><b>{busy === r ? "기록하는 중…" : REPLY_LABEL[r]}</b>
                   <span>{r === "received" ? "이 일을 끝난 일로 기록해요" : r === "partial" ? "받은 금액을 적고 남은 돈은 계속 챙겨요" : r === "not_received" ? "다음에 할 수 있는 일을 알려 드려요" : "확인 안 된 건 못 받은 것과 달라요"}</span></span><TdIcon name="right" /></button>)}

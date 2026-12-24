@@ -57,7 +57,7 @@
 | `GET /api/cases/{case_id}/refund-plan` | `200 RefundCheck` | 기록 전이면 **404** (빈 상태) |
 | `POST /api/passes/refund-checks` `{"as_of"?:ISO8601,"replay_id"?:str}` | `200 {as_of,count,events[],checks[{case_id,round,event_id}]}` | 예정일이 지난(당일 제외) WAITING/LATER 건에 `prepay_refund_check` 이벤트·알림 N28 생성. 같은 키는 한 번만. 정정·대체 사건 자동 제외 |
 | `GET /api/passes/refund-checks` | `200 {seen[],checks:RefundCheck[]}` | 세션의 전체 환불 확인 문서(읽기 전용) |
-| `POST /api/cases/{case_id}/refund-check` `{"response":"received"\|"partial"\|"not_received"\|"later","received_amount"?:int,"at"?:ISO8601,"client_request_id"?:str(8–80)}` | `200` (§1.1.2 결과 모양) | 409 `no_refund_plan` / `not_due`(예정일 전) / `superseded` / `already_resolved` · 422 `amount_required` / `invalid_amount`(+금액 3필드) · `partial`에 `received_amount` 없으면 422 검증 오류 |
+| `POST /api/cases/{case_id}/refund-check` `{"response":"received"\|"partial"\|"not_received"\|"later","received_amount"?:int,"at"?:ISO8601,"client_request_id"?:str(8–80)}` | `200` (§1.1.2 결과 모양) | 409 `no_refund_plan` / `not_due`(예정일 전의 `not_received`·`later`만) / `superseded` / `already_resolved` · 422 `amount_required` / `invalid_amount`(+금액 3필드) · `partial`에 `received_amount` 없으면 422 검증 오류 |
 | `POST /api/cases/{case_id}/re-request` | `201 새 Draft`(`pending_approval`, `supersedes_draft_id`=보낸 초안) | 409 `no_sent_draft`(첫 요청서 승인 전이면 `pending_draft_id`·`next_action{type:"approve_draft",draft_id,label,href}`, 초안 없으면 `next_action{type:"prepare_draft",label,href}`) / `pending_draft`(+`draft_id`) / `superseded` / `already_resolved` |
 
 #### 1.1.1 `RefundCheck` 필드 (GET·PUT 공통)
@@ -135,7 +135,7 @@
 ### 1.3 환불·상환 공통 상태·재시도
 
 - 환불 기록 전(404) → 빈 상태 "아직 환불 예정일을 적지 않았어요" + 예정일 입력(PUT).
-- 확인 요청이 오기 전(`checked_event_id == null`)에는 `POST refund-check`가 409 `not_due` — 확인 폼을 미리 열지 않는다.
+- 들어온 돈(`received`·`partial`)은 예정일 전에도 기록할 수 있다. 예정일(KST)이 지나기 전의 `not_received`·`later`는 409 `not_due` — 화면은 이때 두 답을 보여 주지 않는다. 예정일이 지났으면 `checked_event_id == null`이어도 네 답을 모두 받는다.
 - 401 → §10.2. 쓰기 실패(5xx/네트워크)는 자동 재전송하지 않고 결과를 GET으로 다시 읽어 확인한다.
 
 ---

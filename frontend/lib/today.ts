@@ -1,6 +1,7 @@
 // 홈 '오늘 확인할 일' 줄 세우기 (추가 기획 09, N05). 순서는 서버(GET /api/priorities)와 같아요:
 // 기한 지남 → 승인 필요 → 확인 필요(보류) → 기한 가까운 순. 같은 단계 안에서는 서버가 준 순번을 먼저 따라요.
 import { closingChip, closingTitle } from "./closing.ts";
+import { awaitsDueDate } from "./refund.ts";
 import type { Goal, LoanView, RefundCheck } from "./api.ts";
 import type { Case, Pass } from "./types.ts";
 
@@ -49,7 +50,7 @@ export function todayItems(x: { active: Case[]; passes: Pass[]; loans: LoanView[
   const out: TodayItem[] = [];
   for (const r of x.refunds) {
     const gap = dayGap(r.expected_refund_on, x.today);
-    const asks = r.status === "waiting" && (!!r.checked_event_id || (gap != null && gap < 0));
+    const asks = (r.status === "waiting" && !!r.checked_event_id) || (awaitsDueDate(r) && gap != null && gap < 0);
     const again = r.status === "later" && !!r.snooze_until && r.snooze_until <= x.today;
     if (!asks && !again) continue;
     const name = placeOf(pass.get(r.pass_id)), tag = tagOf(r.pass_id);

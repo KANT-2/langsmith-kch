@@ -98,5 +98,6 @@ class RefundCheck(Schema):
     # 서버 계산 진행률(0~100). RECEIVED면 100, 그 외에는 최초 예상액과 누적 수령액이
     # 모두 알려진 경우에만 floor(누적 수령액 / 최초 예상액 * 100). 모르면 None (0으로 채우지 않음)
     progress_pct: int | None = Field(default=None, ge=0, le=100)
-    # 다음에 앱이 확인할 날: WAITING이면 expected_refund_on, LATER면 snooze_until, 그 외 None
+    # 다음에 앱이 확인할 날: WAITING(예정일 전 일부 수령 포함)이면 expected_refund_on,
+    # LATER면 snooze_until, 그 외 None
     next_check_on: date | None = None

@@ -14,7 +14,7 @@ from datetime import date, datetime
 
 from app.approval.store import InMemoryStore, now
 from app.events.deadline import KST
-from app.events.refund_check import CheckEvent, check_refund_checks
+from app.events.refund_check import CheckEvent, awaits_due_date, check_refund_checks
 from app.schemas import RecordKind, RefundCheck, RefundCheckStatus, Route
 
 REFUND_CHECK = "refund_check"
@@ -29,7 +29,8 @@ def derive_check(chk: RefundCheck) -> RefundCheck:
       누적 수령액(received_amount)이 모두 알려진 경우에만 floor(받은/예상*100).
       예상액을 모르거나 받은 기록이 없으면 None (0으로 채우지 않는다).
     - next_check_on: WAITING이면 expected_refund_on(그날이 지나면 확인을 여쭤봄),
-      LATER면 snooze_until(다시 여쭤볼 날). 그 외에는 아직 정해진 다음 확인일이 없어 None.
+      예정일 전에 일부만 받은 PARTIAL도 같다. LATER면 snooze_until(다시 여쭤볼 날).
+      그 외에는 아직 정해진 다음 확인일이 없어 None.
     """
     if chk.status is RefundCheckStatus.RECEIVED:
         pct: int | None = 100
@@ -41,7 +42,7 @@ def derive_check(chk: RefundCheck) -> RefundCheck:
         pct = min(100, (chk.received_amount * 100) // chk.expected_refund_amount)
     else:
         pct = None
-    if chk.status is RefundCheckStatus.WAITING:
+    if chk.status is RefundCheckStatus.WAITING or awaits_due_date(chk):
         nxt: date | None = chk.expected_refund_on
     elif chk.status is RefundCheckStatus.LATER:
         nxt = chk.snooze_until

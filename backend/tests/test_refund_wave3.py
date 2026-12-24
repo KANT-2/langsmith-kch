@@ -215,6 +215,52 @@ def test_refund_plan_body_validation(client, bad):
     assert client.put(f"/api/cases/{case['case_id']}/refund-plan", json=bad).status_code == 422
 
 
+# ── 예정일 전에 들어온 돈 · 자동 점검 없이 지난 예정일 ─────────────
+
+
+def test_money_received_before_due_date_is_recorded_once(client):
+    cid = notice(client)["case"]["case_id"]
+    _plan(client, cid)
+    early = {"at": "2026-12-22T10:00:00+09:00", "client_request_id": "early-full-1"}
+    r = _respond(client, cid, "received", **early)
+    assert r.status_code == 200, r.text
+    assert (r.json()["status"], r.json()["received_amount"]) == ("resolved", 1_920_000)
+    assert _respond(client, cid, "received", **early).json()["received_amount"] == 1_920_000
+    plan = client.get(f"/api/cases/{cid}/refund-plan").json()
+    assert plan["status"] == "received" and len(plan["history"]) == 1
+    assert _tick_api(client, "2026-12-26T09:00:00+09:00")["count"] == 0  # 다시 묻지 않는다
+    assert _refund_inbox(client) == []
+
+
+def test_partial_before_due_date_still_asks_about_the_rest_on_the_due_date(client):
+    cid = notice(client)["case"]["case_id"]
+    _plan(client, cid)
+    r = _respond(client, cid, "partial", received_amount=500_000, at="2026-12-22T10:00:00+09:00")
+    assert r.status_code == 200, r.text
+    assert (r.json()["status"], r.json()["remaining_amount"]) == ("partial", 1_420_000)
+    assert r.json()["next_check_on"] == "2026-12-25"
+    # 약속한 날 전에는 남은 돈도 '못 받음'으로 답할 수 없다
+    r = _respond(client, cid, "not_received", at="2026-12-23T10:00:00+09:00")
+    assert r.status_code == 409 and r.json()["error"] == "not_due"
+    assert _tick_api(client, "2026-12-25T23:00:00+09:00")["count"] == 0
+    assert _tick_api(client, "2026-12-26T09:00:00+09:00")["count"] == 1
+    assert _tick_api(client, "2026-12-27T09:00:00+09:00")["count"] == 0
+    assert len(_refund_inbox(client)) == 1
+    r = _respond(client, cid, "received", at="2026-12-26T10:00:00+09:00")
+    assert r.status_code == 200 and r.json()["received_amount"] == 1_920_000
+
+
+@pytest.mark.parametrize("reply", ["received", "partial", "not_received", "later"])
+def test_past_due_date_accepts_every_reply_without_a_tick(client, reply):
+    cid = notice(client)["case"]["case_id"]
+    _plan(client, cid)
+    extra = {"received_amount": 500_000} if reply == "partial" else {}
+    r = _respond(client, cid, reply, at="2026-12-26T00:10:00+09:00", **extra)
+    assert r.status_code == 200, r.text
+    # 이미 답한 건은 뒤늦게 점검이 돌아도 곧바로 다시 묻지 않는다
+    assert _tick_api(client, "2026-12-26T09:00:00+09:00")["count"] == 0
+
+
 # ── 확인 요청(N28) ───────────────────────────────────────────────
 
 
@@ -223,8 +269,9 @@ def test_tick_creates_n28_only_after_expected_date_and_is_idempotent(client):
     _plan(client, case["case_id"])
     assert _tick_api(client, "2026-12-25T23:00:00+09:00")["count"] == 0
     assert _refund_inbox(client) == []
-    r = _respond(client, case["case_id"], "received")
-    assert r.status_code == 409 and r.json()["error"] == "not_due"
+    for reply in ("not_received", "later"):
+        r = _respond(client, case["case_id"], reply, at="2026-12-25T23:00:00+09:00")
+        assert r.status_code == 409 and r.json()["error"] == "not_due"
     out = _tick_api(client, "2026-12-26T09:00:00+09:00")
     assert out["count"] == 1
     assert out["events"][0]["kind"] == "prepay_refund_check"
