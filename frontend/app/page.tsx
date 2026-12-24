@@ -11,6 +11,7 @@ import { OnboardingChat } from "@/components/onboarding-chat";
 import { firstMeetDone } from "@/lib/first-meet";
 import { Sheet } from "@/components/ui";
 import { RowLink, State, TodayAction } from "@/components/td/flow";
+import { Loading } from "@/components/td/state";
 import { Face, SCENE } from "@/components/td/ui";
 import { TdIcon } from "@/components/td/icon";
 import { CrayonLine } from "@/components/td/crayon";
@@ -38,7 +39,7 @@ export default function Home() {
 
   if (error) return <ProductShell current="/"><State face={SCENE.check} title="약속을 불러오지 못했어요" alert
     action={<button type="button" className="btn pri" onClick={() => window.location.reload()}>다시 불러오기</button>}>{error}</State></ProductShell>;
-  if (!data) return <ProductShell current="/"><p className="sub mt-8" role="status">약속을 살펴보고 있어요.</p></ProductShell>;
+  if (!data) return <ProductShell current="/"><Loading>약속을 살펴보고 있어요.</Loading></ProductShell>;
 
   const empty = !data.passes.length && !data.loans.length;
   if (!met && !data.partial) return <OnboardingChat onDone={(name, first) => { setData({ ...data, name: name ?? data.name }); setAsk(first); setMet(true); window.scrollTo(0, 0); }} />;

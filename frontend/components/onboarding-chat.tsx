@@ -8,15 +8,17 @@ import { useEffect, useRef, useState } from "react";
 import { MicInput } from "@/components/mic-input";
 import { ProductShell } from "@/components/product-shell";
 import { TdIcon } from "@/components/td/icon";
+import { FillButton, useFill } from "@/components/td/fill-button";
 import { Face, SCENE } from "@/components/td/ui";
 import { ApiError, errorMessage, v15 } from "@/lib/api";
-import { finishFirstMeet, firstIntent, pickName } from "@/lib/first-meet";
+import { finishFirstMeet, firstIntent, pickName, urgentIntent } from "@/lib/first-meet";
 
+const HINT = "필라테스가 문 닫는대";
 type Line = { by: "bot" | "me"; text: string };
 type Step = "name" | "confirm" | "goal";
 const HELLO: Line[] = [
   { by: "bot", text: "안녕하세요! 미리 낸 돈도, 깜빡한 약속도 대신 챙겨 드리는 떼돈이에요." },
-  { by: "bot", text: "앞으로 뭐라고 불러 드릴까요?" },
+  { by: "bot", text: "앞으로 뭐라고 불러 드릴까요? 급한 일이 있으면 그것부터 말해 주세요." },
 ];
 const GOALS: [string, string][] = [["이용권이 있어요", "/register"], ["빌려준 돈이 있어요", "/loans/new"], ["센터에서 소식을 받았어요", "/notices/new"]];
 
@@ -30,6 +32,7 @@ export function OnboardingChat({ onDone }: { onDone: (name: string | null, ask?:
   const [busy, setBusy] = useState(false);
   const input = useRef<HTMLInputElement>(null), end = useRef<HTMLDivElement>(null);
   useEffect(() => { if (lines.length > HELLO.length) end.current?.scrollIntoView({ block: "end" }); }, [lines, step]);
+  const { fill, justFilled } = useFill(setText, () => input.current?.focus());
   const say = (...more: Line[]) => setLines((old) => [...old, ...more]);
   const me = (t: string): Line => ({ by: "me", text: t }), bot = (t: string): Line => ({ by: "bot", text: t });
 
@@ -52,15 +55,16 @@ export function OnboardingChat({ onDone }: { onDone: (name: string | null, ask?:
   }
   function submit() {
     const t = text.trim();
-    if (!t || busy) return;
+    if (!t || busy || justFilled()) return;
     setText("");
-    if (step === "name") {
+    const urgent = urgentIntent(t); // 이름 대신 급한 일을 말하면 이름 묻기를 건너뛰고 바로 이어요
+    if (step === "name" && !urgent) {
       const n = pickName(t);
       if (!n) { say(me(t), bot("이름이 조금 길어요. 20자 안으로 다시 알려 주세요.")); return; }
       setName(n); say(me(t), bot(`‘${n}님’이라고 부르면 될까요?`)); setStep("confirm"); return;
     }
-    if (step === "confirm") { const n = pickName(t); if (n) { setName(n); say(me(t), bot(`‘${n}님’이라고 부르면 될까요?`)); } return; }
-    const go = firstIntent(t);
+    if (step === "confirm" && !urgent) { const n = pickName(t); if (n) { setName(n); say(me(t), bot(`‘${n}님’이라고 부르면 될까요?`)); } return; }
+    const go = urgent ?? firstIntent(t);
     if (go === "ask") return leave(null, t);
     leave({ pass: "/register", loan: "/loans/new", notice: "/notices/new", look: null }[go]);
   }
@@ -81,10 +85,11 @@ export function OnboardingChat({ onDone }: { onDone: (name: string | null, ask?:
     <div className="composer">
       <form className="box say" onSubmit={(e) => { e.preventDefault(); submit(); }}>
         <span className="pal" aria-hidden="true"><Face k={SCENE.speak} /></span>
-        <input ref={input} aria-label="떼돈에게 답하기" maxLength={step === "goal" ? 500 : 60} value={text} disabled={busy} onChange={(e) => setText(e.target.value)}
-          placeholder={step === "goal" ? "예: 헬스장이 문을 닫는대" : "예: 민지라고 불러 줘"} />
+        <input ref={input} aria-label="떼돈에게 답하기" maxLength={500} value={text} disabled={busy} onChange={(e) => setText(e.target.value)}
+          placeholder={HINT} />
         <MicInput disabled={busy} onText={(t) => { setText(t); input.current?.focus(); }} />
-        <button type="submit" className="send" aria-label="보내기" disabled={busy || !text.trim()}><TdIcon name="send" /></button>
+        {text ? <button type="submit" className="send" aria-label="보내기" disabled={busy || !text.trim()}><TdIcon name="send" /></button>
+          : <FillButton text={HINT} disabled={busy} onFill={fill} />}
       </form>
     </div>
   </ProductShell>;

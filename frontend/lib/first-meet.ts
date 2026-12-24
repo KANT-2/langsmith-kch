@@ -25,3 +25,12 @@ export function firstIntent(raw: string): FirstIntent {
   if (/이용권|회원권|헬스|필라테스|요가|수업|선결제|회권|개월권|학원|PT/i.test(s)) return "pass";
   return "ask";
 }
+
+/** 이름을 묻는 동안 급한 일부터 말했을 때. 이름으로 오해하지 않도록 뚜렷한 말만 골라요. 아니면 null(이름으로 봐요). */
+export function urgentIntent(raw: string): FirstIntent | null {
+  const s = raw.replace(/\s+/g, "");
+  if (/문(을|도)?닫(는대|는데|는다|았|혔)|(폐업|휴업)(한대|한다|했|이래)|(문자|공지)(가|를)?(왔|받았)/.test(s)) return "notice";
+  if (/얼마|언제|몇번|몇회|어떡|어떻게|알려줘|알려주/.test(s) && /이용권|회원권|할부|환불|돈|만료|수업|센터|알림|챙길|남았/.test(s)) return "ask";
+  if (/(빌려|꿔)(줬|주었|준)/.test(s)) return "loan";
+  return null;
+}

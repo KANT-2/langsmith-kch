@@ -24,6 +24,8 @@ import { Kv } from "@/components/td/ui";
 import { Button, Sheet } from "@/components/ui";
 import { api, errorMessage, v15, wave } from "@/lib/api";
 import { DECISION_LABEL, REFUND_UNDECIDED, UNUSED_LABEL, formatDate, manWon } from "@/lib/copy";
+import { closingChip, closingOf, todayLine } from "@/lib/closing";
+import { passCta } from "@/lib/pass-cta";
 import { placeOf } from "@/lib/today";
 import type { Case, Pass } from "@/lib/types";
 import { DateField } from "@/components/ui/fields";
@@ -54,13 +56,13 @@ export function PassDetail({ id }: { id: string }) {
   const inst = p.payment.installment, instLeft = inst ? inst.months - inst.paid_count : 0;
   const latest = data.cases.filter(c => !data.cases.some(o => o.supersedes_case_id === c.case_id));
   const closure = data.cases.some(c => c.classification?.notice_type === "closure"), hold = latest.some(c => c.decision === "HOLD");
-  const last = latest.at(-1), days = daysUntil(p.contract.expires_on);
-  const urgent = last && (closure || hold);
-  const add = <button type="button" className={`btn ${urgent ? "text" : "pri"}`} disabled={left === 0} onClick={() => { setMsg(""); setAdding(true); }}>이용 기록 추가</button>;
+  const closing = closingOf(data.cases);
+  const cta = passCta(latest, closure, left), days = daysUntil(p.contract.expires_on);
+  const add = <button type="button" className={`btn ${cta ? "text" : "pri"}`} disabled={left === 0} onClick={() => { setMsg(""); setAdding(true); }}>다녀온 횟수 적기</button>;
 
   return shell(<>
-    <Lead chip={closure ? "운영 종료" : hold ? "아직 확인 중" : left === 0 ? "다 썼어요" : "이용 중"} tone={closure ? "coral" : hold ? "amber" : "forest"} title={<Amount value={left} unit="회 남음" />}>
-      {p.contract.product_name}</Lead>
+    <Lead chip={closure ? closingChip(closing, data.today) : hold ? "아직 확인 중" : left === 0 ? "다 썼어요" : "이용 중"} tone={closure ? "coral" : hold ? "amber" : "forest"} title={<Amount value={left} unit="회 남음" />}>
+      {p.contract.product_name}<br />{todayLine(data.today, closing)}</Lead>
     <UsageProgress used={used} total={total} right={days == null ? "만료일 확인 필요" : days < 0 ? "이용 기간이 지났어요" : days < 14 ? <>만료까지 <b>{days}일</b></> : <>만료까지 <b>{Math.floor(days / 7)}주</b></>} />
     {msg && <p className="guard mt-16" role="status">{msg}</p>}
     <div className="mt-20">
@@ -72,8 +74,8 @@ export function PassDetail({ id }: { id: string }) {
       <Kv k="보증보험" v={p.contract.prepayment_guarantee === "not_stated" ? "계약서에 없음" : p.contract.prepayment_guarantee === "stated" ? "가입 문구 있음" : p.contract.prepayment_guarantee === "verified" ? "가입 확인됨" : "확인 필요"} />
     </div>
     <div className="folds">
-      <UsagePace p={p} today={data.today} />
-      {left ? <PassOptions p={p} left={left} /> : null}
+      <UsagePace p={p} today={data.today} closing={closing} />
+      {left ? <PassOptions p={p} left={left} today={data.today} closing={closing} /> : null}
       <ActionDeadlines passId={p.pass_id} expiresOn={p.contract.expires_on ?? null} />
       <ContractReview passId={p.pass_id} />
       <PreventionPanel passId={p.pass_id} />
@@ -90,12 +92,12 @@ export function PassDetail({ id }: { id: string }) {
       </Fold>
     </div>
     <div className="mt-16">
-      <RowLink href={`/notices/new?pass=${encodeURIComponent(p.pass_id)}`} title="받은 소식 전달하기" sub="센터가 보낸 문자나 공지를 이 이용권과 대조해요" />
+      <RowLink href={`/notices/new?pass=${encodeURIComponent(p.pass_id)}`} title="센터에서 문자 왔나요?" sub="받은 문자나 공지를 넣으면 할 일이 생겼는지 봐 드려요" />
       <RowLink href={`/agent?pass=${encodeURIComponent(p.pass_id)}`} title="떼돈에게 물어보기" sub="이 이용권 이야기를 바로 이어서 해요" />
       <RowLink href={`/passes/${encodeURIComponent(p.pass_id)}/edit`} title="이용권 정보 고치기" />
     </div>
     {adding && <UsageSheet p={p} today={data.today} onClose={() => setAdding(false)} onSaved={(np, n) => { setAdding(false); setData({ ...data, pass: np }); setMsg(`${n}회 이용을 기록했어요. 이제 ${(np.contract.total_sessions ?? 0) - (np.usage.used_sessions ?? 0)}회 남았어요.`); }} />}
-  </>, <>{urgent && <Link className="btn pri" href={`/cases/${encodeURIComponent(last.case_id)}`}>{hold && !closure ? "필요한 자료 보기" : "내게 미치는 영향 보기"}</Link>}{add}</>);
+  </>, <>{cta && <Link className="btn pri" href={`/cases/${encodeURIComponent(cta.caseId)}`}>{cta.label}</Link>}{add}</>);
 }
 
 function UsageSheet({ p, today, onClose, onSaved }: { p: Pass; today: string; onClose: () => void; onSaved: (p: Pass, n: number) => void }) {
@@ -115,7 +117,7 @@ function UsageSheet({ p, today, onClose, onSaved }: { p: Pass; today: string; on
       onSaved(await wave.recordUsage(p.pass_id, used + n, on), n);
     } catch (e) { setError(errorMessage(e)); } finally { lock.current = false; setBusy(false); }
   }
-  return <Sheet open title="이용 기록 추가" onClose={() => { if (!busy) onClose(); }}
+  return <Sheet open title="다녀온 횟수 적기" onClose={() => { if (!busy) onClose(); }}
     footer={<><Button variant="outline" disabled={busy} onClick={onClose}>닫기</Button><Button disabled={busy || !on || on > today} onClick={save}>{busy ? "저장 중…" : "기록 저장"}</Button></>}>
     <div className="td">
       <div className="field"><label htmlFor="u-n">이용한 횟수</label>

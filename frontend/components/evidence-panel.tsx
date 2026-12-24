@@ -110,7 +110,7 @@ export function EvidencePanel({ passId }: { passId: string }) {
     </EvidenceCard>;
   };
 
-  return <Fold title="증빙으로 연결하기" sub={sub}>
+  return <Fold title="영수증·문자 모아 두기" sub={sub}>
     {msg && <p className="guard mt-12" role="status">{msg}</p>}
     {fail && <div className="td-err mt-12" role="alert">{fail}</div>}
     {re.needs_revalidation && <div className="guard amber mt-12" role="status">

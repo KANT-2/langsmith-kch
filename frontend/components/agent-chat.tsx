@@ -31,6 +31,9 @@ import { playClip, unlockAudio } from "@/lib/voice-output";
 import type { PlaybackHandle } from "@/lib/voice-stream";
 import { briefFace, sttFailureAction, turnFace } from "@/lib/voice-agent";
 import { friendlyDates } from "@/lib/copy";
+import { api, v15 } from "@/lib/api";
+import { factsFrom, nextLine, sameTopic, type NextFacts } from "@/lib/next-line";
+import { FillButton, useFill } from "@/components/td/fill-button";
 
 type Turn = ChatTurn;
 type Rec = "idle" | "asking" | "recording" | "transcribing";
@@ -81,6 +84,18 @@ export function AgentChat({ current, title, intro, passId, about, first, suggest
     return () => observer.disconnect();
   }, []);
   const inputRef = useRef<HTMLInputElement>(null);
+  // 입력칸에 흐리게 보여 줄 다음 말. 못 불러온 자료는 없는 것으로 보고 권하지 않아요.
+  const [facts, setFacts] = useState<NextFacts | null>(null);
+  useEffect(() => {
+    const ac = new AbortController();
+    Promise.all([api.passes(ac.signal).catch(() => []), v15.cases(ac.signal).catch(() => []), v15.loans(ac.signal).catch(() => [])]).then(([passes, cases, loans]) => {
+      if (ac.signal.aborted) return;
+      setFacts(factsFrom(passes, cases, loans, passId));
+    });
+    return () => ac.abort();
+  }, [passId]);
+  const hint = nextLine(turns, facts);
+  const { fill, justFilled } = useFill((t) => { setText(t); setFromVoice(false); }, () => inputRef.current?.focus());
   const [talk, setTalk] = useState(false); // 음성 5단계 연속 대화 패널
   function release() {
     if (timer.current) { clearInterval(timer.current); timer.current = null; }
@@ -290,7 +305,7 @@ export function AgentChat({ current, title, intro, passId, about, first, suggest
       {talk && <VoiceConversation onClose={() => setTalk(false)} onTurn={(me, reply) => { stopAll(); const id = ++seq.current; setTurns((t) => [...t, { id, me, voice: true, reply }]); }} />}
       {about && <p className="about"><TdIcon name="ticket" />{about} 이야기를 하고 있어요</p>}
       {!talk && <div className="sugg"><button type="button" className="talk" disabled={busy || rec !== "idle"} onClick={() => { stopAll(); setTalk(true); }}><TdIcon name="mic" />말로 대화하기</button>
-        {(turns.length ? nextAsks(turns.at(-1)?.reply?.intent) : suggest).map((q) => <button key={q} type="button" disabled={busy} onClick={() => ask(q)}>{q}</button>)}</div>}
+        {(turns.length ? nextAsks(turns.at(-1)?.reply?.intent) : suggest).filter((q) => !sameTopic(q, hint)).map((q) => <button key={q} type="button" disabled={busy} onClick={() => ask(q)}>{q}</button>)}</div>}
       {(rec !== "idle" || recNote || busy) && <p className="cap" role={recNote?.tone === "error" ? "alert" : "status"} aria-live="polite"
         style={{ margin: "0 4px 8px", color: recNote?.tone === "error" && rec === "idle" ? "var(--red)" : undefined }}>
         {rec === "asking" ? "마이크 권한을 묻고 있어요. 브라우저 창에서 허용을 눌러 주세요."
@@ -302,13 +317,14 @@ export function AgentChat({ current, title, intro, passId, about, first, suggest
         <span style={{ flex: 1, fontSize: 15.5, fontWeight: 700, color: "var(--red)" }}>● {heard !== null ? "듣는 중" : "녹음 중"} {clock(elapsed)}</span>
         <button type="button" className="ib" aria-label={heard !== null ? "듣기 취소" : "녹음 취소"} onClick={() => stopRec(true)}><TdIcon name="x" /></button>
         <button type="button" className="send" aria-label="다 말했어요" onClick={() => stopRec()}><TdIcon name="check" /></button>
-      </div> : <form className="box say" onSubmit={(e) => { e.preventDefault(); ask(text, fromVoice); }}>
+      </div> : <form className="box say" onSubmit={(e) => { e.preventDefault(); if (!justFilled()) ask(text, fromVoice); }}>
         <span className="pal" aria-hidden="true"><Face k={MOOD[busy ? "think" : text ? "listen" : "wait"]} /></span>
-        <input ref={inputRef} placeholder="떼돈에게 편하게 말해 주세요" maxLength={2000} value={text} disabled={busy || rec !== "idle"} aria-label="메시지"
+        <input ref={inputRef} placeholder={hint ?? "떼돈에게 편하게 말해 주세요"} maxLength={2000} value={text} disabled={busy || rec !== "idle"} aria-label="메시지"
           onChange={(e) => { setText(e.target.value); if (!e.target.value) setFromVoice(false); }} />
         <button type="button" className="ib" aria-label="음성으로 말하기" disabled={busy || rec !== "idle" || talk} onClick={startRec}
           ><TdIcon name="mic" /></button>
-        <button type="submit" className="send" aria-label="보내기" disabled={busy || rec !== "idle" || !text.trim()}><TdIcon name="send" /></button>
+        {hint && !text ? <FillButton text={hint} disabled={busy || rec !== "idle"} onFill={fill} />
+          : <button type="submit" className="send" aria-label="보내기" disabled={busy || rec !== "idle" || !text.trim()}><TdIcon name="send" /></button>}
       </form>}
     </div>
   </ProductShell>;

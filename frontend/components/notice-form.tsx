@@ -1,5 +1,6 @@
 "use client";
 import { passTag, placeOf } from "@/lib/today";
+import { Loading } from "@/components/td/state";
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Banner, Button, Dropdown, TextArea } from "@/components/ui";
@@ -35,7 +36,7 @@ export function NoticeForm({ correctsNoticeId, passId }: { correctsNoticeId?: st
   }
   return <section className="product-section" aria-label={correctsNoticeId ? "정정 공지 전달" : "공지 전달"}>
     {error && <Banner title={error}><Button variant="text" onClick={() => { setError(""); setLoading(true); setRetry((n) => n + 1); }}>이용권 다시 불러오기</Button></Banner>}
-    {loading ? <p role="status">이용권을 불러오고 있어요.</p> : passes.length ? <>
+    {loading ? <Loading>이용권을 불러오고 있어요.</Loading> : passes.length ? <>
       <Dropdown label="확인할 이용권" value={selected} onChange={setSelected} options={passes.filter((p) => !passId || p.pass_id === passId).map((p) => ({ value: p.pass_id, label: placeOf(p), description: [passTag(p, passes), p.contract.product_name].filter(Boolean).join(" · ") }))} />
       {!correctsNoticeId && <ExampleReplay passId={selected} disabled={pending} />}
       <div className="product-section"><TextArea label={correctsNoticeId ? "정정 공지 원문" : "받은 공지 원문"} placeholder="센터에서 받은 공지를 그대로 붙여 넣어 주세요." value={body} onChange={(e) => setBody(e.target.value)} disabled={pending} maxLength={10000} /></div>
@@ -44,8 +45,8 @@ export function NoticeForm({ correctsNoticeId, passId }: { correctsNoticeId?: st
       <p className="notice-hint" style={{ margin: "8px 4px 0", textAlign: "left" }}>잘 모르겠다면 ‘잘 모르겠어요’를 골라 주세요. 출처를 확인하지 못하면 할 일로 바로 넘기지 않아요.</p>
       {sendError && <p className="td-err" role="alert">{sendError} 적은 내용은 그대로 있어요.</p>}
       <div className="notice-actions">
-        <Button block onClick={submit} disabled={pending || !selected || !source || !body.trim()}>{pending ? "공지를 전달하고 있어요…" : correctsNoticeId ? "정정 공지 확인하기" : "내 이용권과 대조하기"}</Button>
-        {!pending && !body.trim() && <p className="notice-hint">공지 원문을 넣으면 내 이용권과 대조할 수 있어요.</p>}
+        <Button block onClick={submit} disabled={pending || !selected || !source || !body.trim()}>{pending ? "공지를 전달하고 있어요…" : correctsNoticeId ? "정정 공지 확인하기" : "내 돈 걸린 소식인지 확인하기"}</Button>
+        {!pending && !body.trim() && <p className="notice-hint">받은 공지를 넣으면 바로 확인할 수 있어요.</p>}
       </div>
     </> : <p>등록된 이용권이 없어요. 약속이 등록되면 소식을 확인할 수 있어요.</p>}
   </section>;

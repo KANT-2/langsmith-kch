@@ -31,7 +31,7 @@ function Agent() {
     return () => ac.abort();
   }, [passId]);
   return <AgentChat key={passId ?? "all"} current="/agent" title={BRAND_TO} passId={passId} about={about || undefined}
-    suggest={passId ? ["몇 번 남았어?", "만료일 언제야?"] : undefined}
+    suggest={passId ? ["이용권 몇 번 남았어?", "얼마 돌려받아?"] : undefined}
     intro={<><Lead face={SCENE.speak} title="무엇을 챙겨 드릴까요?">약속을 읽고 답해 드려요. 바꾸거나 보내는 건 항상 직접 정하세요.</Lead>
       {!passId && <><RowLink href="/guide" title="떼돈이 할 수 있는 일" sub="맡길 수 있는 일과 직접 해야 하는 일" />
       <RowLink href="/transfers" title="이용권을 넘기거나 넘겨받고 싶어요" sub="계약 조건을 살펴보고 물어볼 말을 준비해요" /></>}

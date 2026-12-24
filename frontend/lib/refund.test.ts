@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { latestSuccessor, partialProblem, refundAmounts, refundView, refundViewFor } from "./refund.ts";
+import { awaitsDueDate, latestSuccessor, partialProblem, refundAmounts, refundView, refundViewFor, replyOptions } from "./refund.ts";
 import type { RefundCheck } from "./api.ts";
 
 const base = { case_id: "c", pass_id: "p", expected_refund_on: "2026-12-10", status: "waiting", checked_event_id: null, received_amount: null, remaining_amount: null, snooze_until: null } as unknown as RefundCheck;
@@ -8,7 +8,18 @@ const base = { case_id: "c", pass_id: "p", expected_refund_on: "2026-12-10", sta
 test("H9 stages: before due, asking, and the four answers", () => {
   assert.equal(refundView(null).stage, "none");
   assert.equal(refundView(base).stage, "scheduled");
-  assert.equal(refundView(base).canAnswer, false);
+  // 약속한 날 전에도 먼저 들어온 돈은 기록할 수 있어요. '못 받음·나중에'는 그날이 지나야 골라요.
+  assert.ok(refundView(base, "2026-12-10").canAnswer);
+  assert.equal(refundView(base, "2026-12-10").stage, "scheduled");
+  assert.deepEqual(replyOptions(base, "2026-12-10"), ["received", "partial"]);
+  // 날짜가 지났으면 '지금 환불 점검하기'를 거쳐 받았는지 물어요.
+  assert.equal(refundView(base, "2026-12-11").stage, "overdue");
+  assert.deepEqual(replyOptions(base, "2026-12-11"), ["received", "partial", "not_received", "later"]);
+  // 예정일 전에 일부만 받은 건은 남은 돈도 그날을 기다려요. 지난 뒤에 답한 건은 기다리지 않아요.
+  const early = { ...base, status: "partial", responded_at: "2026-12-08T01:00:00Z" } as RefundCheck;
+  assert.deepEqual(replyOptions(early, "2026-12-09"), ["received", "partial"]);
+  assert.ok(awaitsDueDate(early));
+  assert.ok(!awaitsDueDate({ ...early, responded_at: "2026-12-10T15:30:00Z" }));
   const asking = refundView({ ...base, checked_event_id: "e1" });
   assert.equal(asking.stage, "asking");
   assert.ok(asking.canAnswer);
@@ -77,4 +88,14 @@ test("환불 응답 요청 id는 매번 다르고 서버 길이 제한(8~80자) 
   const a = newRequestId(), b = newRequestId();
   assert.notEqual(a, b);
   for (const x of [a, b]) assert.ok(x.length >= 8 && x.length <= 80);
+});
+
+test("지난 예정일은 서버 점검 전까지 응답을 잠그고 정정·수령 상태를 우선한다", () => {
+  assert.equal(refundViewFor(base, null, "2026-12-10").stage, "scheduled");
+  const due = refundViewFor(base, null, "2026-12-11");
+  assert.equal(due.stage, "overdue");
+  assert.equal(due.canAnswer, false);
+  assert.equal(refundViewFor(base, "new", "2026-12-11").stage, "superseded");
+  assert.equal(refundView({ ...base, checked_event_id: "checked" }, "2026-12-11").stage, "asking");
+  assert.equal(refundView({ ...base, status: "partial" }, "2026-12-11").stage, "partial");
 });

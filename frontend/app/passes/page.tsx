@@ -6,6 +6,8 @@ import { Suspense, useEffect, useState } from "react";
 import { ProductShell } from "@/components/product-shell";
 import { PassPortfolio } from "@/components/pass-portfolio";
 import { TdIcon } from "@/components/td/icon";
+import { Loading } from "@/components/td/state";
+import { closingChip, closingOf } from "@/lib/closing";
 import { LoanCard, PassCard } from "@/components/td/promise-card";
 import { RowLink, State } from "@/components/td/flow";
 import { SecT } from "@/components/td/ui";
@@ -35,13 +37,13 @@ function Passes() {
   }, []);
   const plus = <Link className="ib" href="/register" aria-label="약속 등록"><TdIcon name="plus" /></Link>;
   if (error) return <ProductShell current="/passes" title="내 약속" action={plus}><State face="E14" title="약속을 불러오지 못했어요" alert action={<button type="button" className="btn pri" onClick={() => window.location.reload()}>다시 불러오기</button>}>{error}</State><div className="mt-16"><RowLink href="/transfers" title="이용권 양도·양수" sub="넘기거나 넘겨받기 전에 조건을 확인해요" /></div></ProductShell>;
-  if (!data) return <ProductShell current="/passes" title="내 약속" action={plus}><p className="sub" role="status">약속을 불러오고 있어요.</p></ProductShell>;
+  if (!data) return <ProductShell current="/passes" title="내 약속" action={plus}><Loading>약속을 불러오고 있어요.</Loading></ProductShell>;
   // 오늘은 한국 날짜 기준이에요.
   const today = new Date().toLocaleDateString("sv-SE", { timeZone: "Asia/Seoul" });
   const alertOf = (p: Pass) => passAlert(p, data.cases, data.refunds, today);
   const refunded = (p: Pass) => alertOf(p)?.kind === "refunded";
   const watching = (p: Pass) => !!alertOf(p) && !refunded(p);
-  const need = [...data.passes.filter(watching).map(p => ({ k: p.pass_id, el: <PassCard key={p.pass_id} p={p} alert={alertOf(p)} all={data.passes} /> })),
+  const need = [...data.passes.filter(watching).map(p => ({ k: p.pass_id, el: <PassCard key={p.pass_id} p={p} alert={alertOf(p)} closing={closingChip(closingOf(data.cases.filter(c => c.pass_id === p.pass_id)), today)} all={data.passes} /> })),
     ...data.loans.filter(l => l.loan.status === "active" || l.loan.status === "pending_review").map(l => ({ k: l.loan.loan_id, el: <LoanCard key={l.loan.loan_id} v={l} /> }))];
   // 환불까지 끝났거나, 다 썼거나, 기한이 지난 이용권은 '완료'로 세요.
   const finished = (p: Pass) => refunded(p) || (p.usage.used_sessions != null && p.contract.total_sessions != null && p.usage.used_sessions >= p.contract.total_sessions) || (!!p.contract.expires_on && p.contract.expires_on < today);
