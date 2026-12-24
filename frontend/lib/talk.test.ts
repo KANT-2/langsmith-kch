@@ -47,3 +47,13 @@ test("카톡 글: 하나뿐인 금액·날짜만 채운다", () => {
   assert.deepEqual(readChat("[민서] [오후 3:12] 언니 나 30만 원만 빌려줘\n[민서] [오후 3:13] 1월 25일까지 갚을게", T), { amount: "300000", due: "2027-01-25" });
   assert.deepEqual(readChat("30만 원 빌려줘\n아니 50만 원\n1월 5일에 만나자", T), { amount: "", due: "" });
 });
+test("말로 등록: 소수 금액을 읽고, 총액·총 횟수를 알 수 없으면 비워 둔다", () => {
+  assert.equal(wonIn("3.5만원"), 35_000); assert.equal(wonIn("99.9만원"), 999_000);
+  const pass = (s: string) => { const r = readTalk(s, T); assert.equal(r.kind, "pass", s); return r.kind === "pass" ? r.pass : null!; };
+  const pt = pass("PT 1회당 5만원 20회 끊었어"); assert.equal(pt.sessions, "20"); assert.equal(pt.amount, "");
+  const week = pass("필라테스 주 2회 3개월 45만원"); assert.equal(week.sessions, ""); assert.equal(week.product, "3개월 이용권"); assert.equal(week.amount, "450000");
+  assert.equal(pass("헬스장 월 5만원씩 12개월 끊었어").amount, "");
+  const part = pass("요가 30회권 90만원인데 지금 60만원만 냈어"); assert.equal(part.sessions, "30"); assert.equal(part.amount, "");
+  assert.equal(pass("수영장 20회 끊었는데 5번 갔어 40만원 12월 1일에 현금으로").used, "5");
+  assert.equal(readTalk("언니한테 헬스장비 50만원 빌렸어", T).kind, "unknown");
+});

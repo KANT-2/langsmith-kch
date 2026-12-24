@@ -25,7 +25,7 @@ export function DisputeRoutes({ caseId }: { caseId: string }) {
         <summary>{r.title}{r.already_filed ? " · 이미 진행함" : ""}</summary>
         <p className="sub">근거 · {r.basis.join(" / ")}</p>
         <ol className="cap mt-8" style={{ paddingLeft: 18 }}>{r.steps.map((s) => <li key={s.step}><b>{s.title}</b> — {s.detail}</li>)}</ol>
-        {r.contacts.length > 0 && <p className="cap mt-8">연락처 · {r.contacts.map((c) => `${c.name} ${c.number}`).join(", ")}</p>}
+        {r.contacts.length > 0 && <p className="cap mt-8">연락처 · {r.contacts.map((c) => [c.name, c.number ?? c.url?.replace(/^https?:\/\//, "")].filter(Boolean).join(" ")).join(", ")}</p>}
         {r.required_docs.length > 0 && <p className="cap mt-4">준비할 자료 · {r.required_docs.join(", ")}</p>}
         {r.note && <p className="cap mt-4">{r.note}</p>}
       </details>)}

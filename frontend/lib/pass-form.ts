@@ -26,7 +26,10 @@ export const missingKeys = (paths: string[]) => paths.map((p) => FIELD_KEY[p]).f
 export const emptyForm = (): PassForm => ({ name: "", branch: "", product: "", sessions: "", price: "", signedOn: "", expiresOn: "", method: "", amount: "", paidOn: "", months: "", paidCount: "", nextBilling: "", used: "" });
 
 const str = (v: unknown) => v == null ? "" : String(v);
-const num = (s: string): number | null => { const d = s.replace(/[^\d]/g, ""); return d ? Number(d) : null; };
+/** 칸의 글 → 숫자. "2.5"·"-2"·"두 번"처럼 정수가 아니면 null이에요 (부호·소수점만 지워 다른 값으로 저장하지 않아요). */
+const num = (s: string): number | null => { const d = s.normalize("NFKC").replace(/[,\s]/g, "").replace(/(회|번|개월|원)$/, ""); return /^\d+$/.test(d) ? Number(d) : null; };
+const notNumber = (s: string) => !!s.trim() && num(s) == null;
+const DIGITS_ONLY = "0 이상의 숫자로만 적어 주세요. 예: 5";
 
 export function fromDraft(d: PassDraft): PassForm {
   const inst = d.payment?.installment;
@@ -47,11 +50,13 @@ export function formErrors(f: PassForm): { [key in keyof PassForm]?: string } {
   if (num(f.amount) == null) e.amount = "결제 금액을 적어 주세요.";
   if (!f.paidOn) e.paidOn = "결제일을 골라 주세요.";
   const sessions = num(f.sessions), used = num(f.used);
-  if (f.sessions.trim() && !sessions) e.sessions = "총 횟수는 1회 이상이에요.";
+  if (notNumber(f.sessions)) e.sessions = DIGITS_ONLY; else if (sessions === 0) e.sessions = "총 횟수는 1회 이상이에요.";
+  if (notNumber(f.used)) e.used = DIGITS_ONLY;
   if (sessions != null && used != null && used > sessions) e.used = "쓴 횟수가 총 횟수보다 많아요.";
   if (f.expiresOn && f.signedOn && f.expiresOn < f.signedOn) e.expiresOn = "만료일이 계약일보다 빨라요.";
   if (f.method === "card_installment") {
     const months = num(f.months), paid = num(f.paidCount) ?? 0;
+    if (notNumber(f.paidCount)) e.paidCount = DIGITS_ONLY;
     if (months == null || months < 2) e.months = "할부 개월 수는 2개월 이상이에요.";
     else if (paid > months) e.paidCount = "낸 회차가 할부 개월 수보다 많아요.";
     else if (paid === months && f.nextBilling) e.nextBilling = "다 냈다면 다음 청구일을 비워 주세요.";

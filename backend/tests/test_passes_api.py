@@ -186,11 +186,14 @@ def test_patch_invalid_or_not_found(client):
 
 def test_usage_delta_absolute_and_guard(client):
     create(client)
-    r = client.post("/api/passes/pass-new/usage", json={"delta": 2})
+    r = client.post("/api/passes/pass-new/usage", json={"delta": 2, "on": "2026-12-11"})
     assert r.status_code == 200 and r.json()["usage"]["used_sessions"] == 4
     r = client.post("/api/passes/pass-new/usage", json={"sessions": 1, "on": "2026-12-12"})
     assert r.status_code == 200
     assert r.json()["usage"] == {"used_sessions": 5, "last_used_on": "2026-12-12"}
+    # 지난 날짜를 뒤늦게 적으면 횟수만 늘고 마지막 이용일은 되돌아가지 않는다
+    r = client.post("/api/passes/pass-new/usage", json={"sessions": 1, "on": "2026-12-05"})
+    assert r.json()["usage"] == {"used_sessions": 6, "last_used_on": "2026-12-12"}
     r = client.post("/api/passes/pass-new/usage", json={"used_sessions": 7})
     assert r.status_code == 200 and r.json()["usage"]["used_sessions"] == 7
     # 빈 본문은 1회 사용

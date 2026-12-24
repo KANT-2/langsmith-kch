@@ -52,7 +52,7 @@ function SaidUsage({ said, onSaved }: { said: string; onSaved: () => void }) {
         {passes.map((p) => <label key={p.pass_id} className="ck" style={{ minHeight: 44 }}><input type="radio" name={`said-${said}`} checked={picked === p.pass_id} onChange={() => setPicked(p.pass_id)} />
           <span>{p.business.name} {p.contract.product_name} · {(p.contract.total_sessions ?? 0) - (p.usage.used_sessions ?? 0)}회 남음</span></label>)}</div>}
       {pass && <>
-        <p className="sub"><b>{pass.business.name}</b> 오늘 {times}회 사용 · 남은 횟수 {total - used}회 → <b>{total - after}회</b></p>
+        <p className="sub"><b>{pass.business.name}</b> 오늘 {times}회 사용 · 남은 횟수 {total - used}회{after > total ? "보다 많아요. 횟수를 줄여 주세요." : <> → <b>{total - after}회</b></>}</p>
         <div className="row mt-8" style={{ gap: 8, alignItems: "center" }}>
           <button type="button" className="btn xs sec" style={{ minHeight: 44, minWidth: 44 }} aria-label="한 번 줄이기" disabled={times <= 1} onClick={() => setTimes(times - 1)}>−</button>
           <button type="button" className="btn xs sec" style={{ minHeight: 44, minWidth: 44 }} aria-label="한 번 늘리기" disabled={after >= total} onClick={() => setTimes(times + 1)}>+</button>

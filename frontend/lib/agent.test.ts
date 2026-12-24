@@ -5,6 +5,7 @@ import { BLOCK_LABEL, audioSrc, confirmationScreen } from "./agent.ts";
 test("change requests only point to the screen where the user acts themselves", () => {
   assert.equal(confirmationScreen("update_preference")?.href, "/settings");
   assert.equal(confirmationScreen("create_pass")?.href, "/register");
+  assert.equal(confirmationScreen("record_repayment")?.href, "/passes"); // /loans 목록 화면은 없어요
   assert.equal(confirmationScreen("general_change"), null);
   assert.ok(BLOCK_LABEL.payment_blocked);
 });
